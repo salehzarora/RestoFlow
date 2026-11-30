@@ -119,3 +119,105 @@ of the base; the result is in §7).
 
 These rules are proven by the existing pgTAP suites of 001D and of the drop-evidence correction. This unit changes
 none of them and adds no SQL test.
+
+## 7. Results (local; the code and the tests are those of `1384230f`; the commit after it changes this packet only)
+
+The consoles, tools and result files behind this section are in the unit's review package, outside Git.
+
+### 7.1 Commits and source identity
+
+| Item | Value |
+|---|---|
+| Commits (local, no upstream; nothing is pushed) | `fb86554d76c1129b630da293db37fc50fe6b3c8c` — the documentation before code (**D-070**, the contract lines, §1 to §6 of this packet); `1384230f66d6df4178b97ed8b6298f2b6ac7208d` — the guard, `CONTRACT.md` and the tests; the commit that adds §7 to §9 — this packet only |
+| `supabase/functions/pos-card-charge/` at `1384230f` | tree `0c542960c4327bb32354094efc2ca6b185831440`: the base's 37 files and the new test file |
+| `handler.mjs` | blob `95ca0a1db519d4191d043bff5a67b0c21e2620da` → `e89af436d0f979e3b38003270352e2cca5951af2`; 16 lines added and 4 removed: the head comment (one added clause, re-wrapped) and the guard block |
+| Scope | the changed paths are exactly §4's nine; inside the function folder only `handler.mjs`, `CONTRACT.md` and three files of `test/` differ from the base; nothing under `supabase/migrations`, `supabase/tests`, `supabase/config.toml`, `.github/` or an application folder changed |
+| Line endings | every committed blob is LF |
+
+### 7.2 Suites and focused checks
+
+Every run was started from the repository root in CI's form, with Node v22.14.0 (CI pins Node 24 through
+`storefront/.nvmrc`).
+
+| Run | Result |
+|---|---|
+| The function's suite on the base (`7f26c664`) | 190 tests, 190 pass |
+| The base's tests with the guard added to the handler | 190 tests, 189 pass, 1 fail: the `status.test.mjs` expectation that pinned the lookup of a `sent` attempt before its deadline — the one existing expectation this unit changes |
+| RED: the branch's three test files laid over a scratch export of the base (`supabase/` and `.github/`), after a control run of the base's own tests there (190 of 190) | 205 tests, 192 pass, 13 fail: the 11 tests of the new file that pin the guard, the amended `status.test.mjs` test and the added `zcredit_profile.test.mjs` test. The 3 tests of the new file that pin unchanged behaviour (the recovery lookup from the deadline on; `unknown`, `released`, final and resolved attempts; `release` and `free_order`) pass on the base too |
+| The function's suite at `1384230f` | 205 tests, 205 pass |
+| The same suite under Deno 2.9.8, on an export of `1384230f`, by the isolated recipe of the earlier GR-30 runs (the same pinned executable and base image, no network) | 205 passed, 0 failed (18 test files) |
+| A focused mutation check of the guard, on a scratch export of `1384230f`: 18 mutants, each valid code, each run against the whole suite — no guard; the window test inverted; the window answering `unavailable`; the fail-closed line removed, answering the envelope, or reading the evidence as "not passed" or by truthiness; the recovery lookup removed; the guard widened to `unknown` and `released`; narrowed to automatic polls, to cashiers or to TEST attempts; moved after the poll cap, after the cadence, after the configuration check, or before the resolved and approved answers; the master flag gating `status`; `release` guarded too | 18 killed, each by at least one behaviour test (the source-order pin is never the only one); the suite is 205 of 205 again afterwards |
+| `dart test packages/data_remote` at `1384230f` (its static card test reads `handler.mjs`) | 177 tests, all passed |
+| `flutter test apps/pos/test/card_charge_transport_composition_test.dart` at `1384230f` (the POS test that loads the real handler) | 11 tests, all passed |
+| `bash tools/check_secrets.sh` and `bash tools/check_no_float_money.sh` at `1384230f` | exit 0 and exit 0 |
+
+No pin of the function's static guard (`test/static_guard.test.mjs`) or of the Dart static card test needed a change.
+
+### 7.3 The local end-to-end scenario
+
+One scenario, run twice on a disposable local Supabase stack — the database, PostgREST and the gateway on the loopback
+address; the 195 migrations of the base byte for byte, plus the one later migration of the open pull request #414,
+which that stack already held — seeded with the repository's shared synthetic card fixture (the fixture prefix of
+`supabase/tests/bizbot_zcredit_001e_drop_evidence_test.sql`, the pilot revision switched to TEST and one terminal
+bound): once with the base's handler as the control, and once with this branch's handler.
+
+- **Real in both runs:** the handler as `index.ts` builds it (the wired profile candidate and the function's own timing
+  constants); the gateway and PostgREST; every card RPC — the context proof with a caller JWT, and the service-only
+  claim, adapter read and finish; the database's own rules.
+- **A stand-in in both runs:** the provider, inside the test process. It holds the commit and answers it with an
+  approval only after three status requests (two automatic, one an operator's), and it answers every lookup with a
+  reply made for this run: a listed pre-authorization status, the first time beside a currency member the reader
+  refuses. Those lookup replies are an assumption of the control; they are not replies a provider sent.
+
+| | Control: the base's handler | This branch's handler |
+|---|---|---|
+| `start` (TEST, 8.00 ILS) | `sent` | `sent` |
+| The three status requests before the approval | `unknown`, `unknown`, `unknown` | `sent`, `sent`, `sent` |
+| Requests the provider stand-in received | 1 commit and 3 lookups, the first lookup before the approval | 1 commit and no lookup |
+| The status request after the approval | `unknown` (`test_unknown`) | `approved` (`test_approved`) |
+| The attempt row | `unknown`; anomaly code `preauthorization`; `charge_may_exist` true; return code -50008; status code 900; no approval type; it left `sent` 3.091 s after its creation, the start deadline 116.908 s ahead | `approved`; no anomaly code; `charge_may_exist` false; return code 0; the approval type stored; no lookup stamp; poll count 0; it left `sent` 8.161 s after its creation, when the approval arrived |
+| Private events the run added | one `security.card_provider_field_dropped` with the tokens `provider_currency` / `format` / `lookup` | none |
+| Tenant audit rows of card attempts | 0 | 0 |
+
+The control's row ends with the state, the anomaly code, the charge flag, the return code and the status code of the
+row of 2026-11-29 and with the same dropped-field tokens, and the approval is discarded. With the guard the same
+approval concludes the attempt as an approved TEST attempt, with no anomaly code and no dropped-field event. A local
+judge checked 27 statements over the two runs; all are as expected. Among them: the rules that the TEST session's
+PRE / POST comparison (local records outside Git) applies to a new TEST attempt and to new private events — its stop
+rule for an anomaly code or a charge risk and its stop rule for a `security.*` event both fire on the control, and
+none of them fires on this branch's run.
+
+## 8. NOT VALIDATED here
+
+- Hosted behaviour: nothing was deployed, and nothing hosted was read or written. No provider request, no terminal,
+  no card.
+- Linux CI: no CI run exists for this branch (nothing is pushed). CI runs the function's suite under Node 24; the local
+  runs used Node v22.14.0 and one isolated Deno 2.9.8 run.
+- The other suites of the `validate` job — the POS app suite as a whole among them — and the `db-tests` job were not
+  run: the branch changes no Dart file and no SQL. From the POS suite, the one file that loads the real handler was
+  run.
+- The Supabase Edge runtime: the handler ran under Node and under Deno, not inside the Edge runtime.
+- The provider's side. The end-to-end run's provider is a stand-in, and its lookup replies are made for the control.
+  What the provider answers to a lookup of an attempt still in progress, or to a lookup after the deadline of an
+  attempt without a card, is not known (**Q-048**); the question is being put to the provider's support.
+- The commit's reply to a real approval on the TEST terminal: not yet observed.
+- The TEST session's own PRE / POST comparison was not run on the local scenario (it needs a whole session's captures);
+  the local judge applied its rules for a new TEST attempt and for new private events to the run's row and events.
+
+## 9. Remaining gates (none is approved by this record)
+
+1. The command room's acceptance of this unit's review package.
+2. Publication: a push of this branch, a pull request to `main` with CI on it, and the merge — by the process of
+   [AGENT_WORKFLOW](AGENT_WORKFLOW.md), each with the human owner's approval.
+3. Deployment of `pos-card-charge` from the exact merged commit, under its own owner approval, by the pilot's accepted
+   function-deploy procedure ([DEPLOYMENT](DEPLOYMENT.md) §18.3 and the deployment records of the track, outside Git),
+   with a run of this suite on the exact deploy commit as its runtime evidence
+   ([TESTING_STRATEGY](TESTING_STRATEGY.md)). The function alone: no migration, no secret or configuration change, no
+   provider-profile change and no APK. Its rollback is a redeploy of the previous function source (the base's tree
+   `8dfce6859e91babde91914b09c0b1e08951c4196`); neither direction changes data.
+4. After the deployment: the operational follow-ups of the 2026-11-29 session, and a new physical TEST only under its
+   own authorization.
+5. **Q-048** stays Open until the provider's answer is recorded. A mapping of any provider code is a separate change,
+   bound to that evidence.
+
+Payments stay OFF throughout.
