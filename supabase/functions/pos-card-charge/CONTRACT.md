@@ -31,9 +31,12 @@ id and facts the same request's claim or adapter read returned.
   deadline (`start_deadline_passed = false` in the adapter read, database clock) answers its stored
   envelope for every source and role, with no provider lookup, no finish, no stamp and no poll
   count: its one commit may still be in flight, and only that commit's own reply concludes it
-  (DECISION D-070); a `sent` attempt without that boolean answers `unavailable` before any provider
-  request. For `unknown` / `released`, and for `sent` from its start deadline on, without a
-  resolution: one lookup by the stored key under the attempt's own frozen references. At most 90
+  (DECISION D-070). A `released` attempt before its start deadline answers the same way: SQL
+  releases only a `sent` row before its deadline, so its one commit may still be open at the
+  provider, which takes no status query while a commit is in progress (DECISION D-071). A `sent` or
+  `released` attempt without that boolean answers `unavailable` before any provider request. For
+  `unknown`, and for `sent` / `released` from the start deadline on, without a resolution: one
+  lookup by the stored key under the attempt's own frozen references. At most 90
   automatic (`source = 'auto'`) polls per attempt for a cashier; lookups of one attempt at least
   3 s apart for every source and role (database clock), inside that interval the stored envelope
   with no provider call and no write; an absent or unreadable stamp answers `unavailable`, and a stamp
@@ -74,7 +77,13 @@ which writes the private dropped-field event and applies the same essential and 
 recorded for a resolved, final or out-of-scope attempt, nor for a commit reply that arrives after the row
 left `sent`). TEST attempts never read the card or provider-reference fields. A lookup whose reply is
 not a readable 2xx JSON object (a transport failure included) is `failed` (no provider fact) before
-any field is read. In a readable reply, a present status that is unreadable, or readable but in none
+any field is read. A readable reply that is exactly the profile's confirmed not-found reply
+(DECISION D-071: the error flag the JSON boolean `true`; the return code, status and currency
+members each exactly the profile's JSON number token; every other allowlisted member absent) is
+`not_found` with its readable codes and no dropped-field token: its currency token is a sentinel of
+that one shape, never a currency. Any near miss - another token, spelling or JSON type, an absent
+status or currency, one more allowlisted member - is read and classified as follows, its unreadable
+members dropped. In a readable reply, a present status that is unreadable, or readable but in none
 of the profile's status lists after the normalization (NFKC and the Space_Separator trim; no case is
 folded), is the `out_of_contract` anomaly first, before any return code or approval type is read: no
 listed not-found / pending return code and no declined or approved approval type overrides it
@@ -85,7 +94,11 @@ present value are statuses, never absent. Otherwise a lookup reply is classified
 / pending return code, whatever else it carries (a listed status always decides); SQL then leaves the
 attempt unchanged, except that a `sent` row past its start deadline moves to `unknown`, and stamps the
 lookup. Otherwise a void, refund, partial-refund or pre-authorization status is classified as its own
-anomaly (`out_of_contract` when an essential field failed), and an approved status as `approved`
+anomaly (`out_of_contract` when an essential field failed) - except a status of the profile's
+incomplete-on-error list read with the error flag exactly `true` and no approval type,
+phone-authorization request, tip above zero or success / duplicate return code: an incomplete PIN-pad
+attempt, not a pre-authorization, classified `not_found` with the class `error` (DECISION D-071; the
+flag `false` or absent keeps the `preauthorization` anomaly) - and an approved status as `approved`
 unless the approval type declines it or an essential field failed (the `out_of_contract` anomaly);
 SQL approves that classification only when the echoed status, amount and currency are present and
 neither the error flag nor the phone authorization is true (otherwise `out_of_contract`), the amount
@@ -100,12 +113,16 @@ reply is `failed` (no provider fact). The engine's `classifyLookup` holds the fu
 ## Gates
 
 The entrypoint supplies the reviewed provider candidate: `index.ts` passes `ZCREDIT_PROFILE_CANDIDATE`
-from `lib/provider/zcredit_profile.mjs` (version `zcredit-ws-pinpad-candidate-1`; wired by
-BIZBOT-PAYMENTS-ZCREDIT-PILOT-001H-PROFILE-WIRING-001, gate W1 of packet §6). The handler still takes a
-profile only as a constructor option (none by default), and no configuration selects one. That module is
-kept byte-identical, so its source, data, recovery and credential-member pins hold; its header comment
-("Only the tests import it", "index.ts keeps providerProfile: null") is historical - it describes the
-candidate as reviewed before the wiring and is not the runtime import invariant. With the master flag
+from `lib/provider/zcredit_profile.mjs` (wired by BIZBOT-PAYMENTS-ZCREDIT-PILOT-001H-PROFILE-WIRING-001,
+gate W1 of packet §6; version `zcredit-ws-pinpad-candidate-2` since DECISION D-071, which added the two
+code entries of the provider's confirmed replies). The handler still takes a profile only as a
+constructor option (none by default), and no configuration selects one. The module changed only by
+D-071, with its source, data and recovery pins updated in the same change (its credential members are
+the same); the lookup reads the two entries, so the change is an incompatible one under §8 of the W1
+profile-candidate packet - deployed only while no attempt is `sent`, `unknown` or `released` without a
+resolution. Its header comment ("Only the tests import it", "index.ts keeps providerProfile: null") is
+historical - it describes the candidate as reviewed before the wiring and is not the runtime import
+invariant. With the master flag
 absent, `start` refuses before a database call. A start that reaches the claim also needs the existing
 revision and binding gates. Recovery operations (`status`, `release`) retain their existing behavior; no
 provider request from a missing attempt is possible through those paths. The no-provider-request

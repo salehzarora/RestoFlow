@@ -282,10 +282,12 @@ test("D-063 handler: an attempt that already carries an anomaly is never sent a 
   // a script, not a PostgreSQL run: what this test proves is the outcome the adapter SENDS.
   const held = { classification: "provider_anomaly", anomaly_code: "refunded" };
   for (const state of ["unknown", "released"]) {
+    // A released attempt is looked up only from its start deadline on (DECISION D-071 G3): its read says it has passed.
+    const evidence = state === "released" ? { start_deadline_passed: true } : {};
     const run = async (reply) => {
       const w = world({ env: LIVE_ENV, rpc: {
         card_attempt_context: contextOk({ attempt: contextAttempt(state, "live", held) }),
-        card_attempt_adapter_read: adapterRead(state, "live", held),
+        card_attempt_adapter_read: adapterRead(state, "live", { ...held, ...evidence }),
         card_attempt_finish: (body) => (["approved", "declined"].includes(body.p_outcome)
           ? envelope(body.p_outcome, { mode: "live", anomaly_code: "refunded" })
           : envelope(state, { mode: "live", ...held,

@@ -3,9 +3,10 @@
 // deadline the one commit of section 4.55.4 may be in flight, and only its own reply concludes the attempt (SQL lets
 // a commit reply finish only a still-sent row), so the verified stored envelope is the answer: no provider request,
 // no `card_attempt_finish`, no stamp, no poll count. A `sent` attempt whose adapter read carries no boolean
-// `start_deadline_passed` fails closed before any provider request. From the deadline on, and for `unknown` and
-// `released`, the recovery lookup is unchanged; final and resolved attempts are unchanged; `start`, `release` and
-// `free_order` are unchanged, and no flag gates `status`.
+// `start_deadline_passed` fails closed before any provider request. From the deadline on, and for `unknown`, the
+// recovery lookup is unchanged; final and resolved attempts are unchanged; `start`, `release` and `free_order` are
+// unchanged, and no flag gates `status`. DECISION D-071 (G3) extends the same hold to a `released` attempt before its
+// start deadline (test/provider_recovery_semantics.test.mjs); the cases below that touch `released` say so.
 //
 // Synthetic data only. The provider replies below are made for these tests; none is a reply a provider sent.
 import "./no_network.mjs";
@@ -137,9 +138,11 @@ test("missing or malformed deadline evidence of a sent attempt fails closed befo
   }
 });
 
-test("unknown and released attempts are looked up whatever the deadline evidence says; approved, declined and resolved ones never", async () => {
+test("unknown attempts are looked up whatever the deadline evidence says; approved, declined and resolved ones never", async () => {
   const withoutEvidence = (state) => { const read = adapterRead(state, "test"); delete read.start_deadline_passed; return read; };
-  for (const state of ["unknown", "released"]) {
+  // DECISION D-071 (G3): a released attempt is no longer in this loop - it is held until its start deadline and fails
+  // closed without the evidence, as a sent one does (test/provider_recovery_semantics.test.mjs).
+  for (const state of ["unknown"]) {
     for (const read of [adapterRead(state, "test", SENT_BEFORE), adapterRead(state, "test", SENT_AFTER), withoutEvidence(state),
       adapterRead(state, "test", { start_deadline_passed: "false" })]) {
       for (const source of SOURCES) {
@@ -358,7 +361,7 @@ test("the master flag gates new starts only: with it off no start is made, a sti
     const inFlight = world({ env, rpc: scripted("sent", "test", SENT_BEFORE), provider: { lookup: WOULD_BE_ANOMALY } });
     assert.deepEqual((await inFlight.run(statusInput())).body, envelope("sent"), String(flag));
     assertUntouched(inFlight, `flag ${flag}`);
-    for (const [state, readExtra] of [["sent", SENT_AFTER], ["unknown", {}], ["released", {}]]) {
+    for (const [state, readExtra] of [["sent", SENT_AFTER], ["unknown", {}], ["released", SENT_AFTER]]) { // released: D-071 G3
       const recovery = world({ env, rpc: scripted(state, "test", readExtra), provider: { lookup: found() } });
       const out = await recovery.run(statusInput());
       assert.equal(out.status, 200, `${flag} ${state}`);
