@@ -564,6 +564,50 @@ test("handler: a release confirmed by HasError false and ReturnCode 0 carries no
   assert.deepEqual(finish.body.p_provider_fields, {});
 });
 
+test("handler: before its start deadline a still-sent attempt is never looked up; from it on a refused CurrencyTypeCode still fails the lookup closed (D-070)", async () => {
+  // SYNTHETIC replies in the candidate's vendor names, made for this test: a listed pre-authorization status beside a
+  // CurrencyTypeCode the reader refuses, and approved statuses. None is a reply the provider sent (no reply is ever stored).
+  const REFUSED = '{"HasError":true,"ReturnCode":-50008,"StatusCode":900,"CurrencyTypeCode":0}';
+  const candidate = (state, readExtra, reply) => world({ profile: CANDIDATE, env: CANDIDATE_ENV, rpc: {
+    card_attempt_context: contextOk({ attempt: contextAttempt(state) }), card_attempt_adapter_read: adapterRead(state, "test", readExtra),
+    card_attempt_finish: envelope("unknown") }, provider: { lookup: raw201(reply) } });
+  for (const source of ["auto", "operator"]) {
+    const inside = candidate("sent", { start_deadline_passed: false }, REFUSED);
+    const out = await inside.run(statusInput({ source }));
+    assert.equal(out.status, 200, source);
+    assert.deepEqual(out.body, envelope("sent"), `${source}: the stored envelope`);
+    assert.deepEqual(inside.calls.provider, [], `${source}: no lookup request`);
+    assert.deepEqual(inside.calls.other, [], `${source}: no other request`);
+    assert.deepEqual(inside.rpcNames(), ["card_attempt_context", "card_attempt_adapter_read"], `${source}: no finish`);
+  }
+  // From the deadline on the recovery lookup and its field rules are unchanged: the refused member is dropped, never forwarded.
+  const outside = candidate("sent", { start_deadline_passed: true }, REFUSED);
+  await outside.run(statusInput());
+  assert.deepEqual(outside.calls.provider.map((call) => [call.op, call.url, call.raw]),
+    [["lookup", `${PROVIDER_BASE}/Transaction/GetTransactionStatusByTransactionUniqueIdForQuery`, LOOKUP_BODY]]);
+  assertCleanProviderRequests(assert, outside);
+  const [refused] = finishOf(outside);
+  assert.equal(refused.body.p_source, "lookup");
+  assert.equal(refused.body.p_outcome, "anomaly");
+  assert.deepEqual(refused.body.p_provider_fields, { error_flag: true, provider_return_code: -50008, provider_status_code: "900",
+    anomaly_code: "out_of_contract", provider_return_class: "unclassified", dropped_fields: [{ field: "provider_currency", rule: "format" }] });
+  // The listed status alone is still its own anomaly; an approved status is approved only with a readable currency.
+  const listed = candidate("unknown", {}, '{"StatusCode":900}');
+  await listed.run(statusInput());
+  assert.deepEqual([finishOf(listed)[0].body.p_outcome, finishOf(listed)[0].body.p_provider_fields.anomaly_code], ["anomaly", "preauthorization"]);
+  const approved = candidate("sent", { start_deadline_passed: true },
+    '{"HasError":false,"ReturnCode":0,"StatusCode":1,"TransactionSum":12.34,"CurrencyTypeCode":1}');
+  await approved.run(statusInput());
+  assert.equal(finishOf(approved)[0].body.p_outcome, "approved");
+  assert.deepEqual(finishOf(approved)[0].body.p_provider_fields, { error_flag: false, provider_return_code: 0, provider_status_code: "1",
+    provider_amount: "12.34", provider_currency: "ILS", provider_return_class: "approved" });
+  const approvedRefusedCurrency = candidate("sent", { start_deadline_passed: true },
+    '{"HasError":false,"ReturnCode":0,"StatusCode":1,"TransactionSum":12.34,"CurrencyTypeCode":0}');
+  await approvedRefusedCurrency.run(statusInput());
+  assert.deepEqual([finishOf(approvedRefusedCurrency)[0].body.p_outcome, finishOf(approvedRefusedCurrency)[0].body.p_provider_fields.anomaly_code],
+    ["anomaly", "out_of_contract"], "an approved status beside a refused currency is never approved");
+});
+
 // The dark posture of the wired entrypoint (BIZBOT-PAYMENTS-ZCREDIT-PILOT-001H-PROFILE-WIRING-001): the real, unchanged
 // candidate in the suite's scripted world. The three handler tests above are the positive control - the same world
 // does reach the candidate's commit, lookup and release routes - so these refusals are not explained by a null or

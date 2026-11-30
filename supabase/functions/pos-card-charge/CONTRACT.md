@@ -27,8 +27,13 @@ id and facts the same request's claim or adapter read returned.
   lifetime). Timeout, network loss, a duplicate refusal or any unreadable reply is UNKNOWN; nothing
   is retried.
 - `status`: the proof; the adapter read with the configuration maps, checked against the proof's
-  organization, restaurant and (for a cashier) device; for `sent` / `unknown` / `released` without
-  a resolution, one lookup by the stored key under the attempt's own frozen references. At most 90
+  organization, restaurant and (for a cashier) device. A still-`sent` attempt before its start
+  deadline (`start_deadline_passed = false` in the adapter read, database clock) answers its stored
+  envelope for every source and role, with no provider lookup, no finish, no stamp and no poll
+  count: its one commit may still be in flight, and only that commit's own reply concludes it
+  (DECISION D-070); a `sent` attempt without that boolean answers `unavailable` before any provider
+  request. For `unknown` / `released`, and for `sent` from its start deadline on, without a
+  resolution: one lookup by the stored key under the attempt's own frozen references. At most 90
   automatic (`source = 'auto'`) polls per attempt for a cashier; lookups of one attempt at least
   3 s apart for every source and role (database clock), inside that interval the stored envelope
   with no provider call and no write; an absent or unreadable stamp answers `unavailable`, and a stamp
