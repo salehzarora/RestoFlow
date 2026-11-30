@@ -233,6 +233,14 @@ Omitted on purpose: the `Tip` object (E1-27, S1 Tips (PinPad only), raw line 164
 Left in neither approval list: `"0"` and `"7"` (E2-13), so they stay UNKNOWN. Positive return codes are never a
 decline list (E2-14): a reply that carries only one stays UNKNOWN.
 
+*Note 2026-11-30 (**D-071**, [BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-PROVIDER-RECOVERY-SEMANTICS-001](BIZBOT_PAYMENTS_ZCREDIT_PILOT_001E_PROVIDER_RECOVERY_SEMANTICS_001_EXECUTION.md)):
+the candidate gains two code entries that are not rows of this matrix but the provider's confirmation of 2026-11-30 —
+`lookup_not_found_reply` (the whole not-found reply: `HasError` `true`, `ReturnCode` `-80`, `StatusCode` `0` and
+`CurrencyTypeCode` `0`, every other mapped member absent) and `preauthorization_incomplete_on_error` (`"900"`) — and
+the version `zcredit-ws-pinpad-candidate-2`. The four lists of the row above stay empty, and every row of the matrix
+stays as it is. The lookup reads both entries, so the change moves the recovery projection: an incompatible change
+under §8, with the guard's pins updated in the same change.*
+
 ## 7. Gates before the candidate can be wired
 
 ### 7.1 Q-049 and the key format

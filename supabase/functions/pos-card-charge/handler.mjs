@@ -226,9 +226,12 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, waitUntil 
     // that commit's own reply concludes it (SQL lets a commit reply finish only a still-sent row, so a lookup that
     // moved the row first would shut the commit's reply out). Inside that window the verified stored envelope is
     // the answer for every source and role: no provider lookup, no finish, no stamp, no poll count. The evidence
-    // is the adapter read's own boolean (database clock); a sent attempt without it fails closed before any
+    // is the adapter read's own boolean (database clock); an attempt without it fails closed before any
     // provider request. From the deadline on, the recovery lookup below is unchanged.
-    if (read.state === "sent") {
+    // DECISION D-071 (G3): the same hold covers a released attempt. SQL releases only a sent row before its
+    // deadline, while that row's one commit may still be open at the provider, and the provider takes no status
+    // query while a commit is in progress. The release itself, and recovery from the deadline on, are unchanged.
+    if (read.state === "sent" || read.state === "released") {
       if (typeof read.start_deadline_passed !== "boolean") return UNAVAILABLE;
       if (read.start_deadline_passed === false) return envelope;
     }
