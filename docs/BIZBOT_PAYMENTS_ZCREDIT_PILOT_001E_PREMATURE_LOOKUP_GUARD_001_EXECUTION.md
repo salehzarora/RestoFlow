@@ -120,7 +120,7 @@ of the base; the result is in §7).
 These rules are proven by the existing pgTAP suites of 001D and of the drop-evidence correction. This unit changes
 none of them and adds no SQL test.
 
-## 7. Results (local; the code and the tests are those of `1384230f`; the commit after it changes this packet only)
+## 7. Results (local; the code and the tests are those of `1384230f`; the commits after it change this packet only)
 
 The consoles, tools and result files behind this section are in the unit's review package, outside Git.
 
@@ -128,7 +128,7 @@ The consoles, tools and result files behind this section are in the unit's revie
 
 | Item | Value |
 |---|---|
-| Commits (local, no upstream; nothing is pushed) | `fb86554d76c1129b630da293db37fc50fe6b3c8c` — the documentation before code (**D-070**, the contract lines, §1 to §6 of this packet); `1384230f66d6df4178b97ed8b6298f2b6ac7208d` — the guard, `CONTRACT.md` and the tests; the commit that adds §7 to §9 — this packet only |
+| Commits (local, no upstream; nothing is pushed) | `fb86554d76c1129b630da293db37fc50fe6b3c8c` — the documentation before code (**D-070**, the contract lines, §1 to §6 of this packet); `1384230f66d6df4178b97ed8b6298f2b6ac7208d` — the guard, `CONTRACT.md` and the tests; `5105ba1e289a556519b741e5fcc348b922546ea8` — §7 to §9 of this packet; and the commit that adds the whole POS suite's run to §7.2 and §8 — this packet only |
 | `supabase/functions/pos-card-charge/` at `1384230f` | tree `0c542960c4327bb32354094efc2ca6b185831440`: the base's 37 files and the new test file |
 | `handler.mjs` | blob `95ca0a1db519d4191d043bff5a67b0c21e2620da` → `e89af436d0f979e3b38003270352e2cca5951af2`; 16 lines added and 4 removed: the head comment (one added clause, re-wrapped) and the guard block |
 | Scope | the changed paths are exactly §4's nine; inside the function folder only `handler.mjs`, `CONTRACT.md` and three files of `test/` differ from the base; nothing under `supabase/migrations`, `supabase/tests`, `supabase/config.toml`, `.github/` or an application folder changed |
@@ -149,6 +149,7 @@ Every run was started from the repository root in CI's form, with Node v22.14.0 
 | A focused mutation check of the guard, on a scratch export of `1384230f`: 18 mutants, each valid code, each run against the whole suite — no guard; the window test inverted; the window answering `unavailable`; the fail-closed line removed, answering the envelope, or reading the evidence as "not passed" or by truthiness; the recovery lookup removed; the guard widened to `unknown` and `released`; narrowed to automatic polls, to cashiers or to TEST attempts; moved after the poll cap, after the cadence, after the configuration check, or before the resolved and approved answers; the master flag gating `status`; `release` guarded too | 18 killed, each by at least one behaviour test (the source-order pin is never the only one); the suite is 205 of 205 again afterwards |
 | `dart test packages/data_remote` at `1384230f` (its static card test reads `handler.mjs`) | 177 tests, all passed |
 | `flutter test apps/pos/test/card_charge_transport_composition_test.dart` at `1384230f` (the POS test that loads the real handler) | 11 tests, all passed |
+| `flutter test apps/pos`, the whole POS app suite in CI's form, at `5105ba1e` (the same code and tests as `1384230f`) | 5743 passed, 27 skipped, none failed |
 | `bash tools/check_secrets.sh` and `bash tools/check_no_float_money.sh` at `1384230f` | exit 0 and exit 0 |
 
 No pin of the function's static guard (`test/static_guard.test.mjs`) or of the Dart static card test needed a change.
@@ -193,9 +194,9 @@ none of them fires on this branch's run.
   no card.
 - Linux CI: no CI run exists for this branch (nothing is pushed). CI runs the function's suite under Node 24; the local
   runs used Node v22.14.0 and one isolated Deno 2.9.8 run.
-- The other suites of the `validate` job — the POS app suite as a whole among them — and the `db-tests` job were not
-  run: the branch changes no Dart file and no SQL. From the POS suite, the one file that loads the real handler was
-  run.
+- The other suites of the `validate` job and the `db-tests` job were not run: the branch changes no Dart file and no
+  SQL. Of the Dart and Flutter suites, the two that read or load the handler were run whole: `packages/data_remote` and
+  the POS app suite (§7.2).
 - The Supabase Edge runtime: the handler ran under Node and under Deno, not inside the Edge runtime.
 - The provider's side. The end-to-end run's provider is a stand-in, and its lookup replies are made for the control.
   What the provider answers to a lookup of an attempt still in progress, or to a lookup after the deadline of an
