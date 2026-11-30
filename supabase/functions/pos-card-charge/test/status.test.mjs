@@ -1,7 +1,8 @@
 // `status` (API_CONTRACT section 4.55.5): the proof, the adapter read with the configuration maps,
 // one lookup by the STORED key under the attempt's FROZEN references for every provider-bound
-// state (sent, unknown, released), the outcome mapping, the poll cap and cadence, and the
-// recording-refused report (section 4.55.7).
+// state (sent from its start deadline on - DECISION D-070, test/premature_lookup_guard.test.mjs -
+// unknown and released), the outcome mapping, the poll cap and cadence, and the recording-refused
+// report (section 4.55.7).
 import "./no_network.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -54,9 +55,8 @@ test("context first (with the attempt id), then the adapter read with the maps a
   assertCleanProviderRequests(assert, w);
 });
 
-test("every provider-bound state is looked up once: sent (before and after its deadline), unknown and released", async () => {
-  for (const [state, extra] of [["sent", { start_deadline_passed: false }], ["sent", { start_deadline_passed: true }],
-    ["unknown", {}], ["released", {}]]) {
+test("every provider-bound state is looked up once - sent only from its start deadline on (D-070) - unknown and released", async () => {
+  for (const [state, extra] of [["sent", { start_deadline_passed: true }], ["unknown", {}], ["released", {}]]) {
     for (const source of ["auto", "operator"]) {
       const w = world({ rpc: scripted(state, "test", { card_attempt_adapter_read: adapterRead(state, "test", extra) }),
         provider: { lookup: { SynError: true, SynReturn: -102 } } });
@@ -69,6 +69,16 @@ test("every provider-bound state is looked up once: sent (before and after its d
       assert.equal(finishes[0].body.p_outcome, "pending");
       assert.equal(finishes[0].body.p_poll_source, source);
     }
+  }
+  // DECISION D-070 (this case looked the attempt up before): a still-sent attempt before its start deadline answers its
+  // stored envelope - no provider lookup and no finish, whatever the source.
+  for (const source of ["auto", "operator"]) {
+    const w = world({ rpc: scripted("sent", "test", { card_attempt_adapter_read: adapterRead("sent", "test",
+      { start_deadline_passed: false }) }), provider: { lookup: { SynError: true, SynReturn: -102 } } });
+    const out = await w.run(statusInput({ source }));
+    assert.deepEqual(out.body, envelope("sent"), source);
+    assert.deepEqual(w.calls.provider, [], source);
+    assert.equal(finishOf(w).length, 0, source);
   }
 });
 

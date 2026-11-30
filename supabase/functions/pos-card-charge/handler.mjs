@@ -4,10 +4,12 @@
 // Initiate and poll: `start` claims the attempt and sends ONE provider commit only for the request
 // whose claim inserted the fresh row (claim_created = true), answering within a short window -
 // never for the whole terminal interaction; `status` performs one bounded lookup by the stored
-// key; `release` is advisory; `free_order` is the manager's evidence-bound free. Every action
-// proves the caller first through the caller-scoped read-only context proof; only then does the
-// ledger module open the service-role client, bound to that proof's caller. No automatic retry,
-// no logging, nothing about the provider reaches the POS beyond the closed envelope.
+// key - none while a still-sent attempt's start deadline has not passed, when only the commit's own
+// reply concludes it (DECISION D-070); `release` is advisory; `free_order` is the manager's
+// evidence-bound free. Every action proves the caller first through the caller-scoped read-only
+// context proof; only then does the ledger module open the service-role client, bound to that
+// proof's caller. No automatic retry, no logging, nothing about the provider reaches the POS beyond
+// the closed envelope.
 import { allowlistedEnv, ENV_NAMES, masterFlagOn, platformBase, platformKey, providerConfiguration, sqlMaps }
   from "./lib/config.mjs";
 import { openLedger, serviceKeySource } from "./lib/ledger.mjs";
@@ -220,6 +222,16 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, waitUntil 
       try { return projected(await ledger.markRecordingResult(input, input.refusalCode)); } catch { return UNAVAILABLE; }
     }
     if (!LOOKUP_STATES.includes(read.state)) return envelope;
+    // DECISION D-070: until its start deadline a still-sent attempt may have its one commit in flight, and only
+    // that commit's own reply concludes it (SQL lets a commit reply finish only a still-sent row, so a lookup that
+    // moved the row first would shut the commit's reply out). Inside that window the verified stored envelope is
+    // the answer for every source and role: no provider lookup, no finish, no stamp, no poll count. The evidence
+    // is the adapter read's own boolean (database clock); a sent attempt without it fails closed before any
+    // provider request. From the deadline on, the recovery lookup below is unchanged.
+    if (read.state === "sent") {
+      if (typeof read.start_deadline_passed !== "boolean") return UNAVAILABLE;
+      if (read.start_deadline_passed === false) return envelope;
+    }
     const position = { attempt_id: envelope.attempt_id, attempt_state: envelope.state };
     if (input.source === "auto" && !MANAGER_ROLES.includes(proof.proven.role)) {
       const polls = integerText(read.auto_poll_count, 0, 2147483647);
