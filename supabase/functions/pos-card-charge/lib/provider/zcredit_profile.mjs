@@ -15,6 +15,10 @@
 // FACT row of the W1 matrix but the provider's own confirmation, relayed by the owner and accepted by the command room:
 // the exact not-found reply of a status lookup, and the pre-authorization status that the error flag true turns into an
 // incomplete PIN-pad attempt. The not-found and pending LISTS stay empty (Q-048 is only partly answered).
+//
+// DECISION D-072 (BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-COMPLETE-NOT-FOUND-REPLY-001) completes that not-found reply with the
+// provider's complete example: its TransactionSum member is absent or a JSON number zero, as the command room listed
+// the forms (0, 0.0 or 0.00). That zero is a sentinel of the one shape, never an amount, and it is never forwarded.
 
 /** Freeze a plain-data tree, so no importer can change the candidate. */
 const frozen = (value) => {
@@ -29,7 +33,7 @@ const frozen = (value) => {
 const credential = (name, secret) => ({ name, from: "credential", secret });
 
 export const ZCREDIT_PROFILE_CANDIDATE = frozen({
-  version: "zcredit-ws-pinpad-candidate-2", // BIZBOT-internal; pinned with the content by the deployment guard
+  version: "zcredit-ws-pinpad-candidate-3", // BIZBOT-internal; pinned with the content by the deployment guard
   routes: {
     commit: "/Transaction/CommitFullTransaction", // E1-04
     lookup: "/Transaction/GetTransactionStatusByTransactionUniqueIdForQuery", // E1-05
@@ -86,7 +90,9 @@ export const ZCREDIT_PROFILE_CANDIDATE = frozen({
     lookup_not_found: [], // none documented (E2-24, UNKNOWN; Q-048)
     lookup_pending: [], // none documented (E2-24, UNKNOWN; Q-048)
     // D-071 G1: the whole confirmed not-found reply; its currency token 0 is a sentinel of this one shape, never a currency.
-    lookup_not_found_reply: { error_flag: true, provider_return_code: "-80", provider_status_code: "0", provider_currency: "0" },
+    // D-072: the complete reply's amount member - absent, or one of these JSON number zeros; a sentinel, never an amount.
+    lookup_not_found_reply: { error_flag: true, provider_return_code: "-80", provider_status_code: "0", provider_currency: "0",
+      provider_amount: ["0", "0.0", "0.00"] },
     status_approved: ["1", "2"], // E2-18
     status_voided: ["3"], // E2-19
     status_refunded: ["4"], // E2-20

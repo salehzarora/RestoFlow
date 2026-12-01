@@ -46,7 +46,8 @@ const UNMAPPED_MEMBERS = ["ReturnMessage", "IsTelAuthAbilty", "ReferenceNumber",
 
 test("schema: the candidate passes the closed validator and is exactly the FACT-row profile of the packet", () => {
   assert.deepEqual(Object.keys(CANDIDATE), ["version", "routes", "request", "reply", "codes"]);
-  assert.equal(profile.version, "zcredit-ws-pinpad-candidate-2"); // -2: DECISION D-071 (PROVIDER-RECOVERY-SEMANTICS-001)
+  // -2: DECISION D-071 (PROVIDER-RECOVERY-SEMANTICS-001); -3: DECISION D-072 (COMPLETE-NOT-FOUND-REPLY-001)
+  assert.equal(profile.version, "zcredit-ws-pinpad-candidate-3");
   assert.deepEqual(clone(CANDIDATE.routes), { commit: "/Transaction/CommitFullTransaction", // E1-04
     lookup: "/Transaction/GetTransactionStatusByTransactionUniqueIdForQuery", // E1-05
     release: "/Transaction/ReleasePinpad" }); // E1-07
@@ -92,12 +93,14 @@ test("schema: the candidate passes the closed validator and is exactly the FACT-
     status_not_found: [], status_pending: [], // E2-23 (UNKNOWN)
     currency_request: { ILS: { integer: "1" } }, // E1-17, E5-01
     currency_reply: { 1: "ILS" }, // E2-27, E5-02
-    // DECISION D-071: the provider's confirmation, not a FACT row of the matrix.
-    lookup_not_found_reply: { error_flag: true, provider_return_code: "-80", provider_status_code: "0", provider_currency: "0" },
+    // DECISION D-071: the provider's confirmation, not a FACT row of the matrix; DECISION D-072: the complete reply's amount.
+    lookup_not_found_reply: { error_flag: true, provider_return_code: "-80", provider_status_code: "0", provider_currency: "0",
+      provider_amount: ["0", "0.0", "0.00"] },
     preauthorization_incomplete_on_error: ["900"],
   });
   assert.deepEqual({ ...profile.codes.notFoundReply }, { error_flag: true, provider_return_code: "-80", provider_status_code: "0",
-    provider_currency: "0" });
+    provider_currency: "0", provider_amount: ["0", "0.0", "0.00"] });
+  assert.ok(Object.isFrozen(profile.codes.notFoundReply.provider_amount), "the normalized zero tokens are frozen");
   assert.deepEqual([...profile.codes.incompleteOnError], ["900"]);
   assert.deepEqual([...secretNames(profile)].sort(), ["password", "terminal_number"], "member names of the credential record only");
 });
@@ -512,8 +515,8 @@ test("D-071 G1: every near miss of the not-found reply is classified as before -
     [{ StatusCode: "null" }, { outcome: "failed", fields: droppedOf("provider_currency") }],
     [{ CurrencyTypeCode: undefined }, ooc(base, {})],
     [{ CurrencyTypeCode: "null" }, ooc(base, {})],
-    // One more allowlisted member.
-    [{ TransactionSum: "0" }, ooc({ ...base, provider_amount: "0.00" })],
+    // One more allowlisted member. (DECISION D-072 moved TransactionSum 0, 0.0 and 0.00 out of this list: they are the
+    // complete reply, below; every other amount stays a near miss.)
     [{ TransactionSum: "12.34" }, ooc({ ...base, provider_amount: "12.34" })],
     [{ ApprovalType: '"1"' }, ooc({ ...base, approval_type: "1" })],
     [{ ApprovalType: '"2"' }, ooc({ ...base, approval_type: "2" })],
@@ -525,6 +528,62 @@ test("D-071 G1: every near miss of the not-found reply is classified as before -
       const text = notFoundWith(patch);
       assert.deepEqual(await reply("lookup", text, mode), expected, `${mode} ${text}`);
     }
+  }
+});
+
+// DECISION D-072 (BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-COMPLETE-NOT-FOUND-REPLY-001): the provider's COMPLETE not-found reply.
+// A SYNTHETIC rendering of the shape the provider's example of 1 December showed, made for these tests: the four members
+// of D-071, TransactionSum as a JSON number zero, ApprovalType null, and members outside the allowlist (never read).
+const COMPLETE_NOT_FOUND_TEXT = '{"HasError":true,"ReturnCode":-80,"ReturnMessage":"SYNTHETIC MESSAGE","ReferenceNumber":0,'
+  + '"TransactionSum":0.0,"CurrencyTypeCode":0,"StatusCode":0,"J":0,"ApprovalType":null,"ApprovalNumber":null,'
+  + '"SaveDate":"SYNTHETIC-DEFAULT-DATE"}';
+
+test("D-072: the complete not-found reply is not_found in both modes - the zero amount and currency are sentinels, never forwarded", async () => {
+  for (const mode of ["live", "test"]) {
+    assert.deepEqual(await reply("lookup", COMPLETE_NOT_FOUND_TEXT, mode), { outcome: "not_found", fields: NOT_FOUND_FIELDS }, mode);
+    // Every accepted form of the amount: absent (the absent rule), or exactly one of the three JSON number zeros.
+    for (const token of [undefined, "null", "0", "0.0", "0.00"]) {
+      assert.deepEqual(await reply("lookup", notFoundWith({ TransactionSum: token }), mode), { outcome: "not_found", fields: NOT_FOUND_FIELDS },
+        `${mode} TransactionSum ${token}`);
+    }
+  }
+});
+
+test("D-072: every other amount, and every contradiction beside a zero amount, is classified as before - never not_found", async () => {
+  const base = { error_flag: true, provider_return_code: -80, provider_status_code: "0" };
+  const ooc = (fields, dropped = droppedOf("provider_currency")) => ({ outcome: "anomaly", fields: { ...fields, ...OOC, ...dropped } });
+  const cases = [
+    // Another amount: a string, a negative zero, an exponent, a third fraction digit, a non-zero amount.
+    [{ TransactionSum: '"0.0"' }, ooc(base, droppedOf("provider_amount", "provider_currency"))],
+    [{ TransactionSum: '"0"' }, ooc(base, droppedOf("provider_amount", "provider_currency"))],
+    [{ TransactionSum: "-0" }, ooc(base, droppedOf("provider_amount", "provider_currency"))],
+    [{ TransactionSum: "-0.0" }, ooc(base, droppedOf("provider_amount", "provider_currency"))],
+    [{ TransactionSum: "0e0" }, ooc(base, droppedOf("provider_amount", "provider_currency"))],
+    [{ TransactionSum: "0.000" }, ooc(base, droppedOf("provider_amount", "provider_currency"))],
+    [{ TransactionSum: "0.01" }, ooc({ ...base, provider_amount: "0.01" })],
+    [{ TransactionSum: "8.0" }, ooc({ ...base, provider_amount: "8.00" })],
+    [{ TransactionSum: "true" }, ooc(base, droppedOf("provider_amount", "provider_currency"))],
+    // A zero amount beside a contradicting allowlisted member or another code.
+    [{ TransactionSum: "0.0", ApprovalType: '"1"' }, ooc({ ...base, approval_type: "1", provider_amount: "0.00" })],
+    [{ TransactionSum: "0.0", IsTelApprovalNeeded: "false" }, ooc({ ...base, phone_authorization: false, provider_amount: "0.00" })],
+    [{ TransactionSum: "0.0", TipAmount: "0" }, ooc({ ...base, provider_amount: "0.00", tip_amount: "0.00" })],
+    [{ TransactionSum: "0.0", ReturnCode: "-81" }, ooc({ ...base, provider_return_code: -81, provider_amount: "0.00" })],
+    [{ TransactionSum: "0.0", StatusCode: "1" }, ooc({ ...base, provider_status_code: "1", provider_amount: "0.00" })],
+    [{ TransactionSum: "0.0", HasError: "false" }, ooc({ ...base, error_flag: false, provider_amount: "0.00" })],
+    [{ TransactionSum: "0.0", CurrencyTypeCode: "1" }, ooc({ ...base, provider_amount: "0.00", provider_currency: "ILS" }, {})],
+  ];
+  for (const mode of ["live", "test"]) {
+    for (const [patch, expected] of cases) {
+      const text = notFoundWith(patch);
+      assert.deepEqual(await reply("lookup", text, mode), expected, `${mode} ${text}`);
+    }
+  }
+  // A zero amount or a zero currency anywhere else is no sentinel: a status-less reply that reports a transaction.
+  for (const mode of ["live", "test"]) {
+    assert.deepEqual(await reply("lookup", '{"HasError":true,"ReturnCode":-80,"TransactionSum":0.0}', mode),
+      { outcome: "anomaly", fields: { error_flag: true, provider_return_code: -80, provider_amount: "0.00", ...OOC } }, mode);
+    assert.deepEqual(await reply("lookup", '{"HasError":false,"ReturnCode":0,"StatusCode":1,"TransactionSum":8.0,"CurrencyTypeCode":0}', mode),
+      ooc({ error_flag: false, provider_return_code: 0, provider_status_code: "1", provider_amount: "8.00" }), mode);
   }
 });
 
@@ -750,8 +809,9 @@ test("handler: D-071 - the confirmed not-found reply and an incomplete attempt r
   const INCOMPLETE = '{"HasError":true,"ReturnCode":-50008,"StatusCode":900}';
   for (const [state, readExtra] of [["sent", { start_deadline_passed: true }], ["unknown", {}],
     ["released", { start_deadline_passed: true }]]) {
-    for (const [text, fields] of [[NOT_FOUND_TEXT, NOT_FOUND_FIELDS], [INCOMPLETE, { error_flag: true, provider_return_code: -50008,
-      provider_status_code: "900", provider_return_class: "error" }]]) {
+    // DECISION D-072: the complete not-found reply reaches the finish exactly as the four-member one - no amount, no currency.
+    for (const [text, fields] of [[NOT_FOUND_TEXT, NOT_FOUND_FIELDS], [COMPLETE_NOT_FOUND_TEXT, NOT_FOUND_FIELDS],
+      [INCOMPLETE, { error_flag: true, provider_return_code: -50008, provider_status_code: "900", provider_return_class: "error" }]]) {
       const w = candidate(state, readExtra, text);
       const out = await w.run(statusInput());
       assert.equal(out.status, 200, `${state} ${text}`);
@@ -868,10 +928,12 @@ const credentialMembers = (p) => [...new Set(["commit", "lookup", "release"].fla
   .filter((spec) => spec.from === "credential").map((spec) => spec.secret)))].sort();
 // DECISION D-071 moved all three digests and the version (candidate-1 pinned source dbf69edc..., whole f5e49075...,
 // recovery c2b40af9...): its two code entries are read by the lookup, an INCOMPATIBLE change under GATE below.
-const PINNED = Object.freeze({ version: "zcredit-ws-pinpad-candidate-2",
-  source: "fe14b5358a6ab1ffec9d7db41fccb1a77cdf25b1883baf00620452d98eb59bb0", // SHA-256 of the module's LF text
-  whole: "634992c71963a55944c9d68b84ab4b5921cf0520b93850d3c4add46bfcd43111",
-  recovery: "5d7f8986575d9e6541a3ebdad75f50f8ea9907e8438411274d83129045be0b61",
+// DECISION D-072 moved them again (candidate-2 pinned source fe14b535..., whole 634992c7..., recovery 5d7f8986...): the
+// not-found reply's amount tokens are read by the lookup, an INCOMPATIBLE change under GATE below.
+const PINNED = Object.freeze({ version: "zcredit-ws-pinpad-candidate-3",
+  source: "1e6cdacc66d42d8093a7bfc3c4dd17a8abf19e0cf7942dfbf5171019be6ce92b", // SHA-256 of the module's LF text
+  whole: "6a87878579b3a0d6ff485e64027d2465c717ffee30fc450f644a5d998ed59df9",
+  recovery: "a7a2e9a1d570f305c7f8b9156d1032df3e95b5d00a82fd59917ef4a5b52bbd4e",
   credentialMembers: Object.freeze(["password", "terminal_number"]) });
 const GATE = "packet section 8: an incompatible profile cannot replace the candidate while any attempt is sent, unknown or "
   + "released without a resolution";
@@ -888,7 +950,7 @@ test("carried W1 (section 8.1): the deployment / retention guard pins the candid
   assert.deepEqual(credentialMembers(CANDIDATE), PINNED.credentialMembers, `the credential members changed (${CONFIGURATION_ORDER})`);
   // Commit-only changes move the whole digest and keep the recovery projection: compatible with unresolved attempts.
   const compatible = [
-    (p) => { p.version = "zcredit-ws-pinpad-candidate-3"; },
+    (p) => { p.version = "zcredit-ws-pinpad-candidate-4"; },
     (p) => { p.routes.commit = "/Transaction/CommitFullTransactionNext"; },
     (p) => { p.request.commit.find((spec) => spec.name === "NumberOfPayments").value = { integer: "2" }; },
     (p) => { p.request.commit = p.request.commit.filter((spec) => spec.name !== "AuthNum"); },
@@ -935,6 +997,10 @@ test("carried W1 (section 8.1): the deployment / retention guard pins the candid
     (p) => { delete p.codes.lookup_not_found_reply; },
     (p) => { p.codes.preauthorization_incomplete_on_error = ["900", "901"]; },
     (p) => { delete p.codes.preauthorization_incomplete_on_error; },
+    // DECISION D-072: the not-found reply's amount tokens are read by the lookup too.
+    (p) => { p.codes.lookup_not_found_reply.provider_amount = ["0", "0.0"]; },
+    (p) => { p.codes.lookup_not_found_reply.provider_amount = ["0.0", "0", "0.00"]; }, // a reorder: the list is no set here
+    (p) => { delete p.codes.lookup_not_found_reply.provider_amount; },
   ];
   for (const [index, mutate] of incompatible.entries()) {
     const copy = clone(CANDIDATE);
@@ -980,10 +1046,11 @@ test("static: the module is plain data - no import, URL, host, value, long digit
   // them, with the whole source, for URL and host shapes, long or separated digit runs and PIN-pad identifiers, and the
   // deployment guard's source pin makes every comment edit a reviewed change.
   const literals = new Set([...code.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((match) => match[1]));
-  const expected = new Set(["zcredit-ws-pinpad-candidate-2", "terminal_number", "password", "credential", "const", "pinpad",
+  const expected = new Set(["zcredit-ws-pinpad-candidate-3", "terminal_number", "password", "credential", "const", "pinpad",
     "amount", "currency", "status_key", "duplicate_key", "PINPAD", "", "01", "1", "0", "3", "03", "5", "8", "2", "4", "6",
     "-88001", "-88002", "900", "901", "902", "903", "904", "ILS", "boolean", "number", "string", "object",
     "-80", // DECISION D-071: the return code of the confirmed not-found reply
+    "0.0", "0.00", // DECISION D-072: two of the complete not-found reply's amount zeros (the third, "0", is above)
     ...Object.values(CANDIDATE.routes), ...Object.keys(CANDIDATE.reply).map((key) => CANDIDATE.reply[key].name),
     ...["commit", "lookup", "release"].flatMap((op) => CANDIDATE.request[op].map((spec) => spec.name))]);
   assert.deepEqual([...literals].filter((literal) => !expected.has(literal)), [], "an unexpected string literal");

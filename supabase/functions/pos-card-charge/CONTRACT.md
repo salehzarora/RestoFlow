@@ -81,7 +81,12 @@ any field is read. A readable reply that is exactly the profile's confirmed not-
 (DECISION D-071: the error flag the JSON boolean `true`; the return code, status and currency
 members each exactly the profile's JSON number token; every other allowlisted member absent) is
 `not_found` with its readable codes and no dropped-field token: its currency token is a sentinel of
-that one shape, never a currency. Any near miss - another token, spelling or JSON type, an absent
+that one shape, never a currency. When the profile also names the amount member's zero tokens
+(DECISION D-072: a list drawn from exactly `0`, `0.0` and `0.00`; the candidate names all three, the
+provider's complete reply carrying `TransactionSum` `0.0`), the amount may be absent or exactly one of
+those JSON number tokens: a sentinel of the same shape, never an amount and never forwarded - the
+finish carries only the error flag, the return code, the status and the class `not_found`. A string, a
+negative zero, an exponent, another spelling or a non-zero amount is a near miss. Any near miss - another token, spelling or JSON type, an absent
 status or currency, one more allowlisted member - is read and classified as follows, its unreadable
 members dropped. In a readable reply, a present status that is unreadable, or readable but in none
 of the profile's status lists after the normalization (NFKC and the Space_Separator trim; no case is
