@@ -241,6 +241,13 @@ the version `zcredit-ws-pinpad-candidate-2`. The four lists of the row above sta
 stays as it is. The lookup reads both entries, so the change moves the recovery projection: an incompatible change
 under §8, with the guard's pins updated in the same change.*
 
+*Note 2026-12-01 (**D-072**, [BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-COMPLETE-NOT-FOUND-REPLY-001](BIZBOT_PAYMENTS_ZCREDIT_PILOT_001E_COMPLETE_NOT_FOUND_REPLY_001_EXECUTION.md)):
+the not-found reply gains one optional member, `provider_amount` `["0", "0.0", "0.00"]` — the provider's complete
+example of 2026-12-01 carries `TransactionSum` `0.0`, and the command room listed the three JSON number zeros — and the
+version becomes `zcredit-ws-pinpad-candidate-3`. The amount stays absent-or-zero inside that one shape only; every row
+of the matrix stays as it is. The lookup reads the entry, so the change moves the recovery projection again: an
+incompatible change under §8, with the guard's pins updated in the same change.*
+
 ## 7. Gates before the candidate can be wired
 
 ### 7.1 Q-049 and the key format
