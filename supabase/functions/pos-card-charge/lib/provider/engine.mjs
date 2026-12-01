@@ -23,7 +23,9 @@
 // (DECISION D-064); SQL keeps its strict lexeme rule. A lookup reply that is exactly the profile's
 // confirmed not-found reply, and a listed pre-authorization status read with the error flag true and
 // nothing that reports an authorization, conclude nothing and leave the attempt to SQL's not_found
-// rule (DECISION D-071); every other reply is classified as before.
+// rule (DECISION D-071); the not-found reply may carry the amount member as a JSON number zero the
+// profile names for it, a sentinel that is never forwarded (DECISION D-072); every other reply is
+// classified as before.
 import { JsonNumber, isObject, stringifyJson } from "../json.mjs";
 import { postJson } from "../http.mjs";
 import { amountToken, canonicalInboundMoney, minorFromLexeme } from "../money.mjs";
@@ -83,10 +85,20 @@ const STATUS_LISTS = ["status_approved", "status_voided", "status_refunded", "st
 //                                          code, the status and the currency member with exactly these tokens, and
 //                                          no other allowlisted member. Its currency token is a not-found sentinel in
 //                                          that one shape only: never a currency, never a status or return-code entry.
+//                                          DECISION D-072: it may also name the amount member's zero tokens (a list
+//                                          drawn from exactly 0, 0.0 and 0.00): the amount is then absent or exactly
+//                                          one of them, a sentinel of that one shape too - never an amount, never
+//                                          forwarded.
 //   preauthorization_incomplete_on_error   pre-authorization statuses that, read with the error flag exactly true and
 //                                          nothing that reports an authorization, mean an incomplete PIN-pad attempt.
 const OPTIONAL_CODES = ["lookup_not_found_reply", "preauthorization_incomplete_on_error"];
 const NOT_FOUND_REPLY_KEYS = ["error_flag", "provider_return_code", "provider_status_code", "provider_currency"];
+// DECISION D-072: the not-found reply's one optional member, and the only zero tokens it may name (the canonical JSON
+// numeric zeros: no sign, no exponent, at most two fraction digits).
+const NOT_FOUND_REPLY_OPTIONAL_KEYS = ["provider_amount"];
+const ZERO_AMOUNT_TOKENS = Object.freeze(["0", "0.0", "0.00"]);
+// What a not_found finish of the not-found reply carries: its readable codes, never a sentinel.
+const NOT_FOUND_REPLY_FORWARDED = ["error_flag", "provider_return_code", "provider_status_code"];
 // A canonical integer token as a JSON number writes it: no sign on zero, no leading zero, no fraction or exponent.
 const INTEGER_TOKEN = /^(?:0|-?[1-9][0-9]{0,15})$/;
 // The status-less lookup fields whose failure still reports a transaction (or an unreadable result).
@@ -239,11 +251,13 @@ export function validateProfile(profile) {
  * mapped and accept the documented JSON type of its token (a boolean flag, number tokens otherwise); the error flag is
  * true; the three tokens are canonical integers; and the reply can mean nothing else: its return code is in no return
  * list, its status in no status list, and its currency token is no mapped currency (a sentinel, never a currency).
+ * DECISION D-072: it may also name the amount member's accepted zero tokens - a non-empty, duplicate-free list drawn
+ * from exactly "0", "0.0" and "0.00", for an amount member that accepts a JSON number - and nothing else.
  */
 function notFoundReplyOf(codes, lists, currencyReply, replyMap) {
   if (!Object.hasOwn(codes, "lookup_not_found_reply")) return null;
   const sign = codes.lookup_not_found_reply;
-  if (!exactKeys(sign, NOT_FOUND_REPLY_KEYS) || sign.error_flag !== true
+  if (!exactKeys(sign, NOT_FOUND_REPLY_KEYS, NOT_FOUND_REPLY_OPTIONAL_KEYS) || sign.error_flag !== true
     || ["provider_return_code", "provider_status_code", "provider_currency"].some((key) => typeof sign[key] !== "string"
       || !INTEGER_TOKEN.test(sign[key]))
     || !RETURN_CODE.test(sign.provider_return_code)) throw new ProfileError("codes.lookup_not_found_reply");
@@ -253,8 +267,16 @@ function notFoundReplyOf(codes, lists, currencyReply, replyMap) {
   const accepts = (key, type) => !!replyMap[key] && replyMap[key].accept.includes(type);
   if (!accepts("error_flag", "boolean") || !accepts("provider_return_code", "number") || !accepts("provider_status_code", "number")
     || !accepts("provider_currency", "number")) throw new ProfileError("codes.lookup_not_found_reply");
-  return Object.freeze({ error_flag: true, provider_return_code: sign.provider_return_code,
-    provider_status_code: sign.provider_status_code, provider_currency: sign.provider_currency });
+  const out = { error_flag: true, provider_return_code: sign.provider_return_code,
+    provider_status_code: sign.provider_status_code, provider_currency: sign.provider_currency };
+  if (Object.hasOwn(sign, "provider_amount")) { // DECISION D-072
+    const tokens = sign.provider_amount;
+    if (!Array.isArray(tokens) || tokens.length < 1 || new Set(tokens).size !== tokens.length
+      || !tokens.every((token) => typeof token === "string" && ZERO_AMOUNT_TOKENS.includes(token))
+      || !accepts("provider_amount", "number")) throw new ProfileError("codes.lookup_not_found_reply");
+    out.provider_amount = Object.freeze([...tokens]);
+  }
+  return Object.freeze(out);
 }
 
 /** DECISION D-071 (G2): the listed pre-authorization statuses that the error flag true turns into an incomplete attempt. */
@@ -497,7 +519,9 @@ function incompleteAttempt(codes, status, values, returnCode) {
  * names - with every other allowlisted member this mode reads absent (no member, JSON null or blank text, the absent
  * rule of D-058 point 10). Members outside the allowlist are never read, as in extractReply. Nothing else qualifies: not
  * a string token, not another spelling of the number, not an absent status, not one more allowlisted member. A profile
- * that names no not-found reply has none.
+ * that names no not-found reply has none. DECISION D-072: when the profile names the amount member's zero tokens, the
+ * amount is absent (the same absent rule) or exactly one of those JSON number tokens - never a string, a negative
+ * zero, an exponent, another spelling or a non-zero amount.
  */
 export function isNotFoundReply(profile, reply, { mode }) {
   const sign = profile.codes.notFoundReply;
@@ -506,11 +530,14 @@ export function isNotFoundReply(profile, reply, { mode }) {
     if (mode === "test" && REPLY_KEYS[key].testDiscard) continue; // discarded unread (D-057 point 8)
     const { name } = profile.reply[key];
     const raw = Object.hasOwn(reply, name) ? reply[name] : undefined;
+    const absent = raw === undefined || raw === null || (typeof raw === "string" && textAbsent(raw));
     if (key === "error_flag") {
       if (raw !== true) return false;
+    } else if (key === "provider_amount" && Object.hasOwn(sign, key)) { // DECISION D-072
+      if (!absent && !(raw instanceof JsonNumber && sign.provider_amount.includes(raw.text))) return false;
     } else if (Object.hasOwn(sign, key)) {
       if (!(raw instanceof JsonNumber) || raw.text !== sign[key]) return false;
-    } else if (raw !== undefined && raw !== null && !(typeof raw === "string" && textAbsent(raw))) {
+    } else if (!absent) {
       return false;
     }
   }
@@ -521,13 +548,16 @@ export function isNotFoundReply(profile, reply, { mode }) {
  * The outcome of one readable lookup reply (a 2xx JSON object; API_CONTRACT section 4.55.5). The profile's exact
  * not-found reply (DECISION D-071 G1) is not_found, carrying the readable codes and no dropped-field evidence: its
  * currency token is the not-found sentinel of that one shape, never a currency, so it is neither forwarded nor
- * recorded as a dropped field. Every other reply, a near miss included, is classified by classifyLookup with its
- * dropped-field evidence, exactly as before.
+ * recorded as a dropped field; its zero amount (DECISION D-072) is a sentinel of the same shape, never forwarded
+ * either. Every other reply, a near miss included, is classified by classifyLookup with its dropped-field evidence,
+ * exactly as before.
  */
 export function lookupOutcome(profile, reply, ctx) {
   const read = extractReply(profile, reply, ctx);
   if (isNotFoundReply(profile, reply, ctx) && read.failures.length === 1 && read.failures[0].field === "provider_currency") {
-    return { outcome: "not_found", fields: providerFields(read.values, { provider_return_class: "not_found" }) };
+    const codes = Object.create(null);
+    for (const key of NOT_FOUND_REPLY_FORWARDED) if (Object.hasOwn(read.values, key)) codes[key] = read.values[key];
+    return { outcome: "not_found", fields: providerFields(codes, { provider_return_class: "not_found" }) };
   }
   return withDropped(classifyLookup(profile, read), read.failures);
 }
