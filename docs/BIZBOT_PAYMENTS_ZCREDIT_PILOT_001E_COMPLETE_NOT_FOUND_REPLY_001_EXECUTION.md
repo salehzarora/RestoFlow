@@ -66,3 +66,48 @@ pins of the candidate at that commit: version `zcredit-ws-pinpad-candidate-2`, s
   change and not the fixture.
 - Literal expectations only: no test takes the engine's own reader or classifier as its oracle; the differential test
   compares two profiles through the same engine and is anchored by literal cases.
+
+## 6. Results (local; the code and the tests are those of `ea6776e3`; the commit after it changes this packet only)
+
+### 6.1 Commits and source identity
+
+| Commit | What |
+|---|---|
+| `5df3d4d9435b8beae6a8d8ef2ebd4c5771cd3c89` | docs first: D-072, API_CONTRACT §4.55.5, Q-048, the W1 packet note, this packet §1-5 |
+| `ea6776e3bafbe051820fd2c7d654abf53c31d4f2` | the engine, the profile, CONTRACT.md and the tests |
+
+| Path | `0caf0a33` | `ea6776e3` |
+|---|---|---|
+| function tree `supabase/functions/pos-card-charge` | `d63e0b7a3fd82223b31104b06d11bf264cf9ec6b` | `dde85746b3f93221f5c841fb8cd0b14fd5baf39e` |
+| `lib/provider/engine.mjs` | `9b7bbbe069d4f4ec51bd79b607054f13603262f4` | `4abebf216b0703b31b87d5cac567132c21bccc39` |
+| `lib/provider/zcredit_profile.mjs` | `009101038d55f0faffc3d17fe530b2eb03c0ead2` | `d0e9ed5a06a62e688e98da5aab9f4402488dff66` |
+| `test/zcredit_profile.test.mjs` | `248d0d57177b06894c76f93e40013c50172a9d70` | `556a1d8824c88abb65700376629014c0b72055d0` |
+| `test/complete_not_found_reply.test.mjs` | (none) | `7c027647968cb810e7da813c1279929d17348e7f` |
+
+The deployment guard's new pins of the candidate: version `zcredit-ws-pinpad-candidate-3`, source
+`1e6cdacc66d42d8093a7bfc3c4dd17a8abf19e0cf7942dfbf5171019be6ce92b`, whole
+`6a87878579b3a0d6ff485e64027d2465c717ffee30fc450f644a5d998ed59df9`, recovery
+`a7a2e9a1d570f305c7f8b9156d1032df3e95b5d00a82fd59917ef4a5b52bbd4e` (the recovery projection moved: an incompatible
+change under the W1 packet §8). The same helpers as the test, run on the module of `0caf0a33`, give back its pins
+exactly.
+
+### 6.2 Suites
+
+- CI's form (`node --test supabase/functions/pos-card-charge/test/*.test.mjs` from the root of a line-feed export of
+  `ea6776e3` holding `supabase/` and `.github/`): **237 of 237 pass** (Node 22.14.0). At `0caf0a33`: 228 of 228.
+- RED (the same export with the engine and the profile of `0caf0a33`): 6 of 231 fail - the new test file (its D-072
+  profile is refused by the old validator, so it cannot load), the candidate's literal profile, the complete reply's
+  acceptance, the handler's complete-reply case, the guard's pins and the module's literal allowlist. The near-miss
+  tests pass there too, as they must: they prove "as before".
+
+## 7. NOT VALIDATED here
+
+- The function under the Deno runtime of the platform and its bundle (the deployment's own checks do that).
+- A real provider reply: every reply in the tests is synthetic.
+- The hosted deployment, the identity baseline after it, and any physical TEST.
+
+## 8. Remaining gates (none is approved by this record)
+
+The owner's explicit approvals, each on its own: the push and the pull request; the merge after CI; the one function
+deployment (payments OFF, the retention gate, both historical TEST attempts preserved, the deployed artifact as the
+rollback target), after which the TEST identity baseline is established anew.
