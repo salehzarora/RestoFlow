@@ -135,14 +135,14 @@ test('AR/HE/EN rejected status exposes only the decoded public field through esc
   assert.match(read('ui/storefront/request/liveRequest.module.css'), /\.customerReason\s*\{\s*overflow-wrap:\s*anywhere;/);
 });
 
-test('live checkout uses memory carts and private status; no demo gateway or destructive note sanitization enters its flow', () => {
+test('live checkout isolates cart and status storage from its screens and preserves kitchen notes', () => {
   const live = read('ui/storefront/checkout/LiveFlowBody.tsx');
   const review = read('ui/storefront/checkout/LiveReviewScreen.tsx');
   const status = read('ui/storefront/request/LiveRequestRuntime.tsx');
   for (const source of [live, review, status]) for (const banned of ['fixtureGateway', 'request-fixture', 'withFlowScenario', 'Math.random', 'localStorage', 'sessionStorage', 'console.']) assert.ok(!source.includes(banned), banned);
   assert.ok(read('ui/storefront/StorefrontRuntime.tsx').includes("groups, source === 'fixture')"));
-  assert.ok(read('cart/useCart.ts').includes('persist ? loadCart'));
-  assert.ok(read('cart/useCart.ts').includes('if (!persist) clearPersistedCart(slug)'));
+  assert.ok(read('cart/useCart.ts').includes('const stored = loadCart(slug, menuVersion)'));
+  assert.ok(read('cart/useCart.ts').includes('clearPersistedCart(slug)'));
   assert.ok(read('ui/storefront/product/ProductSheet.tsx').includes('note: live ? note : sanitizeText'));
   assert.ok(live.includes('controller?.getSnapshot()'), 'recovery guard must read the effect-started controller before redirecting');
   assert.ok(!status.includes('snapshot.displayCode') && !status.includes('timelineFor') && !status.includes('CancelSheet'));

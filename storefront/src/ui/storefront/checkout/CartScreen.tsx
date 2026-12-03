@@ -184,6 +184,7 @@ export function CartScreen({
   onCheckout,
   checkoutBlock,
   estimateCopy,
+  draftCopy,
 }: {
   m: StorefrontMessages;
   cart: CartApi;
@@ -201,6 +202,7 @@ export function CartScreen({
   onCheckout: () => void;
   checkoutBlock?: string | null;
   estimateCopy?: string;
+  draftCopy?: { restored: string; adjusted: string };
 }) {
   const [announcement, setAnnouncement] = useState('');
   const navigationHref = cartNavigationHref(menuHref, usePathname());
@@ -228,10 +230,15 @@ export function CartScreen({
   );
 
   return (
-    <div className={`${s.screen} ${motion === 'calm' ? '' : s.motionFull}`} data-sf-screen="cart">
+    <div className={`${s.screen} ${draftCopy ? s.liveCart : ''} ${motion === 'calm' ? '' : s.motionFull}`} data-sf-screen="cart">
       <CartHeader m={m} backHref={navigationHref} count={cart.summary.itemCount} />
 
       <div className={s.body}>
+        {cart.draftNotice && draftCopy ? (
+          <p className={s.draftNotice} role="status" data-sf-cart-draft={cart.draftNotice}>
+            {draftCopy[cart.draftNotice]}
+          </p>
+        ) : null}
         {/* STOREFRONT-READ-001: the browse-only notice, the one new string family
             (owner decision D5). Informational, no action - the lines below stay. */}
         {state === 'open' && orderingEnabled ? null : (

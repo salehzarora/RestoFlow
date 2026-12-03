@@ -1,21 +1,21 @@
 'use client';
 
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
-import type { CartState } from '@/source/types';
+import type { LiveCartDraft } from './liveCartDraft';
 
 interface MemoryCart {
-  get: (slug: string, menuVersion: string) => CartState | null;
-  set: (cart: CartState) => void;
+  get: (slug: string) => LiveCartDraft | null;
+  set: (draft: LiveCartDraft) => void;
 }
 const CartMemory = createContext<MemoryCart | null>(null);
 
-/** Live item details, modifier selections and notes live only in this layout. */
+/** A live in-tab fallback also keeps soft navigation usable when storage is refused. */
 export function CartMemoryProvider({ slug, children }: { slug: string; children: ReactNode }) {
-  const held = useRef<CartState | null>(null);
-  if (held.current?.slug !== slug) held.current = null;
+  const held = useRef<LiveCartDraft | null>(null);
+  if (held.current?.cart.slug !== slug) held.current = null;
   const api = useMemo<MemoryCart>(() => ({
-    get: (owner, version) => held.current?.slug === owner && held.current.menuVersion === version ? held.current : null,
-    set: (cart) => { if (cart.slug === slug) held.current = cart; },
+    get: owner => held.current?.cart.slug === owner ? held.current : null,
+    set: draft => { if (draft.cart.slug === slug) held.current = draft; },
   }), [slug]);
   return <CartMemory.Provider value={api}>{children}</CartMemory.Provider>;
 }

@@ -213,3 +213,8 @@
   .lineBody{grid-template-columns:max-content minmax(0, 1fr);}
   .lineActions{grid-column:1 / -1;grid-row:5;}
 }
+
+/* Make customized copies of the same live item distinguishable at a glance. */
+.liveCart .lineMods{font-size:13px;color:var(--tx);line-height:1.55;}
+.liveCart .lineNote{display:flex;gap:6px;align-items:baseline;font-size:13px;line-height:1.55;padding-inline-start:8px;border-inline-start:2px solid var(--acct);color:var(--tx2);white-space:pre-wrap;}
+.draftNotice{margin:0 0 12px;padding:10px 12px;border:1px solid var(--hair2);border-radius:10px;color:var(--tx);font-size:14px;}
