@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { SYNTH_IDS } from '../support/envelope.mjs';
+import type { ReviewedQuote } from '../../src/orders/contract';
 import { orderMessages } from '../../src/i18n/orders';
 import { storefrontMessages } from '../../src/i18n/storefront';
 
@@ -27,7 +28,7 @@ const ORDER_NOTE = 'Synthetic pickup note ملاحظة הערה';
 const TOTALS = { currency_code: 'ILS', subtotal_minor: 12345, tax_total_minor: 2222, grand_total_minor: 14567 };
 const PUBLIC_REASONS = { ar: 'الصنف غير متوفر <img src=x onerror="alert(1)">', he: 'הפריט אזל <img src=x onerror="alert(1)">', en: 'Item unavailable <img src=x onerror="alert(1)">' };
 type State = 'pending' | 'accepted' | 'rejected' | 'expired';
-type RequestBody = { action: 'submit' | 'status'; slug: string; request_id: string; status_token: string; order?: { order_type: string; customer: { name: string; phone: string }; items: { menu_item_id: string; quantity: number; modifiers: { modifier_option_id: string; quantity: number }[]; notes?: string }[]; notes: string } };
+type RequestBody = { reviewed_quote?: ReviewedQuote; action: 'submit' | 'status'; slug: string; request_id: string; status_token: string; order?: { order_type: string; customer: { name: string; phone: string }; items: { menu_item_id: string; quantity: number; modifiers: { modifier_option_id: string; quantity: number }[]; notes?: string }[]; notes: string } };
 type Entry = { body: RequestBody; state: State; expires: string; customerReason?: string };
 type JsAsset = { path: string; rawBytes: number; brotliBytes: number };
 const jsSizes = new Map<string, JsAsset>();
@@ -73,7 +74,7 @@ function root(locale: string) { return locale === 'ar' ? '' : `/${locale}`; }
 function routeFor(locale: string, slug: string, leaf: string) { return `${root(locale)}/s/${slug}/${leaf}`; }
 
 /** No raw capability is emitted to evidence files or user-visible diagnostics. */
-async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal' | 'lost-commit' | 'missing' | 'unavailable' = 'normal') {
+async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal' | 'lost-commit' | 'missing' | 'unavailable' | 'price-change' = 'normal') {
   const ledger = new Map<string, Entry>();
   const submissions: RequestBody[] = [];
   const actions: { action: string; slug: string; requestId: string }[] = [];
@@ -93,7 +94,7 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     const headers = request.headers();
     expect(headers.authorization).toBeUndefined(); expect(headers.apikey).toBeUndefined(); expect(headers.cookie).toBeUndefined(); expect(headers.referer).toBeUndefined();
     const body = request.postDataJSON() as RequestBody;
-    expect(Object.keys(body).sort()).toEqual((body.action === 'submit' ? ['action', 'slug', 'request_id', 'status_token', 'order'] : ['action', 'slug', 'request_id', 'status_token']).sort());
+    expect(Object.keys(body).sort()).toEqual((body.action === 'submit' ? ['action', 'slug', 'request_id', 'status_token', 'order', 'reviewed_quote'] : ['action', 'slug', 'request_id', 'status_token']).sort());
     expect(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug)).toBe(true);
     expect(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body.request_id)).toBe(true);
     expect(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(body.status_token)).toBe(true);
@@ -101,6 +102,14 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     const key = `${body.slug}:${body.request_id}`;
     if (body.action === 'submit') {
       writes++; submissions.push(body);
+      if (mode === 'price-change' && writes === 1) {
+        const shown = body.reviewed_quote!;
+        const quote = { ...shown, lines: shown.lines.map((line) => ({
+          ...line, base_minor: line.base_minor + 200, option_minor: [line.option_minor[0], line.option_minor[1] - 100],
+        })) };
+        await route.fulfill({ status: 409, headers: cors, body: JSON.stringify({ ok: false, error: 'price_changed', request_id: body.request_id, quote }) });
+        return;
+      }
       if ((mode === 'missing' || mode === 'unavailable') && writes === 1) { await route.abort('failed'); return; }
       if (!ledger.has(key)) ledger.set(key, { body, state: 'pending', expires: new Date(Date.now() + 900_000).toISOString() });
       if (mode === 'lost-commit' && writes === 1) { await route.abort('failed'); return; }
@@ -347,6 +356,36 @@ for (const locale of ['ar', 'he', 'en'] as const) {
     });
   }
 }
+
+test('price consent shows offsetting changes on mobile and waits for explicit approval', async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const edge = await offlineEdge(context, page, 'price-change');
+  await page.goto(routeFor('ar', 'sf-browser-price-consent', 'menu'));
+  await addLine(page, ITEM_NOTES[0], 2, 2);
+  await page.locator('[data-sf-dock-cta="cart"]').click();
+  await page.locator('[data-sf-cta="cart-checkout"]').click();
+  await page.locator('[data-sf-field="fullName"]').fill(NAME);
+  await page.locator('[data-sf-field="phone"]').fill(LOCAL_PHONE);
+  await page.locator('[data-sf-cta="to-review"]').click();
+  const send = page.locator('[data-sf-cta="send"]');
+  await send.click();
+  const panel = page.locator('[data-sf-price-change]');
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole('heading')).toBeFocused();
+  await expect(panel.getByRole('row').filter({ hasText: orderMessages('ar').extraPrice })).toContainText('₪6');
+  await expect(panel.getByRole('row').filter({ hasText: orderMessages('ar').extraPrice })).toContainText('₪5');
+  await expect(panel.getByRole('button', { name: orderMessages('ar').editCart })).toBeVisible();
+  await expect(send).toContainText(orderMessages('ar').confirmPrice);
+  await assertPage(page, 'ar');
+  await picture(page, 'ar-390-price-consent.png');
+  expect(edge.ledger.size).toBe(0); expect(edge.writes).toBe(1);
+  await send.click();
+  await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
+  expect(edge.ledger.size).toBe(1); expect(edge.writes).toBe(2);
+  expect(edge.submissions[1].reviewed_quote!.lines[0].base_minor).toBe(edge.submissions[0].reviewed_quote!.lines[0].base_minor + 200);
+  expect(edge.submissions[1].reviewed_quote!.grand_total_minor).toBe(edge.submissions[0].reviewed_quote!.grand_total_minor);
+  expect(edge.remote).toEqual([]); expect(edge.pageErrors).toEqual([]);
+});
 
 test('older rejected response without public reason remains usable and recovers without a new submission', async ({ page, context }) => {
   const edge = await offlineEdge(context, page); const slug = 'sf-browser-private-reason';

@@ -1,7 +1,8 @@
 import { MAX_BODY_BYTES, WEB_ORDER_ENDPOINT, WEB_ORDER_ORIGIN } from './contract';
-import type { OrderIdentity, OrderOutcome, OrderTransport, WebOrder, WebOrderErrorCode, WebOrderResult, WebOrderStatus } from './contract';
+import type { OrderIdentity, OrderOutcome, OrderTransport, ReviewedQuote, WebOrder, WebOrderErrorCode, WebOrderResult, WebOrderStatus } from './contract';
 import { parseOrderJson } from './json';
 import { exactObject, invalid, normalizeWebOrder, validateIdentity } from './validation';
+import { reviewedQuote } from './priceConsent';
 import { decodeAcceptanceEta } from './acceptanceEta';
 
 export const ORDER_RESPONSE_VERSION_HEADER = 'X-BIZBOT-Order-Response-Version';
@@ -96,10 +97,16 @@ export interface OrderTransportOptions {
 export function createOrderTransport({ origin, fetchImpl = globalThis.fetch, timeoutMs = 12_000 }: OrderTransportOptions): OrderTransport {
   validateOrderOrigin(origin);
   if (typeof fetchImpl !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) throw new OrderConfigurationError();
-  const send = async (action: 'submit' | 'status', supplied: OrderIdentity, order?: WebOrder): Promise<OrderOutcome> => {
+  const send = async (action: 'submit' | 'status', supplied: OrderIdentity, order?: WebOrder, reviewed?: ReviewedQuote): Promise<OrderOutcome> => {
     const identity = validateIdentity(supplied);
-    const body = JSON.stringify({ action, ...identity, ...(action === 'submit' ? { order: normalizeWebOrder(order) } : {}) });
-    if (new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES) invalid();
+    const normalized = action === 'submit' ? normalizeWebOrder(order) : undefined;
+    const guard = normalized && reviewed !== undefined ? reviewedQuote(reviewed, normalized) : undefined;
+    const envelope = { action, ...identity, ...(normalized ? { order: normalized } : {}) };
+    const base = JSON.stringify(envelope);
+    if (new TextEncoder().encode(base).byteLength > MAX_BODY_BYTES) invalid();
+    const body = guard ? JSON.stringify({ ...envelope, reviewed_quote: guard }) : base;
+    const contentType = guard && new TextEncoder().encode(body).byteLength > MAX_BODY_BYTES
+      ? 'application/vnd.bizbot.reviewed-order+json' : 'application/json';
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<never>((_, reject) => {
@@ -109,18 +116,26 @@ export function createOrderTransport({ origin, fetchImpl = globalThis.fetch, tim
       return await Promise.race([
         (async () => {
           const response = await fetchImpl(WEB_ORDER_ENDPOINT, {
-            method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(action === 'status' ? { [ORDER_RESPONSE_VERSION_HEADER]: '2' } : {}) },
+            method: 'POST', headers: { 'Content-Type': contentType, Accept: 'application/json', ...(action === 'status' ? { [ORDER_RESPONSE_VERSION_HEADER]: '2' } : {}) },
             body, credentials: 'omit', cache: 'no-store', redirect: 'error',
             referrerPolicy: 'no-referrer', mode: 'cors', signal: controller.signal,
           });
           // Never mask a missing/unsupported deployment by falling back to v1.
           if (action === 'status' && response.headers.get(ORDER_RESPONSE_VERSION_HEADER) !== '2') invalid();
-          return decodeOrderResponse(await responseJson(response), response.status, identity, action, action === 'status' ? '2' : 'legacy');
+          const payload = await responseJson(response);
+          if (guard && normalized && response.status === 409 && payload && typeof payload === 'object' && 'error' in payload && payload.error === 'price_changed') {
+            const changed = exactObject(payload, ['ok', 'error', 'request_id', 'quote']);
+            if (changed.ok !== false || changed.request_id !== identity.request_id) invalid();
+            const quote = reviewedQuote(changed.quote, normalized);
+            if (quote.profile_version !== guard.profile_version) invalid();
+            return { kind: 'price_changed' as const, quote };
+          }
+          return decodeOrderResponse(payload, response.status, identity, action, action === 'status' ? '2' : 'legacy');
         })(), deadline,
       ]);
     } catch {
       return action === 'submit' ? { kind: 'unknown', error: 'submission_outcome_unknown' } : { kind: 'unavailable', error: 'status_unavailable' };
     } finally { clearTimeout(timer); }
   };
-  return Object.freeze({ submit: (identity: OrderIdentity, order: WebOrder) => send('submit', identity, order), status: (identity: OrderIdentity) => send('status', identity) });
+  return Object.freeze({ submit: (identity: OrderIdentity, order: WebOrder, reviewed?: ReviewedQuote) => send('submit', identity, order, reviewed), status: (identity: OrderIdentity) => send('status', identity) });
 }

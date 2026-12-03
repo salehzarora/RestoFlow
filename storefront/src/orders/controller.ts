@@ -1,6 +1,7 @@
-import type { OrderController, OrderIdentity, OrderOutcome, OrderSnapshot, OrderTransport, RecoveryRecord, RecoveryStorage, WebOrder, WebOrderErrorCode } from './contract';
+import type { OrderController, OrderIdentity, OrderOutcome, OrderSnapshot, OrderTransport, RecoveryRecord, RecoveryStorage, ReviewedQuote, WebOrder, WebOrderErrorCode } from './contract';
 import { createOrderIdentity, OrderIdentityError } from './identity';
 import { browserRecoveryStorage, clearRecovery, readRecovery, saveRecovery } from './recovery';
+import { reviewedQuote } from './priceConsent';
 import { createOrderTransport } from './transport';
 import { isCanonicalSlug, normalizeWebOrder, invalid } from './validation';
 
@@ -29,6 +30,10 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
   const storage = () => options.storage === undefined ? browserRecoveryStorage() : options.storage;
   let record: RecoveryRecord | null = null;
   let original: WebOrder | null = null;
+  let originalQuote: ReviewedQuote | undefined;
+  let displayed: ReviewedQuote | undefined;
+  let change: { order: WebOrder; displayed: ReviewedQuote; previous: ReviewedQuote; current: ReviewedQuote } | null = null;
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
   let inFlight: Promise<OrderSnapshot> | null = null;
   let snapshot: OrderSnapshot = Object.freeze({ phase: 'idle', result: null, error: null, canRetry: false, recovered: false });
   const listeners = new Set<() => void>();
@@ -65,6 +70,14 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
     return false;
   };
   const receive = (outcome: OrderOutcome, checking: boolean): OrderSnapshot => {
+    if (outcome.kind === 'price_changed') {
+      if (checking) return update({ phase: 'unknown', error: 'status_unavailable', canRetry: false });
+      if (!clearRecovery(storage(), slug)) return fail('storage_unavailable');
+      if (!original || !originalQuote || !displayed) return fail('invalid_request');
+      change = { order: original, displayed, previous: originalQuote, current: outcome.quote };
+      record = null; original = null; originalQuote = undefined; displayed = undefined;
+      return update({ phase: 'price_changed', priceQuote: outcome.quote, error: null, result: null, recovered: false, canRetry: false });
+    }
     if (outcome.kind === 'known') {
       // Once the server confirms a saved request there is no write left to recover.
       original = null;
@@ -108,7 +121,7 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
     if (persisted.record.request_id !== record?.request_id || persisted.record.status_token !== record?.status_token) return fail('recovery_invalid');
     update({ phase: 'submitting', error: null, canRetry: false });
     let outcome: OrderOutcome;
-    try { outcome = await transport.submit(identity(), original); }
+    try { outcome = await transport.submit(identity(), original, originalQuote); }
     catch { outcome = { kind: 'unknown', error: 'submission_outcome_unknown' }; }
     receive(outcome, false);
     // Reads are safe to repeat. An uncertain write is never automatically repeated.
@@ -124,10 +137,12 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
   };
   return Object.freeze({
     getSnapshot: () => snapshot,
+    priceChangeFor: (order: WebOrder, shown: ReviewedQuote) => snapshot.phase === 'price_changed' && change
+      && same(change.order, order) && same(change.displayed, shown) ? { previous: change.previous, current: change.current } : null,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     recover: () => run(check),
     refresh: () => run(check),
-    submit: (order: WebOrder) => run(async () => {
+    submit: (order: WebOrder, reviewed?: ReviewedQuote) => run(async () => {
       // A saved or active identity takes precedence over any newly supplied cart.
       if (record) return check();
       const stored = readRecovery(storage(), slug, now());
@@ -138,12 +153,15 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
       }
       if (stored.kind !== 'missing') return fail(stored.kind === 'blocked' ? 'storage_unavailable' : stored.kind === 'expired' ? 'recovery_expired' : 'recovery_invalid');
       const frozen = normalizeWebOrder(order);
+      const guard = reviewed === undefined ? undefined : reviewedQuote(reviewed, frozen);
       let created: RecoveryRecord;
       try { created = createOrderIdentity(slug, now(), options.cryptoImpl); }
       catch (error) { return fail(error instanceof OrderIdentityError ? 'crypto_unavailable' : 'invalid_request'); }
       if (!saveRecovery(storage(), created, now())) return fail('storage_unavailable');
-      record = created; original = frozen;
-      update({ recovered: false, result: null });
+      displayed = change && same(change.order, frozen) && same(change.current, guard) ? change.displayed : guard;
+      change = null;
+      record = created; original = frozen; originalQuote = guard;
+      update({ recovered: false, result: null, priceQuote: undefined });
       return write();
     }),
     retry: () => run(async () => {

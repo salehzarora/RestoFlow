@@ -54,6 +54,37 @@ test("manual pilot propagates database closure and rejects conflicting gates", a
   assert.equal(status.calls[0].url, `${BASE}/rest/v1/rpc/get_web_order_request_status`);
 });
 
+test("guarded submit projects an exact price correction and never schedules notification", async () => {
+  const body = submission();
+  const shown = { profile_version: "3", lines: [{ base_minor: 1000, option_minor: [100], line_total_minor: 2200 }], subtotal_minor: 2200, tax_total_minor: 396, grand_total_minor: 2596 };
+  const quote = { ...shown, lines: [{ base_minor: 900, option_minor: [200], line_total_minor: 2200 }] };
+  const calls = [];
+  const { handler } = harness({ fetchImpl: async (url, init) => {
+    calls.push({ url, args: JSON.parse(init.body) });
+    return Response.json({ ok: false, error: "price_changed", quote, unexpected_private_data: "hidden" });
+  } });
+  const guarded = { ...body, reviewed_quote: shown };
+  const answer = await result(handler, guarded);
+  assert.equal(answer.response.status, 409);
+  assert.deepEqual(answer.body, { ok: false, error: "price_changed", request_id: body.request_id, quote });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args.p_order.reviewed_quote, shown);
+  assert.equal((await result(handler, { ...guarded, action: "status", order: undefined })).response.status, 400);
+  assert.equal((await result(handler, { ...guarded, reviewed_quote: { ...shown, grand_total_minor: 0 } })).response.status, 400);
+  assert.equal(calls.length, 1);
+  assert.equal((await result(handler, body)).body.error, "submission_outcome_unknown");
+});
+
+test("valid guarded request can use separate bounded space for price assertions", async () => {
+  const body = submission();
+  const shown = { profile_version: "3", lines: [{ base_minor: 1000, option_minor: [100], line_total_minor: 2200 }], subtotal_minor: 2200, tax_total_minor: 396, grand_total_minor: 2596 };
+  const { handler } = harness();
+  const guarded = JSON.stringify({ ...body, reviewed_quote: shown });
+  const options = { headers: { "content-type": "application/vnd.bizbot.reviewed-order+json" } };
+  assert.equal((await result(handler, guarded.padEnd(MAX_BODY_BYTES + 1), options)).response.status, 200);
+  assert.equal((await result(handler, guarded.padEnd(MAX_BODY_BYTES + 6 * 1024 + 1), options)).response.status, 413);
+});
+
 function statusRequest() {
   const { order: _order, ...body } = submission();
   return { ...body, action: "status" };

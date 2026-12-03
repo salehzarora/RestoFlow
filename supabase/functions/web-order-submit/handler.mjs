@@ -1,6 +1,6 @@
 import { RequestError } from "./errors.mjs";
 import { readRequestJson, readStrictJson } from "./json.mjs";
-import { hashStatusToken, validateRequest } from "./validation.mjs";
+import { hashStatusToken, validateRequest, reviewedQuote } from "./validation.mjs";
 import { authorizeTestSubmission } from "./test-admission.mjs";
 import { scheduleInstantWake } from "./instant-wake.mjs";
 import { projectAcceptanceEta } from "./acceptance-eta.mjs";
@@ -49,9 +49,15 @@ function credentials(getEnv) {
   return { base: url.origin, serviceKey };
 }
 
-function publicResult(result, requestId, version2) {
+function publicResult(result, input, version2) {
+  const requestId = input.request_id;
   if (!result || typeof result !== "object" || Array.isArray(result)) return null;
   if (result.ok === false) {
+    if (result.error === "price_changed" && input.reviewed_quote) {
+      const quote = reviewedQuote(result.quote, input.order);
+      if (quote.profile_version !== input.reviewed_quote.profile_version) return null;
+      return { body: { ok: false, error: "price_changed", request_id: requestId, quote }, status: 409 };
+    }
     const status = BUSINESS_ERRORS.get(result.error);
     return status ? { body: { ok: false, error: result.error }, status } : null;
   }
@@ -88,7 +94,7 @@ async function callRpc({ input, configuration, fetchImpl, timeoutMs, tokenHash, 
   const rpc = input.action === "submit" ? (testPermit ? "submit_web_order_test_request" : pilotSubmission ? "submit_web_order_pilot_request" : "submit_web_order_platform_request")
     : (version2 ? "get_web_order_request_status_v2" : "get_web_order_request_status");
   const args = { p_slug: input.slug, p_client_request_id: input.request_id, p_status_token_hash: tokenHash };
-  if (input.action === "submit") args.p_order = input.order;
+  if (input.action === "submit") args.p_order = input.reviewed_quote ? { ...input.order, reviewed_quote: input.reviewed_quote } : input.order;
   if (testPermit) Object.assign(args, {
     p_test_organization_id: testPermit.organizationId, p_test_restaurant_id: testPermit.restaurantId,
     p_test_branch_id: testPermit.branchId, p_test_request_id: testPermit.requestId,
@@ -119,7 +125,7 @@ async function callRpc({ input, configuration, fetchImpl, timeoutMs, tokenHash, 
           if (upstream.body) void upstream.body.cancel().catch(() => {});
           return { failed: true, status: [429, 503, 504].includes(upstream.status) ? 503 : 502 };
         }
-        const result = publicResult(await readStrictJson(upstream), input.request_id, version2);
+        const result = publicResult(await readStrictJson(upstream), input, version2);
         return result ?? { failed: true, status: 502 };
       })(),
       deadline,

@@ -110,8 +110,7 @@ export async function readLimitedBody(message, maxBytes = MAX_BODY_BYTES) {
   return bytes;
 }
 
-export async function readStrictJson(message) {
-  const bytes = await readLimitedBody(message);
+function decodeJson(bytes) {
   let source;
   // A BOM is left intact and rejected by the JSON grammar; invalid UTF-8 is never replaced.
   try { source = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); }
@@ -119,14 +118,27 @@ export async function readStrictJson(message) {
   return parseStrictJson(source);
 }
 
+export async function readStrictJson(message) {
+  return decodeJson(await readLimitedBody(message));
+}
+
 export async function readRequestJson(request) {
   const type = request.headers.get("content-type") ?? "";
-  if (!/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(type)) {
+  const extended = type.toLowerCase() === "application/vnd.bizbot.reviewed-order+json";
+  if (!extended && !/^application\/json(?:\s*;\s*charset\s*=\s*(?:utf-8|"utf-8"))?\s*$/i.test(type)) {
     throw new RequestError("unsupported_media_type", 415);
   }
   const encoding = request.headers.get("content-encoding");
   if (encoding !== null && encoding.toLowerCase() !== "identity") {
     throw new RequestError("unsupported_media_type", 415);
   }
-  return readStrictJson(request);
+  if (!extended) return readStrictJson(request);
+  // Reserve bounded space for up to 400 option assertions without reducing the order budget.
+  const bytes = await readLimitedBody(request, MAX_BODY_BYTES + 6 * 1024);
+  const tooLarge = () => { throw new RequestError("payload_too_large", 413); };
+  const body = decodeJson(bytes);
+  if (body?.action !== "submit" || !Object.hasOwn(body, "reviewed_quote")) return tooLarge();
+  const { reviewed_quote, ...base } = body;
+  if (new TextEncoder().encode(JSON.stringify(base)).length > MAX_BODY_BYTES) return tooLarge();
+  return body;
 }

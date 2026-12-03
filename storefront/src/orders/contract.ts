@@ -20,6 +20,18 @@ export interface WebOrder {
   readonly items: readonly WebOrderItem[];
   readonly notes: string;
 }
+/** Display assertions only. The server computes the prices that it stores. */
+export interface ReviewedQuote {
+  readonly profile_version: string;
+  readonly lines: readonly {
+    readonly base_minor: number;
+    readonly option_minor: readonly number[];
+    readonly line_total_minor: number;
+  }[];
+  readonly subtotal_minor: number;
+  readonly tax_total_minor: number;
+  readonly grand_total_minor: number;
+}
 export interface OrderIdentity {
   readonly slug: string;
   readonly request_id: string;
@@ -65,13 +77,14 @@ export type WebOrderErrorCode =
   | 'recovery_expired' | 'configuration_invalid' | 'crypto_unavailable';
 
 export type OrderOutcome =
+  | { readonly kind: 'price_changed'; readonly quote: ReviewedQuote }
   | { readonly kind: 'known'; readonly result: WebOrderResult }
   | { readonly kind: 'failure'; readonly error: WebOrderErrorCode }
   | { readonly kind: 'unknown'; readonly error: 'submission_outcome_unknown' }
   | { readonly kind: 'unavailable'; readonly error: 'status_unavailable' };
 
 export interface OrderTransport {
-  submit(identity: OrderIdentity, order: WebOrder): Promise<OrderOutcome>;
+  submit(identity: OrderIdentity, order: WebOrder, reviewed?: ReviewedQuote): Promise<OrderOutcome>;
   status(identity: OrderIdentity): Promise<OrderOutcome>;
 }
 export interface RecoveryStorage {
@@ -81,7 +94,8 @@ export interface RecoveryStorage {
 }
 
 export interface OrderSnapshot {
-  readonly phase: 'idle' | 'submitting' | 'reconciling' | 'unknown' | 'not_found' | 'failure' | 'status' | 'unavailable';
+  readonly priceQuote?: ReviewedQuote;
+  readonly phase: 'price_changed' | 'idle' | 'submitting' | 'reconciling' | 'unknown' | 'not_found' | 'failure' | 'status' | 'unavailable';
   readonly result: WebOrderResult | null;
   readonly error: WebOrderErrorCode | null;
   /** True only after status returned not_found and this tab still has the original body. */
@@ -92,8 +106,9 @@ export interface OrderSnapshot {
 export interface OrderController {
   getSnapshot(): OrderSnapshot;
   subscribe(listener: () => void): () => void;
+  priceChangeFor(order: WebOrder, displayed: ReviewedQuote): { previous: ReviewedQuote; current: ReviewedQuote } | null;
   recover(): Promise<OrderSnapshot>;
-  submit(order: WebOrder): Promise<OrderSnapshot>;
+  submit(order: WebOrder, reviewed?: ReviewedQuote): Promise<OrderSnapshot>;
   refresh(): Promise<OrderSnapshot>;
   retry(): Promise<OrderSnapshot>;
   /** Explicitly discard a confirmed terminal request before starting another order. */
