@@ -3,6 +3,11 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 /// Local organization/help copy; no server or shared localization changes.
 String storefrontSettingsCopy(AppLocalizations l10n, String key) {
   const labels = <String, List<String>>{
+    'unavailableToShare': [
+      'This menu is currently unavailable to customers. Check the publishing settings before sharing it.',
+      'هذا المنيو غير متاح للزبائن حاليًا. راجع إعدادات النشر قبل مشاركة الرابط.',
+      'התפריט אינו זמין כעת ללקוחות. יש לבדוק את הגדרות הפרסום לפני שיתוף הקישור.',
+    ],
     'publishToShare': [
       'Publish the menu to share this link.',
       'انشر المنيو لتتمكن من مشاركة الرابط.',

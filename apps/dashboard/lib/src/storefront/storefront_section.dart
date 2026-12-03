@@ -1807,6 +1807,9 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
           key: ValueKey(profile.restaurantId),
           profile: profile,
           branchName: servingBranch?.name,
+          pageHidden:
+              storefrontPublishedPageOf(derived.publishBlockers) ==
+              StorefrontPublishedPage.offline,
         ),
         const SizedBox(height: RestoflowSpacing.md),
         _grid([

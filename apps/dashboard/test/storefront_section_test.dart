@@ -3429,6 +3429,12 @@ void main() {
           status: l10n.storefrontPublishedOfflineStatus,
           reason: '$blockers',
         );
+        expect(
+          tester
+              .widget<TextButton>(find.byKey(const Key('storefront-copy-link')))
+              .onPressed,
+          isNull,
+        );
         // The way out stays: Unpublish.
         expect(_enabled(tester, const Key('storefront-unpublish')), isTrue);
       }

@@ -12,10 +12,12 @@ class StorefrontShareLink extends StatefulWidget {
     super.key,
     required this.profile,
     required this.branchName,
+    required this.pageHidden,
   });
 
   final StorefrontProfile profile;
   final String? branchName;
+  final bool pageHidden;
 
   @override
   State<StorefrontShareLink> createState() => _StorefrontShareLinkState();
@@ -85,7 +87,9 @@ class _StorefrontShareLinkState extends State<StorefrontShareLink> {
           ),
         ),
         if (!profile.isPublished)
-          Text(storefrontSettingsCopy(l10n, 'publishToShare')),
+          Text(storefrontSettingsCopy(l10n, 'publishToShare'))
+        else if (widget.pageHidden)
+          Text(storefrontSettingsCopy(l10n, 'unavailableToShare')),
         Wrap(
           spacing: 8,
           children: [
@@ -93,7 +97,9 @@ class _StorefrontShareLinkState extends State<StorefrontShareLink> {
               key: const Key('storefront-copy-link'),
               icon: const Icon(Icons.copy),
               label: Text(storefrontSettingsCopy(l10n, 'copyLink')),
-              onPressed: profile.isPublished ? () => _copy(uri, l10n) : null,
+              onPressed: profile.isPublished && !widget.pageHidden
+                  ? () => _copy(uri, l10n)
+                  : null,
             ),
             if (canOpenStorefrontLink)
               TextButton.icon(
