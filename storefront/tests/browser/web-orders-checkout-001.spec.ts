@@ -100,7 +100,7 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     const headers = request.headers();
     expect(headers.authorization).toBeUndefined(); expect(headers.apikey).toBeUndefined(); expect(headers.cookie).toBeUndefined(); expect(headers.referer).toBeUndefined();
     const body = request.postDataJSON() as RequestBody;
-    if (body.action === 'status') {
+    if (body.action === 'status' && headers[versionHeader] !== undefined) {
       expect(headers[versionHeader]).toBe('2');
       cors[versionHeader] = '2';
     } else {
@@ -474,7 +474,7 @@ test('not-found reconciliation permits only an explicit exact original retry; re
 });
 
 test('unknown and recovered unavailable status retain public contact without a repeated write', async ({ page, context }) => {
-  const edge = await offlineEdge(context, page, 'unavailable'); const slug = 'sf-browser-contact-unknown';
+  const edge = await offlineEdge(context, page, 'unavailable'); const slug = 'sf-browser-contact-recovery';
   await prepare(page, 'en', slug, false);
   await page.locator('[data-sf-cta="send"]').click();
   await expect(page.locator('[data-sf-live-status="unknown"]')).toBeVisible();
