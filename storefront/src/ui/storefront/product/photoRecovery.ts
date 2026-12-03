@@ -14,11 +14,15 @@ export function retryVisiblePhoto(element: Element, retry: () => void, initialDe
     window.clearTimeout(timer);
     if (stopped) return;
     if (!element.isConnected) { stop(); return; }
+    if (document.hidden || !navigator.onLine) return; // Visibility and online events resume retries.
     const box = element.getBoundingClientRect();
-    if (!document.hidden && navigator.onLine && box.width && box.height &&
-        box.bottom > 0 && box.top < innerHeight && box.right > 0 && box.left < innerWidth) {
+    const visible = box.width > 0 && box.height > 0 && box.bottom > 0 &&
+      box.top < innerHeight && box.right > 0 && box.left < innerWidth;
+    if (visible) {
       retry();
       delay = Math.min(delay * 2, 60_000);
+    } else if (observer) {
+      return; // IntersectionObserver will wake this photo when it comes back into view.
     }
     if (!stopped) timer = window.setTimeout(run, delay);
   }
@@ -47,6 +51,7 @@ export function watchMenuPhotos(recovered: () => void) {
       if (image.srcset) image.srcset = image.srcset;
       image.src = image.src;
     });
+    if (pending.size === 0) cleanup.observe(document.body, { childList: true, subtree: true });
     pending.set(image, cancel);
   }
   function onError(event: Event) {
@@ -57,18 +62,19 @@ export function watchMenuPhotos(recovered: () => void) {
     if (!(image instanceof HTMLImageElement) || !pending.has(image)) return;
     pending.get(image)?.();
     pending.delete(image);
+    if (pending.size === 0) cleanup.disconnect();
     if (performance.now() - lastNotice >= 5000) { lastNotice = performance.now(); recovered(); }
   }
+  // React can replace a failed card while its retry is scheduled.
+  const cleanup = new MutationObserver(() => {
+    for (const [image, cancel] of pending) if (!image.isConnected) { cancel(); pending.delete(image); }
+    if (pending.size === 0) cleanup.disconnect();
+  });
   document.addEventListener('error', onError, true);
   document.addEventListener('load', onLoad, true);
   for (const image of Array.from(document.images)) {
     if (image.complete && image.naturalWidth === 0) failed(image);
   }
-  // React can replace a failed card while its retry is scheduled.
-  const cleanup = new MutationObserver(() => {
-    for (const [image, cancel] of pending) if (!image.isConnected) { cancel(); pending.delete(image); }
-  });
-  cleanup.observe(document.body, { childList: true, subtree: true });
   return () => {
     cleanup.disconnect();
     document.removeEventListener('error', onError, true);
