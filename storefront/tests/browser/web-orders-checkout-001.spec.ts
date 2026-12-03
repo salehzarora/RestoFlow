@@ -88,12 +88,24 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     const url = request.url();
     if (url.startsWith(`${BASE}/`)) { await route.continue(); return; }
     if (url !== EDGE) { remote.push(new URL(url).origin); await route.abort('blockedbyclient'); return; }
-    const cors = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, max-age=0', 'Access-Control-Allow-Origin': BASE, 'Access-Control-Allow-Methods': 'POST, OPTIONS', 'Access-Control-Allow-Headers': 'content-type' };
+    const versionHeader = 'x-bizbot-order-response-version';
+    const cors: Record<string, string> = {
+      'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store, max-age=0',
+      'Access-Control-Allow-Origin': BASE, 'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': `content-type, ${versionHeader}`,
+      'Access-Control-Expose-Headers': versionHeader,
+    };
     if (request.method() === 'OPTIONS') { await route.fulfill({ status: 204, headers: cors }); return; }
     expect(request.method()).toBe('POST');
     const headers = request.headers();
     expect(headers.authorization).toBeUndefined(); expect(headers.apikey).toBeUndefined(); expect(headers.cookie).toBeUndefined(); expect(headers.referer).toBeUndefined();
     const body = request.postDataJSON() as RequestBody;
+    if (body.action === 'status') {
+      expect(headers[versionHeader]).toBe('2');
+      cors[versionHeader] = '2';
+    } else {
+      expect(headers[versionHeader]).toBeUndefined();
+    }
     expect(Object.keys(body).sort()).toEqual((body.action === 'submit' ? ['action', 'slug', 'request_id', 'status_token', 'order', 'reviewed_quote'] : ['action', 'slug', 'request_id', 'status_token']).sort());
     expect(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug)).toBe(true);
     expect(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body.request_id)).toBe(true);
@@ -129,10 +141,28 @@ async function assertPage(page: Page, locale: string) {
 }
 /** Inspect the target only. Browser tests must never open the system dialer. */
 async function assertPublicContact(page: Page, locale: 'ar' | 'he' | 'en', raw = '052-000-0000', href = 'tel:0520000000') {
-  const contact = page.locator('[data-sf-restaurant-contact]');
+  const menu = new URL(page.url()).pathname.endsWith('/menu');
+  const label = storefrontMessages(locale).callRestaurant;
+  await expect(page.locator('[data-sf-restaurant-contact], a[href^="tel:"]')).toHaveCount(menu ? 2 : 1);
+  if (menu) {
+    const shortcut = page.locator('header [data-sf-restaurant-contact]');
+    await expect(shortcut).toHaveAttribute('href', href);
+    await expect(shortcut).toHaveAttribute('aria-label', label);
+    if (await page.evaluate(() => matchMedia('(min-width: 901px)').matches)) {
+      await expect(shortcut).toHaveAccessibleName(label);
+      await shortcut.click({ trial: true });
+      const box = await shortcut.boundingBox();
+      expect(box?.width).toBeGreaterThanOrEqual(44);
+      expect(box?.height).toBeGreaterThanOrEqual(44);
+    } else {
+      await expect(shortcut).toBeHidden();
+    }
+  }
+  const contact = page.locator(menu ? '[data-sf-module="service"] [data-sf-restaurant-contact]' : '[data-sf-restaurant-contact]');
   await expect(contact).toHaveCount(1);
+  await expect(contact).toBeVisible();
   await expect(contact).toHaveAttribute('href', href);
-  await expect(contact).toHaveAccessibleName(`${storefrontMessages(locale).callRestaurant} ${raw}`);
+  await expect(contact).toHaveAccessibleName(`${label} ${raw}`);
   await expect(contact.locator('[dir="ltr"]')).toHaveText(raw);
   const box = await contact.boundingBox();
   expect(box?.width).toBeGreaterThanOrEqual(44); expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -166,8 +196,10 @@ async function prepare(page: Page, locale: 'ar' | 'he' | 'en', slug: string, two
     await dock.click(); await expect(page.locator('[data-sf-cta="cart-checkout"]')).toBeVisible();
     await page.locator('[data-sf-cta="cart-checkout"]').click();
   } else {
-    await expect(page.locator('[data-sf-aside-cta="checkout"]')).toBeVisible();
-    await page.locator('[data-sf-aside-cta="checkout"]').click();
+    await page.locator('[data-sf-cart-trigger]').click();
+    const checkout = page.getByRole('dialog').locator('[data-sf-aside-cta="checkout"]');
+    await expect(checkout).toBeVisible();
+    await checkout.click();
   }
   await expect(page.locator('[data-sf-web-order="details"]')).toBeVisible();
   await expect(page.locator('[data-sf-address]')).toHaveCount(0);
@@ -256,41 +288,50 @@ for (const locale of ['ar', 'he', 'en'] as const) {
   });
   test(`${locale}: published Home content stays text and header controls never overlap at phone/tablet/desktop widths`, async ({ page, context }) => {
     const edge = await offlineEdge(context, page);
-    const slug = `sf-browser-${locale}-home`;
     const headline = 'عنوان المطعم כותרת Restaurant <img src=x onerror=alert(1)> '.repeat(2).slice(0, 120);
     const subline = 'تفاصيل المطعم פרטים Restaurant details '.repeat(5).slice(0, 180);
     for (const width of [360, 390, 430, 834, 1280]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.goto(routeFor(locale, slug, 'menu'), { waitUntil: 'networkidle' });
+      // Enter each welcome screen as a new visitor, then follow the normal menu link.
+      const owner = `sf-browser-${locale}-${width}-home`;
+      const welcome = `${root(locale)}/s/${owner}`;
+      await page.goto(welcome, { waitUntil: 'networkidle' });
       await assertPage(page, locale);
-      await assertPublicContact(page, locale);
-      const hero = page.locator('[data-sf-module="hero"]');
+      const intro = page.locator('[data-sf-screen="intro"]');
+      const hero = intro.locator('[data-sf-module="hero"]');
+      await expect(hero.locator('h1')).toHaveAccessibleName(headline);
       await expect(hero.locator('h1')).toHaveText(headline);
-      await expect(hero.locator('p')).toHaveText(subline);
-      await expect(page.locator('[data-sf-module="announce"]')).toContainText('إعلان הודעה Announcement <script>alert(1)</script>');
+      await expect(hero.locator('h1 + p')).toHaveText(subline);
       await expect(hero.locator('img[src="x"],script')).toHaveCount(0);
-      await expect(page.locator('[data-sf-module="announce"] script')).toHaveCount(0);
-      const geometry = await hero.locator('[class*="heroRow"]').evaluate((row) => {
+      const geometry = await intro.evaluate((screen) => {
         const rect = (element: Element) => {
-          const box = element.getBoundingClientRect();
-          return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
+          const { left, right, top, bottom, width, height } = element.getBoundingClientRect();
+          return { left, right, top, bottom, width, height };
         };
-        const [start, brand, end] = [...row.children];
-        const copy = row.parentElement!.querySelector('[class*="heroCopy"]')!;
-        // Only the three header controls: a closed disclosure's menu anchors
-        // are not header cells (their hidden layout boxes may still exist).
-        const controls = row.querySelectorAll(':scope > div > a, :scope > div > button, :scope > div > details > summary');
-        return { row: rect(row), brand: rect(brand), copy: rect(copy), sides: [rect(start), rect(end)], controls: [...controls].map(rect) };
+        const header = screen.querySelector('header')!;
+        const brand = header.querySelector('[class*="lockup"]')!;
+        const controls = header.querySelectorAll('summary, a[aria-label]');
+        const copy = screen.querySelector('[data-sf-hero-copy]')!;
+        return { header: rect(header), brand: rect(brand), copy: rect(copy), controls: [...controls].map(rect) };
       });
-      expect(geometry.controls).toHaveLength(3);
+      expect(geometry.controls).toHaveLength(2);
       const noOverlap = (a: typeof geometry.brand, b: typeof geometry.brand) => a.right <= b.left + 1 || b.right <= a.left + 1;
       for (const control of geometry.controls) {
         expect(control.width).toBeGreaterThanOrEqual(44);
         expect(control.height).toBeGreaterThanOrEqual(44);
-        expect(noOverlap(control, geometry.brand), `${width}px: control must not enter merchant name column ${JSON.stringify(geometry)}`).toBe(true);
+        expect(noOverlap(control, geometry.brand), `${width}px: header control must not overlap the restaurant name`).toBe(true);
       }
-      for (const side of geometry.sides) expect(noOverlap(side, geometry.brand)).toBe(true);
-      expect(geometry.copy.top, `${width}px: long copy must remain below header controls`).toBeGreaterThanOrEqual(geometry.row.bottom);
+      expect(noOverlap(geometry.controls[0], geometry.controls[1])).toBe(true);
+      expect(geometry.copy.top, `${width}px: long copy must remain below the header`).toBeGreaterThanOrEqual(geometry.header.bottom);
+      await picture(page, `${locale}-${width}-welcome-content.png`);
+      await hero.getByRole('link', { name: storefrontMessages(locale).explore }).click();
+      await expect(page).toHaveURL(`${BASE}${routeFor(locale, owner, 'menu')}`);
+      await assertPage(page, locale);
+      await assertPublicContact(page, locale);
+      await expect(page.locator('[data-sf-module="hero"][data-sf-hero-mode="editorial"]')).toHaveCount(0);
+      const announcement = page.locator('[data-sf-module="announce"]');
+      await expect(announcement).toContainText('إعلان הודעה Announcement <script>alert(1)</script>');
+      await expect(announcement.locator('script')).toHaveCount(0);
       await picture(page, `${locale}-${width}-home-content.png`);
     }
     // No cart or decision action is needed to prove Home rendering.
@@ -298,13 +339,16 @@ for (const locale of ['ar', 'he', 'en'] as const) {
     await page.setViewportSize({ width: 360, height: 844 });
     await page.goto(routeFor(locale, `sf-browser-${locale}-unbroken-home`, 'menu'), { waitUntil: 'networkidle' });
     await assertPage(page, locale);
-    const announcement = page.locator('[data-sf-module="announce"] [class*="announceText"]');
+    const announcement = page.locator('[data-sf-module="announce"] > [dir="auto"]');
     await expect(announcement).toHaveText('x'.repeat(240));
     expect(await announcement.evaluate((element) => element.scrollWidth <= element.clientWidth + 1), 'valid unbroken announcement must fit its text column').toBe(true);
     await page.goto(routeFor(locale, `sf-browser-${locale}-fallback`, 'menu'), { waitUntil: 'networkidle' });
     await expect(page.locator('[data-sf-module="announce"]')).toHaveCount(0);
-    await expect(page.locator('[data-sf-module="hero"] h1')).toHaveText('Offline checkout verification');
-    await expect(page.locator('[data-sf-module="hero"] p')).toHaveCount(0);
+    await expect(page.locator('[data-sf-module="hero"][data-sf-hero-mode="editorial"]')).toHaveCount(0);
+    await page.goto(`${root(locale)}/s/sf-browser-${locale}-welcome-fallback`, { waitUntil: 'networkidle' });
+    const fallback = page.locator('[data-sf-screen="intro"] [data-sf-module="hero"]');
+    await expect(fallback.locator('h1')).toHaveText('Offline checkout verification');
+    await expect(fallback.locator('h1 + p')).toHaveCount(0);
     expect(await page.content()).not.toContain(headline);
   });
   for (const [index, width] of [390, 1024, 1440].entries()) {
