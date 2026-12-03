@@ -300,6 +300,7 @@ export function StorefrontRuntime({
           onSubmit={submit}
           onToast={showToast}
           live={source === 'live'}
+          locale={locale}
           noteHelp={productNoteMessages(locale).itemNotesLimit}
           minimumChoice={productNoteMessages(locale).atLeast}
         />

@@ -42,6 +42,10 @@ import shell from '../storefront.module.css';
 import styles from './product.module.css';
 import { DetailImage } from './DetailImage';
 import { validOrderNotes } from '@/orders/notes';
+import { MAX_DISTINCT_MODIFIERS } from '@/orders/modifierLimit';
+import { productControls } from '@/i18n/productNotes';
+import type { Locale } from '@/i18n/locales';
+import { blockedByLineLimit, currentSelections, distinctCount } from './selection';
 
 export interface SheetDraft {
   readonly qty: number;
@@ -84,6 +88,7 @@ export function ProductSheet({
   onSubmit,
   onToast,
   live = false,
+  locale,
   noteHelp,
   minimumChoice,
 }: {
@@ -98,10 +103,18 @@ export function ProductSheet({
   onSubmit: (draft: SheetDraft) => void;
   onToast: (text: string) => void;
   live?: boolean;
+  locale: Locale;
   noteHelp?: string;
   minimumChoice?: string;
 }) {
-  const [selections, setSelections] = useState<ModifierSelections>(initial?.selections ?? {});
+  const [draftSelections, setSelections] = useState<ModifierSelections>(initial?.selections ?? {});
+  const selections = useMemo(() => currentSelections(groups, draftSelections), [groups, draftSelections]);
+  const count = distinctCount(selections);
+  const overLimit = live && count > MAX_DISTINCT_MODIFIERS;
+  const selectable = groups.reduce((total, group) =>
+    total + Math.min(group.options.length, group.single ? 1 : group.max ?? group.options.length), 0);
+  const showLimit = live && selectable >= MAX_DISTINCT_MODIFIERS;
+  const copy = productControls(locale);
   const [qty, setQty] = useState(initial === undefined ? MIN_QTY : clampQty(initial.qty));
   const [note, setNote] = useState(initial?.note ?? '');
   const [showError, setShowError] = useState(false);
@@ -131,9 +144,45 @@ export function ProductSheet({
     return () => observer.disconnect();
   }, [note]);
 
+  // Chrome on Android resizes the visual viewport for the IME. The fixed sheet
+  // otherwise stays as tall as the layout viewport, underneath the keyboard.
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    const sheet = sheetRef.current;
+    const field = noteRef.current;
+    if (!viewport || !sheet || !field) return;
+    const sync = () => {
+      const editingNote = document.activeElement === field || sheet.hasAttribute('data-sf-keyboard');
+      const obscured = editingNote && viewport.scale === 1 &&
+        window.innerHeight - viewport.height > 80;
+      if (obscured) {
+        const height = viewport.height + 'px';
+        const resized = sheet.style.height !== height;
+        sheet.setAttribute('data-sf-keyboard', '');
+        sheet.style.height = height;
+        sheet.style.top = viewport.offsetTop + 'px';
+        if (resized) sheet.scrollTop = sheet.scrollHeight;
+      } else if (sheet.hasAttribute('data-sf-keyboard')) {
+        sheet.removeAttribute('data-sf-keyboard');
+        sheet.style.height = '';
+        sheet.style.top = '';
+      }
+    };
+    viewport.addEventListener('resize', sync);
+    viewport.addEventListener('scroll', sync);
+    field.addEventListener('focus', sync);
+    field.addEventListener('blur', sync);
+    return () => {
+      viewport.removeEventListener('resize', sync);
+      viewport.removeEventListener('scroll', sync);
+      field.removeEventListener('focus', sync);
+      field.removeEventListener('blur', sync);
+    };
+  }, []);
+
   const unmet = useMemo(() => unmetGroups(groups, selections), [groups, selections]);
   const invalidNote = live && (!validOrderNotes(note, MAX_NOTE) || /[\x7f-\x9f]/u.test(note));
-  const blocked = unmet.length > 0 || invalidNote;
+  const blocked = overLimit || unmet.length > 0 || invalidNote;
   const unitMinor = unitPriceMinor(item, groups, selections);
   const totalMinor = unitMinor * qty;
 
@@ -158,7 +207,7 @@ export function ProductSheet({
       if (root === null) return;
       const focusable = Array.from(
         root.querySelectorAll<HTMLElement>('button, textarea, [href], [tabindex]:not([tabindex="-1"])'),
-      ).filter((el) => !el.hasAttribute('disabled'));
+      ).filter((el) => !el.hasAttribute('disabled') && el.getClientRects().length > 0);
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -197,6 +246,7 @@ export function ProductSheet({
   const toggle = useCallback(
     (group: ModifierGroup, optionId: string) => {
       const chosen = selections[group.id] ?? [];
+      if (live && blockedByLineLimit(count, group, chosen, optionId)) return;
       if (!group.single && !chosen.includes(optionId)) {
         if (group.max !== undefined && new Set(chosen).size >= group.max) {
           // At the cap the tap is REFUSED and answered with the approved toast.
@@ -206,8 +256,10 @@ export function ProductSheet({
           return;
         }
       }
-      setSelections((current) => {
+      setSelections((draft) => {
+        const current = currentSelections(groups, draft);
         const now = current[group.id] ?? [];
+        if (live && blockedByLineLimit(distinctCount(current), group, now, optionId)) return current;
         if (group.single) return { ...current, [group.id]: [optionId] };
         if (now.includes(optionId)) {
           return { ...current, [group.id]: now.filter((id) => id !== optionId) };
@@ -216,7 +268,7 @@ export function ProductSheet({
         return { ...current, [group.id]: [...now, optionId] };
       });
     },
-    [m.maxReached, onToast, selections],
+    [count, groups, live, m.maxReached, onToast, selections],
   );
 
   const changeOptionQuantity = (group: ModifierGroup, optionId: string, amount: number) => {
@@ -232,7 +284,8 @@ export function ProductSheet({
   const submit = useCallback(() => {
     if (blocked) {
       setShowError(true);
-      const target = unmet[0] ? groupRefs.current.get(unmet[0].id) : noteRef.current;
+      const target = overLimit ? sheetRef.current?.querySelector<HTMLElement>('[data-sf-choice-count]') :
+        unmet[0] ? groupRefs.current.get(unmet[0].id) : noteRef.current;
       // 'auto', never 'instant': pre-2023 engines throw a TypeError on
       // 'instant', and 'auto' defers to the element's computed scroll-behavior,
       // which this module deliberately leaves at the initial value.
@@ -246,10 +299,10 @@ export function ProductSheet({
       return;
     }
     onSubmit({ qty, selections, note: live ? note : sanitizeText(note, MAX_NOTE) });
-  }, [blocked, live, note, onSubmit, qty, selections, unmet]);
+  }, [blocked, live, note, onSubmit, overLimit, qty, selections, unmet]);
 
   const ctaLabel = blocked
-    ? unmet[0] ? fill(m.chooseToContinue, { g: unmet[0].name }) : m.notes
+    ? overLimit ? copy.overLimit : unmet[0] ? fill(m.chooseToContinue, { g: unmet[0].name }) : m.notes
     : editing
       ? m.updateItem
       : m.addToCart;
@@ -297,6 +350,12 @@ export function ProductSheet({
             </p>
           </div>
 
+          {showLimit || overLimit ? (
+            <div className={styles.choiceLimit} role="status" tabIndex={-1} data-sf-choice-count="" data-full={count >= MAX_DISTINCT_MODIFIERS || undefined}>
+              {fill(copy.choices, { n: String(count), max: String(MAX_DISTINCT_MODIFIERS) })}
+              {count >= MAX_DISTINCT_MODIFIERS ? <span>{overLimit ? copy.overLimit : copy.atLimit}</span> : null}
+            </div>
+          ) : null}
           {groups.map((group) => {
             const chosen = selections[group.id] ?? [];
             const failed = showError && unmet.some((g) => g.id === group.id);
@@ -342,46 +401,55 @@ export function ProductSheet({
                 >
                   {group.options.map((option) => {
                     const on = chosen.includes(option.id);
+                    const quantity = chosen.filter(id => id === option.id).length;
+                    const quantityLabel = fill(copy.optionQuantity, { name: option.name });
+                    const lineFull = live && blockedByLineLimit(count, group, chosen, option.id);
                     const delta = deltaText(group, option.priceDeltaMinor, m);
                     return (
                       <div key={option.id} className={styles.quantityOption}>
-                      <button
-                        className={`${styles.option} ${on ? styles.optionOn : ''} ${
-                          !on && full ? styles.optionFull : ''
-                        }`}
-                        type="button"
-                        role={group.single ? 'radio' : 'checkbox'}
-                        aria-checked={on}
-                        onClick={() => toggle(group, option.id)}
-                      >
-                        <span
-                          className={styles.control}
-                          aria-hidden="true"
+                        <button
+                          className={`${styles.option} ${on ? styles.optionOn : ''} ${
+                            !on && (lineFull || full) ? styles.optionFull : ''
+                          }`}
+                          type="button"
+                          role={group.single ? 'radio' : 'checkbox'}
+                          aria-checked={on}
+                          disabled={lineFull}
+                          onClick={() => toggle(group, option.id)}
                         >
-                          <CheckIcon />
-                        </span>
-                        <span className={styles.optionName}>
-                          <TenantText>{option.name}</TenantText>
-                        </span>
-                        {/*
-                          ONLY the money delta is an LTR island. The zero-delta
-                          case renders a localized WORD ("included"), and
-                          forcing that into `dir="ltr"` mislabels its direction:
-                          the LTR island exists for numerals, not for copy.
-                        */}
-                        {delta === '' ? null : option.priceDeltaMinor > 0 ? (
-                          <span className={`${styles.delta} ${shell.ltr}`} dir="ltr">
-                            {delta}
+                          <span
+                            className={styles.control}
+                            aria-hidden="true"
+                          >
+                            <CheckIcon />
                           </span>
-                        ) : (
-                          <span className={styles.delta}>{delta}</span>
-                        )}
-                      </button>
-                      {on && group.allowQuantity ? <span className={styles.stepper} data-sf-modifier-quantity={option.id}>
-                        <button className={styles.step} type="button" aria-label={`${m.decrease} · ${option.name}`} disabled={chosen.filter((id) => id === option.id).length <= 1} onClick={() => changeOptionQuantity(group, option.id, -1)}><MinusIcon /></button>
-                        <span className={`${styles.stepValue} ${shell.ltr}`} dir="ltr" aria-live="polite">{chosen.filter((id) => id === option.id).length}</span>
-                        <button className={styles.step} type="button" aria-label={`${m.increase} · ${option.name}`} disabled={chosen.filter((id) => id === option.id).length >= Math.min(group.maxQuantity ?? 20, 20)} onClick={() => changeOptionQuantity(group, option.id, 1)}><PlusIcon /></button>
-                      </span> : null}
+                          <span className={styles.optionName}>
+                            <TenantText>{option.name}</TenantText>
+                          </span>
+                          {/*
+                            ONLY the money delta is an LTR island. The zero-delta
+                            case renders a localized WORD ("included"), and
+                            forcing that into `dir="ltr"` mislabels its direction:
+                            the LTR island exists for numerals, not for copy.
+                          */}
+                          {delta === '' ? null : option.priceDeltaMinor > 0 ? (
+                            <span className={`${styles.delta} ${shell.ltr}`} dir="ltr">
+                              {delta}
+                            </span>
+                          ) : (
+                            <span className={styles.delta}>{delta}</span>
+                          )}
+                        </button>
+                        {on && group.allowQuantity ? (
+                          <div className={styles.optionQuantity} role="group" aria-label={quantityLabel}>
+                            <span className={styles.quantityLabel}>{quantityLabel}</span>
+                            <div className={styles.stepper} data-sf-modifier-quantity={option.id}>
+                              <button className={styles.step} type="button" aria-label={`${m.decrease} · ${quantityLabel}`} disabled={quantity <= 1} onClick={() => changeOptionQuantity(group, option.id, -1)}><MinusIcon /></button>
+                              <span className={`${styles.stepValue} ${shell.ltr}`} dir="ltr" aria-live="polite">{quantity}</span>
+                              <button className={styles.step} type="button" aria-label={`${m.increase} · ${quantityLabel}`} disabled={quantity >= Math.min(group.maxQuantity ?? 20, 20)} onClick={() => changeOptionQuantity(group, option.id, 1)}><PlusIcon /></button>
+                            </div>
+                          </div>
+                        ) : null}
                       </div>
                     );
                   })}
@@ -391,10 +459,16 @@ export function ProductSheet({
           })}
 
           <div className={styles.note}>
-            <label className={styles.noteHead} htmlFor={`${titleId}-note`}>
-              <span className={styles.noteLabel}>{m.notes}</span>
-              <span className={styles.noteOptional}>· {m.optional}</span>
-            </label>
+            <div className={styles.noteHeadingRow}>
+              <label className={styles.noteHead} htmlFor={`${titleId}-note`}>
+                <span className={styles.noteLabel}>{m.notes}</span>
+                <span className={styles.noteOptional}>· {m.optional}</span>
+              </label>
+              <button className={styles.doneTyping} type="button" data-sf-done-typing=""
+                onClick={() => sheetRef.current?.querySelector<HTMLButtonElement>('[data-sf-cta="product"]')?.focus({ preventScroll: true })}>
+                {copy.done}
+              </button>
+            </div>
             <textarea
               className={styles.noteField}
               id={`${titleId}-note`}
@@ -412,30 +486,33 @@ export function ProductSheet({
         </div>
 
         <div className={styles.foot}>
-          <div className={styles.stepper}>
-            <button
-              className={styles.step}
-              type="button"
-              aria-label={m.decrease}
-              data-sf-step="dec"
-              disabled={qty <= MIN_QTY}
-              onClick={() => setQty((q) => clampQty(q - 1))}
-            >
-              <MinusIcon />
-            </button>
-            <span className={`${styles.stepValue} ${shell.ltr}`} dir="ltr" aria-live="polite">
-              {qty}
-            </span>
-            <button
-              className={styles.step}
-              type="button"
-              aria-label={m.increase}
-              data-sf-step="inc"
-              disabled={qty >= MAX_QTY}
-              onClick={() => setQty((q) => clampQty(q + 1))}
-            >
-              <PlusIcon />
-            </button>
+          <div className={styles.mealQuantity} role="group" aria-label={copy.mealQuantity}>
+            <span className={styles.quantityLabel}>{copy.mealQuantity}</span>
+            <div className={styles.stepper}>
+              <button
+                className={styles.step}
+                type="button"
+                aria-label={`${m.decrease} · ${copy.mealQuantity}`}
+                data-sf-step="dec"
+                disabled={qty <= MIN_QTY}
+                onClick={() => setQty((q) => clampQty(q - 1))}
+              >
+                <MinusIcon />
+              </button>
+              <span className={`${styles.stepValue} ${shell.ltr}`} dir="ltr" aria-live="polite">
+                {qty}
+              </span>
+              <button
+                className={styles.step}
+                type="button"
+                aria-label={`${m.increase} · ${copy.mealQuantity}`}
+                data-sf-step="inc"
+                disabled={qty >= MAX_QTY}
+                onClick={() => setQty((q) => clampQty(q + 1))}
+              >
+                <PlusIcon />
+              </button>
+            </div>
           </div>
 
           {/* Blocked, but NOT `disabled`: tapping it is how the visitor is told

@@ -73,9 +73,10 @@
 .step svg { inline-size: 16px; block-size: 16px; stroke-width: 1.7; }
 .step:disabled { opacity: .35; cursor: not-allowed; }
 .stepValue {composes:tabular; inline-size: 26px; text-align: center; font-size: 13px; font-weight: 600; }
-.quantityOption > .stepper { align-self: center; }
-.quantityOption > .stepper .step { inline-size: 25px; block-size: 30px; }
-.quantityOption > .stepper .stepValue { inline-size: 22px; font-size: 11px; }
+.optionQuantity, .mealQuantity { display: grid; justify-items: center; gap: 4px; }
+.quantityLabel { color: var(--tx2); font-size: 12px; text-align: center; overflow-wrap: anywhere; }
+.optionQuantity .step { inline-size: 25px; block-size: 30px; }
+.optionQuantity .stepValue { inline-size: 22px; font-size: 11px; }
 .cta {composes:flexRow inheritFont; flex: 1; justify-content: space-between; gap: 14px; min-inline-size: 0; min-block-size: 49px; border: 0; border-radius: 10px; padding: 14px 18px; background: var(--acc); color: var(--onacc); font-size: 13px; font-weight: 700; line-height: 1.6; box-shadow: none; cursor: pointer; transition: background 200ms, transform 200ms; }
 .cta:hover:not(.ctaBlocked) { background: color-mix(in srgb, var(--acc) 90%, var(--tx)); transform: translateY(-1px); }
 .ctaBlocked { background: var(--sf2); color: var(--tx2); box-shadow: none; }
@@ -115,7 +116,7 @@
  .noteField{max-block-size:none;overflow:hidden;resize:none;font-size:16px;line-height:1.7;scroll-margin-block:20px}
  .foot{position:static;flex-wrap:wrap;padding:18px 22px max(22px,env(safe-area-inset-bottom))}
  .step{inline-size:44px}.step::after{display:none}
- .quantityOption>.stepper .step{inline-size:44px;block-size:44px}
+ .optionQuantity .step{inline-size:44px;block-size:44px}
  .cta{min-block-size:54px;border-radius:14px;font-size:15px}
  .toast{inset-block-end:20px}.options,.options[role="radiogroup"]{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
@@ -131,3 +132,17 @@
 
 /* Full groups still enforce the existing limit; their labels remain legible. */
 .optionFull{opacity:1}.optionFull .optionName{color:var(--tx2)}
+
+.choiceLimit { margin: 0 22px 16px; padding: 8px 12px; border-inline-start: 3px solid var(--acc); background: var(--sf2); font-size: 14px; font-weight: 600; }
+.choiceLimit[data-full] { position: sticky; inset-block-start: 0; z-index: 1; }
+.choiceLimit span { display: block; font-weight: 400; }
+.option:disabled { cursor: not-allowed; border-style: dashed; }
+.noteHeadingRow { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.doneTyping { display: none; color: var(--tx); border: 1px solid var(--hair2); border-radius: 8px; background: var(--sf); padding: 8px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.note:focus-within .doneTyping { display: inline-flex; }
+.sheet[data-sf-keyboard] { inset-block-end: auto; max-block-size: none; min-block-size: 0; transform: none; animation: none; }
+@media (max-width: 640px) {
+  .sheet[data-sf-keyboard] .foot { position: sticky; inset-block-end: 0; z-index: 2; padding-block: 7px max(8px, env(safe-area-inset-bottom)); }
+  .sheet[data-sf-keyboard] .noteField { max-block-size: 140px; overflow-y: auto; }
+  .quantityLabel { font-size: 13px; }
+}
