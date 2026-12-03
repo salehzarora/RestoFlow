@@ -1775,30 +1775,63 @@ void main() {
   });
 
   group('after creation', () {
-    testWidgets('the slug is read-only and the path is plain LTR text', (
+    testWidgets(
+      'the saved slug has a full localized link and unpublished copying is disabled',
+      (tester) async {
+        final l10n = await _l10n();
+        final repo = _FakeProfileRepo(profile: _profileJson());
+        await _pump(tester, StorefrontSection(seams: _seams(repo)));
+        final slug = tester.widget<Text>(
+          find.byKey(const Key('storefront-slug-readonly')),
+        );
+        expect(slug.data, 'cafe-roma');
+        expect(find.text(l10n.storefrontSlugPermanentNote), findsOneWidget);
+        final path = find.byKey(const Key('storefront-path'));
+        expect(
+          tester.widget<Text>(path).data,
+          'https://menu.bizbot.systems/ar/s/cafe-roma',
+        );
+        expect(tester.widget<Text>(path).textDirection, TextDirection.ltr);
+        expect(find.text(l10n.storefrontPathNote), findsNothing);
+        expect(
+          tester
+              .widget<TextButton>(find.byKey(const Key('storefront-copy-link')))
+              .onPressed,
+          isNull,
+        );
+        expect(find.byKey(const Key('storefront-slug')), findsNothing);
+      },
+    );
+
+    testWidgets('copy uses the published menu and selected link language', (
       tester,
     ) async {
-      final l10n = await _l10n();
-      final repo = _FakeProfileRepo(profile: _profileJson());
+      final repo = _FakeProfileRepo(profile: _profileJson(published: true));
       await _pump(tester, StorefrontSection(seams: _seams(repo)));
-      final slug = tester.widget<Text>(
-        find.byKey(const Key('storefront-slug-readonly')),
+      await _choose(
+        tester,
+        const Key('storefront-link-language'),
+        'Link language · Hebrew',
       );
-      expect(slug.data, 'cafe-roma');
-      expect(find.text(l10n.storefrontSlugPermanentNote), findsOneWidget);
-      final path = find.byKey(const Key('storefront-path'));
-      expect(tester.widget<Text>(path).data, '/s/cafe-roma');
-      expect(tester.widget<Text>(path).textDirection, TextDirection.ltr);
-      // NOT a link: nothing tappable wraps it.
-      expect(
-        find.ancestor(of: path, matching: find.byType(InkWell)),
-        findsNothing,
+      final path = tester.widget<Text>(
+        find.byKey(const Key('storefront-path')),
       );
-      expect(
-        find.ancestor(of: path, matching: find.byType(GestureDetector)),
-        findsNothing,
+      expect(path.data, 'https://menu.bizbot.systems/he/s/cafe-roma');
+      String? copied;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
       );
-      expect(find.byKey(const Key('storefront-slug')), findsNothing);
+      await _tap(tester, find.byKey(const Key('storefront-copy-link')));
+      expect(copied, path.data);
+      expect(repo.saves, isEmpty);
     });
 
     testWidgets(

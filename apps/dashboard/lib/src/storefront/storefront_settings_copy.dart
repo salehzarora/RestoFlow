@@ -3,6 +3,25 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 /// Local organization/help copy; no server or shared localization changes.
 String storefrontSettingsCopy(AppLocalizations l10n, String key) {
   const labels = <String, List<String>>{
+    'publishToShare': [
+      'Publish the menu to share this link.',
+      'انشر المنيو لتتمكن من مشاركة الرابط.',
+      'יש לפרסם את התפריט כדי לשתף את הקישור.',
+    ],
+    'shareLink': [
+      'Customer menu link',
+      'رابط المنيو للزبائن',
+      'קישור לתפריט ללקוחות',
+    ],
+    'linkLanguage': ['Link language', 'لغة الرابط', 'שפת הקישור'],
+    'copyLink': ['Copy link', 'نسخ الرابط', 'העתקת קישור'],
+    'openLink': ['Open menu', 'فتح المنيو', 'פתיחת התפריט'],
+    'linkCopied': ['Link copied', 'تم نسخ الرابط', 'הקישור הועתק'],
+    'copyLinkFailed': [
+      'Select and copy the link below.',
+      'حدّد الرابط وانسخه يدويًا.',
+      'אפשר לסמן את הקישור ולהעתיק אותו ידנית.',
+    ],
     'details': ['Store details', 'تفاصيل المتجر', 'פרטי החנות'],
     'legacyText': [
       'Legacy welcome text',
