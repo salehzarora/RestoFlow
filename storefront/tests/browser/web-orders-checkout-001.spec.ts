@@ -556,6 +556,7 @@ test('live cart resumes across document reloads and language links in its origin
   await expect(cartLines.nth(0)).toContainText('2×');
   await expect(cartLines.nth(1)).toContainText(ITEM_NOTES[1]);
   await expect(page.locator('[data-sf-cart-draft="restored"]')).toBeVisible();
+  await picture(page, 'he-restored-cart.png');
   await page.reload({ waitUntil: 'networkidle' });
   await expect(cartLines).toHaveCount(2);
   const anotherTab = await context.newPage();
