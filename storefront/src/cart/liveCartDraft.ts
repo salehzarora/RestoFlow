@@ -1,4 +1,5 @@
 import { MAX_QTY, MIN_QTY, modifierSelectionValid } from '@/money/pricing';
+import { MAX_DISTINCT_MODIFIERS } from '@/orders/modifierLimit';
 import { validOrderNotes } from '@/orders/notes';
 import type { CartLine, CartState, MenuItem, ModifierGroup } from '@/source/types';
 import { isValidSlug } from '@/theme/sanitize';
@@ -6,7 +7,6 @@ import { emptyCart, MAX_LINES } from './cartStorage';
 
 export const LIVE_CART_TTL = 2 * 60 * 60 * 1000;
 const MAX_DRAFT_LENGTH = 1024 * 1024;
-const MAX_OPTIONS = 20;
 const VERSION = /^([0-9]+)\.[0-9]+$/;
 export type DraftNotice = 'restored' | 'adjusted' | null;
 export interface LiveCartDraft {
@@ -70,10 +70,10 @@ function restoreLine(raw: unknown, items: readonly MenuItem[], groups: readonly 
   for (const id of item.groupIds) {
     const group = groups.find(entry => entry.id === id);
     const selected = Object.hasOwn(selections, id) ? selections[id] : [];
-    if (!group || !Array.isArray(selected) || selected.length > MAX_OPTIONS * MAX_QTY
+    if (!group || !Array.isArray(selected) || selected.length > MAX_DISTINCT_MODIFIERS * MAX_QTY
       || !selected.every(option => typeof option === 'string') || !modifierSelectionValid(group, selected)) return null;
     distinct += new Set(selected).size;
-    if (distinct > MAX_OPTIONS) return null;
+    if (distinct > MAX_DISTINCT_MODIFIERS) return null;
     if (selected.length) choices[id] = selected;
   }
   return { lineId, itemId: item.id, qty, selections: choices, note };
