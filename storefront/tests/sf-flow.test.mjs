@@ -79,6 +79,18 @@ test('browse-only, closed and paused storefronts refuse checkout with their spec
   }
 });
 
+test('closed checkout uses the next branch-local opening, including a later day or an unknown schedule', async () => {
+  const { checkoutOpeningTime } = await import('../src/ui/storefront/home/hoursCopy.ts');
+  const { storefrontMessages } = await import('../src/i18n/storefront.ts');
+  for (const locale of ['ar', 'he', 'en']) {
+    const m = storefrontMessages(locale);
+    const tenant = { service: { state: 'closed' }, hours: { opens: '', closes: '', nextOpenAt: { weekday: 5, time: '11:00' } } };
+    assert.equal(checkoutOpeningTime(tenant, m, true), m.weekday5 + ' 11:00');
+    assert.equal(checkoutOpeningTime({ ...tenant, hours: { ...tenant.hours, nextOpenAt: null } }, m, true), '');
+    assert.equal(checkoutOpeningTime({ ...tenant, hours: { opens: '10:30', closes: '21:00', nextOpenAt: null } }, m, true), '10:30');
+  }
+});
+
 test('the canonical PICKUP totals match the approved screenshot exactly', () => {
   // home__ar__light__wide__1280x820 and cart/review pickup: 110 / 19.80 / 129.80
   const q = quoteFor();
