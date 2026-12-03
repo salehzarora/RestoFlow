@@ -12,12 +12,7 @@
  * cart and the typed draft are never touched by a refusal: the reason is
  * shown, the input stays, and reopening lets the same input proceed.
  *
- * The order of the blockers is the order the visitor can act on them:
- * whether this storefront takes requests AT ALL (STOREFRONT-READ-001: every
- * live tenant is browse-only, so this is the first and standing answer),
- * then readiness (nothing to decide against yet), then the restaurant's
- * state (nothing the visitor can change), then the cart, then the details,
- * then a total that does not yet belong to the current cart.
+ * Closed and paused branches can explain why pickup is unavailable.
  */
 import type { Quote } from '@/money/quote';
 import type { ServiceState } from '@/source/types';
@@ -35,15 +30,13 @@ export type Eligibility =
 
 /**
  * Whether the restaurant's ordering state authorises anything at all.
- * `orderingEnabled` false is the browse-only answer and comes first: no state
- * can authorise a request the storefront does not accept. `null` is "not
- * resolved"; any value other than the three known ones is treated as
- * unresolved too - never as open.
+ * Closed and paused take precedence in the message. Open requires the channel
+ * to be enabled, and an unknown state cannot authorize ordering.
  */
 export function orderingBlocker(state: ServiceState | null, orderingEnabled = true): OrderingBlocker | null {
+  if (state === 'closed' || state === 'paused') return state;
   if (!orderingEnabled) return 'ordering-off';
   if (state === 'open') return null;
-  if (state === 'closed' || state === 'paused') return state;
   return 'unresolved';
 }
 
@@ -59,9 +52,9 @@ export function submitEligibility(input: {
   readonly draft: CheckoutDraft;
   readonly services: { readonly pickup: boolean; readonly delivery: boolean };
 }): Eligibility {
-  if (!input.orderingEnabled) return { ok: false, blocker: 'ordering-off' };
-  if (!input.ready || input.quote === null) return { ok: false, blocker: 'unresolved' };
   const ordering = orderingBlocker(input.state, input.orderingEnabled);
+  if (ordering !== null && !input.orderingEnabled) return { ok: false, blocker: ordering };
+  if (!input.ready || input.quote === null) return { ok: false, blocker: 'unresolved' };
   if (ordering !== null) return { ok: false, blocker: ordering };
   if (input.quote.lines.length === 0) return { ok: false, blocker: 'empty' };
   if (!validateCheckout(input.draft, input.quote, input.services).ok) return { ok: false, blocker: 'details' };

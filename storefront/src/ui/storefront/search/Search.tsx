@@ -24,6 +24,7 @@
  * on the server, and choosing it in JavaScript would make a layout depend on
  * hydration.
  */
+import { checkoutOpeningTime } from '../home/hoursCopy';
 import { dirOf, type Locale } from '@/i18n/locales';
 import { storefrontMessages } from '@/i18n/storefront';
 import { checkoutPath, menuPath } from '@/routes/routes';
@@ -52,6 +53,7 @@ export function Search({
   const preset: Preset = resolution.preset;
   const m = storefrontMessages(locale);
   const { tenant, categories, items } = view;
+  const opensAt = checkoutOpeningTime(tenant, m, resolution.source === 'live');
   const legacyTokens = buildTheme(preset, {
     primary: sanitizePrimary(tenant.brand.primary),
     accent: sanitizeAccent(tenant.brand.accent, preset),
@@ -81,7 +83,7 @@ export function Search({
         locale={locale}
         motion={view.motion}
         state={tenant.service.state}
-        opensAt={tenant.hours.opens}
+        opensAt={opensAt}
       >
         {/*
           The SAME wide layout as the menu: `.shell` is the container the 900px
@@ -99,7 +101,7 @@ export function Search({
           <AsideSlot
             m={m}
             state={tenant.service.state}
-            opensAt={tenant.hours.opens}
+            opensAt={opensAt}
             checkoutHref={checkoutPath(locale, slug)}
           />
         </div>

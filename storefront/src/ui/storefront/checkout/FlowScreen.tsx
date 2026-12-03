@@ -11,6 +11,7 @@
  *
  * A server component, so none of this file reaches the browser.
  */
+import { checkoutOpeningTime } from '../home/hoursCopy';
 import { dirOf, type Locale } from '@/i18n/locales';
 import { buildTheme, type Preset } from '@/theme/buildTheme';
 import { sanitizeAccent, sanitizePrimary } from '@/theme/sanitize';
@@ -66,7 +67,7 @@ export function FlowScreen({
           city: tenant.city,
           address: tenant.address,
           publicPhone: tenant.phone,
-          opensAt: tenant.hours.opens,
+          opensAt: checkoutOpeningTime(tenant, storefrontMessages(locale), resolution.source === 'live'),
           pickupEnabled: tenant.service.pickupEnabled,
           deliveryEnabled: tenant.service.deliveryEnabled,
           orderingEnabled: tenant.service.orderingEnabled,
