@@ -32,7 +32,8 @@ import { buildTheme, type Preset } from '@/theme/buildTheme';
 import { buildSiteTheme, siteThemeClass } from '@/theme/buildSiteTheme';
 import { sanitizeAccent, sanitizePrimary } from '@/theme/sanitize';
 import type { StorefrontResolution } from '@/source/types';
-import { StorefrontRuntime } from '../StorefrontRuntime';
+import { MenuRuntime } from '../MenuRuntime';
+import { packStorefrontMessages } from '@/i18n/storefrontValues';
 import { ThemeScope } from '../ThemeScope';
 import shell from '../storefront.module.css';
 import appearance from '../siteAppearance.module.css';
@@ -70,8 +71,8 @@ export function Search({
       {/* No dock slot here: the approved dock condition is menu-only
           (prototype Storefront.dc.html:865 `showCartBar: isMenu && ...`), and
           neither canonical search screenshot shows one. */}
-      <StorefrontRuntime
-        m={m}
+      <MenuRuntime
+        copyValues={packStorefrontMessages(m)}
         source={resolution.source}
         slug={slug}
         menuVersion={menuVersion}
@@ -94,18 +95,16 @@ export function Search({
           <SearchScreen
             items={items}
             categories={categories}
-            m={m}
             menuHref={menuPath(locale, slug)}
             cardMode={view.cardMode}
           />
           <AsideSlot
-            m={m}
             state={tenant.service.state}
             opensAt={opensAt}
             checkoutHref={checkoutPath(locale, slug)}
           />
         </div>
-      </StorefrontRuntime>
+      </MenuRuntime>
       <span className={home.srOnly} data-slug={slug} />
     </ThemeScope>
   );

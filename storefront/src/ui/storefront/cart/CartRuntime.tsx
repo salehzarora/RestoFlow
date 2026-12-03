@@ -24,7 +24,7 @@ import {
   useMemo,
   useState,
 } from 'react';
-import type { StorefrontMessages } from '@/i18n/storefront';
+import { useMenuMessages } from '../MenuRuntime';
 import type { MotionMode, ServiceState } from '@/source/types';
 import { LiveCartDock } from './LiveCartDock';
 import { useCartApi, useMenuData } from './CartContext';
@@ -42,19 +42,17 @@ import type { CartState } from '@/source/types';
 const EMPTY_CART: CartState = { schema: 1, slug: '', menuVersion: '', lines: [] };
 
 export function DockSlot({
-  m,
   motion,
   state,
   opensAt,
   cartHref,
 }: {
-  /** Current route dictionary, supplied without a client-side locale lookup. */
-  m: StorefrontMessages;
   motion: MotionMode;
   state: ServiceState;
   opensAt: string;
   cartHref: string;
 }) {
+  const m = useMenuMessages();
   const cart = useCartApi();
   const menu = useMenuData();
   // Nothing before the visitor's own cart has been read: an empty cart renders
@@ -90,17 +88,15 @@ export function DockSlot({
  * that does not add up.
  */
 export function AsideSlot({
-  m,
   state,
   opensAt,
   checkoutHref,
 }: {
-  /** Current route dictionary, supplied without a client-side locale lookup. */
-  m: StorefrontMessages;
   state: ServiceState;
   opensAt: string;
   checkoutHref: string;
 }) {
+  const m = useMenuMessages();
   const cart = useCartApi();
   const menu = useMenuData();
   const draftApi = useCheckoutDraft();

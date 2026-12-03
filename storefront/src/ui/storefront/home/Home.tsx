@@ -13,7 +13,8 @@ import { LanguageMenu } from '../LanguageMenu';
 import { EmptyMenu, OrderingOffNotice, PromoBanner, SiteFooter, StateNotice, StoryCard } from './HomeParts';
 import { AsideSlot, DockSlot } from '../cart/CartRuntime';
 import { HomeChrome } from './HomeChrome';
-import { StorefrontRuntime } from '../StorefrontRuntime';
+import { MenuRuntime } from '../MenuRuntime';
+import { packStorefrontMessages } from '@/i18n/storefrontValues';
 import shell from '../storefront.module.css';
 import styles from './home.module.css';
 import appearance from '../siteAppearance.module.css';
@@ -31,23 +32,23 @@ export function Home({ resolution, locale, slug, hrefFor }: {
   const background = menuBackground(tenant, tenant.scenePreset);
   return (
     <ThemeScope tokens={tokens} menuImageDim={background.dim} scenePreset={tenant.scenePreset} className={`${shell.root} ${appearance[siteThemeClass(tenant.siteTheme)]} ${MOTION_CLASS[view.motion]}`} dir={dirOf(locale)}>
-      <StorefrontRuntime m={m} source={resolution.source} slug={slug} menuVersion={menuVersion} items={items} groups={groups} zones={zones} taxRateBp={taxRateBp} orderingEnabled={tenant.service.orderingEnabled} locale={locale} motion={view.motion} state={tenant.service.state} opensAt={opensAt}>
+      <MenuRuntime copyValues={packStorefrontMessages(m)} source={resolution.source} slug={slug} menuVersion={menuVersion} items={items} groups={groups} zones={zones} taxRateBp={taxRateBp} orderingEnabled={tenant.service.orderingEnabled} locale={locale} motion={view.motion} state={tenant.service.state} opensAt={opensAt}>
         <main className={styles.page} data-sf-screen="home">
           {tenant.siteTheme === 'light' ? null : <MenuBackdrop background={background} sectionCount={categories.length} itemCount={items.length} />}
-          <HomeChrome key={slug} m={m} tenant={tenant} locale={locale} slug={slug} language={<LanguageMenu locale={locale} hrefFor={hrefFor} />} categories={categories} items={items} cardMode={cardMode}
+          <HomeChrome key={slug} tenant={tenant} locale={locale} slug={slug} language={<LanguageMenu locale={locale} hrefFor={hrefFor} />} categories={categories} items={items} cardMode={cardMode}
             announcement={modules.announcement === null || tenant.service.state !== 'open' ? null : modules.announcement.text}
             announcementSegments={modules.announcement?.segments}
             heroTitle={modules.campaign.title} heroSubline={modules.campaign.subline} heroContent={modules.campaign.hero}
             notice={tenant.service.orderingEnabled && tenant.service.state === 'open' ? null : <div className={styles.notices}>{tenant.service.state === 'open' ? null : <StateNotice state={tenant.service.state} tenant={tenant} m={m} />}{tenant.service.state === 'open' && !tenant.service.orderingEnabled ? <OrderingOffNotice m={m} /> : null}</div>}
             empty={items.length === 0 ? <EmptyMenu tenant={tenant} m={m} /> : null}
-            cart={<AsideSlot m={m} state={tenant.service.state} opensAt={opensAt} checkoutHref={checkoutPath(locale, slug)} />}
+            cart={<AsideSlot state={tenant.service.state} opensAt={opensAt} checkoutHref={checkoutPath(locale, slug)} />}
           />
           {items.length === 0 || modules.promo === null ? null : <PromoBanner promo={modules.promo} m={m} />}
           {items.length === 0 || modules.story === null ? null : <StoryCard story={modules.story} />}
           <SiteFooter tenant={tenant} m={m} sceneImage={tenant.siteTheme === 'light' ? null : background.image} />
-          <DockSlot m={m} motion={view.motion} state={tenant.service.state} opensAt={opensAt} cartHref={cartPath(locale, slug)} />
+          <DockSlot motion={view.motion} state={tenant.service.state} opensAt={opensAt} cartHref={cartPath(locale, slug)} />
         </main>
-      </StorefrontRuntime>
+      </MenuRuntime>
       <span className={styles.srOnly} data-slug={slug} />
     </ThemeScope>
   );
