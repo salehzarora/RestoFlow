@@ -15,7 +15,7 @@ import type { FlowProps } from './FlowRuntime';
 import { CartHeader } from './flowParts';
 import { orderingBlocker, orderingReason } from './eligibility';
 import { validateCheckout } from './validation';
-import { useLiveOrder } from './LiveOrderProvider';
+import { useLiveOrder } from './useLiveOrder';
 import { LiveReviewScreen } from './LiveReviewScreen';
 import { LiveRequestRuntime } from '../request/LiveRequestRuntime';
 import s from './flow.module.css';
