@@ -36,6 +36,15 @@ function hasWindow(tenant: Tenant): boolean {
   return tenant.hours.opens !== '' && tenant.hours.closes !== '';
 }
 
+// The live service reports the next open instant in the branch's timezone.
+export function checkoutOpeningTime(tenant: Tenant, m: StorefrontMessages, live: boolean): string {
+  if (!live || tenant.service.state !== 'closed' || hasWindow(tenant)) return tenant.hours.opens;
+  const next = tenant.hours.nextOpenAt;
+  if (!next) return '';
+  const day = weekdayName(m, next.weekday);
+  return day && next.time ? day + ' ' + next.time : '';
+}
+
 /** The short hours line of the service strip, the footer and the intro. */
 export function hoursLabel(tenant: Tenant, m: StorefrontMessages): HoursLabel {
   const { service, hours } = tenant;

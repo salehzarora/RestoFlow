@@ -21,7 +21,7 @@
 .headerNav a,.headerNav button{color:inherit;text-decoration:none;background:none;border:0;font:inherit;cursor:pointer;padding:10px 0}
 .headerNav a:first-child{position:relative}.headerNav a:first-child::before{content:'';position:absolute;width:5px;height:5px;border-radius:50%;background:var(--acc);inset-inline-start:-12px;inset-block-start:18px}
 .headerActions{composes:flexRow}
-.headerPhone{composes:gridCenter;font-size:10px;color:inherit;text-decoration:none;width:38px;height:38px;flex:none}
+.headerPhone{composes:gridCenter;font-size:10px;color:inherit;text-decoration:none;width:44px;height:44px;flex:none}
 .headerPhone svg{width:20px;height:20px}
 /* Native language disclosure: shared flat header controls, 44px targets. */
 .langWrap{position:relative}
@@ -297,7 +297,7 @@
  .footer .servicePanel{grid-template-columns:1fr 1fr;gap:20px 35px}.footer .findUs{max-width:950px}
 }
 @media(max-width:650px){
- .page{--header-height:74px}.inner{width:calc(100% - 36px)}.brandName{max-width:155px}.brandCity{margin-block-start:5px}.lockup{gap:7px}.langControl{width:40px;font-size:13px}
+ .page{--header-height:74px}.inner{width:calc(100% - 36px)}.brandName{max-width:155px}.brandCity{margin-block-start:5px}.lockup{gap:7px}.langControl{font-size:13px}
  .hero,.hero[data-sf-hero-mode="editorial"]{display:flex;flex-direction:column;min-height:390px;padding:30px 0;gap:22px}
  .heroCopy{width:100%;align-self:auto}
  .hero .eyebrow{margin:0;font-size:11px}.heroTitle{font-size:48px;line-height:1.32;margin:12px 0 16px;align-self:auto}
@@ -399,7 +399,7 @@
 .categoryTitle svg{display:block;margin:0 auto 3px;width:28px;height:28px;color:var(--acct)}
 .page button:active:not(:disabled):not([data-sf-carousel-product]),.dock:active{transform:scale(.97);box-shadow:inset 0 2px 5px #0003}.page button:focus-visible,.dock:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
 @media(max-width:650px){.headerInner{gap:8px}.menuHeading{align-items:stretch}.searchControls{min-height:52px}.menuIntro h2{font-size:26px}.categoryTitle svg{width:25px;height:25px}.dock{gap:5px}.dockText{gap:6px}.dockCta{padding-inline:13px}.dockTotal{font-size:18px}.headerActions{gap:0}}
-@media(max-width:365px){.brandName{font-size:17px}.brandCity{font-size:10px}.headerActions .langControl{width:36px}.dockItems{font-size:12px}.dockCta{font-size:13px;padding-inline:10px}}
+@media(max-width:365px){.brandName{font-size:17px}.brandCity{font-size:10px}.dockItems{font-size:12px}.dockCta{font-size:13px;padding-inline:10px}}
 @media(prefers-reduced-motion:reduce){.page button,.dock{transition:none}.dockBump{animation:none}}
 
 /* Home-only feedback clearance; no flow/payment selector enters this scope. */

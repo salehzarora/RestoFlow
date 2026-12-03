@@ -55,7 +55,7 @@ const quoteFor = (over = {}) =>
 
 // ------------------------------------------------------------------- money
 
-test('STOREFRONT-READ-001: a browse-only storefront is blocked BEFORE anything else, whatever else is true', async () => {
+test('browse-only, closed and paused storefronts refuse checkout with their specific reason', async () => {
   const { submitEligibility, orderingBlocker, orderingReason } = await import('../src/ui/storefront/checkout/eligibility.ts');
   const { storefrontMessages } = await import('../src/i18n/storefront.ts');
   const q = quoteFor();
@@ -64,10 +64,11 @@ test('STOREFRONT-READ-001: a browse-only storefront is blocked BEFORE anything e
   // Everything else would pass: open, ready, valid details, a settled quote.
   assert.deepEqual(submitEligibility({ orderingEnabled: true, state: 'open', ready: true, pending: false, quote: q, draft, services }), { ok: true });
   assert.deepEqual(submitEligibility({ orderingEnabled: false, state: 'open', ready: true, pending: false, quote: q, draft, services }), { ok: false, blocker: 'ordering-off' });
-  // ...and it outranks every other blocker, including an unresolved cart.
-  assert.deepEqual(submitEligibility({ orderingEnabled: false, state: 'closed', ready: false, pending: true, quote: null, draft: EMPTY_DRAFT, services }), { ok: false, blocker: 'ordering-off' });
+  // An explicitly closed branch can give a useful reason even before the cart resolves.
+  assert.deepEqual(submitEligibility({ orderingEnabled: false, state: 'closed', ready: false, pending: true, quote: null, draft: EMPTY_DRAFT, services }), { ok: false, blocker: 'closed' });
   assert.equal(orderingBlocker('open', false), 'ordering-off');
-  assert.equal(orderingBlocker('closed', false), 'ordering-off');
+  assert.equal(orderingBlocker('closed', false), 'closed');
+  assert.equal(orderingBlocker('paused', false), 'paused');
   assert.equal(orderingBlocker('open', true), null);
   assert.equal(orderingBlocker('closed'), 'closed', 'the default keeps the pre-READ-001 rule for the fixture');
   for (const locale of ['ar', 'he', 'en']) {
@@ -75,6 +76,18 @@ test('STOREFRONT-READ-001: a browse-only storefront is blocked BEFORE anything e
     assert.equal(orderingReason('ordering-off', m, '10:00'), m.orderingOfflineTitle);
     assert.ok(m.orderingOfflineTitle.length > 0 && m.orderingOfflineBody.length > 0);
     assert.notEqual(m.orderingOfflineTitle, m.orderingPaused, 'the new family is never a reuse of orderingPaused');
+  }
+});
+
+test('closed checkout uses the next branch-local opening, including a later day or an unknown schedule', async () => {
+  const { checkoutOpeningTime } = await import('../src/ui/storefront/home/hoursCopy.ts');
+  const { storefrontMessages } = await import('../src/i18n/storefront.ts');
+  for (const locale of ['ar', 'he', 'en']) {
+    const m = storefrontMessages(locale);
+    const tenant = { service: { state: 'closed' }, hours: { opens: '', closes: '', nextOpenAt: { weekday: 5, time: '11:00' } } };
+    assert.equal(checkoutOpeningTime(tenant, m, true), m.weekday5 + ' 11:00');
+    assert.equal(checkoutOpeningTime({ ...tenant, hours: { ...tenant.hours, nextOpenAt: null } }, m, true), '');
+    assert.equal(checkoutOpeningTime({ ...tenant, hours: { opens: '10:30', closes: '21:00', nextOpenAt: null } }, m, true), '10:30');
   }
 });
 

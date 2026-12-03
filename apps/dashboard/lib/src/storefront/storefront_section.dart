@@ -26,6 +26,7 @@ import 'storefront_models.dart';
 import 'storefront_profile_repository.dart';
 import 'storefront_sources.dart';
 import 'storefront_settings_group.dart';
+import 'storefront_share_link.dart';
 import 'storefront_settings_copy.dart';
 
 /// STOREFRONT-PUBLISH-001 — everything the Settings "Storefront" card talks
@@ -1773,7 +1774,9 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
   ) {
     final dirty = _dirty;
     final contentBinding = _bindingGeneration;
-    final path = '/s/${profile.slug}';
+    final servingBranch = _branches
+        ?.where((b) => _sameId(b.id, profile.storefrontBranchId))
+        .firstOrNull;
     final pausedUntil = _pausedUntil;
     final zone = (pausedUntil ?? DateTime.now()).toLocal().timeZoneOffset;
     // A pause end that has passed pauses nothing: never label it "Paused
@@ -1786,8 +1789,7 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
         : null;
     return [
       _settingsGroup('details', storefrontSettingsCopy(l10n, 'details'), [
-        // Identity: the slug is fixed after creation; the path is TEXT (no
-        // public origin yet — D8), never a link.
+        // The saved slug and serving branch identify the public menu.
         Text(l10n.storefrontSlugLabel, style: theme.textTheme.labelMedium),
         Text(
           profile.slug,
@@ -1801,14 +1803,14 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
           style: theme.textTheme.bodySmall,
         ),
         const SizedBox(height: RestoflowSpacing.sm),
-        Text(l10n.storefrontPathLabel, style: theme.textTheme.labelMedium),
-        Text(
-          path,
-          key: const Key('storefront-path'),
-          textDirection: TextDirection.ltr,
-          style: theme.textTheme.bodyLarge,
+        StorefrontShareLink(
+          key: ValueKey(profile.restaurantId),
+          profile: profile,
+          branchName: servingBranch?.name,
+          pageHidden:
+              storefrontPublishedPageOf(derived.publishBlockers) ==
+              StorefrontPublishedPage.offline,
         ),
-        Text(l10n.storefrontPathNote, style: theme.textTheme.bodySmall),
         const SizedBox(height: RestoflowSpacing.md),
         _grid([
           _branchPicker(l10n, theme),

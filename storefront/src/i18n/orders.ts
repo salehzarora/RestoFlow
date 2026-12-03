@@ -3,6 +3,9 @@ import { productNoteMessages } from './productNotes';
 
 const en = {
   ...productNoteMessages('en'),
+  priceChanged: 'Prices have changed', unitPrice: 'Base price per item', extraPrice: 'Price per extra',
+  reviewPrices: 'Review the updated prices before sending your request.',
+  previousPrice: 'Previous', currentPrice: 'Current', confirmPrice: 'Accept prices and send', editCart: 'Edit cart',
   payAtPickup: 'Pay at pickup',
   sendInfo: 'Send a pickup request to the restaurant. Your order is confirmed only when the restaurant accepts it.',
   estimate: 'Estimated total. The restaurant server calculates the final total when you submit.',
@@ -41,6 +44,9 @@ const en = {
 export type OrderMessages = { readonly [K in keyof typeof en]: string };
 const ar: OrderMessages = {
   ...productNoteMessages('ar'),
+  priceChanged: 'تغيّرت الأسعار', unitPrice: 'سعر الصنف الواحد', extraPrice: 'سعر الإضافة الواحدة',
+  reviewPrices: 'راجع الأسعار المحدّثة قبل إرسال طلبك.',
+  previousPrice: 'السابق', currentPrice: 'الحالي', confirmPrice: 'أوافق على الأسعار وأرسل الطلب', editCart: 'تعديل السلة',
   payAtPickup: 'الدفع عند الاستلام',
   sendInfo: 'أرسل طلب استلام إلى المطعم. يتم تأكيد الطلب فقط بعد قبول المطعم له.',
   estimate: 'المجموع تقديري. يحسب خادم المطعم المجموع النهائي عند إرسال الطلب.',
@@ -71,6 +77,9 @@ const ar: OrderMessages = {
 };
 const he: OrderMessages = {
   ...productNoteMessages('he'),
+  priceChanged: 'המחירים השתנו', unitPrice: 'מחיר בסיס ליחידה', extraPrice: 'מחיר ליחידת תוספת',
+  reviewPrices: 'בדקו את המחירים המעודכנים לפני שליחת הבקשה.',
+  previousPrice: 'קודם', currentPrice: 'עדכני', confirmPrice: 'אישור המחירים ושליחת הבקשה', editCart: 'עריכת הסל',
   payAtPickup: 'תשלום באיסוף',
   sendInfo: 'שלחו בקשת איסוף למסעדה. ההזמנה מאושרת רק לאחר שהמסעדה מקבלת אותה.',
   estimate: 'הסכום משוער. שרת המסעדה מחשב את הסכום הסופי בעת שליחת הבקשה.',

@@ -1,0 +1,19 @@
+.panel {
+  padding: 16px;
+  border: 1px solid var(--hair2);
+  border-radius: 14px;
+  background: var(--sf2);
+  color: var(--tx);
+}
+.panel h2 { margin: 0; font-size: 1.15rem; }
+.panel p { margin: 6px 0 12px; }
+.panel table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.panel th, .panel td { text-align: end; padding: 7px 3px; vertical-align: top; }
+.panel th:first-child { text-align: start; overflow-wrap: anywhere; }
+.panel td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.item { border-block-start: 1px solid var(--hair2); }
+.item small { display: block; font-size: .78rem; font-weight: 400; color: var(--tx2); }
+.panel tbody td:nth-child(2) { color: var(--tx2); }
+.panel tbody td:last-child { font-weight: 700; }
+.totals tr:last-child { border-block-start: 1px solid var(--hair2); font-weight: 700; }
+.panel button { margin-block-start: 10px; min-height: 44px; padding: 6px 12px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
