@@ -8,7 +8,7 @@ import { acceptanceEtaCopy } from '@/i18n/acceptanceEta';
 import type { StorefrontMessages } from '@/i18n/storefront';
 import type { Locale } from '@/i18n/locales';
 import { menuPath } from '@/routes/routes';
-import { useLiveOrder } from '../checkout/LiveOrderProvider';
+import { useLiveOrder } from '../checkout/useLiveOrder';
 import { BackLink, Banner, Money } from '../checkout/flowParts';
 import { ClockIcon, CheckIcon, CloseIcon, InfoIcon } from '../icons';
 import { TenantText } from '../TenantText';

@@ -1,5 +1,26 @@
 # WEB-ORDERS-001 Edge API
 
+## Optional pickup price confirmation
+
+A submit may include a top-level `reviewed_quote`. It contains the observed
+`profile_version` (the first component of the public menu version), ordered
+`lines` with `base_minor`, `option_minor` in submitted modifier order, and
+`line_total_minor`, plus `subtotal_minor`, `tax_total_minor`, and
+`grand_total_minor`. Amounts are integer ILS minor units. Each selected modifier
+price is per modifier unit. When the guard pushes the body past 32 KiB, use
+`application/vnd.bizbot.reviewed-order+json` for up to 6 KiB of extra envelope
+space. The original request budget remains 32 KiB. The guard is compared against the same server
+snapshot used to create the request and is excluded from the order fingerprint.
+
+A price difference returns HTTP 409 with `{ok:false,error:"price_changed",
+request_id,quote}`. This result creates no request, receipt, enrollment or
+notification. Explicit approval submits the displayed correction under the same
+checks. A changed serving profile requires a fresh menu. A known request still
+uses its existing capability and saved prices. Status calls take no quote.
+
+Roll out the SQL migration, then this Edge function, then Storefront. An older
+receiver rejects the new field. Guarded clients must never retry without it.
+
 ## BIZBOT-STOREFRONT-ACCEPTANCE-ETA-001 — negotiated status representation
 
 `X-BIZBOT-Order-Response-Version` is a non-authentication request header. Missing

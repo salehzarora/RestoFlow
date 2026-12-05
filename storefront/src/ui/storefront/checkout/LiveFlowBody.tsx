@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
+import { cartDraftCopy } from '@/i18n/cartDraft';
 import { buildQuote } from '@/money/quote';
 import type { OrderMessages } from '@/i18n/orders';
 import { cartPath, checkoutPath, menuPath, reviewPath } from '@/routes/routes';
@@ -14,7 +15,7 @@ import type { FlowProps } from './FlowRuntime';
 import { CartHeader } from './flowParts';
 import { orderingBlocker, orderingReason } from './eligibility';
 import { validateCheckout } from './validation';
-import { useLiveOrder } from './LiveOrderProvider';
+import { useLiveOrder } from './useLiveOrder';
 import { LiveReviewScreen } from './LiveReviewScreen';
 import { LiveRequestRuntime } from '../request/LiveRequestRuntime';
 import s from './flow.module.css';
@@ -50,7 +51,10 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
     // reload cannot redirect an empty cart before the status response arrives.
     const current = controller?.getSnapshot() ?? snapshot;
     if (current.result !== null || current.recovered || ['unknown', 'not_found', 'unavailable'].includes(current.phase)) {
-      if (current.result !== null) draftApi?.reset();
+      if (current.result !== null) {
+        cart?.clear();
+        draftApi?.reset();
+      }
       if (screen !== 'review') router.replace(reviewPath(locale, slug));
       return;
     }
@@ -58,7 +62,7 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
     if (!tenant.orderingEnabled || !withinLimits || quote.lines.length === 0) router.replace(hrefs.cart);
     else if (screen === 'payment') router.replace(details?.ok ? hrefs.review : hrefs.checkout);
     else if (screen === 'review' && !details?.ok) router.replace(hrefs.checkout);
-  }, [controller, snapshot, draftApi?.reset, ready, screen, tenant.orderingEnabled, withinLimits, quote, details?.ok, router, locale, slug, hrefs.cart, hrefs.checkout, hrefs.review]);
+  }, [controller, snapshot, cart?.clear, draftApi?.reset, ready, screen, tenant.orderingEnabled, withinLimits, quote, details?.ok, router, locale, slug, hrefs.cart, hrefs.checkout, hrefs.review]);
 
   if (screen === 'review' && (snapshot.result !== null || snapshot.recovered || ['unknown', 'not_found', 'unavailable'].includes(snapshot.phase))) {
     return <LiveRequestRuntime m={m} locale={locale} copy={copy} slug={slug} origin={orderEndpointOrigin} tenant={{ name: tenant.name, logo: tenant.logo ?? null }} publicPhone={tenant.publicPhone} onOrderAgain={() => {
@@ -71,7 +75,9 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
   }
 
   if (!ready) return <div className={s.screen} data-sf-screen={screen} data-sf-pending=""><CartHeader m={m} backHref={hrefs.menu} count={0} /><div className={s.body} /></div>;
-  if (screen === 'cart') return <CartScreen m={m} cart={cart} quote={quote} menuHref={hrefs.menu} state={state} orderingEnabled={tenant.orderingEnabled} opensAt={tenant.opensAt} motion={motion} notice={null} pending={false} onDismissNotice={() => undefined} onCheckout={() => { if (!blocked && withinLimits) router.push(hrefs.checkout); }} checkoutBlock={withinLimits ? blocked : copy.limits} estimateCopy={copy.estimate} />;
+  if (screen === 'cart') return <CartScreen
+    draftCopy={cartDraftCopy(locale)}
+    m={m} cart={cart} quote={quote} menuHref={hrefs.menu} state={state} orderingEnabled={tenant.orderingEnabled} opensAt={tenant.opensAt} motion={motion} notice={null} pending={false} onDismissNotice={() => undefined} onCheckout={() => { if (!blocked && withinLimits) router.push(hrefs.checkout); }} checkoutBlock={withinLimits ? blocked : copy.limits} estimateCopy={copy.estimate} />;
   if (screen === 'checkout' || screen === 'payment') return <DetailsScreen m={m} draft={draft} set={draftApi?.set ?? (() => undefined)} quote={quote} tenant={tenant} zones={[]} motion={motion} backHref={hrefs.cart} pending={false} blockedReason={blocked} onContinue={() => { if (!blocked && withinLimits && details?.ok) router.push(hrefs.review); }} onAddItems={() => router.push(hrefs.menu)} pickupCopy={copy} />;
-  return <LiveReviewScreen m={m} copy={copy} cart={cart} draft={draft} quote={quote} tenant={tenant} motion={motion} backHref={hrefs.checkout} blockedReason={blocked} submittable={withinLimits && details?.ok === true && tenant.orderingEnabled && state === 'open'} controller={controller} snapshot={snapshot} onEditDetails={() => router.push(hrefs.checkout)} />;
+  return <LiveReviewScreen m={m} copy={copy} cart={cart} draft={draft} quote={quote} tenant={tenant} motion={motion} backHref={hrefs.checkout} blockedReason={blocked} submittable={withinLimits && details?.ok === true && tenant.orderingEnabled && state === 'open'} controller={controller} snapshot={snapshot} onEditCart={() => router.push(hrefs.cart)} onEditDetails={() => router.push(hrefs.checkout)} />;
 }

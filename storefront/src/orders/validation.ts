@@ -1,4 +1,5 @@
 import type { OrderIdentity, WebOrder } from './contract';
+import { MAX_DISTINCT_MODIFIERS } from './modifierLimit';
 import { validOrderNotes } from './notes';
 import { validCustomerName, validCustomerPhone } from './customer';
 export { validOrderNotes } from './notes';
@@ -56,7 +57,7 @@ export function normalizeWebOrder(value: unknown): WebOrder {
     units += itemQuantity;
     if (units > 50) invalid();
     const selected = Object.hasOwn(item, 'modifiers') ? item.modifiers : [];
-    if (!Array.isArray(selected) || selected.length > 20) invalid();
+    if (!Array.isArray(selected) || selected.length > MAX_DISTINCT_MODIFIERS) invalid();
     const seen = new Set<string>();
     const modifiers = selected.map((value) => {
       const modifier = exactObject(value, ['modifier_option_id', 'quantity']);

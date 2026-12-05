@@ -23,6 +23,7 @@
  * until they exist.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { watchMenuPhotos } from './product/photoRecovery';
 import { useCart, type CartDraft } from '@/cart/useCart';
 import { findLine } from '@/cart/cartModel';
 import type { StorefrontMessages } from '@/i18n/storefront';
@@ -230,6 +231,12 @@ export function StorefrontRuntime({
     [],
   );
   useEffect(() => {
+    if (source !== 'live') return;
+    const text = { ar: 'عادت صور المنيو', he: 'תמונות התפריט נטענו שוב', en: 'Menu photos restored' }[locale];
+    return watchMenuPhotos(() => showToast(text));
+  }, [source, slug, locale, showToast]);
+
+  useEffect(() => {
     if (toast === null) return undefined;
     const timer = window.setTimeout(() => setToast(null), TOAST_MS);
     return () => window.clearTimeout(timer);
@@ -293,6 +300,7 @@ export function StorefrontRuntime({
           onSubmit={submit}
           onToast={showToast}
           live={source === 'live'}
+          locale={locale}
           noteHelp={productNoteMessages(locale).itemNotesLimit}
           minimumChoice={productNoteMessages(locale).atLeast}
         />

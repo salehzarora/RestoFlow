@@ -36,6 +36,7 @@ import type { MotionMode, ServiceState } from '@/source/types';
 import { AlertIcon, InfoIcon, MinusIcon, NoteIcon, PlusIcon, TrolleyIcon } from '../icons';
 import { TenantText } from '../TenantText';
 import { Announcer, Banner, Bidi, FooterCta, Interpolate, Money, Totals, CartHeader } from './flowParts';
+import { fill } from '@/i18n/fill';
 import { orderingBlocker, orderingReason } from './eligibility';
 import s from './flow.module.css';
 
@@ -183,6 +184,7 @@ export function CartScreen({
   onCheckout,
   checkoutBlock,
   estimateCopy,
+  draftCopy,
 }: {
   m: StorefrontMessages;
   cart: CartApi;
@@ -200,12 +202,12 @@ export function CartScreen({
   onCheckout: () => void;
   checkoutBlock?: string | null;
   estimateCopy?: string;
+  draftCopy?: { restored: string; adjusted: string };
 }) {
   const [announcement, setAnnouncement] = useState('');
   const navigationHref = cartNavigationHref(menuHref, usePathname());
   const lines = cart.summary.lines;
-  // The one shared reason: browse-only first, then exactly 'open' proceeds,
-  // anything else states why.
+  // The dock and cart explain the same ordering decision.
   const reason = orderingReason(orderingBlocker(state, orderingEnabled), m, opensAt) ?? checkoutBlock ?? null;
 
   const setQty = useCallback(
@@ -228,21 +230,26 @@ export function CartScreen({
   );
 
   return (
-    <div className={`${s.screen} ${motion === 'calm' ? '' : s.motionFull}`} data-sf-screen="cart">
+    <div className={`${s.screen} ${draftCopy ? s.liveCart : ''} ${motion === 'calm' ? '' : s.motionFull}`} data-sf-screen="cart">
       <CartHeader m={m} backHref={navigationHref} count={cart.summary.itemCount} />
 
       <div className={s.body}>
+        {cart.draftNotice && draftCopy ? (
+          <p className={s.draftNotice} role="status" data-sf-cart-draft={cart.draftNotice}>
+            {draftCopy[cart.draftNotice]}
+          </p>
+        ) : null}
         {/* STOREFRONT-READ-001: the browse-only notice, the one new string family
             (owner decision D5). Informational, no action - the lines below stay. */}
-        {orderingEnabled ? null : (
+        {state === 'open' && orderingEnabled ? null : (
           <Banner
             tone="info"
             alert={false}
             smallIcon
             icon={<InfoIcon />}
-            title={m.orderingOfflineTitle}
-            body={m.orderingOfflineBody}
-            testId="ordering-off"
+            title={state === 'closed' ? m.closedTitle : state === 'paused' ? m.pausedTitle : m.orderingOfflineTitle}
+            body={state === 'closed' ? (opensAt ? fill(m.opensAt, { t: opensAt }) : m.closedBodyNoHours) : state === 'paused' ? m.pausedBody : m.orderingOfflineBody}
+            testId={state === 'open' ? 'ordering-off' : state}
           />
         )}
         {notice === null ? null : (

@@ -24,6 +24,7 @@
  * on the server, and choosing it in JavaScript would make a layout depend on
  * hydration.
  */
+import { checkoutOpeningTime } from '../home/hoursCopy';
 import { dirOf, type Locale } from '@/i18n/locales';
 import { storefrontMessages } from '@/i18n/storefront';
 import { checkoutPath, menuPath } from '@/routes/routes';
@@ -31,7 +32,8 @@ import { buildTheme, type Preset } from '@/theme/buildTheme';
 import { buildSiteTheme, siteThemeClass } from '@/theme/buildSiteTheme';
 import { sanitizeAccent, sanitizePrimary } from '@/theme/sanitize';
 import type { StorefrontResolution } from '@/source/types';
-import { StorefrontRuntime } from '../StorefrontRuntime';
+import { MenuRuntime } from '../MenuRuntime';
+import { packStorefrontMessages } from '@/i18n/storefrontValues';
 import { ThemeScope } from '../ThemeScope';
 import shell from '../storefront.module.css';
 import appearance from '../siteAppearance.module.css';
@@ -52,6 +54,7 @@ export function Search({
   const preset: Preset = resolution.preset;
   const m = storefrontMessages(locale);
   const { tenant, categories, items } = view;
+  const opensAt = checkoutOpeningTime(tenant, m, resolution.source === 'live');
   const legacyTokens = buildTheme(preset, {
     primary: sanitizePrimary(tenant.brand.primary),
     accent: sanitizeAccent(tenant.brand.accent, preset),
@@ -68,8 +71,8 @@ export function Search({
       {/* No dock slot here: the approved dock condition is menu-only
           (prototype Storefront.dc.html:865 `showCartBar: isMenu && ...`), and
           neither canonical search screenshot shows one. */}
-      <StorefrontRuntime
-        m={m}
+      <MenuRuntime
+        copyValues={packStorefrontMessages(m)}
         source={resolution.source}
         slug={slug}
         menuVersion={menuVersion}
@@ -81,7 +84,7 @@ export function Search({
         locale={locale}
         motion={view.motion}
         state={tenant.service.state}
-        opensAt={tenant.hours.opens}
+        opensAt={opensAt}
       >
         {/*
           The SAME wide layout as the menu: `.shell` is the container the 900px
@@ -92,18 +95,16 @@ export function Search({
           <SearchScreen
             items={items}
             categories={categories}
-            m={m}
             menuHref={menuPath(locale, slug)}
             cardMode={view.cardMode}
           />
           <AsideSlot
-            m={m}
             state={tenant.service.state}
-            opensAt={tenant.hours.opens}
+            opensAt={opensAt}
             checkoutHref={checkoutPath(locale, slug)}
           />
         </div>
-      </StorefrontRuntime>
+      </MenuRuntime>
       <span className={home.srOnly} data-slug={slug} />
     </ThemeScope>
   );

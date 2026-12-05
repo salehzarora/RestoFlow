@@ -134,7 +134,7 @@ export function requireEphemeralCi(env) {
 // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001D-CINEMATIC-PROOF-001: the exact reviewed
 // migration sequence. The #379 target must follow its exact predecessor and the
 // exact 183-migration prefix of main 0df86dcb, then 001D, the reviewed PR380 product and scene migrations, the background
-// clarity contract, and then exactly the three reviewed successors pinned in `excludedSuccessors`
+// clarity contract, and then exactly the reviewed successors pinned in `excludedSuccessors`
 // (BIZBOT-STOREFRONT-CINEMATIC-P2-G1-PIN-001), in that order. Anything else is refused
 // until a reviewed change extends this pin: it is not a generic mechanism.
 export const predecessorName = '20261102015942_bizbot_storefront_seo_discovery_001.sql';
@@ -188,6 +188,8 @@ export const excludedSuccessors = Object.freeze([
   responsiveBannerSuccessor,
   welcomeVideoSuccessor,
   Object.freeze({ label: 'POS customer suggestions', name: '20261126170723_bizbot_pos_branch_customer_suggestions_001.sql', sha256: '28745cf2f684b325a5991e372785cbe2b14687d00506719ccf9e6adb7491d6cf' }),
+  Object.freeze({ label: 'storefront price consent', name: '20261203150900_storefront_price_consent_001.sql',
+    sha256: 'f5c2ae6be41a65cf365b8ec2fe1442c13ffce830e4460ab3790a6537af358bac' }),
 ]);
 
 export const targetFunctions = [

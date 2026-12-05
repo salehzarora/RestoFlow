@@ -1,9 +1,11 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { CartApi } from '@/cart/useCart';
 import { optionSummary } from '@/cart/cartModel';
 import type { OrderController, OrderSnapshot } from '@/orders';
+import { displayedQuote } from '@/orders/displayedQuote';
+import { PriceChangeReview } from './PriceChangeReview';
 import { orderFromCart } from '@/orders';
 import type { OrderMessages } from '@/i18n/orders';
 import { orderSnapshotCopy } from '@/i18n/orderCopy';
@@ -19,24 +21,27 @@ import { InfoIcon, PersonIcon, PinIcon } from '../icons';
 import { Banner, Bidi, FooterCta, ReviewBlock, StepHeader, Totals } from './flowParts';
 import s from './flow.module.css';
 
-export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, backHref, blockedReason, submittable, controller, snapshot, onEditDetails }: {
-  m: StorefrontMessages; copy: OrderMessages; cart: CartApi; draft: CheckoutDraft; quote: Quote; tenant: FlowTenant; motion: MotionMode; backHref: string; blockedReason: string | null; submittable: boolean; controller: OrderController | null; snapshot: OrderSnapshot; onEditDetails: () => void;
+export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, backHref, blockedReason, submittable, controller, snapshot, onEditDetails, onEditCart }: {
+  m: StorefrontMessages; copy: OrderMessages; cart: CartApi; draft: CheckoutDraft; quote: Quote; tenant: FlowTenant; motion: MotionMode; backHref: string; blockedReason: string | null; submittable: boolean; controller: OrderController | null; snapshot: OrderSnapshot; onEditDetails: () => void; onEditCart: () => void;
 }) {
   const [invalid, setInvalid] = useState(false);
   const locked = useRef(false);
   const busy = snapshot.phase === 'submitting' || snapshot.phase === 'reconciling';
   const unresolved = ['unknown', 'not_found', 'unavailable'].includes(snapshot.phase);
-  const latest = useRef({ cart, draft, submittable, blockedReason });
-  latest.current = { cart, draft, submittable, blockedReason };
+  const review = useMemo(() => {
+    try {
+      const order = orderFromCart(cart.state, { name: draft.fullName, phone: draft.phone }, draft.orderNotes);
+      return { order, shown: displayedQuote(order, cart.summary.lines, quote, cart.state.menuVersion) };
+    } catch { return null; }
+  }, [cart.state, cart.summary.lines, draft, quote]);
+  const change = review ? controller?.priceChangeFor(review.order, review.shown) : null;
   const send = async () => {
-    const current = latest.current;
-    if (!controller || locked.current || busy || unresolved || current.blockedReason || !current.submittable) return;
+    if (!controller || locked.current || busy || unresolved || blockedReason || !submittable) return;
+    if (!review) { setInvalid(true); return; }
     locked.current = true;
     setInvalid(false);
     try {
-      // Cart identities, quantities and both note scopes only. Display prices
-      // never become request fields; the Edge/SQL quote remains authoritative.
-      await controller.submit(orderFromCart(current.cart.state, { name: current.draft.fullName, phone: current.draft.phone }, current.draft.orderNotes));
+      await controller.submit(review.order, change?.current ?? review.shown);
     } catch { setInvalid(true); }
     finally { locked.current = false; }
   };
@@ -44,15 +49,16 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
   return <div className={`${s.screen} ${motion === 'calm' ? '' : s.motionFull}`} data-sf-screen="review" data-sf-live-checkout="" data-sf-web-order="review">
     <StepHeader m={m} title={m.review} backHref={backHref} step={2} pickupOnly />
     <div className={`${s.body} ${s.bodySteps}`}>
+      {change && review ? <PriceChangeReview order={review.order} summary={cart.summary} previous={change.previous} current={change.current} copy={copy} m={m} onEdit={onEditCart} /> : null}
       <div className={s.summary}>
-        <ul className={s.summaryList}>{cart.summary.lines.map((line) => <li className={s.summaryLine} key={line.line.lineId}>
+        <ul className={s.summaryList}>{cart.summary.lines.map((line, i) => <li className={s.summaryLine} key={line.line.lineId}>
           <span className={`${s.qtyChip} ${s.ltr}`} dir="ltr">{line.line.qty}×</span>
           <span className={`${s.summaryText} ${s.liveSummaryText}`}><span className={s.summaryName}><TenantText>{line.item.name}</TenantText></span>
             <span className={s.summaryMods}><TenantText>{optionSummary(line)}</TenantText></span>
             {line.line.note ? <span className={s.summaryNote} data-sf-item-note=""><TenantText>{line.line.note}</TenantText></span> : null}
-          </span><span className={`${s.summaryPrice} ${s.ltr}`} dir="ltr">{formatMoney(line.totalMinor)}</span>
+          </span><span className={`${s.summaryPrice} ${s.ltr}`} dir="ltr">{formatMoney(change?.current.lines[i].line_total_minor ?? line.totalMinor)}</span>
         </li>)}</ul>
-        <Totals quote={quote} m={m} bare /><p className={s.help} data-sf-estimate="">{copy.estimate}</p>
+        {!change ? <><Totals quote={quote} m={m} bare /><p className={s.help} data-sf-estimate="">{copy.estimate}</p></> : null}
       </div>
       <div className={s.blocks}>
         <ReviewBlock icon={<PinIcon />} label={m.receive} value={fill(m.pickupAt, { r: tenant.name })} sub={<TenantText>{tenant.address}</TenantText>} editLabel={m.edit} editName={`${m.edit} · ${m.stepDetails}`} onEdit={onEditDetails} testId="receive" />
@@ -62,6 +68,6 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
       <Banner tone="info" alert={false} smallIcon icon={<InfoIcon />} title={copy.payAtPickup} body={copy.sendInfo} testId="truth-notice" />
       {message ? <Banner tone="warn" icon={<InfoIcon />} title={message} testId={`order-${snapshot.phase}`} action={controller && !busy && unresolved ? { label: snapshot.canRetry ? copy.retry : copy.refresh, onAction: () => { void (snapshot.canRetry ? controller.retry() : controller.refresh()); } } : undefined} /> : null}
     </div>
-    <FooterCta label={busy ? m.sending : blockedReason ?? m.sendRequest} onActivate={() => { void send(); }} busy={busy} blocked={busy || unresolved || blockedReason !== null || !submittable} dim={blockedReason !== null} centred testId="send" />
+    <FooterCta label={busy ? m.sending : blockedReason ?? (change ? copy.confirmPrice : m.sendRequest)} onActivate={() => { void send(); }} busy={busy} blocked={busy || unresolved || blockedReason !== null || !submittable} dim={blockedReason !== null} centred testId="send" />
   </div>;
 }

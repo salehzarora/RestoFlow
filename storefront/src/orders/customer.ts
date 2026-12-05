@@ -14,7 +14,10 @@ const ISRAELI_LOCAL_PHONE = /^(?:05\d{8}|0[23489][2-9]\d{6}|07[2-9][2-9]\d{6})$/
 export function normalizeCheckoutPhone(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   // Only ordinary spaces are padding; controls and other punctuation are errors.
-  const input = value.replace(/^ +| +$/g, '');
+  const input = value.replace(/^ +| +$/g, '').replace(/[٠-٩۰-۹]/g, digit => {
+    const code = digit.charCodeAt(0);
+    return String(code - (code >= 0x06f0 ? 0x06f0 : 0x0660));
+  });
   if (input.startsWith('+')) {
     // Preserve the existing international contract, independently of local shapes.
     return validCustomerPhone(input) ? input : null;

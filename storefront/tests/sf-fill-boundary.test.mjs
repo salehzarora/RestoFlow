@@ -22,7 +22,7 @@ test('menu client presentation receives the current dictionary without importing
   for (const name of ['home/HomeChrome.tsx', 'StorefrontRuntime.tsx', 'cart/CartRuntime.tsx', 'search/SearchScreen.tsx']) {
     const source = readFileSync(new URL('../src/ui/storefront/' + name, import.meta.url), 'utf8');
     assert.doesNotMatch(source, /storefrontMessages/);
-    assert.match(source, /m: StorefrontMessages/);
+    assert.match(source, name === 'StorefrontRuntime.tsx' ? /m: StorefrontMessages/ : /const m = useMenuMessages\(\)/);
   }
   assert.doesNotMatch(readFileSync(new URL('../src/i18n/fill.ts', import.meta.url), 'utf8'), /import|messages|fetch\(/);
 });

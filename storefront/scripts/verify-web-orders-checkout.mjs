@@ -7,10 +7,11 @@
  * off-machine Node fetch is denied. The browser spec intercepts the exact Edge
  * endpoint, denies other remote requests, and receives committed CSP headers.
  */
+import { defaultContentV1 } from '../tests/support/content-envelope.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, constants, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -19,10 +20,12 @@ import { CHROME, installLoopbackBoundary } from './offline-loopback-boundary.mjs
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const WORKTREE = path.dirname(ROOT);
-assert.ok(process.argv.slice(2).every(arg => arg === '--featured-only'), 'Unknown offline evidence mode');
+assert.ok(process.argv.slice(2).every(arg => ['--featured-only', '--availability-only'].includes(arg)), 'Unknown offline evidence mode');
 const featuredOnly = process.argv.includes('--featured-only');
+const availabilityOnly = process.argv.includes('--availability-only');
+assert.ok(!(availabilityOnly && featuredOnly), 'Choose one browser suite');
 const PROJECT = 'https://oqmevrndtivqxgyvcmwy.supabase.co';
-const RPC = `${PROJECT}/rest/v1/rpc/storefront_menu_v3`;
+const RPC = `${PROJECT}/rest/v1/rpc/storefront_menu_v12`;
 const SYNTHETIC_KEY = 'sb_publishable_SYNTHETIC_browser_local_only_000000';
 const GATE = path.join(ROOT, 'src/source/live/ordering.ts');
 const gateSource = readFileSync(GATE, 'utf8');
@@ -42,16 +45,33 @@ mkdirSync(app, { recursive: true });
 for (const input of ['package.json', 'package-lock.json', 'next.config.mjs', 'tsconfig.json', '.nvmrc', 'app', 'src', 'messages', 'public']) {
   cpSync(path.join(ROOT, input), path.join(app, input), { recursive: true });
 }
-symlinkSync(path.join(ROOT, 'node_modules'), path.join(app, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+if (featuredOnly) {
+  // The featured audit has its own strict child-process allowlist for webpack.
+  symlinkSync(path.join(ROOT, 'node_modules'), path.join(app, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
+} else {
+  // Turbopack resolves modules inside this build root. A junction can point outside it.
+  cpSync(path.join(ROOT, 'node_modules'), path.join(app, 'node_modules'), { recursive: true, mode: constants.COPYFILE_FICLONE });
+}
 assert.equal(readFileSync(path.join(app, 'src/source/live/ordering.ts'), 'utf8'), gateSource, 'Evidence must exercise identical production admission source');
 const committedHeaders = JSON.parse(readFileSync(path.join(ROOT, 'vercel.json'), 'utf8')).headers;
-const globalHeaders = Object.fromEntries(committedHeaders.find((rule) => rule.source === '/(.*)').headers.map(({ key, value }) => [key.toLowerCase(), value]));
-assert.match(globalHeaders['content-security-policy'], /connect-src 'self' https:\/\/oqmevrndtivqxgyvcmwy\.supabase\.co;/);
+function headersForRule(ruleSource) {
+  const rule = committedHeaders.find(rule => rule.source === ruleSource);
+  assert.ok(rule, 'Missing committed header rule ' + ruleSource);
+  return Object.fromEntries(rule.headers.map(({ key, value }) => [key.toLowerCase(), value]));
+}
+const globalHeaders = headersForRule('/(.*)');
+const regularSource = committedHeaders.find(rule => rule.source.startsWith('/((?!'))?.source;
+assert.ok(regularSource, 'Missing general document CSP rule');
+const regularCsp = headersForRule(regularSource);
+const introCsp = headersForRule('/s/:slug');
+const localizedIntroCsp = headersForRule('/:locale(ar|he|en)/s/:slug');
+const staticHeaders = headersForRule('/_next/static/(.*)');
+assert.ok(regularCsp['content-security-policy'].includes(`connect-src 'self' ${PROJECT};`));
 
 const children = new Set();
 const servers = [];
 const rpcCalls = [];
-const summary = { workId: 'BIZBOT-PLATFORM-ONLINE-ORDERS-353', generatedAt: new Date().toISOString(), node: process.version, run, app, productionAdmissionSourceUnchanged: true, trackedGateSha256: createHash('sha256').update(gateSource).digest('hex'), hostedRequests: 0, status: 'running' };
+const summary = { workId: 'STOREFRONT-JOURNEY-UX-001', generatedAt: new Date().toISOString(), node: process.version, run, app, productionAdmissionSourceUnchanged: true, trackedGateSha256: createHash('sha256').update(gateSource).digest('hex'), hostedRequests: 0, status: 'running' };
 if (featuredOnly) {
   summary.workId = 'BIZBOT-STOREFRONT-FEATURED-ITEMS-001';
   summary.hostedRequests = null;
@@ -108,7 +128,7 @@ try {
     req.on('end', () => {
       let input;
       try { input = JSON.parse(body); } catch { res.writeHead(400).end(); return; }
-      if (req.method !== 'POST' || req.url !== '/rest/v1/rpc/storefront_menu_v3' || Object.keys(input).join(',') !== 'p_slug' || req.headers.apikey !== SYNTHETIC_KEY || req.headers.authorization !== `Bearer ${SYNTHETIC_KEY}`) { res.writeHead(400).end(); return; }
+      if (req.method !== 'POST' || req.url !== '/rest/v1/rpc/storefront_menu_v12' || Object.keys(input).join(',') !== 'p_slug' || req.headers.apikey !== SYNTHETIC_KEY || req.headers.authorization !== `Bearer ${SYNTHETIC_KEY}`) { res.writeHead(400).end(); return; }
       const slug = input.p_slug;
       rpcCalls.push(slug);
       if (typeof slug !== 'string' || !/^sf-browser-[a-z0-9-]+$/.test(slug)) { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(NOT_FOUND_ENVELOPE)); return; }
@@ -118,6 +138,16 @@ try {
       if (slug.endsWith('-contact-invalid')) envelope.restaurant.phone = 'javascript:alert(1)';
       envelope.home_content = { hero_headline: null, hero_subline: null, announcement_text: null };
       envelope.featured_item_ids = [];
+      envelope.content_v1 = defaultContentV1();
+      Object.assign(envelope.restaurant, { city: null, welcome_media_type: 'image', welcome_video: null });
+      if (['-scheduled', '-paused', '-unknown'].some(suffix => slug.endsWith(suffix))) {
+        envelope.service.state = slug.endsWith('-paused') ? 'paused' : 'closed';
+        envelope.service.ordering_enabled = false;
+        envelope.hours = {
+          timezone: 'Asia/Jerusalem', opens: null, closes: null, open_now: false,
+          next_open: slug.endsWith('-scheduled') ? '2027-01-01T23:30:00Z' : null,
+        };
+      }
       if (slug.endsWith('-featured')) {
         envelope.featured_item_ids = [SYNTH_IDS.burger, SYNTH_IDS.cola, SYNTH_IDS.soldOut];
         envelope.items = envelope.items.map(item => ({ ...item, image_url: null }));
@@ -131,19 +161,19 @@ try {
         };
         if (slug.includes('-unbroken-')) envelope.home_content.announcement_text = 'x'.repeat(240);
       }
-      envelope.items = envelope.items.map((item) => ({ ...item, image_url: null }));
+      if (!slug.endsWith('-photo')) envelope.items = envelope.items.map((item) => ({ ...item, image_url: null }));
       envelope.modifiers = envelope.modifiers.map((group) => group.id === SYNTH_IDS.extras ? { ...group, allow_quantity: true, max_quantity: 20, max_select: null } : group);
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(envelope));
     });
   });
   const stubPort = await listen(stub);
   const nextPort = await sparePort();
-  writeFileSync(preload, `// Generated offline-only process boundary. No real service is contacted.\nconst originalFetch = globalThis.fetch;\nglobalThis.fetch = (input, init) => {\n const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;\n if (url === ${JSON.stringify(RPC)}) return originalFetch(${JSON.stringify(`http://127.0.0.1:${stubPort}/rest/v1/rpc/storefront_menu_v3`)}, init);\n const parsed = new URL(url);\n if (parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1') return originalFetch(input, init);\n throw new Error('offline_verification_remote_fetch_blocked');\n};\n`);
+  writeFileSync(preload, `// Generated offline-only process boundary. No real service is contacted.\nconst originalFetch = globalThis.fetch;\nglobalThis.fetch = (input, init) => {\n const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;\n if (url === ${JSON.stringify(RPC)}) return originalFetch(${JSON.stringify(`http://127.0.0.1:${stubPort}/rest/v1/rpc/storefront_menu_v12`)}, init);\n const parsed = new URL(url);\n if (parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1') return originalFetch(input, init);\n throw new Error('offline_verification_remote_fetch_blocked');\n};\n`);
   if (featuredOnly) writeFileSync(preload, `import { installLoopbackBoundary } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts/offline-loopback-boundary.mjs')).href)};\ninstallLoopbackBoundary(${JSON.stringify(boundarySettings)});\n` + readFileSync(preload, 'utf8'));
   const env = { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', STOREFRONT_SOURCE: 'live', STOREFRONT_SUPABASE_URL: PROJECT, STOREFRONT_SUPABASE_ANON_KEY: SYNTHETIC_KEY, NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` };
   console.log(`Offline browser evidence: ${run}`);
   console.log('Building an isolated LIVE-mode copy with identical tenant-scoped admission source.');
-  await completion(launch([path.join(app, 'node_modules/next/dist/bin/next'), 'build', '--webpack'], app, env, path.join(run, 'build.log')));
+  await completion(launch([path.join(app, 'node_modules/next/dist/bin/next'), 'build', ...(featuredOnly ? ['--webpack'] : [])], app, env, path.join(run, 'build.log')));
   assert.equal(readFileSync(GATE, 'utf8'), gateSource, 'Tracked admission source changed during evidence build');
   const manifest = JSON.parse(readFileSync(path.join(app, '.next/prerender-manifest.json'), 'utf8'));
   assert.deepEqual(Object.keys(manifest.routes).filter((route) => /\/(?:s|r)\//.test(route)), [], 'Live build must not prerender fixture tenants');
@@ -153,8 +183,11 @@ try {
   // Native loopback proxy applies exactly the committed Vercel response headers.
   const proxy = createServer((req, res) => {
     const upstream = httpRequest({ hostname: '127.0.0.1', port: nextPort, path: req.url, method: req.method, headers: req.headers }, (incoming) => {
-      const headers = { ...incoming.headers, ...globalHeaders };
-      if (req.url?.startsWith('/_next/static/')) Object.assign(headers, Object.fromEntries(committedHeaders.find((rule) => rule.source === '/_next/static/(.*)').headers.map(({ key, value }) => [key.toLowerCase(), value])));
+      const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+      const documentHeaders = /^\/s\/[^/]+\/?$/.test(pathname) ? introCsp
+        : /^\/(?:ar|he|en)\/s\/[^/]+\/?$/.test(pathname) ? localizedIntroCsp : regularCsp;
+      const headers = { ...incoming.headers, ...globalHeaders, ...documentHeaders };
+      if (pathname.startsWith('/_next/static/')) Object.assign(headers, staticHeaders);
       res.writeHead(incoming.statusCode ?? 502, headers); incoming.pipe(res);
     });
     upstream.once('error', () => { if (!res.headersSent) res.writeHead(502); res.end(); });
@@ -164,7 +197,7 @@ try {
   const baseURL = `http://127.0.0.1:${proxyPort}`;
   // Traces capture POST bodies and storage evaluations, including capabilities.
   // Screenshots/results prove the flow without recording those private bodies.
-  writeFileSync(config, `import { defineConfig } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'node_modules/@playwright/test/index.mjs')).href)};\nexport default defineConfig({ testDir: ${JSON.stringify(path.join(ROOT, 'tests/browser'))}, testMatch: ${JSON.stringify(featuredOnly ? 'storefront-featured-items-001.spec.ts' : 'web-orders-checkout-001.spec.ts')}, workers: 1, fullyParallel: false, retries: 0, timeout: 60000, expect: { timeout: 12000 }, outputDir: ${JSON.stringify(path.join(run, 'test-results'))}, reporter: [['list'], ['json', { outputFile: ${JSON.stringify(path.join(run, 'results.json'))} }], ['html', { outputFolder: ${JSON.stringify(path.join(run, 'report'))}, open: 'never' }]], use: { baseURL: ${JSON.stringify(baseURL)}, headless: true, serviceWorkers: 'block', trace: 'off', screenshot: 'only-on-failure', video: 'off', launchOptions: ${JSON.stringify(featuredOnly ? { executablePath: CHROME, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] } : process.env.SF_BROWSER_EXECUTABLE ? { executablePath: process.env.SF_BROWSER_EXECUTABLE } : {})} }, projects: [{name:'chromium',use:{browserName:'chromium'}}] });\n`);
+  writeFileSync(config, `import { defineConfig } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'node_modules/@playwright/test/index.mjs')).href)};\nexport default defineConfig({ testDir: ${JSON.stringify(path.join(ROOT, 'tests/browser'))}, testMatch: ${JSON.stringify(featuredOnly ? 'storefront-featured-items-001.spec.ts' : availabilityOnly ? 'storefront-journey-availability.spec.ts' : ['web-orders-checkout-001.spec.ts', 'storefront-journey-availability.spec.ts'])}, workers: 1, fullyParallel: false, retries: 0, timeout: 60000, expect: { timeout: 12000 }, outputDir: ${JSON.stringify(path.join(run, 'test-results'))}, reporter: [['list'], ['json', { outputFile: ${JSON.stringify(path.join(run, 'results.json'))} }], ['html', { outputFolder: ${JSON.stringify(path.join(run, 'report'))}, open: 'never' }]], use: { baseURL: ${JSON.stringify(baseURL)}, headless: true, serviceWorkers: 'block', trace: 'off', screenshot: 'only-on-failure', video: 'off', launchOptions: ${JSON.stringify(featuredOnly ? { executablePath: CHROME, args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'] } : process.env.SF_BROWSER_EXECUTABLE ? { executablePath: process.env.SF_BROWSER_EXECUTABLE } : {})} }, projects: [{name:'chromium',use:{browserName:'chromium'}}] });\n`);
   console.log('Running Chromium against loopback with the committed CSP.');
   await completion(launch([path.join(ROOT, 'node_modules/@playwright/test/cli.js'), 'test', '--config', config], ROOT, { ...safeEnv, SF_WEB_ORDER_BASE: baseURL, SF_WEB_ORDER_RUN_DIR: run, SF_WEB_ORDER_ORIGINAL: ROOT, SF_WEB_ORDER_APP_DIR: app, NEXT_TELEMETRY_DISABLED: '1', NODE_OPTIONS: env.NODE_OPTIONS }, path.join(run, 'browser.log')));
   const results = JSON.parse(readFileSync(path.join(run, 'results.json'), 'utf8'));
