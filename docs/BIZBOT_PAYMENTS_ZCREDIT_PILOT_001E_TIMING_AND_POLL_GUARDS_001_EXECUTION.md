@@ -20,6 +20,12 @@ commit of this branch.
   (local records outside Git); this branch carries the same replacements, with the comments naming **D-073**.
 - Not in scope: O2 (the start window and the commit budget), SQL, migrations, grants, the wire profile and its pins,
   the reply reader, the POS, the APK, any other action.
+- *Amended by the review fix R1 (§10).* Command-room decision "LIVE-PUBLICATION-AND-ATTEMPT-CAP-037" of 2026-12-05
+  (relayed by the owner; a local record outside Git), §2: publish, run the independent review and CI, and "fix concrete
+  review findings without unnecessary approval cycles"; §5: "Confirm that the automatic polling limit and hold remain
+  effective under concurrent requests." The independent review of PR #419 found that they did not; the fix (**D-073**
+  point 5) brings exactly one additive migration, its service-only function pair and their tests into this Work ID.
+  Everything else in the list above stays out of scope; nothing hosted is authorized by that decision.
 
 ## 2. Source anchor
 
@@ -136,3 +142,111 @@ merge commit keeps the function tree `c303d0a7`; otherwise the bundle is made ag
 
 The owner's explicit approvals, each on its own: the push and the pull request; the merge after CI; the one function
 deployment under §7, with a deployment token of its own.
+
+## 10. Review fix R1 — the atomic lookup reservation (DECISION D-073 point 5)
+
+### 10.1 The finding
+
+The independent review of PR #419 at `00b0adbe` (local, read-only, 2026-12-05) reported one P2: for an unresolved
+`unknown` attempt past its start deadline with 89 automatic polls and no recent lookup, two concurrent `source='auto'`
+requests both passed the checks of the adapter read and both reached the provider, because the database locked the row
+and counted the poll only inside `card_attempt_finish` after the lookup — the count could reach 91; concurrent operator
+calls likewise bypassed the 3 s cadence. The race predates **D-073**; the pre-deadline hold itself stayed effective.
+Decision 037 §5 requires the polling limit and the hold to stay effective under concurrent requests, so the finding is
+fixed inside this Work ID (§1).
+
+### 10.2 The fix
+
+- Migration `20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql` (additive, forward-only; 9576 bytes,
+  SHA-256 of its committed bytes `2c58ef515056497226ebbd6d4d230d632947b9558ba7af9285f7f4c8fa3fdf92`): the nullable
+  column `app.card_provider_attempts.lookup_reserved_at` (no default, no backfill) and the scope-bound pair
+  `app.card_attempt_lookup_reserve` (`SECURITY DEFINER`, `search_path = ''`) / `public.card_attempt_lookup_reserve`
+  (`SECURITY INVOKER`), executable by `service_role` only on both layers. Under the attempt row lock it re-decides, on
+  the clock read after the lock: an unresolved `sent` / `unknown` / `released` attempt; its start deadline passed; for
+  `auto`, fewer than 90 automatic polls (`lookup_refusal='poll_limit'` at the cap); for every source, no recorded lookup
+  and no reservation in the last 3 s (a stamp ahead of the clock never suppresses a call and never hides the other
+  stamp). Only then it stamps `lookup_reserved_at` and, for `auto`, increments `auto_poll_count`.
+- The function (`handler.mjs`, `lib/ledger.mjs`, the timing comment in `lib/constants.mjs`): right before the provider
+  lookup it calls the reservation; a refused reservation answers the stored envelope (`poll_limit` at the cap) with no
+  provider request; any answer other than the attempt's own envelope with a boolean `lookup_reserved` is `unavailable`
+  (503) with no provider request; a reserved lookup is finished with `p_poll_source` NULL, so it is counted once.
+- Unchanged: `card_attempt_finish`, `card_attempt_adapter_read`, the guard triggers, every other routine, table, policy
+  and grant of the family (SA-120 proves the rest of the family's ACL digests equal to the earlier captures), the wire
+  profile and its pins, the POS and the APK.
+
+### 10.3 Exact files
+
+| File | Change |
+|---|---|
+| `supabase/migrations/20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql` | new: the column and the service-only pair |
+| `supabase/functions/pos-card-charge/handler.mjs`, `lib/ledger.mjs`, `lib/constants.mjs` | the reservation before the lookup; the finish without a poll source; the timing comment |
+| `supabase/functions/pos-card-charge/test/lookup_reservation.test.mjs` | new: the reservation before every lookup and no second count; refusals with and without `poll_limit`; fail-closed answers; no reservation when the read already answers; two concurrent automatic polls at 89 and two concurrent operator checks on one stale read (one provider lookup each time) |
+| `supabase/functions/pos-card-charge/test/{binding,fixtures,lookup_status_policy,premature_lookup_guard,provider_recovery_semantics,static_guard,status}.test.mjs` | the reservation in the fixtures and the expectations; the static guard's pins |
+| `supabase/tests/bizbot_zcredit_001e_lookup_reservation_test.sql` | new pgTAP lane (57 assertions) |
+| `supabase/tests/bizbot_zcredit_001d_schema_acl_test.sql`, `supabase/tests/public_surface_acl_remediation_001_test.sql` | the pair in the ACL pins (57 functions, 14 service-only; seven service-only wrappers in the D1 guard) |
+| `supabase/tests/support/run_bizbot_zcredit_001d_concurrency.mjs` | scenario C42 |
+| `supabase/tests/support/cinematic_001b_migration_contract.mjs`, `cinematic_001b_migration_wrapper.test.mjs` | the new migration as the ninth pinned successor (197 files) |
+| `docs/DECISIONS.md`, `docs/API_CONTRACT.md`, `docs/DOMAIN_MODEL.md`, `docs/SECURITY_AND_THREAT_MODEL.md`, `docs/DEPLOYMENT.md`, `docs/TESTING_STRATEGY.md`, `supabase/functions/pos-card-charge/CONTRACT.md`, this packet | **D-073** point 5 and its references |
+
+### 10.4 Commit and source identity
+
+| Item | Value |
+|---|---|
+| commit | `5e4836ade4a071627650de8b7343747a25bde8bb` (on `00b0adbe`) |
+| function tree `supabase/functions/pos-card-charge` | `18a5db3808946102893812b40042a237b63303a1` |
+| migration blob | `87d83fe75030437d28232cb12adbead2eaec7122` (line feeds; SHA-256 `2c58ef51…fdf92`) |
+
+### 10.5 Results (local; payments disabled; nothing hosted touched)
+
+- The function's suite in CI's form (`node --test supabase/functions/pos-card-charge/test/*.test.mjs`): **244 of 244 pass**.
+- pgTAP, per file with `psql` on the disposable local stack (197 migrations; not CI's runner, which stays the
+  authority): each of the 336 non-concurrency files run as it stands (base) and after the migration in the same
+  transaction (cand), every file rolled back (the ledger stayed at 197 rows, 0 attempt rows, no reservation function
+  afterwards). cand: 0 `not ok` lines. The card lanes in cand: claim identity 397, field rules 343, lifecycle 244,
+  recording 273, regression 177, schema ACL 139, test isolation 140, drop evidence 91, lookup reservation 57, owner
+  report 29, public surface 62 `ok`, none failing. The only base/cand differences are the three intended lanes (schema
+  ACL, public surface and the new lane fail in base by design) and `storefront_seo_discovery_001`, whose own guard
+  refuses this database in both runs (in base the rest of the file still ran; inside the cand transaction the refusal
+  aborts it — a harness effect). 17 files that call `plan()` without creating pgtap were run again with pgtap created
+  inside the transaction: identical base/cand counts, 0 `not ok`, 0 errors. `storefront_rollout_001c_controlled_submit`
+  errors identically in base and cand (its `dblink` needs a password here).
+- Concurrency, the runner with the migration applied to a disposable schema clone: **C42 PASS** (16 assertions; each
+  waiting call proven blocked on the attempt row's lock) and the **whole runner PASS: 42 scenarios, 1374 assertions**;
+  the race database dropped and the dump removed; no provider request and no production contact by construction.
+- Cinematic migration wrapper: **38 of 38 pass**. `tools/check_secrets.sh` and `tools/check_no_float_money.sh`: OK.
+
+### 10.6 The local bundle (nothing uploaded)
+
+By the same artifact-first route as §6.3, from a new pristine export of `5e4836ad` (export equal to the commit tree):
+
+| Bundle | eszip | upload body (`ezbr_sha256`) |
+|---|---|---|
+| candidate R1: `5e4836ad` (tree `18a5db38`) | 173238 B, `6d36d9e8f3c0a0524092b69c289e6cdfa88a1d7b9987124cb82864dec9b0952b`; a second independent bundle is byte-equal | 40095 B, `9641de76381a823b6fc4c8055a58f0a59d0b3a133bf726b70331446d7252e6b4` |
+
+The same 16 module specifiers as the control; of them, exactly `handler.mjs`, `lib/constants.mjs` and `lib/ledger.mjs`
+changed against `8fbbe970`. The §6.3 candidate (`81fbc6ba`) is superseded. The values hold for the merge only if the
+merge commit keeps the function tree `18a5db38`; otherwise the bundle is made again from the merge commit.
+
+### 10.7 The deployment binding as amended (supersedes §7 where they differ)
+
+0. **The migration first, under its own exact approval.** PRE (read immediately before): the hosted ledger as last
+   accepted, without `20261205120000`; the column and the pair absent; payments OFF. The application: exactly the one
+   migration with the committed bytes of §10.2, nothing else. POST: one more ledger row, version `20261205120000`; the
+   column present (nullable, no default); the pair present with `service_role` EXECUTE only on both layers; no other
+   change to the family. A difference stops the deployment with nothing sent.
+1. **Source.** The merge commit of this Work ID on `main`; its function tree must equal the tree bundled for the
+   approval (now `18a5db38`).
+2. **Artifact.** As §7 point 2; the upload body's SHA-256 (now `9641de76…`) is written into the approval text.
+3. **Hosted identity, read immediately before.** As §7 point 3 (artifact `83a8f885…`; an integer version not below 17).
+4. **Posture.** As §7 point 4.
+5. **Read-back after.** As §7 point 5, with the artifact digest of point 2.
+6. **Rollback.** The function to the current artifact (`83a8f885…`, eszip `480eec1f…`, rebuilt byte-equal from
+   `dde85746`, §6.3). The migration stays: the earlier function never calls the reservation and keeps counting inside
+   the finish, so no database change is needed for the rollback.
+
+### 10.8 Remaining gates (none is approved by this record)
+
+The independent re-review and CI on the pushed head; the merge (if PR #414 merges first, both change the cinematic
+successor list: this branch then takes `main` in by a merge commit — ten pinned successors, 198 files — and CI runs
+again before the merge); the hosted application of `20261205120000` under §10.7 point 0; the one function deployment
+under §10.7.
