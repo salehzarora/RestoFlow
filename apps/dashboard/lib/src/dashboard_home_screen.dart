@@ -1450,8 +1450,11 @@ class _ReportContent extends StatelessWidget {
           label: l10n.dashboardVoids,
           value: '${report.voidCount} · ${money(report.voidTotalMinor)}',
         ),
+        // DASHBOARD-COLLECTED-LABEL-001: collectedMinor is every tender (cash,
+        // card, Bit, external), so it carries the tender-neutral "Collected" the
+        // Shift & cash card uses for the same figure, never a cash label.
         SummaryRow(
-          label: l10n.dashboardCashCollected,
+          label: l10n.dashboardShiftCollected,
           value: money(report.collectedMinor),
         ),
         // RF-REPORT-003: cash reconciliation (variance) + shift status live in the
@@ -3027,9 +3030,10 @@ class _CurrencySafetySection extends StatelessWidget {
                     total.currencyCode,
                   ),
                 ),
+                // DASHBOARD-COLLECTED-LABEL-001: every tender; no cash label.
                 SectionRow(
                   key: Key('currency-split-collected-${total.currencyCode}'),
-                  label: l10n.dashboardCashCollected,
+                  label: l10n.dashboardShiftCollected,
                   trailingValue: MoneyFormatter.formatMinor(
                     total.collectedMinor,
                     total.currencyCode,
