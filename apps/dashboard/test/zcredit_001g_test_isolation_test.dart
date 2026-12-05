@@ -61,9 +61,9 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 ///         reason `revoked_device`) shows no card title, card field or money.
 ///
 /// TEST attempts exist ONLY on the fake server's private channels: no TEST
-/// payment of any kind is simulated. The Overview Daily-summary
-/// `dashboardCashCollected` row and the mixed-currency split are the known,
-/// separate DASHBOARD-COLLECTED-LABEL-001: nothing here asserts them as
+/// payment of any kind is simulated. The Overview Daily-summary collected
+/// row and the mixed-currency split belong to DASHBOARD-COLLECTED-LABEL-001
+/// (its K tests): nothing here asserts them as
 /// correct (the differential only says world B renders what world A does),
 /// and the `sales_summary` fallback chain is never served or entered.
 const List<String> _locales = ['en', 'ar', 'he'];
