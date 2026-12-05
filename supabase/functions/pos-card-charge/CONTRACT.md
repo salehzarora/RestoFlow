@@ -14,8 +14,9 @@ action (`start`, `status`, `release`, `free_order`). The JWT is never decoded he
 verifies it when the read-only context proof `card_attempt_context` runs with that header and the
 anon key. Only a successful proof opens the service-role client in `lib/ledger.mjs`, which appends
 that proof's `caller_auth_user_id` to every session-proving call of the same request. Each call is
-one PostgREST RPC (one READ COMMITTED transaction). `card_attempt_finish` is scope-bound to the row
-id and facts the same request's claim or adapter read returned.
+one PostgREST RPC (one READ COMMITTED transaction). `card_attempt_finish` and the lookup reservation
+`card_attempt_lookup_reserve` (DECISION D-073 point 5) are scope-bound to the row id and facts the
+same request's claim or adapter read returned.
 
 ## Actions
 
@@ -33,14 +34,24 @@ id and facts the same request's claim or adapter read returned.
   count: its one commit may still be in flight, and only that commit's own reply concludes it
   (DECISION D-070). A `released` attempt before its start deadline answers the same way: SQL
   releases only a `sent` row before its deadline, so its one commit may still be open at the
-  provider, which takes no status query while a commit is in progress (DECISION D-071). A `sent` or
-  `released` attempt without that boolean answers `unavailable` before any provider request. For
-  `unknown`, and for `sent` / `released` from the start deadline on, without a resolution: one
-  lookup by the stored key under the attempt's own frozen references. At most 90
-  automatic (`source = 'auto'`) polls per attempt for a cashier; lookups of one attempt at least
+  provider, which takes no status query while a commit is in progress (DECISION D-071). An `unknown`
+  attempt before its start deadline answers the same way: its one commit may have ended on our side
+  (the commit budget, a transport error or an unreadable reply) while the terminal still waits for
+  the PIN (DECISION D-073). A `sent`, `released` or `unknown` attempt without that boolean answers
+  `unavailable` before any provider request. For `sent`, `released` and `unknown` from the start
+  deadline on, without a resolution: one lookup by the stored key under the attempt's own frozen
+  references. At most 90 automatic (`source = 'auto'`) polls per attempt for every role (DECISION
+  D-073; a `source = 'operator'` call is never capped); lookups of one attempt at least
   3 s apart for every source and role (database clock), inside that interval the stored envelope
   with no provider call and no write; an absent or unreadable stamp answers `unavailable`, and a stamp
-  ahead of the database clock never suppresses a call. An attempt with a resolution answers its
+  ahead of the database clock never suppresses a call. These checks run on the adapter read; right
+  before the provider request the reservation `card_attempt_lookup_reserve` decides the hold, the cap
+  and the cadence again under the attempt row lock (the cadence over `last_lookup_at` and
+  `lookup_reserved_at`) and, only when all pass, stamps `lookup_reserved_at` and consumes the
+  automatic poll slot (DECISION D-073 point 5), so concurrent requests never pass them together. A
+  refused reservation answers the stored envelope (`poll_limit` at the cap) with no provider call,
+  any other answer is `unavailable`, and the reserved lookup is finished with `p_poll_source` NULL,
+  so it is counted once. An attempt with a resolution answers its
   envelope; otherwise an approved attempt's `recording_refused` report goes to
   `card_attempt_mark_recording_result` and needs no configuration.
 - `release`: advisory, only `sent` / `unknown` without a resolution: adapter read (same scope

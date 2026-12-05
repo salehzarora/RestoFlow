@@ -193,10 +193,12 @@ select is(
     union all select 'card_attempt_claim(uuid,uuid,text,text,text,bigint,text,uuid,integer,text,jsonb,jsonb,text,uuid)'
     union all select 'card_attempt_finish(uuid,uuid,uuid,text,text,bigint,text,text,text,jsonb,text)'
     union all select 'card_attempt_free_order(uuid,uuid,text,text,text,text,text,uuid)'
+    -- BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 (D-073 point 5): the service-only lookup reservation.
+    union all select 'card_attempt_lookup_reserve(uuid,uuid,uuid,text,text,bigint,text,text)'
     union all select 'card_attempt_mark_recording_result(uuid,uuid,text,text,text,uuid)'
     union all select 'card_attempt_mark_release_requested(uuid,uuid,text,text,uuid)'
   ) denied),
-  'D1. authenticated excludes anon-only readers, twelve web-request/notification wrappers, three shift-alert wrappers and six card-attempt wrappers by exact signature');
+  'D1. authenticated excludes anon-only readers, twelve web-request/notification wrappers, three shift-alert wrappers and seven card-attempt wrappers by exact signature');
 
 -- device / pairing
 select ok(has_function_privilege('authenticated', 'public.redeem_device_pairing(text, text)', 'EXECUTE'),

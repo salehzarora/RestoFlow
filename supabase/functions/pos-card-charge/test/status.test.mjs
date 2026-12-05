@@ -7,8 +7,9 @@ import "./no_network.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { adapterRead, assertCleanProviderRequests, ATTEMPT, blocked, CALLER, contextAttempt, contextOk, DEVICE,
-  envelope, freshClaim, id, LIVE_ENV, never, numberToken, OTHER_DEVICE, PIN, PROVIDER_BASE, providerConfig, providerReply,
-  QUERY_KEY, REST, ROW, SERVICE, settleAll, startTest, statusInput, stray, TIMING, TOKEN, world } from "./fixtures.mjs";
+  envelope, freshClaim, id, LIVE_ENV, never, numberToken, ORG, OTHER_DEVICE, PIN, PROVIDER_BASE, providerConfig,
+  providerReply, QUERY_KEY, REST, ROW, SERVICE, settleAll, startTest, statusInput, stray, TIMING, TOKEN, world }
+  from "./fixtures.mjs";
 
 test.after(async () => { await settleAll(); assert.deepEqual(blocked, []); assert.deepEqual(stray, []); });
 
@@ -26,6 +27,7 @@ const scripted = (state = "unknown", mode = "test", extra = {}) => ({
 const found = (fields = {}) => ({ SynError: false, SynReturn: 0, SynStatus: "S1", SynAmount: numberToken("12.34"), SynCurrency: 1,
   ...fields });
 const finishOf = (w) => w.calls.rpc.filter((call) => call.name === "card_attempt_finish");
+const reserveOf = (w) => w.calls.rpc.filter((call) => call.name === "card_attempt_lookup_reserve");
 const lookupOutcome = async (reply, mode = "test") => {
   const w = world({ ...(mode === "live" ? { env: LIVE_ENV } : {}), rpc: scripted("unknown", mode), provider: { lookup: reply } });
   await w.run(statusInput());
@@ -36,7 +38,7 @@ test("context first (with the attempt id), then the adapter read with the maps a
   const w = world({ rpc: scripted(), provider: { lookup: found() } });
   const out = await w.run(statusInput());
   assert.equal(out.status, 200);
-  const [context, read, finish] = w.calls.rpc;
+  const [context, read, reserve, finish] = w.calls.rpc;
   assert.deepEqual(context.body, { p_pin_session_id: PIN, p_device_id: DEVICE, p_device_session_token: TOKEN,
     p_order_id: null, p_attempt_id: ATTEMPT });
   assert.equal(read.name, "card_attempt_adapter_read");
@@ -46,8 +48,17 @@ test("context first (with the attempt id), then the adapter read with the maps a
     p_credentials: { "cred-test": { mode: "test", scope: "development" },
       "cred-live": { mode: "live", scope: "merchant", restaurant_id: REST } },
     p_caller_auth_user_id: CALLER });
+  // DECISION D-073 point 5: the scope-bound reservation (service key, no binding) carries the poll source; the finish
+  // after it never counts the poll again.
+  assert.equal(reserve.name, "card_attempt_lookup_reserve");
+  assert.equal(reserve.headers.Authorization, `Bearer ${SERVICE}`);
+  assert.deepEqual(reserve.body, { p_attempt_row_id: ROW, p_organization_id: ORG, p_device_id: DEVICE,
+    p_local_operation_id: ATTEMPT, p_mode: "test", p_amount_minor: 1234, p_currency_code: "ILS", p_poll_source: "auto" });
+  assert.equal(reserve.raw, `{"p_attempt_row_id":"${ROW}","p_organization_id":"${ORG}","p_device_id":"${DEVICE}",`
+    + `"p_local_operation_id":"${ATTEMPT}","p_mode":"test","p_amount_minor":1234,"p_currency_code":"ILS","p_poll_source":"auto"}`);
+  assert.equal(finish.name, "card_attempt_finish");
   assert.equal(finish.body.p_source, "lookup");
-  assert.equal(finish.body.p_poll_source, "auto");
+  assert.equal(finish.body.p_poll_source, null);
   assert.equal(finish.body.p_attempt_row_id, ROW);
   assert.equal(w.calls.provider.length, 1);
   assert.equal(w.calls.provider[0].url, `${PROVIDER_BASE}/synthetic/lookup`);
@@ -67,7 +78,8 @@ test("every provider-bound state is looked up once - sent and released only from
       assert.equal(finishes.length, 1);
       assert.equal(finishes[0].body.p_source, "lookup");
       assert.equal(finishes[0].body.p_outcome, "pending");
-      assert.equal(finishes[0].body.p_poll_source, source);
+      assert.equal(finishes[0].body.p_poll_source, null);
+      assert.deepEqual(reserveOf(w).map((call) => call.body.p_poll_source), [source], `${state} ${source}`);
     }
   }
   // DECISION D-070 (this case looked the attempt up before): a still-sent attempt before its start deadline answers its
@@ -100,7 +112,8 @@ test("a worker that dies mid-commit is recovered only by a later status lookup: 
   const out = await later.run(statusInput());
   assert.equal(out.body.state, "approved");
   assert.deepEqual(later.calls.provider.map((call) => call.op), ["lookup"]);
-  assert.deepEqual(later.rpcNames(), ["card_attempt_context", "card_attempt_adapter_read", "card_attempt_finish"]);
+  assert.deepEqual(later.rpcNames(), ["card_attempt_context", "card_attempt_adapter_read", "card_attempt_lookup_reserve",
+    "card_attempt_finish"]);
 });
 
 test("an attempt the proof cannot see answers attempt_not_found with no service call", async () => {
@@ -350,7 +363,7 @@ test("only the attempt's OWN records matter: an unrelated incomplete record neve
   assert.equal(finishOf(blocked_).length, 0);
 });
 
-test("poll cap: a cashier's automatic polling stops at the cap; operator and manager+ calls never get poll_limit", async () => {
+test("poll cap (O3): automatic polling stops at the cap for every role; operator calls never get poll_limit", async () => {
   const at = (count, extra = {}) => world({ rpc: scripted("unknown", "test", {
     card_attempt_adapter_read: adapterRead("unknown", "test", { auto_poll_count: count }), ...extra }), provider: { lookup: found() } });
   const capped = at(90);
@@ -364,11 +377,21 @@ test("poll cap: a cashier's automatic polling stops at the cap; operator and man
   const operator = at(400);
   await operator.run(statusInput({ source: "operator" }));
   assert.equal(operator.calls.provider.length, 1);
-  assert.equal(finishOf(operator)[0].body.p_poll_source, "operator");
+  assert.deepEqual(reserveOf(operator).map((call) => call.body.p_poll_source), ["operator"]);
+  assert.equal(finishOf(operator)[0].body.p_poll_source, null);
   for (const role of ["manager", "restaurant_owner", "org_owner"]) {
-    const manager = at(400, { card_attempt_context: contextOk({ role, attempt: contextAttempt("unknown") }) });
-    await manager.run(statusInput());
-    assert.equal(manager.calls.provider.length, 1, role);
+    for (const count of [90, 400]) {
+      const manager = at(count, { card_attempt_context: contextOk({ role, attempt: contextAttempt("unknown") }) });
+      const capped = await manager.run(statusInput());
+      assert.deepEqual(capped.body, { ok: false, error: "poll_limit", attempt_id: ATTEMPT, attempt_state: "unknown" }, `${role} ${count}`);
+      assert.deepEqual(manager.calls.provider, [], `${role} ${count}`);
+    }
+    const below = at(89, { card_attempt_context: contextOk({ role, attempt: contextAttempt("unknown") }) });
+    await below.run(statusInput());
+    assert.equal(below.calls.provider.length, 1, `${role} below the cap`);
+    const manual = at(400, { card_attempt_context: contextOk({ role, attempt: contextAttempt("unknown") }) });
+    await manual.run(statusInput({ source: "operator" }));
+    assert.equal(manual.calls.provider.length, 1, `${role} operator`);
   }
 });
 

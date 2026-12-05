@@ -4,7 +4,8 @@
 // Initiate and poll: `start` claims the attempt and sends ONE provider commit only for the request
 // whose claim inserted the fresh row (claim_created = true), answering within a short window -
 // never for the whole terminal interaction; `status` performs one bounded lookup by the stored
-// key - none while a still-sent attempt's start deadline has not passed, when only the commit's own
+// key, only after its scope-bound reservation under the attempt row lock (DECISION D-073 point 5) -
+// none while a still-sent attempt's start deadline has not passed, when only the commit's own
 // reply concludes it (DECISION D-070); `release` is advisory; `free_order` is the manager's
 // evidence-bound free. Every action proves the caller first through the caller-scoped read-only
 // context proof; only then does the ledger module open the service-role client, bound to that
@@ -231,12 +232,16 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, waitUntil 
     // DECISION D-071 (G3): the same hold covers a released attempt. SQL releases only a sent row before its
     // deadline, while that row's one commit may still be open at the provider, and the provider takes no status
     // query while a commit is in progress. The release itself, and recovery from the deadline on, are unchanged.
-    if (read.state === "sent" || read.state === "released") {
+    // O1 (DECISION D-073): the same hold covers an unknown attempt until its start deadline. Its one commit
+    // may have ended on our side (the commit budget or a transport error) while the terminal still waits for the
+    // PIN; recovery lookups start at the deadline, exactly as for a sent or released attempt.
+    if (read.state === "sent" || read.state === "released" || read.state === "unknown") {
       if (typeof read.start_deadline_passed !== "boolean") return UNAVAILABLE;
       if (read.start_deadline_passed === false) return envelope;
     }
     const position = { attempt_id: envelope.attempt_id, attempt_state: envelope.state };
-    if (input.source === "auto" && !MANAGER_ROLES.includes(proof.proven.role)) {
+    // O3 (DECISION D-073): the automatic cap counts every role; the count is per attempt, so across leases.
+    if (input.source === "auto") {
       const polls = integerText(read.auto_poll_count, 0, 2147483647);
       if (polls === null) return UNAVAILABLE;
       if (BigInt(polls) >= BigInt(AUTO_POLL_CAP)) return refusal("poll_limit", position);
@@ -248,6 +253,23 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, waitUntil 
     if (!provider || !config || !servable(config, scope, provider.profile)) return refusal("provider_unavailable", position);
     const keys = storedKeys(read, null);
     if (!keys) return UNAVAILABLE;
+    // D-073 point 5 (review fix R1): the checks above decide on the adapter read, which a concurrent request may have
+    // outdated; they only spare a write when the read already answers. Before any provider request, the scope-bound
+    // reservation decides the hold, the cap and the cadence again under the attempt row lock and, only when all pass,
+    // stamps the reservation and consumes the automatic poll slot - so concurrent requests can never pass the cap or
+    // the cadence together. Its answer is fail-closed: anything but the attempt's own envelope with a boolean
+    // lookup_reserved is unavailable, and a refused reservation never reaches the provider.
+    let reservation;
+    try { reservation = await ledger.reserveLookup(scope, { pollSource: input.source }); } catch { return UNAVAILABLE; }
+    const reserved = projectEnvelope(reservation);
+    if (!reserved || reserved.attempt_id !== envelope.attempt_id || typeof reservation.lookup_reserved !== "boolean"
+      || (reservation.lookup_refusal !== undefined
+        && (reservation.lookup_reserved || reservation.lookup_refusal !== "poll_limit"))) return UNAVAILABLE;
+    if (!reservation.lookup_reserved) {
+      return reservation.lookup_refusal === "poll_limit"
+        ? refusal("poll_limit", { attempt_id: reserved.attempt_id, attempt_state: reserved.state })
+        : reserved;
+    }
     let result;
     try {
       result = await provider.transport.lookup(providerContext(scope, config, { statusKey: keys.query }),
@@ -257,8 +279,9 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, waitUntil 
       result = { outcome: "failed", fields: {} };
     }
     try {
+      // The reservation counted the automatic poll: the finish never counts it again (p_poll_source NULL).
       const finished = await ledger.finish(scope, { source: "lookup", outcome: result.outcome, fields: result.fields,
-        pollSource: input.source });
+        pollSource: null });
       return finished.ok === false ? UNAVAILABLE : (projectEnvelope(finished) ?? UNAVAILABLE);
     } catch {
       return UNAVAILABLE;

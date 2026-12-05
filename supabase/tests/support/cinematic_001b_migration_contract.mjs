@@ -189,6 +189,9 @@ export const excludedSuccessors = Object.freeze([
   welcomeVideoSuccessor,
   Object.freeze({ label: 'storefront price consent', name: '20261203150900_storefront_price_consent_001.sql',
     sha256: 'f5c2ae6be41a65cf365b8ec2fe1442c13ffce830e4460ab3790a6537af358bac' }),
+  // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 (D-073 point 5): the card lookup reservation.
+  Object.freeze({ label: 'card lookup reservation', name: '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql',
+    sha256: '2c58ef515056497226ebbd6d4d230d632947b9558ba7af9285f7f4c8fa3fdf92' }),
 ]);
 
 export const targetFunctions = [

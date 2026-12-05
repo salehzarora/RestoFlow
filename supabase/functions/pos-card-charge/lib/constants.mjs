@@ -18,9 +18,10 @@ export const TIMING = Object.freeze({
 });
 
 // Worst-case answer times for 001C's dedicated transport timeout (body read excluded):
-//   start 2 x rpc + window = 13 s; status 3 x rpc + lookup = 21 s;
+//   start 2 x rpc + window = 13 s; status 4 x rpc + lookup = 26 s (the context proof, the adapter
+//   read, the lookup reservation of DECISION D-073 point 5 and the finish);
 //   release 4 x rpc + release = 26 s; free_order 2 x rpc = 10 s.
-export const AUTO_POLL_CAP = 90; // automatic (source='auto') lookups per attempt for a cashier
+export const AUTO_POLL_CAP = 90; // automatic (source='auto') lookups per attempt, every role (O3, DECISION D-073)
 export const POLL_MIN_INTERVAL_MS = 3_000; // between provider lookups (and releases) of one attempt, database clock
 
 export const LIMITS = Object.freeze({
