@@ -28,8 +28,8 @@ its migration each need the owner's approval. Payments stay OFF.
 
 | File | Change |
 |---|---|
-| `supabase/migrations/20261205140000_bizbot_zcredit_001f_live_attempt_cap_001.sql` | New, additive and forward-only (551 lines; SHA-256 of the LF bytes `02900aca9817fb458dc2db8cb02dd5d873547127cb8a9641c4bfa9c4d86dd2df`): the column `max_live_attempts` and the CHECK `card_pilot_revisions_live_attempts` on the revision store; the columns `pilot_revision` and `pilot_live_attempt_bounded` and the partial unique index `card_attempts_one_live_per_bounded_revision` on the ledger; the trigger `card_attempts_pilot_revision_guard`; the re-emitted `app.card_attempt_claim` and `app.card_event_detail_ok`; the new operator RPC `app.set_card_payments_pilot_bounded`. It writes no row. |
-| `supabase/tests/bizbot_zcredit_001f_live_attempt_cap_test.sql` | New pgTAP lane, 42 assertions (CAP-01 to CAP-42). |
+| `supabase/migrations/20261205140000_bizbot_zcredit_001f_live_attempt_cap_001.sql` | New, additive and forward-only (578 lines; SHA-256 of the LF bytes `a5f05f345d95dc135f8e849913df73c23dc56ce4fe36c268d7ef63a1c2feaf57`): the column `max_live_attempts` and the CHECK `card_pilot_revisions_live_attempts` on the revision store; the columns `pilot_revision` and `pilot_live_attempt_bounded` and the partial unique index `card_attempts_one_live_per_bounded_revision` on the ledger; the trigger `card_attempts_pilot_revision_guard`; the re-emitted `app.card_attempt_claim` and `app.card_event_detail_ok`; the new operator RPC `app.set_card_payments_pilot_bounded`. It writes no row. |
+| `supabase/tests/bizbot_zcredit_001f_live_attempt_cap_test.sql` | New pgTAP lane, 45 assertions (CAP-01 to CAP-45). |
 | `supabase/tests/bizbot_zcredit_001d_schema_acl_test.sql` | The catalog pins follow the change: 69 ledger columns (SA-026) and 15 revision-store columns (SA-029); 59 family functions with their EXECUTE matrix, owners, `search_path`, overloads and ACL digests (SA-035 to SA-053, SA-120, SA-130); 12 triggers (SA-089, SA-090); the CHECK set (SA-092); the call-site and binding-placement checks (SA-109, SA-139). |
 | `supabase/tests/bizbot_zcredit_001d_lifecycle_retention_test.sql` | LR-182: the six operator RPCs, the bounded revision added. |
 | `supabase/tests/support/run_bizbot_zcredit_001d_concurrency.mjs` | The scenario C44 (section 3). |
@@ -53,8 +53,8 @@ policy and grant.
 | Status recovery, recording, reconciliation and protective shutdown stay available | No other function changes; only a claim that would create an attempt is refused | CAP-25, CAP-26, CAP-29, CAP-32, CAP-34, CAP-41 |
 | TEST unchanged | TEST rows carry no revision; TEST claims are not capped | CAP-05, CAP-38 |
 | No permanent one-payment limit on regular operations | Only a revision of the bounded setter carries the bound; `app.set_card_payments_pilot` writes unbounded revisions; the next revision replaces the bound | CAP-23, CAP-35, CAP-36 |
-| Expiry | From `window_until` on, the configuration check refuses every claim, with no evidence and whatever the allowance | CAP-37 |
-| Validation: concurrent starts, different orders, replay, decline, unknown, expiry, recovery | As above | C44; CAP-17 to CAP-37 |
+| Expiry | From `window_until` on, the configuration check refuses every claim whose transaction began at or after it. A claim of a bounded revision that began earlier is checked again on the database clock (`clock_timestamp()`) at the admission, after its lock waits, and once more when its insert ends, after the insert's own waits (the row is then undone). Every one of these refusals writes no evidence, whatever the allowance | CAP-37, CAP-43, CAP-44, CAP-45; C44, legs (e) and (f) |
+| Validation: concurrent starts, different orders, replay, decline, unknown, expiry, recovery | As above | C44; CAP-17 to CAP-37, CAP-43 to CAP-45 |
 | Coordination with T3 | Built on the T3 head; the cap changes no free rule; a free does not replenish the allowance | CAP-26, CAP-27 |
 
 **C44** (the card concurrency runner): on the enabled till, (a) claim A of a bounded revision commits while claim B
@@ -63,31 +63,42 @@ for another order waits on the terminal lock; B is then refused `card_payments_d
 the same bounded revision on another device stays uncommitted while claim B, holding its terminal and identity locks
 and the shared purge barrier, waits on that transaction at the unique index; when the insert commits, B is refused
 `card_payments_disabled` with exactly the keys `ok`, `error` and `server_ts`, no evidence and no raw unique violation;
-when it rolls back, B is created. The scenario ends with the test attempts declined and a fresh unbounded LIVE
-revision for the scenarios after it.
+when it rolls back, B is created. (e) A bounded window ends while B waits on the terminal lock behind claim A, and A
+rolls back after the end: B is refused `card_payments_disabled` without evidence, and no attempt exists under that
+revision. (f) The window ends while B, past the admission, waits at the unique index behind a direct owner row of the
+revision, and the row rolls back after the end: B's insert completes after the end and is undone, B is refused
+`card_payments_disabled` without evidence, and no attempt exists under that revision. The scenario ends with the test
+attempts declined and a fresh unbounded LIVE revision for the scenarios after it.
 
-## 4. Results (local, 2026-12-05)
+## 4. Results (local, 2026-12-05 UTC)
 
 The SQL runs used the disposable local stack (197 migrations, no attempt rows). Each pgTAP file ran inside one
 transaction that it rolls back: without the three migrations (base) and with T7, T3 and this migration (cand). The
-harness is this record's per-file runner, not CI's.
+harness is this record's per-file runner, not CI's. After the review fix of section 8, item 1, every SQL, mutation,
+concurrency and cinematic check below ran again on the corrected migration; the figures are those of the re-runs. The
+Dart checks ran on `9f123d57`; the fix changes no Dart file.
 
 | Check | Result |
 |---|---|
-| The new pgTAP file, cand | 42 passed, 0 failed |
-| The new pgTAP file, base | stops on the missing column (0 passed, 149 error lines) |
+| The new pgTAP file, cand | 45 passed, 0 failed |
+| The new pgTAP file, base | stops on the missing column (0 passed, 174 error lines) |
 | Schema and ACL, base / cand | 121 passed and 18 failed / 139 passed |
 | Lifecycle and retention, base / cand | 243 passed and 1 failed (LR-182) / 244 passed |
-| Mutation: the claim without its cap check | 30 passed, 12 failed (CAP-19, CAP-20, CAP-22 to CAP-24, CAP-27, CAP-28, CAP-30, CAP-31, CAP-33, CAP-35, CAP-42) |
-| Mutation: without the cap check and without the index | 27 passed, 15 failed (CAP-02, CAP-36, CAP-38 and the twelve above) |
-| Mutation: without the trigger | 38 passed, 4 failed (CAP-03, CAP-38, CAP-40, CAP-42) |
+| Mutation: the claim without its cap check | 33 passed, 12 failed (CAP-19, CAP-20, CAP-22 to CAP-24, CAP-27, CAP-28, CAP-30, CAP-31, CAP-33, CAP-35, CAP-42) |
+| Mutation: without the cap check and without the index | 30 passed, 15 failed (CAP-02, CAP-36, CAP-38 and the twelve above) |
+| Mutation: without the trigger | 41 passed, 4 failed (CAP-03, CAP-38, CAP-40, CAP-42) |
+| Mutation: without the window check at the admission | 43 passed, 2 failed (CAP-45, CAP-42) |
+| Mutation: without the window check after the insert | 43 passed, 2 failed (CAP-44, CAP-42) |
+| Mutation: without both window checks | 41 passed, 4 failed (CAP-43, CAP-44, CAP-45, CAP-42) |
 | All 339 pgTAP files (the `zz_` concurrency files excluded), base and cand | identical except the three files above; no failed assertion in cand. The 17 files of the next row and the two storefront files of the row after it stop with errors in both runs, identically |
 | The 17 files that need the pgTAP extension created first (kitchen dispatch, order edit, POS order detail and sync), base and cand | identical, 0 failed (25, 22, 55, 55, 62, 64, 79, 33, 64, 41, 38, 44, 42, 14, 14, 19 and 30 passed) |
 | The two storefront files (`storefront_rollout_001c_controlled_submit`: 50 passed and 24 error lines; `storefront_seo_discovery_001`: 229 error lines) | identical with and without the migration: each stops at its own environment guard, as in the T3 runs |
 | The local stack after every run | 197 migrations before and after; 0 attempt rows; none of the three migrations' objects left behind |
-| Function bodies after the migration (the committed LF bytes, local replay) | `md5(prosrc)`: claim `33bdd60f09c0bc12ff76ae753c430c31` (before: `f66f65f56e29a49828bc7fb410b47a96`), detail allowlist `6a3080cc5d5760937f0a8e9ffe10fe0c` (before: `a7abae05f383d2e8002eac6292fde8f3`), pilot revision guard `a2f68323f9d244bcadbfca87a8528e81` and bounded setter `72d0a83e61df955f73d12a0bcf7d593a` (new); the claim's ACL `{postgres=X/postgres,service_role=X/postgres}` unchanged |
-| Concurrency (a scratch copy of the card runner on the disposable stack; the second source database a clone with T7, T3 and this migration) | C44: passed, 29 assertions. The whole runner: 44 scenarios passed, 1,471 assertions (the timed lock-order stress C13 counted 274) |
+| Function bodies after the migration (the committed LF bytes, local replay) | `md5(prosrc)`: claim `0d60b433f2a0654a559c62cd74e20e94` (before: `f66f65f56e29a49828bc7fb410b47a96`), detail allowlist `6a3080cc5d5760937f0a8e9ffe10fe0c` (before: `a7abae05f383d2e8002eac6292fde8f3`), pilot revision guard `a2f68323f9d244bcadbfca87a8528e81` and bounded setter `72d0a83e61df955f73d12a0bcf7d593a` (new); the claim's ACL `{postgres=X/postgres,service_role=X/postgres}` unchanged |
+| Concurrency (a scratch copy of the card runner on the disposable stack; the second source database a clone with T7, T3 and this migration) | C44: passed, 43 assertions. The whole runner: 44 scenarios passed, 1,486 assertions (the timed lock-order stress C13 counted 275) |
 | RED: C44 against the migration without its cap check | fails at leg (a): the waiting claim is refused only by the unique index, with no `card_attempt.denied` (`live_attempt_cap`) |
+| RED: C44 against the migration without its window check after the insert | fails at leg (f): the claim whose insert completed after the window ended is created |
+| RED: C44 against the migration without both window checks | fails at leg (e): the claim that waited on the terminal lock across the window's end is created |
 | Cinematic migration pin (`node --test supabase/tests/support/cinematic_001b_migration_wrapper.test.mjs`) | 38 passed |
 | `dart format --output=none --set-exit-if-changed` (the seven changed Dart files) | 0 changed |
 | `flutter analyze` in `apps/dashboard` and in `packages/l10n` | No issues found (both) |
@@ -109,10 +120,12 @@ harness is this record's per-file runner, not CI's.
 
 ## 6. Residual risk
 
-The residuals (i)–(v) of **D-075**: a direct owner insert without the pair is not counted; the claim reads the current
-revision without the pilot-scope lock (each allowance belongs to the revision the claim read); the index path writes no
-denial evidence; a spent revision refuses every new LIVE claim until the next revision; rows written before the
-migration carry NULL.
+The residuals (i)–(vi) of **D-075**: a direct owner insert without the pair is not counted; the claim reads the
+current revision without the pilot-scope lock (each allowance belongs to the revision the claim read); the index path
+writes no denial evidence; a spent revision refuses every new LIVE claim until the next revision; rows written before
+the migration carry NULL; unbounded and TEST revisions keep the configuration check on the transaction's start
+(unchanged since 001D). Point 7 of **D-075**: a claim's commit can follow `window_until` by the time it takes to write
+its start audit and commit; its admission was decided before the end.
 
 ## 7. The hosted application (prepared; not approved)
 
@@ -127,12 +140,12 @@ migration carry NULL.
    `18408c2f67f1ef8e6f6a1a361e97154c`); no LIVE attempt (`mode = 'live'`: 0 rows); the current revision recorded. Any
    difference stops the application with nothing sent.
 2. **The application.** Exactly this one migration, from its committed LF bytes (SHA-256
-   `02900aca9817fb458dc2db8cb02dd5d873547127cb8a9641c4bfa9c4d86dd2df`), nothing else.
+   `a5f05f345d95dc135f8e849913df73c23dc56ce4fe36c268d7ef63a1c2feaf57`), nothing else.
 3. **POST.** One more ledger row, version `20261205140000`; `max_live_attempts` (`integer`, nullable, no default) NULL
    on every revision; `pilot_revision` (`bigint`) and `pilot_live_attempt_bounded` (`boolean`), nullable, no default,
    NULL on every attempt; the CHECK `card_pilot_revisions_live_attempts`, the partial unique index
    `card_attempts_one_live_per_bounded_revision` and the enabled trigger `card_attempts_pilot_revision_guard` present;
-   `md5(prosrc)` claim `33bdd60f09c0bc12ff76ae753c430c31`, pilot revision guard `a2f68323f9d244bcadbfca87a8528e81`,
+   `md5(prosrc)` claim `0d60b433f2a0654a559c62cd74e20e94`, pilot revision guard `a2f68323f9d244bcadbfca87a8528e81`,
    detail allowlist `6a3080cc5d5760937f0a8e9ffe10fe0c`, bounded setter `72d0a83e61df955f73d12a0bcf7d593a`; the claim's
    owner and ACL equal to the PRE read; the two new functions SECURITY DEFINER with an empty `search_path` and no
    EXECUTE for PUBLIC, `anon`, `authenticated` or `service_role`; the family's ordered ACL list as the schema-ACL pin
@@ -145,8 +158,12 @@ migration carry NULL.
 
 ## 8. Merge order and gates
 
-1. Independent review (Codex) of this change: pending when this record was written; its outcome is recorded here
-   before publication.
+1. Independent review (Codex) of this change. The first review, of `9f123d57`, found one P2: a claim whose
+   transaction began inside a bounded window and that waited on the terminal lock across its end could still create
+   its attempt, because `now()` is the transaction's start. Fixed: the window is checked again on `clock_timestamp()`
+   at the admission, and once more when the insert ends, since the insert's own waits (the unique index, a foreign-key
+   check) follow the admission; CAP-43 to CAP-45, the C44 legs (e) and (f), and the three window mutants prove it. The
+   second review: pending when this record was written; its outcome is recorded here before publication.
 2. Owner approval to push this branch and open its pull request; then every applicable CI check.
 3. The pull requests it builds on merge first (#414, #420, #421, #419, then T3's); this branch then takes `main` in by
    a merge commit (the cinematic pin list and the decision log keep every entry) and CI runs again.

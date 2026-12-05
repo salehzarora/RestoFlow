@@ -13,8 +13,10 @@
 -- answers; a decline, an unknown, an expired start deadline, a lookup, a free, an anomaly, its orphan resolution, an
 -- approval and its recording never replenish the allowance and stay available; an OFF refuses at the configuration
 -- check without evidence; each new bounded revision admits exactly one more attempt, an unbounded revision none
--- fewer; an expired bounded revision refuses at the configuration check; the trigger refuses (23514) a revision on a
--- TEST row, half a pair, a missing, disabled, TEST, other-branch or other-bound revision, the unique index (23505) a
+-- fewer; an expired bounded revision refuses at the configuration check, a claim whose transaction began inside
+-- an unused bounded window refuses at the admission once the window has ended (the database clock), a claim whose
+-- insert ends after the window is undone and refused, and the window check comes before the cap check (no cap
+-- evidence after the end); the trigger refuses (23514) a revision on a TEST row, half a pair, a missing, disabled, TEST, other-branch or other-bound revision, the unique index (23505) a
 -- second bounded row, and every change of the pair after the insert; a LIVE row inserted directly without the pair
 -- is accepted and not counted (the documented residual); the LIVE binding still drains.
 -- Terse error output: a statement error prints its message only, never a DETAIL line.
@@ -617,7 +619,7 @@ select throws_ok(pg_temp.cap_rev_sql(true, 'live', null, 1), '23514',
 insert into _zc_r select 'bind_live', pg_temp.zc_bind(1, 'live');
 select count(pg_temp.zc_order(l, 1234))
   from unnest(array['cap-o1', 'cap-o2', 'cap-o3', 'cap-o4', 'cap-o5', 'cap-o6', 'cap-o7', 'cap-o8', 'cap-o9',
-                    'cap-o10', 'cap-o11', 'cap-o12']) l;
+                    'cap-o10', 'cap-o11', 'cap-o12', 'cap-o13', 'cap-o14']) l;
 select pg_temp.zc_order('cap-big', 6000);
 select is(
   jsonb_build_object('bind', pg_temp.cap_r('bind_live') ->> 'new_lifecycle',
@@ -830,7 +832,7 @@ select is(
   'CAP-36 an unbounded LIVE revision (app.set_card_payments_pilot, max_live_attempts NULL) admits every claim: three are created, each carrying R6 with the bound false');
 
 -- =============================================================================
--- 10. An expired bounded revision: refused at the configuration check.
+-- 10. An expired bounded revision: refused at the configuration check, at the admission and after the insert.
 -- =============================================================================
 select pg_temp.cap_exec(pg_temp.cap_rev_sql(true, 'live', 5000, 1, 'now()'));
 set local role service_role;
@@ -846,6 +848,86 @@ select is(
                      'claim', pg_temp.cap_silent('{"ok": false, "error": "card_payments_disabled"}'::jsonb),
                      'attempts_under_it', 0),
   'CAP-37 server expiry refuses independently: under an expired bounded revision the claim is card_payments_disabled at the configuration check, with no evidence and no attempt');
+
+-- The window ends after the claim's transaction began (the review of 9f123d57): this file's transaction began before
+-- R7 was written, so now() - the configuration check's clock - is still inside R7's window when the claim runs, as
+-- for a claim that waited on a lock across the end. The admission checks the window again on clock_timestamp().
+insert into _zc_r select 'rev_r7', pg_temp.cap_bounded('zc001f-cap/rev-7', 5000, 1, clock_timestamp() + interval '2 seconds');
+select pg_sleep(2.5);
+set local role service_role;
+insert into _zc_r select 'claim_cap-h2', pg_temp.cap_claim('cap-h2', 'cap-o12');
+reset role;
+select is(
+  jsonb_build_object('scene', (select jsonb_build_array(c.revision = pg_temp.cap_rev('rev_r7'), c.max_live_attempts,
+                                                        c.window_until > now(), c.window_until <= clock_timestamp())
+                                 from app.card_pilot_revision_current() c),
+                     'claim', pg_temp.cap_r('claim_cap-h2'),
+                     'attempts_under_r7', (select count(*) from app.card_provider_attempts a
+                                            where a.pilot_revision = pg_temp.cap_rev('rev_r7'))),
+  jsonb_build_object('scene', '[true, 1, true, true]'::jsonb,
+                     'claim', pg_temp.cap_silent('{"ok": false, "error": "card_payments_disabled"}'::jsonb),
+                     'attempts_under_r7', 0),
+  'CAP-43 server expiry on the database clock: a claim whose transaction began inside the unused bounded window R7 and that reaches the admission after its end is card_payments_disabled, with no evidence and no attempt');
+
+-- The window ends during the insert itself: the insert's own waits (the unique index behind another writer, a
+-- foreign-key check) follow the admission. A test-only BEFORE INSERT trigger, created and dropped inside this file's
+-- transaction, holds the insert of a bounded attempt for three seconds, as such a wait would; the claim passes the
+-- admission inside R8's window and its insert ends after it. The check after the insert undoes the row. The temporary
+-- sequence counts the trigger's firings (a sequence is not rolled back with the insert's block).
+insert into _zc_r select 'rev_r8', pg_temp.cap_bounded('zc001f-cap/rev-8', 5000, 1, clock_timestamp() + interval '2 seconds');
+create temp sequence _cap44_insert_reached;
+create function public.zc001f_cap44_insert_wait() returns trigger language plpgsql set search_path = '' as $f$
+begin
+  perform nextval('pg_temp._cap44_insert_reached');
+  perform pg_sleep(3);
+  return new;
+end $f$;
+create trigger zz_zc001f_cap44_insert_wait before insert on app.card_provider_attempts
+  for each row when (new.pilot_live_attempt_bounded) execute function public.zc001f_cap44_insert_wait();
+set local role service_role;
+insert into _zc_r select 'claim_cap-h3', pg_temp.cap_claim('cap-h3', 'cap-o12');
+reset role;
+drop trigger zz_zc001f_cap44_insert_wait on app.card_provider_attempts;
+drop function public.zc001f_cap44_insert_wait();
+select is(
+  jsonb_build_object('scene', (select jsonb_build_array(c.revision = pg_temp.cap_rev('rev_r8'), c.max_live_attempts,
+                                                        c.window_until > now(), c.window_until <= clock_timestamp())
+                                 from app.card_pilot_revision_current() c),
+                     'insert_reached', (select jsonb_build_array(s.last_value, s.is_called) from pg_temp._cap44_insert_reached s),
+                     'claim', pg_temp.cap_r('claim_cap-h3'),
+                     'attempts_under_r8', (select count(*) from app.card_provider_attempts a
+                                            where a.pilot_revision = pg_temp.cap_rev('rev_r8')),
+                     'test_trigger_left', (select count(*) from pg_trigger t where t.tgname = 'zz_zc001f_cap44_insert_wait')),
+  jsonb_build_object('scene', '[true, 1, true, true]'::jsonb,
+                     'insert_reached', '[1, true]'::jsonb,
+                     'claim', pg_temp.cap_silent('{"ok": false, "error": "card_payments_disabled"}'::jsonb),
+                     'attempts_under_r8', 0,
+                     'test_trigger_left', 0),
+  'CAP-44 the window checked again when the insert ends: a claim that passes the admission inside the unused bounded window R8 and whose insert ends after it (held by a test-only trigger, as a wait at the unique index or a foreign-key check would hold it) is card_payments_disabled, with no evidence and no attempt; the insert was reached once and undone');
+
+-- The window check comes before the cap check: R9 is spent inside its window; a claim that reaches the admission
+-- after the end is refused as an ended window, without the cap's evidence.
+insert into _zc_r select 'rev_r9', pg_temp.cap_bounded('zc001f-cap/rev-9', 5000, 1, clock_timestamp() + interval '2 seconds');
+set local role service_role;
+insert into _zc_r select 'claim_cap-h4', pg_temp.cap_claim('cap-h4', 'cap-o13');
+reset role;
+select pg_sleep(2.5);
+set local role service_role;
+insert into _zc_r select 'claim_cap-h5', pg_temp.cap_claim('cap-h5', 'cap-o14');
+reset role;
+select is(
+  jsonb_build_object('first', pg_temp.cap_created('claim_cap-h4'),
+                     'scene', (select jsonb_build_array(c.revision = pg_temp.cap_rev('rev_r9'), c.window_until > now(),
+                                                          c.window_until <= clock_timestamp())
+                                 from app.card_pilot_revision_current() c),
+                     'second', pg_temp.cap_r('claim_cap-h5'),
+                     'attempts_under_r9', (select count(*) from app.card_provider_attempts a
+                                            where a.pilot_revision = pg_temp.cap_rev('rev_r9'))),
+  jsonb_build_object('first', pg_temp.cap_created_ok(),
+                     'scene', '[true, true, true]'::jsonb,
+                     'second', pg_temp.cap_silent('{"ok": false, "error": "card_payments_disabled"}'::jsonb),
+                     'attempts_under_r9', 1),
+  'CAP-45 the window check comes before the cap check: under the bounded revision R9, spent inside its window, a claim for another order that reaches the admission after the end is card_payments_disabled as an ended window, without the cap''s evidence and without an attempt');
 
 -- =============================================================================
 -- 11. The pilot revision guard and the unique index (direct owner writes).
@@ -928,14 +1010,16 @@ select is(
   jsonb_build_object(
     'bounded', (select jsonb_object_agg(v.k, (select count(*) from app.card_provider_attempts a
                                                where a.pilot_revision = pg_temp.cap_rev(v.k)))
-                  from unnest(array['rev_r1', 'rev_r2', 'rev_r3', 'rev_r4', 'rev_r5']) v(k)),
+                  from unnest(array['rev_r1', 'rev_r2', 'rev_r3', 'rev_r4', 'rev_r5', 'rev_r9']) v(k)),
     'unbounded_r6', (select count(*) from app.card_provider_attempts a where a.pilot_revision = pg_temp.cap_rev('rev_r6')),
+    'expired_r7', (select count(*) from app.card_provider_attempts a where a.pilot_revision = pg_temp.cap_rev('rev_r7')),
+    'expired_r8', (select count(*) from app.card_provider_attempts a where a.pilot_revision = pg_temp.cap_rev('rev_r8')),
     'cap_denials', (select count(*) from public.audit_events x
                      where x.organization_id = pg_temp.zc_org() and x.action = 'card_attempt.denied'
                        and x.new_values ->> 'denied_reason' = 'live_attempt_cap')),
-  '{"bounded": {"rev_r1": 1, "rev_r2": 1, "rev_r3": 1, "rev_r4": 1, "rev_r5": 1}, "unbounded_r6": 3,
-    "cap_denials": 11}'::jsonb,
-  'CAP-42 the whole file: exactly one attempt under each of the five bounded revisions, three under the unbounded one, and one live_attempt_cap denial per refused claim (eleven)');
+  '{"bounded": {"rev_r1": 1, "rev_r2": 1, "rev_r3": 1, "rev_r4": 1, "rev_r5": 1, "rev_r9": 1}, "unbounded_r6": 3,
+    "expired_r7": 0, "expired_r8": 0, "cap_denials": 11}'::jsonb,
+  'CAP-42 the whole file: exactly one attempt under each of the six used bounded revisions, none under the bounded revisions R7 and R8 that ended unused, three under the unbounded one, and one live_attempt_cap denial per claim refused by the cap (eleven; none after a window ended)');
 
 select * from finish();
 rollback;

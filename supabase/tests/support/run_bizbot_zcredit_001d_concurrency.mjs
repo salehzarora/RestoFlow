@@ -38,7 +38,8 @@
 // serialize on its terminal lock (the waiting one refused live_attempt_cap with one denial once the first commits,
 // created once it rolls back), and the partial unique index stops a writer that takes no terminal lock (a direct
 // owner row of the same revision: the waiting claim refused card_payments_disabled without evidence once that row
-// commits, created once it rolls back).
+// commits, created once it rolls back); a claim that waits on the terminal lock, or at the unique index, across the
+// end of an unused bounded window is refused card_payments_disabled without evidence and without an attempt.
 // Disposable LOCAL clone only: the migrated schema of the named container's `postgres` database is dumped
 // (schema only, never a row) into a fresh zc001d_race_<creation epoch seconds>_<12 hex> database of the same
 // container (dump /tmp/zc001d-race-<epoch>-<hex>.dump); the synthetic fixture and every write below go to that
@@ -4264,7 +4265,13 @@ async function c43FreeReferenceRace(sc) {
 //      row is not yet visible), waits on that row's transaction at the index and, once it commits, is refused
 //      card_payments_disabled without evidence (the index wait follows the final caller check) and without a row.
 //      (b-rollback) The same with the direct row rolled back: B is created. Every bounded revision ends with exactly
-//      one attempt; the scenario declines what it left open and ends with a fresh unbounded LIVE revision.
+//      one attempt. (e) D-075 point 7: a bounded window ends while B waits on the d1 terminal lock behind A's
+//      uncommitted claim; B's transaction began inside the window; A rolls back, so the allowance is unused; B is
+//      refused card_payments_disabled without evidence and no attempt exists under that revision. (f) The same
+//      window end while B, past the admission, waits at the unique index behind a direct owner row of the revision:
+//      the row rolls back after the end, B's insert completes after it, and the check after the insert undoes B's
+//      row (card_payments_disabled without evidence, no attempt under that revision). The scenario declines what
+//      it left open and ends with a fresh unbounded LIVE revision.
 // ---------------------------------------------------------------------------------------------------------
 const boundedRevision = (leg) => `app.set_card_payments_pilot_bounded(now() + interval '1 hour', 5000, 1,
   ${lit(`ZC001F CAP C44 leg ${leg}`)}, ${lit(`zc001f-cap/c44-${leg}`)}, ${OWNER})`;
@@ -4285,11 +4292,11 @@ select ${ORG}, ${F}.zc_rest(), ${F}.zc_branch(), ${dev(2)}, ${lop(label)}, ${ord
                app.card_identity_digest('card-duplicate-key/v1', ${ORG}, ${dev(2)}, ${lop(label)}) dd) w
 returning id::text;`;
 async function c44AttemptCap(sc) {
-  await makeOrders('c44a1', 'c44a2', 'c44c1', 'c44c2', 'c44b2', 'c44d2');
+  await makeOrders('c44a1', 'c44a2', 'c44c1', 'c44c2', 'c44b2', 'c44d2', 'c44e1', 'c44e2', 'c44f2');
   await ops.query(`select count(*) from (select ${F}.zc_order(l, 1234, 2)
-    from unnest(array['c44b1', 'c44d1']::text[]) l) x;`);
+    from unnest(array['c44b1', 'c44d1', 'c44f1']::text[]) l) x;`);
   const k = await keyValues({ terminal: terminalKeySql(1), purge: PURGE_KEY_SQL,
-    b2: identityKeySql(1, 'c44-b2'), d2: identityKeySql(1, 'c44-d2') });
+    b2: identityKeySql(1, 'c44-b2'), d2: identityKeySql(1, 'c44-d2'), f2: identityKeySql(1, 'c44-f2') });
   const audits = () => keyValues({
     started: `(select count(*) from public.audit_events e where e.organization_id = ${ORG}
       and e.action = 'card_attempt.started')`,
@@ -4377,6 +4384,80 @@ async function c44AttemptCap(sc) {
   const tally = [];
   for (const rev of [a.rev, c.rev, b.rev, d.rev]) tally.push(await under(rev));
   sc.eq(tally, [1, 1, 1, 1], 'every bounded revision ends with exactly one attempt');
+  // (e) D-075 point 7: the window of an unused bounded revision ends while B waits on the d1 terminal lock. B's
+  // transaction, and with it the configuration check's now(), began inside the window; A rolls back, so the allowance
+  // is still unused. The admission checks the window again on the database clock: no attempt after the end.
+  const eRevision = await ops.json(`select app.set_card_payments_pilot_bounded(clock_timestamp() + interval '4 seconds',
+    5000, 1, ${lit('ZC001F CAP C44 leg e')}, ${lit('zc001f-cap/c44-e')}, ${OWNER})::text`);
+  sc.eq(pick(eRevision, ['ok', 'enabled', 'mode', 'max_live_attempts']),
+    { ok: true, enabled: true, mode: 'live', max_live_attempts: 1 },
+    '(e) a fresh bounded revision whose window ends four seconds after it was written');
+  const eRev = Number(eRevision.revision);
+  const eBefore = await audits();
+  const claimedE = await A.json(svcTx(claimLive(1, 'c44-e1', 'c44e1')));
+  sc.eq(pick(claimedE, Object.keys(created)), created, '(e) A: the LIVE claim c44-e1 is created inside the window (uncommitted)');
+  const pendingE = B.json(svcTx(claimLive(1, 'c44-e2', 'c44e2')));
+  sc.detail.e_claim_waits_on_the_terminal_lock = await provenWait(B, pendingE, A, ['advisory']);
+  sc.eq(await ops.json(`select jsonb_build_object('began_inside_the_window', a.xact_start < r.window_until)::text
+    from pg_stat_activity a cross join app.card_payments_pilot_revisions r where a.pid = ${B.pid} and r.revision = ${eRev}`),
+  { began_inside_the_window: true }, "(e) B's transaction began before the window ended");
+  const windowEnd = Date.now() + 15_000;
+  while (!(await ops.json(`select (clock_timestamp() > r.window_until)::text from app.card_payments_pilot_revisions r
+    where r.revision = ${eRev}`))) {
+    assert.ok(Date.now() < windowEnd, '(e) the window did not end within fifteen seconds');
+    await sleep(100);
+  }
+  sc.eq(lockSet(await advisoryLocks(B)), [`${k.terminal}/ExclusiveLock/waiting`],
+    '(e) the window has ended and B still waits on exactly the d1 terminal lock');
+  await A.query('rollback;');
+  const eAnswer = await pendingE;
+  await B.query('commit;');
+  sc.eq(tsShape(eAnswer), disabled,
+    '(e) B: once A rolled back after the window ended, the waiting claim is refused card_payments_disabled');
+  sc.eq([delta(await audits(), eBefore), await under(eRev), await attempt(1, 'c44-e1'), await attempt(1, 'c44-e2')],
+    [{ started: 0, denied: 0, cap: 0 }, 0, null, null],
+    '(e) no evidence (no card_attempt.started, no card_attempt.denied); no attempt under the ended revision; neither claim left a row');
+  // (f) D-075 point 7, after the insert: the window of an unused bounded revision ends while B waits at the unique
+  // index behind a direct owner row of that revision (a writer that takes no terminal lock). B passed the admission
+  // inside the window; the direct row rolls back after the end, so B's insert completes after it, and the check after
+  // the insert undoes B's row.
+  const fRevision = await ops.json(`select app.set_card_payments_pilot_bounded(clock_timestamp() + interval '4 seconds',
+    5000, 1, ${lit('ZC001F CAP C44 leg f')}, ${lit('zc001f-cap/c44-f')}, ${OWNER})::text`);
+  sc.eq(pick(fRevision, ['ok', 'enabled', 'mode', 'max_live_attempts']),
+    { ok: true, enabled: true, mode: 'live', max_live_attempts: 1 },
+    '(f) a fresh bounded revision whose window ends four seconds after it was written');
+  const fRev = Number(fRevision.revision);
+  const fBefore = await audits();
+  const plantedF = await A.one(plantBounded('c44-f1', 'c44f1', fRev));
+  sc.ok(/^[0-9a-f-]{36}$/.test(plantedF),
+    '(f) A: a direct owner LIVE row of till d2 under the bounded revision is inserted inside the window (uncommitted)');
+  const pendingF = B.json(svcTx(claimLive(1, 'c44-f2', 'c44f2')));
+  sc.detail.f_claim_waits_on_the_unique_index = await provenWait(B, pendingF, A, ['transactionid']);
+  sc.eq(await ops.json(`select jsonb_build_object('began_inside_the_window', a.xact_start < r.window_until)::text
+    from pg_stat_activity a cross join app.card_payments_pilot_revisions r where a.pid = ${B.pid} and r.revision = ${fRev}`),
+  { began_inside_the_window: true }, "(f) B's transaction began before the window ended");
+  const fWindowEnd = Date.now() + 15_000;
+  while (!(await ops.json(`select (clock_timestamp() > r.window_until)::text from app.card_payments_pilot_revisions r
+    where r.revision = ${fRev}`))) {
+    assert.ok(Date.now() < fWindowEnd, '(f) the window did not end within fifteen seconds');
+    await sleep(100);
+  }
+  sc.eq(await ops.json(`select jsonb_build_object('wait_event_type', a.wait_event_type, 'wait_event', a.wait_event,
+    'blocked_by_a', ${A.pid} = any(pg_blocking_pids(a.pid)))::text from pg_stat_activity a where a.pid = ${B.pid}`),
+  { wait_event_type: 'Lock', wait_event: 'transactionid', blocked_by_a: true },
+  "(f) the window has ended and B still waits at the unique index on the direct row's transaction");
+  sc.eq(lockSet(await advisoryLocks(B)), lockSet([{ key: k.terminal, mode: 'ExclusiveLock', granted: true },
+    { key: k.f2, mode: 'ExclusiveLock', granted: true }, { key: k.purge, mode: 'ShareLock', granted: true }]),
+  '(f) B holds its d1 terminal and identity locks and the purge barrier (it passed the admission) and waits on no advisory lock');
+  await A.query('rollback;');
+  const fAnswer = await pendingF;
+  await B.query('commit;');
+  sc.eq(tsShape(fAnswer), disabled,
+    '(f) B: once the direct row rolled back after the window ended, the claim whose insert then completed is refused card_payments_disabled');
+  sc.eq(Object.keys(fAnswer).sort(), ['error', 'ok', 'server_ts'], '(f) B: typed, no SQLSTATE, no detail, no attempt fact');
+  sc.eq([delta(await audits(), fBefore), await under(fRev), await attempt(2, 'c44-f1'), await attempt(1, 'c44-f2')],
+    [{ started: 0, denied: 0, cap: 0 }, 0, null, null],
+    '(f) no evidence (no card_attempt.started, no card_attempt.denied); no attempt under the ended revision; neither the direct row nor the claim left a row');
   // Cleanup: every attempt the scenario left open is declined by the provider finish (d1 and d2 keep no unresolved
   // attempt), then a fresh unbounded LIVE revision for the scenarios after this one.
   for (const [label, claim] of standing) {

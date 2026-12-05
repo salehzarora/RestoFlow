@@ -27,11 +27,17 @@
 --    create its attempt - after the idempotent replay (6), so a replay keeps answering its own attempt, after the
 --    order refusals, which keep their answers, and after the final caller check - is refused card_payments_disabled
 --    when its bounded revision already admitted an attempt, with the existing denial evidence card_attempt.denied
---    {denied_reason: live_attempt_cap}. The insert records the revision and its bound. Claims of the one enabled
+--    {denied_reason: live_attempt_cap}. Before that check the bounded revision's window is checked again on the
+--    database clock (clock_timestamp(); now() is the transaction's start, before any lock wait): a claim that reaches
+--    the admission at or after window_until is refused card_payments_disabled without evidence, as the configuration
+--    check refuses an ended window. The insert records the revision and its bound. Claims of the one enabled
 --    terminal (payment_terminals_one_admitting_per_org) are serialized by its admission lock, so the next one sees
 --    the committed attempt; when another writer of the same bounded revision commits first, the claim waits on the
 --    unique index and is refused card_payments_disabled without evidence (like the one claim per order); when that
---    writer rolls back, the claim proceeds.
+--    writer rolls back, the claim proceeds. The insert's own waits (that index, a foreign-key check) follow the
+--    admission, so the window is checked once more on the database clock when the insert of a bounded attempt
+--    ends: at or after window_until the row is undone with the insert's block (SQLSTATE ZC075, raised and caught
+--    inside it) and the claim is refused card_payments_disabled without evidence.
 -- 4. app.set_card_payments_pilot_bounded (new operator RPC; no wrapper, no grant): writes the explicitly bounded LIVE
 --    revision - enabled, mode live, an explicit window and LIVE amount cap, max_live_attempts = 1 - under the same
 --    attested approver, operator reference, text rules and pilot-scope lock as app.set_card_payments_pilot, with the
@@ -344,12 +350,22 @@ begin
     --      stays spent. Claims of the one enabled terminal are serialized by
     --      its admission lock (2); any other writer of the same revision is
     --      stopped by the unique index at the insert (9).
-    if v_rev.max_live_attempts is not null
-       and exists (select 1 from app.card_provider_attempts a
-                    where a.pilot_revision = v_rev.revision and a.pilot_live_attempt_bounded) then
-      perform app.card_denial_evidence('live', v_org, v_rest, v_branch, v_emp, p_device_id, null, 'claim',
-                                       'live_attempt_cap');
-      return jsonb_build_object('ok', false, 'error', 'card_payments_disabled', 'server_ts', clock_timestamp());
+    if v_rev.max_live_attempts is not null then
+      -- D-075 point 7: the bounded window again, on the database clock.
+      -- now() is the transaction's start, and the claim may have waited on
+      -- the terminal, identity, order, shift or drawer locks since the
+      -- configuration check (5): from window_until on, no attempt is
+      -- created under the bounded revision, whatever the allowance.
+      -- Refused as (5) refuses an ended window, without evidence.
+      if v_rev.window_until <= clock_timestamp() then
+        return jsonb_build_object('ok', false, 'error', 'card_payments_disabled', 'server_ts', clock_timestamp());
+      end if;
+      if exists (select 1 from app.card_provider_attempts a
+                  where a.pilot_revision = v_rev.revision and a.pilot_live_attempt_bounded) then
+        perform app.card_denial_evidence('live', v_org, v_rest, v_branch, v_emp, p_device_id, null, 'claim',
+                                         'live_attempt_cap');
+        return jsonb_build_object('ok', false, 'error', 'card_payments_disabled', 'server_ts', clock_timestamp());
+      end if;
     end if;
   end if;
   -- (9) the claim: the fresh sent row with its digests, keys and frozen context.
@@ -374,6 +390,13 @@ begin
       case when p_mode = 'live' then v_rev.max_live_attempts is not null end)
     on conflict (organization_id, device_id, local_operation_id) do nothing
     returning a.* into v_row;
+    -- D-075 point 7, after the insert's own waits (the unique index behind
+    -- another writer, a foreign-key check), which follow the admission (8c):
+    -- a bounded attempt whose insert ends at or after window_until is undone
+    -- with this block and refused as an ended window, without evidence.
+    if v_row.pilot_live_attempt_bounded is true and v_rev.window_until <= clock_timestamp() then
+      raise exception 'card_attempt_claim: the bounded window ended during the insert' using errcode = 'ZC075';
+    end if;
   exception when unique_violation then
     -- M9: only the key / digest constraints (identity_in_use), the one
     -- claim per order (payment_in_progress) and, D-075, the one LIVE attempt
@@ -393,6 +416,10 @@ begin
       return jsonb_build_object('ok', false, 'error', 'card_payments_disabled', 'server_ts', clock_timestamp());
     end if;
     raise;
+  when sqlstate 'ZC075' then
+    -- D-075 point 7: the bounded window ended during the insert; the row is
+    -- undone with the block.
+    return jsonb_build_object('ok', false, 'error', 'card_payments_disabled', 'server_ts', clock_timestamp());
   end;
   if v_row.id is null then
     -- the identity backstop (a concurrent winner): answer its row as a replay.
