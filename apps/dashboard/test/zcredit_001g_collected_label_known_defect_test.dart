@@ -19,29 +19,26 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
     show RuntimeConfig, runtimeConfigProvider;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
-/// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001G-DASHBOARD-VERIFICATION — the known,
-/// separate defect DASHBOARD-COLLECTED-LABEL-001, RECORDED and NOT fixed.
+/// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001G-DASHBOARD-VERIFICATION — the defect
+/// DASHBOARD-COLLECTED-LABEL-001, recorded by 001G and fixed by that Work ID.
 ///
-/// Two pre-existing defects sit beside the card surfaces 001G verifies:
-///   * the all-tender collected total is labelled "Cash collected" (the
+/// Two pre-existing defects sat beside the card surfaces 001G verifies:
+///   * the all-tender collected total was labelled "Cash collected" (the
 ///     Overview Daily summary row and each mixed-currency split card), so a
-///     card, Bit or external amount reads under a cash label;
+///     card, Bit or external amount read under a cash label. Both rows now
+///     carry the tender-neutral `dashboardShiftCollected`, the wording the
+///     Shift & cash card uses for the same figure (K1, K2);
 ///   * the latent `sales_summary` fallback of `RealOwnerReportsRepository`
-///     reports the all-tender gross as cash sales (today and "vs yesterday").
+///     reported the all-tender gross as cash sales (today and "vs yesterday").
+///     The fallback is refused: with `owner_report_range` and
+///     `owner_daily_report` both missing the repository throws its declared
+///     failure, never calls `sales_summary`, and the Overview shows its error
+///     state (K3 and K4 pin that refusal).
 ///
-/// Every test below states the CORRECT behaviour, so none of them treats the
-/// defect as correct. They are skipped by default — the defect is owned by
-/// its own Work ID, and 001G changes no production file — and they are
-/// expected to FAIL when run with
-/// `--dart-define=ZCREDIT_001G_KNOWN_DEFECTS=true` until
-/// DASHBOARD-COLLECTED-LABEL-001 ships. That Work ID removes the skip gate when
-/// it ships, so K1-K4 then run by default (if it chooses to refuse the
-/// fallback, it pins K3's refusal branch to that refusal), or it replaces
-/// these checks with its own focused tests carrying the same assertions. The
-/// LIVE gate stays: deploy that Work ID, or record the owner's explicit
-/// acceptance of the mislabel and of the fallback (DEPLOYMENT §18.1 step 9;
-/// D-057 point 8, D-058 point 4).
-const _runKnownDefects = bool.fromEnvironment('ZCREDIT_001G_KNOWN_DEFECTS');
+/// Every test below states the CORRECT behaviour and runs by default (the
+/// former `ZCREDIT_001G_KNOWN_DEFECTS` gate is removed). The LIVE gate of
+/// DEPLOYMENT §18.1 step 9 (D-057 point 8, D-058 point 4) is met once this
+/// Work ID is deployed.
 
 const _locales = ['en', 'ar', 'he'];
 
@@ -150,8 +147,12 @@ const _usd = CurrencyTotals(
 /// repository takes the `sales_summary` fallback. The summary's gross is the
 /// sum of completed payments of EVERY method — here it includes card.
 class _FallbackTransport implements SyncRpcTransport {
+  /// Every RPC the repository asked for, in order.
+  final calls = <String>[];
+
   @override
   Future<Object?> invoke(String function, Map<String, dynamic> params) async {
+    calls.add(function);
     if (function == 'owner_report_range' || function == 'owner_daily_report') {
       throw SyncTransportException(
         SyncTransportErrorKind.server,
@@ -179,7 +180,9 @@ class _FallbackTransport implements SyncRpcTransport {
   }
 }
 
-RealOwnerReportsRepository _fallbackRepository() => RealOwnerReportsRepository(
+RealOwnerReportsRepository _fallbackRepository([
+  _FallbackTransport? transport,
+]) => RealOwnerReportsRepository(
   null,
   scope: const MembershipContext(
     id: 'm1',
@@ -192,7 +195,7 @@ RealOwnerReportsRepository _fallbackRepository() => RealOwnerReportsRepository(
     role: MembershipRole.orgOwner,
     status: 'active',
   ),
-  transport: _FallbackTransport(),
+  transport: transport ?? _FallbackTransport(),
 );
 
 /// The fallback's report, or null when the repository refuses the fallback
@@ -239,8 +242,8 @@ Future<void> _pumpOverview(
 }
 
 void main() {
-  group('K. DASHBOARD-COLLECTED-LABEL-001 — the correct behaviour, skipped '
-      'until that Work ID ships', () {
+  group('K. DASHBOARD-COLLECTED-LABEL-001 — the correct behaviour (fixed; '
+      'runs by default)', () {
     for (final code in _locales) {
       testWidgets('K1 $code: the Daily summary does not label the all-tender '
           'collected total as cash', (tester) async {
@@ -260,7 +263,7 @@ void main() {
           find.ancestor(of: value, matching: find.byType(OverviewValueRow)),
         );
         _expectTenderNeutral(code, (row.label as Text).data!);
-      }, skip: !_runKnownDefects);
+      });
 
       testWidgets('K2 $code: a mixed-currency split card does not label its '
           'all-tender collected total as cash', (tester) async {
@@ -275,44 +278,37 @@ void main() {
           expect(row, findsOneWidget);
           _expectTenderNeutral(code, tester.widget<SectionRow>(row).label);
         }
-      }, skip: !_runKnownDefects);
+      });
     }
 
     test(
-      'K3a: the sales_summary fallback does not report the all-tender gross '
-      'as today\'s cash sales',
+      'K3a: the sales_summary fallback is refused, so the all-tender gross is '
+      'never reported as today\'s cash sales',
       () async {
-        final report = await _loadFallbackOrRefusal();
-        if (report == null) return;
-        expect(
-          report.cashSalesMinor,
-          isNot(12000),
-          reason: 'sales_summary gross includes card, Bit and external',
+        final transport = _FallbackTransport();
+        await expectLater(
+          _fallbackRepository(transport).loadReport(),
+          throwsA(isA<OwnerReportsException>()),
         );
+        expect(transport.calls, [
+          'owner_report_range',
+          'owner_daily_report',
+        ], reason: 'sales_summary is never called');
       },
-      skip: _runKnownDefects
-          ? null
-          : 'DASHBOARD-COLLECTED-LABEL-001 (known defect, recorded by 001G)',
     );
 
-    test(
-      'K3b: the sales_summary fallback does not report yesterday\'s '
-      'all-tender gross as "vs yesterday" cash sales',
-      () async {
-        // A null comparison states no prior cash figure, which is correct too;
-        // a comparison that is present must not carry yesterday's gross.
-        final comparison = (await _loadFallbackOrRefusal())?.comparison;
-        if (comparison == null) return;
-        expect(
-          comparison.cashSalesMinor,
-          isNot(8000),
-          reason: 'yesterday\'s sales_summary gross includes every tender',
-        );
-      },
-      skip: _runKnownDefects
-          ? null
-          : 'DASHBOARD-COLLECTED-LABEL-001 (known defect, recorded by 001G)',
-    );
+    test('K3b: the sales_summary fallback does not report yesterday\'s '
+        'all-tender gross as "vs yesterday" cash sales', () async {
+      // A null comparison states no prior cash figure, which is correct too;
+      // a comparison that is present must not carry yesterday's gross.
+      // DASHBOARD-COLLECTED-LABEL-001 refuses the fallback: no report, so no
+      // comparison and no prior cash figure at all.
+      expect(
+        await _loadFallbackOrRefusal(),
+        isNull,
+        reason: 'the sales_summary fallback is refused',
+      );
+    });
 
     testWidgets('K4: on the fallback the Cash sales KPI does not show the '
         'all-tender gross', (tester) async {
@@ -323,6 +319,8 @@ void main() {
         code: 'en',
       );
       final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+      // DASHBOARD-COLLECTED-LABEL-001 refuses the fallback: the error state.
+      expect(find.byKey(const Key('reports-error')), findsOneWidget);
       final kpi = find.byKey(const Key('kpi-cash-sales'));
       if (kpi.evaluate().isNotEmpty) {
         expect(tester.widget<RestoflowMetricCard>(kpi).value, isNot('₪120.00'));
@@ -354,6 +352,6 @@ void main() {
       )) {
         expect((row.value as Text).data, isNot('₪120.00'));
       }
-    }, skip: !_runKnownDefects);
+    });
   });
 }

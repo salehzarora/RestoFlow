@@ -15,16 +15,14 @@
 /// card) — stay at honest zero/empty (the RF-140 banner tells the owner the live
 /// report is limited); the data-gated cards simply do not render.
 ///
-/// COMPATIBILITY FALLBACK (LIVE-DASHBOARD-001): the RF-REPORT-001 migration is
-/// merged but intentionally NOT applied to the live database until R-003 sign-off,
-/// so on production `owner_daily_report` does not exist yet and PostgREST answers
-/// with a "could not find the function" error (PGRST202/404). ONLY for that
-/// missing-RPC signature this repository falls back to the already-deployed
-/// `public.sales_summary` and maps the LIMITED figures it provides (orders +
-/// completed-payment gross), leaving everything else at honest zero/empty (still
-/// the RF-140 "live · limited" report). The fallback NEVER fires on a permission /
-/// tenant-isolation / auth error (42501) — those stay FAIL-CLOSED so a denied
-/// caller never silently sees fallback data.
+/// NO `sales_summary` FALLBACK (DASHBOARD-COLLECTED-LABEL-001): the earlier
+/// compatibility path to `public.sales_summary` (LIVE-DASHBOARD-001) mapped that
+/// RPC's completed-payment gross — every tender — into cash sales (today and "vs
+/// yesterday"), so it is refused. When `owner_report_range` and
+/// `owner_daily_report` are both missing (PGRST202/404) the today view throws
+/// [OwnerReportsException] and the Overview shows its error state; every
+/// database that carries main's migrations has both RPCs. A permission /
+/// tenant-isolation / auth error (42501) stays FAIL-CLOSED as before.
 ///
 /// FAIL-CLOSED: with no transport/scope (or any non-missing transport failure, or
 /// a rejected `ok != true` body) it throws — never fabricated data, never a
@@ -91,7 +89,8 @@ class RealOwnerReportsRepository implements OwnerReportsRepository {
     }
     // RF-REPORT-004: prefer `owner_report_range` (ranges + prior-period
     // comparison + deeper shift_cash). If it is NOT deployed yet, the `today`
-    // view degrades to the deployed `owner_daily_report` (then `sales_summary`);
+    // view degrades to the deployed `owner_daily_report` (and no further:
+    // DASHBOARD-COLLECTED-LABEL-001 refuses the `sales_summary` fallback);
     // any OTHER range shows an honest "not available yet" state rather than
     // fabricating data or silently showing today. An auth denial (42501) is
     // NEVER treated as missing — it stays fail-closed and throws below.
@@ -184,9 +183,10 @@ class RealOwnerReportsRepository implements OwnerReportsRepository {
   }
 
   /// Reads the today-only `owner_daily_report` (RF-REPORT-001/002/003) and maps
-  /// it, falling back to `sales_summary` ONLY when that RPC is missing. This is
-  /// the compatibility path while `owner_report_range` (RF-REPORT-004) is not yet
-  /// deployed; it always yields the `today` range.
+  /// it. This is the compatibility path while `owner_report_range` (RF-REPORT-004)
+  /// is not yet deployed; it always yields the `today` range. A missing
+  /// `owner_daily_report` fails closed: the `sales_summary` fallback is refused
+  /// (DASHBOARD-COLLECTED-LABEL-001).
   Future<DashboardReport> _loadDailyReport(
     SyncRpcTransport t,
     MembershipContext m,
@@ -200,11 +200,14 @@ class RealOwnerReportsRepository implements OwnerReportsRepository {
         'p_branch_id': selected.branchId,
       });
     } on SyncTransportException catch (e) {
-      // LIVE-DASHBOARD-001: on production `owner_daily_report` is not deployed
-      // yet, so PostgREST returns a "could not find the function" error. ONLY
-      // that missing-RPC signature falls back to the deployed `sales_summary`;
-      // an auth/permission denial (42501) stays fail-closed below.
-      if (_isMissingRpc(e)) return _loadFromSalesSummary(t, m, selected);
+      // DASHBOARD-COLLECTED-LABEL-001: a missing `owner_daily_report` no longer
+      // falls back to `sales_summary`, whose all-tender gross was reported as
+      // cash sales; it fails closed like every other transport failure.
+      if (_isMissingRpc(e)) {
+        throw const OwnerReportsException(
+          'owner_daily_report missing; the sales_summary fallback is refused',
+        );
+      }
       throw const OwnerReportsException('owner_daily_report transport failure');
     }
     if (raw is! Map || raw['ok'] != true) {
@@ -348,9 +351,9 @@ class RealOwnerReportsRepository implements OwnerReportsRepository {
     return anyNonZero ? rows : const [];
   }
 
-  /// Whether [e] means the `owner_daily_report` FUNCTION does not exist yet (so
-  /// the deployed `sales_summary` is a safe compatibility fallback), as opposed
-  /// to a permission / tenant / auth denial (which must stay fail-closed).
+  /// Whether [e] means the RPC FUNCTION does not exist yet (a missing
+  /// `owner_report_range` degrades the today view to `owner_daily_report`), as
+  /// opposed to a permission / tenant / auth denial (which must stay fail-closed).
   ///
   /// NEVER treats an auth denial (SQLSTATE 42501 -> [SyncTransportErrorKind.auth])
   /// as missing — a denied caller must never be handed fallback data. Otherwise a
@@ -364,107 +367,6 @@ class RealOwnerReportsRepository implements OwnerReportsRepository {
     final message = (e.message ?? '').toLowerCase();
     return message.contains('could not find the function') ||
         (message.contains('function') && message.contains('does not exist'));
-  }
-
-  /// Compatibility fallback (LIVE-DASHBOARD-001): reads the deployed
-  /// `public.sales_summary` and maps the LIMITED figures it exposes (orders +
-  /// completed-payment gross) into a [DashboardReport], PLUS a safe "vs yesterday"
-  /// comparison derived from `last_7_days` (LIVE-UX-001, see [_priorDayComparison])
-  /// so the Overview KPI deltas render instead of looking bare. Everything the
-  /// summary does not carry — the billed/collected split, tender breakdown, voids,
-  /// shift/cash, per-branch, top items, recent orders, and the hourly curve —
-  /// stays at honest zero/empty (still the RF-140 "live · limited" report). Money
-  /// is integer minor throughout (D-007). FAIL-CLOSED: a rejected body or a
-  /// transport failure (including a permission denial on the summary itself)
-  /// throws — the fallback never fabricates and never chains onward.
-  Future<DashboardReport> _loadFromSalesSummary(
-    SyncRpcTransport t,
-    MembershipContext m,
-    DashboardAnalyticsScope selected,
-  ) async {
-    final Object? raw;
-    try {
-      raw = await t.invoke('sales_summary', <String, dynamic>{
-        'p_organization_id': m.organizationId,
-        'p_restaurant_id': selected.restaurantId,
-        'p_branch_id': selected.branchId,
-      });
-    } on SyncTransportException {
-      throw const OwnerReportsException('sales_summary transport failure');
-    }
-    if (raw is! Map || raw['ok'] != true) {
-      throw const OwnerReportsException('sales_summary rejected');
-    }
-    final today = raw['today'];
-    final ordersCount = today is Map ? _int(today['orders_count']) : 0;
-    final paymentsCount = today is Map ? _int(today['payments_count']) : 0;
-    final grossMinor = today is Map ? _int(today['gross_minor']) : 0;
-    final days = raw['last_7_days'];
-    final dateLabel = days is List && days.isNotEmpty && days.last is Map
-        ? ((days.last as Map)['day'] ?? '').toString()
-        : '';
-    // sales_summary reports only completed-payment gross; with no discount engine
-    // and cash-only payments in this build, net/collected/cash MIRROR it (they
-    // MUST split once tenders/discounts land). openOrders is the honest
-    // orders-without-a-completed-payment approximation.
-    final openOrders = ordersCount - paymentsCount;
-    return DashboardReport(
-      currencyCode: (raw['currency_code'] ?? '').toString(),
-      businessDateLabel: dateLabel,
-      grossSalesMinor: grossMinor,
-      netSalesMinor: grossMinor,
-      discountTotalMinor: 0,
-      collectedMinor: grossMinor,
-      cashSalesMinor: grossMinor,
-      lastCashPaymentMinor: 0,
-      orderCount: ordersCount,
-      completedOrderCount: paymentsCount,
-      openOrderCount: openOrders < 0 ? 0 : openOrders,
-      unpaidOrderCount: openOrders < 0 ? 0 : openOrders,
-      voidCount: 0,
-      voidTotalMinor: 0,
-      openingFloatMinor: 0,
-      expectedCashMinor: 0,
-      countedCashMinor: 0,
-      shiftStatus: 'none',
-      branches: const [],
-      topItems: const [],
-      recentOrders: const [],
-      paymentMethods: const [],
-      // LIVE-UX-001: a SAFE "vs yesterday" comparison from last_7_days (lights up
-      // the Overview KPI deltas so the live-limited report no longer looks bare).
-      // Still no hourly curve (sales_summary has no hourly granularity) so the
-      // sales-by-hour chart stays hidden — never fabricated.
-      comparison: _priorDayComparison(days),
-    );
-  }
-
-  /// A SAFE prior-day ("vs yesterday") comparison from `sales_summary.last_7_days`
-  /// (LIVE-UX-001). The array is 6 prior days + today ascending, so `[len-2]` is
-  /// yesterday; it carries ONLY `{day, orders_count, gross_minor}`. So ONLY these
-  /// are honest and NOTHING is invented: gross/net/cash all map to yesterday's
-  /// completed-payment `gross_minor` (the SAME identity the today-block uses in
-  /// this limited build — net/cash MIRROR gross), and `orderCount` maps to
-  /// yesterday's `orders_count` (same per-day definition as today's). A short or
-  /// malformed array yields `null` (no delta — never a fabricated one), and
-  /// `deltaPercent` already guards a zero prior. It is deliberately NOT used to
-  /// synthesize a completed/unpaid comparison (last_7_days has no per-day
-  /// payments_count) — that would be fabrication.
-  static ReportComparison? _priorDayComparison(Object? sevenDays) {
-    if (sevenDays is! List || sevenDays.length < 2) return null;
-    final prior = sevenDays[sevenDays.length - 2];
-    if (prior is! Map) return null;
-    final priorGross = _int(prior['gross_minor']);
-    // CLIENT-B: completed / discount stay ABSENT. `last_7_days` has neither, and
-    // this path's CURRENT completedOrderCount is the payments count rather than
-    // the status-completed count — a different definition, so even a plausible
-    // prior would be comparing two unlike numbers.
-    return ReportComparison(
-      grossSalesMinor: priorGross,
-      netSalesMinor: priorGross,
-      cashSalesMinor: priorGross,
-      orderCount: _int(prior['orders_count']),
-    );
   }
 
   /// Maps the RPC's `tenders: [{method, count, total_minor}]` to the report's
