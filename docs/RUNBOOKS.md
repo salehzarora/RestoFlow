@@ -353,7 +353,9 @@ queries + expected results instead. Prints **PASS/FAIL**.
   `charge_may_exist`, `refusal_code`, `amount_minor` / `currency_code`, device, `last_lookup_at`,
   resolution metadata. Run `status` with `source='operator'` for each
   `unknown` / `released` attempt — from the originating till, or from any POS of the branch as a
-  `manager`+ (an operator call is never refused with `poll_limit`). A `provider_unavailable` answer for
+  `manager`+ (an operator call is never refused with `poll_limit`; before its start deadline a `sent`,
+  `released` or `unknown` attempt answers its stored envelope with no lookup, **D-070** / **D-071** /
+  **D-073**, so check again from the deadline on). A `provider_unavailable` answer for
   one attempt means its frozen credential or terminal record is missing or no longer matches: restore
   that exact record; never re-point the reference (**D-056** point 7).
 - **Recovery — approved:** record under the same identity on the original order, inside the shift and

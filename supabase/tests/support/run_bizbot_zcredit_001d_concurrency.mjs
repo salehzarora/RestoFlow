@@ -27,7 +27,10 @@
 // C2 self-review) the check right after the write-time proof of both marks, free_order and adapter_read (an
 // activation committed while the proof waits never lets the resolver answer attempt_not_found); and (C41, the C2
 // review) the claim's checks after its identity lock and after its shift / drawer locks, and change 7 refusing a
-// support push while another session holds the terminal lock (no wait).
+// support push while another session holds the terminal lock (no wait); and (C42, D-073 point 5) the lookup
+// reservation of the status action under the attempt row lock: two automatic polls at 89 (one granted, the waiting
+// one refused poll_limit), two operator checks (the waiting one inside the cadence) and a rolled-back reservation
+// (it consumes nothing).
 // Disposable LOCAL clone only: the migrated schema of the named container's `postgres` database is dumped
 // (schema only, never a row) into a fresh zc001d_race_<creation epoch seconds>_<12 hex> database of the same
 // container (dump /tmp/zc001d-race-<epoch>-<hex>.dump); the synthetic fixture and every write below go to that
@@ -4011,6 +4014,86 @@ async function c41ClaimCheckPositions(sc) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// C42 (D-073 point 5; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001, review fix R1): the lookup
+//      reservation of the status action under the attempt row lock, two live service sessions on one aged LIVE
+//      attempt each time. (a) At 89 automatic polls A reserves (uncommitted) and B's automatic reservation waits on
+//      the row; A commits: B reads the committed count 90 and answers lookup_reserved false / lookup_refusal
+//      poll_limit - one provider lookup between them, never two. (o) Two operator checks: B waits on A's uncommitted
+//      reservation and, once A commits, answers lookup_reserved false inside the 3 s cadence (no refusal token);
+//      operators are never capped or counted. (r) A rolled-back reservation consumes nothing: at 89, B waits on A,
+//      A rolls back, B is reserved and the count is 90. No reservation writes a tenant audit row or a private event.
+// ---------------------------------------------------------------------------------------------------------
+const reserve = (claim, poll) => `public.card_attempt_lookup_reserve(${lit(claim.attempt_row_id)}::uuid,
+  ${lit(claim.organization_id)}::uuid, ${lit(claim.device_id)}::uuid, ${lit(claim.local_operation_id)}, ${lit(claim.mode)},
+  ${Number(claim.amount_minor)}, ${lit(claim.currency_code)}, ${lit(poll)})`;
+const reservationOf = (x) => pick(x, ['ok', 'attempt_id', 'state', 'lookup_reserved', 'lookup_refusal']);
+async function c42LookupReservation(sc) {
+  await makeOrders('c42a', 'c42o', 'c42r');
+  const claims = {};
+  for (const tag of ['a', 'o', 'r']) {
+    const claimed = await ops.json(svc(claimLive(1, `c42-${tag}`, `c42${tag}`)));
+    sc.eq(pick(claimed, ['ok', 'claim_created', 'state']), { ok: true, claim_created: true, state: 'sent' },
+      `setup: a committed LIVE claim c42-${tag} (sent)`);
+    await ops.query(`select ${F}.zc_age_attempt(${lit(claimed.attempt_row_id)}::uuid);`);
+    claims[tag] = claimed;
+  }
+  // Owner bookkeeping, as the pgTAP rv_set: the poll count, and both stamps 10 s old (outside the cadence).
+  const prime = (tag, polls) => ops.query(`update app.card_provider_attempts a set auto_poll_count = ${polls},
+    last_lookup_at = clock_timestamp() - interval '10 seconds', lookup_reserved_at = clock_timestamp() - interval '10 seconds'
+    where a.id = ${lit(claims[tag].attempt_row_id)}::uuid;`);
+  const row = async (tag) => pick(await attempt(1, `c42-${tag}`), ['state', 'auto_poll_count', 'last_lookup_at', 'lookup_reserved_at']);
+  const traces = () => keyValues({
+    audit: `(select count(*) from public.audit_events ae where ae.organization_id = ${ORG} and ae.action like 'card_attempt.%')`,
+    events: '(select count(*) from app.card_provider_private_events)' });
+  const envelopeOf = (tag) => ({ ok: true, attempt_id: nodeLop(`c42-${tag}`), state: 'sent' });
+  const A = await sc.open('a');
+  const B = await sc.open('b');
+  const before = await traces();
+  // (a) two automatic polls at 89.
+  await prime('a', 89);
+  const primedA = await row('a');
+  sc.eq(reservationOf(await A.json(svcTx(reserve(claims.a, 'auto')))),
+    { ...envelopeOf('a'), lookup_reserved: true, lookup_refusal: null },
+    '(a) A: at 89 automatic polls the reservation is granted (uncommitted; the count becomes 90)');
+  const pendingA = B.json(svcTx(reserve(claims.a, 'auto')));
+  sc.detail.a_second_auto_waits_on_the_row = await provenWait(B, pendingA, A, ['transactionid', 'tuple']);
+  await A.query('commit;');
+  sc.eq(reservationOf(await pendingA), { ...envelopeOf('a'), lookup_reserved: false, lookup_refusal: 'poll_limit' },
+    '(a) B: after A committed, the waiting automatic poll reads the committed count 90 and is refused with poll_limit');
+  await B.query('commit;');
+  const afterA = await row('a');
+  sc.eq([afterA.state, afterA.auto_poll_count, afterA.last_lookup_at === primedA.last_lookup_at,
+    afterA.lookup_reserved_at !== primedA.lookup_reserved_at], ['sent', 90, true, true],
+  '(a) the count is exactly 90 (one slot, consumed by A), the lookup stamp untouched, the reservation stamped once');
+  // (o) two operator checks.
+  await prime('o', 0);
+  sc.eq(reservationOf(await A.json(svcTx(reserve(claims.o, 'operator')))),
+    { ...envelopeOf('o'), lookup_reserved: true, lookup_refusal: null },
+    '(o) A: an operator check is reserved (uncommitted)');
+  const pendingO = B.json(svcTx(reserve(claims.o, 'operator')));
+  sc.detail.o_second_operator_waits_on_the_row = await provenWait(B, pendingO, A, ['transactionid', 'tuple']);
+  await A.query('commit;');
+  sc.eq(reservationOf(await pendingO), { ...envelopeOf('o'), lookup_reserved: false, lookup_refusal: null },
+    "(o) B: after A committed, the waiting operator check is inside the 3 s cadence of A's reservation: not reserved, no refusal token");
+  await B.query('commit;');
+  sc.eq((await row('o')).auto_poll_count, 0, '(o) operator checks are never counted');
+  // (r) a rolled-back reservation consumes nothing.
+  await prime('r', 89);
+  sc.eq(reservationOf(await A.json(svcTx(reserve(claims.r, 'auto')))),
+    { ...envelopeOf('r'), lookup_reserved: true, lookup_refusal: null },
+    '(r) A: at 89 an automatic poll is reserved (uncommitted)');
+  const pendingR = B.json(svcTx(reserve(claims.r, 'auto')));
+  sc.detail.r_second_auto_waits_on_the_row = await provenWait(B, pendingR, A, ['transactionid', 'tuple']);
+  await A.query('rollback;');
+  sc.eq(reservationOf(await pendingR), { ...envelopeOf('r'), lookup_reserved: true, lookup_refusal: null },
+    '(r) B: after A rolled back, the waiting automatic poll reads the count 89 and is reserved');
+  await B.query('commit;');
+  sc.eq((await row('r')).auto_poll_count, 90, '(r) the count is 90: only the committed reservation consumed a slot');
+  sc.eq(await traces(), before, 'no reservation wrote a tenant audit row or a private event');
+  await declineAll(sc, [['c42-a', claims.a], ['c42-o', claims.o], ['c42-r', claims.r]]);
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // Fixture: the shared synthetic prefix, rewritten from pg_temp to a committed schema of the race database.
 // ---------------------------------------------------------------------------------------------------------
 async function loadFixture() {
@@ -4253,6 +4336,10 @@ commit;
     c40PostProofCheck);
   await scenario('C41', 'support cutoff: the claim checks after its identity lock and its shift / drawer locks; change 7 before the terminal lock',
     c41ClaimCheckPositions);
+  // D-073 point 5 (review fix R1): the lookup reservation under the attempt row lock; C42 claims on d1, so it runs
+  // before C22.
+  await scenario('C42', 'lookup reservation: two automatic polls at 89, two operator checks, a rolled-back reservation (one attempt row lock)',
+    c42LookupReservation);
   // C22 leaves d1's binding drained / rotated (configured).
   await scenario('C22', 'credential-reference lock: two bindings naming one reference in conflicting modes, both orders',
     c22CredentialReferenceLock);

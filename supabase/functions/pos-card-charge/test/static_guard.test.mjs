@@ -116,9 +116,18 @@ test("the timing constants and byte caps are pinned and fit the start deadline a
   // The background commit (request body, proof, claim, commit, finish) fits the 150 s Free wall clock and
   // the 150 s request idle timeout - as an upper bound only; the worker may end sooner (a hosted gate).
   assert.ok(TIMING.requestMs + 2 * TIMING.rpcMs + TIMING.commitBudgetMs + TIMING.rpcMs < 150_000);
-  // The answer times the POS transport timeout is sized against (body read excluded).
-  assert.deepEqual([2 * TIMING.rpcMs + TIMING.startWindowMs, 3 * TIMING.rpcMs + TIMING.lookupMs,
-    4 * TIMING.rpcMs + TIMING.releaseMs, 2 * TIMING.rpcMs], [13_000, 21_000, 26_000, 10_000]);
+  // The answer times the POS transport timeout is sized against (body read excluded); status makes four calls since
+  // the lookup reservation of DECISION D-073 point 5 (proof, adapter read, reservation, finish).
+  assert.deepEqual([2 * TIMING.rpcMs + TIMING.startWindowMs, 4 * TIMING.rpcMs + TIMING.lookupMs,
+    4 * TIMING.rpcMs + TIMING.releaseMs, 2 * TIMING.rpcMs], [13_000, 26_000, 26_000, 10_000]);
+  // DECISION D-073 point 5: the reservation enforces the same cap and interval under the attempt row lock; the values
+  // are read from its migration, so the adapter's pre-checks and the database can never drift apart.
+  const reservation = await read(new URL("supabase/migrations/20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql", REPO));
+  const cap = [...reservation.matchAll(/p_poll_source = 'auto' and a\.auto_poll_count >= (\d+) then/g)];
+  const interval = [...reservation.matchAll(/v_now - v_last < interval '(\d+) seconds'/g)];
+  assert.deepEqual([cap.length, interval.length], [1, 1], "the reservation's cap and interval conditions");
+  assert.equal(Number(cap[0][1]), AUTO_POLL_CAP);
+  assert.equal(Number(interval[0][1]) * 1_000, POLL_MIN_INTERVAL_MS);
   // Automatic polling at the minimum interval spans more than twice the start deadline.
   assert.ok(BigInt(AUTO_POLL_CAP * POLL_MIN_INTERVAL_MS) >= 2n * deadlineMs);
 });
@@ -139,7 +148,7 @@ test("no logging, no remote import, no hard-coded URL, no import outside the fun
   }
 });
 
-test("fetch is used only through the bounded transport; the RPC set is exactly the seven card functions", async () => {
+test("fetch is used only through the bounded transport; the RPC set is exactly the eight card functions", async () => {
   const rpcs = new Set();
   for (const { name, text } of await sources()) {
     const body = code(text);
@@ -151,7 +160,7 @@ test("fetch is used only through the bounded transport; the RPC set is exactly t
     assert.ok(!/\/rest\/v1\/(?!rpc\/)/.test(body), `${name} reaches a table endpoint`);
   }
   assert.deepEqual([...rpcs].sort(), ["card_attempt_adapter_read", "card_attempt_claim", "card_attempt_context",
-    "card_attempt_finish", "card_attempt_free_order", "card_attempt_mark_recording_result",
+    "card_attempt_finish", "card_attempt_free_order", "card_attempt_lookup_reserve", "card_attempt_mark_recording_result",
     "card_attempt_mark_release_requested"]);
   const caller = code((await sources()).find((source) => source.name === "lib/caller.mjs").text);
   assert.ok(!/card_attempt_(?!context)/.test(caller), "the caller-scoped client calls the context proof only");

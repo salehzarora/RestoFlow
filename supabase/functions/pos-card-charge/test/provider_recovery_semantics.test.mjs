@@ -398,8 +398,11 @@ test("G3: from the start deadline on a released attempt is recovered as before -
         assertCleanProviderRequests(assert, w);
         const finishes = finishOf(w);
         assert.equal(finishes.length, 1, label);
+        // DECISION D-073 point 5: the reservation carries the poll source; the finish never counts it again.
         assert.deepEqual([finishes[0].body.p_source, finishes[0].body.p_outcome, finishes[0].body.p_poll_source,
-          finishes[0].body.p_attempt_row_id], ["lookup", outcome, source, ROW], label);
+          finishes[0].body.p_attempt_row_id], ["lookup", outcome, null, ROW], label);
+        assert.deepEqual(w.calls.rpc.filter((call) => call.name === "card_attempt_lookup_reserve")
+          .map((call) => call.body.p_poll_source), [source], label);
       }
     }
   }
@@ -413,7 +416,7 @@ test("G3: from the start deadline on a released attempt is recovered as before -
   assert.equal(finishOf(recent).length, 0);
 });
 
-test("G3: resolved released attempts answer before the guard; unknown ones are still looked up whatever the evidence says", async () => {
+test("G3: resolved released attempts answer before the guard; O1: unknown ones are held like them until the deadline", async () => {
   for (const read of [{ ...adapterRead("released", "test", BEFORE_DEADLINE), resolution: "test_closed" },
     { ...adapterRead("released", "test", { start_deadline_passed: "no" }), resolution: "test_closed" }]) {
     const w = world({ rpc: scripted("test", {}, { card_attempt_adapter_read: read }), provider: { lookup: found() } });
@@ -422,12 +425,14 @@ test("G3: resolved released attempts answer before the guard; unknown ones are s
     assert.deepEqual([out.body.state, out.body.resolution], ["released", "test_closed"]);
     assertUntouched(w, "resolved released");
   }
-  for (const evidence of [BEFORE_DEADLINE, AFTER_DEADLINE, { start_deadline_passed: "false" }]) {
+  for (const [evidence, ops, status] of [[BEFORE_DEADLINE, [], 200], [AFTER_DEADLINE, ["lookup"], 200],
+    [{ start_deadline_passed: "false" }, [], 503]]) {
     const w = world({ rpc: { card_attempt_context: contextOk({ attempt: contextAttempt("unknown") }),
       card_attempt_adapter_read: adapterRead("unknown", "test", evidence), card_attempt_finish: envelope("unknown") },
     provider: { lookup: { SynError: false, SynReturn: -102 } } });
-    await w.run(statusInput());
-    assert.deepEqual(w.calls.provider.map((call) => call.op), ["lookup"], JSON.stringify(evidence));
+    const out = await w.run(statusInput());
+    assert.equal(out.status, status, JSON.stringify(evidence));
+    assert.deepEqual(w.calls.provider.map((call) => call.op), ops, JSON.stringify(evidence));
   }
 });
 
@@ -472,11 +477,11 @@ test("G3: one attempt's life - released while its commit is open: the release go
   assertCleanProviderRequests(assert, w);
 });
 
-test("source: the guard names exactly the two held states, once, after the scope and resolution checks and before every lookup step", async () => {
+test("source: the guard names exactly the three held states (O1), once, after the scope and resolution checks and before every lookup step", async () => {
   const text = (await readFile(new URL("../handler.mjs", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
   const status = text.slice(text.indexOf("  async function status("), text.indexOf("  async function release("));
-  const guard = 'if (read.state === "sent" || read.state === "released") {';
-  assert.equal(status.split(guard).length - 1, 1, "one guard over both states");
+  const guard = 'if (read.state === "sent" || read.state === "released" || read.state === "unknown") {';
+  assert.equal(status.split(guard).length - 1, 1, "one guard over the three states");
   assert.equal(text.split(guard).length - 1, 1, "and nowhere else");
   const order = ["read.resolution !== undefined", "LOOKUP_STATES.includes(read.state)", guard,
     'typeof read.start_deadline_passed !== "boolean"', "read.start_deadline_passed === false", "AUTO_POLL_CAP",
