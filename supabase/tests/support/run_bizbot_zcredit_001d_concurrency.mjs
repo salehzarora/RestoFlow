@@ -33,7 +33,12 @@
 // (it consumes nothing); and (C43, D-074, decision 037 section 3) one provider confirmation reference across both
 // manager-free paths: two frees proven on different tills serialize on the reference advisory lock in both
 // directions (the waiting one refused), a rolled-back free consumes nothing, two in-progress frees, and the ledger
-// guard's backstop against a direct owner free stamp.
+// guard's backstop against a direct owner free stamp; and (C44, D-075, decision 037 section 4) one newly created LIVE
+// attempt per explicitly bounded pilot revision: two claims of the one enabled terminal for different orders
+// serialize on its terminal lock (the waiting one refused live_attempt_cap with one denial once the first commits,
+// created once it rolls back), and the partial unique index stops a writer that takes no terminal lock (a direct
+// owner row of the same revision: the waiting claim refused card_payments_disabled without evidence once that row
+// commits, created once it rolls back).
 // Disposable LOCAL clone only: the migrated schema of the named container's `postgres` database is dumped
 // (schema only, never a row) into a fresh zc001d_race_<creation epoch seconds>_<12 hex> database of the same
 // container (dump /tmp/zc001d-race-<epoch>-<hex>.dump); the synthetic fixture and every write below go to that
@@ -4246,6 +4251,146 @@ async function c43FreeReferenceRace(sc) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// C44 (D-075; decision 037 section 4, BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001): one newly created
+//      LIVE attempt per explicitly bounded pilot revision. Each leg first writes a fresh bounded revision
+//      (app.set_card_payments_pilot_bounded: max_live_attempts 1, LIVE amount cap 5000).
+//      (a) A's LIVE claim of one order on d1 is created and uncommitted; B's claim of another order waits on exactly
+//      the d1 terminal lock (the one enabled LIVE binding of the organization serializes every claim) and, once A
+//      commits, is refused card_payments_disabled with one card_attempt.denied {denied_reason: live_attempt_cap} and
+//      no row. (a-rollback) The same with A rolled back: a rolled-back claim spends nothing, and B is created.
+//      (b) The partial unique index is the backstop for a writer that takes no terminal lock: a direct owner LIVE row
+//      of the bounded revision on till d2 (its own order, shift and drawer, so B shares no row lock with it) is
+//      uncommitted; B's claim on d1 holds its terminal, identity and purge-barrier locks, passes the cap check (that
+//      row is not yet visible), waits on that row's transaction at the index and, once it commits, is refused
+//      card_payments_disabled without evidence (the index wait follows the final caller check) and without a row.
+//      (b-rollback) The same with the direct row rolled back: B is created. Every bounded revision ends with exactly
+//      one attempt; the scenario declines what it left open and ends with a fresh unbounded LIVE revision.
+// ---------------------------------------------------------------------------------------------------------
+const boundedRevision = (leg) => `app.set_card_payments_pilot_bounded(now() + interval '1 hour', 5000, 1,
+  ${lit(`ZC001F CAP C44 leg ${leg}`)}, ${lit(`zc001f-cap/c44-${leg}`)}, ${OWNER})`;
+// A direct owner LIVE row of till d2 under the revision `rev` with its bound, written outside the claim: its own
+// order, the fixture's d2 shift and drawer, the claim's digests and keys.
+const plantBounded = (label, orderLabel, rev) => `begin;
+insert into app.card_provider_attempts (organization_id, restaurant_id, branch_id, device_id, local_operation_id,
+    order_id, shift_id, cash_drawer_session_id, initiated_by_employee_profile_id, initiated_by_membership_id, mode,
+    state, amount_minor, currency_code, expected_revision, terminal_ref, credential_ref, provider_status_digest,
+    provider_duplicate_digest, provider_key_format_version, provider_query_key, provider_duplicate_key,
+    start_deadline_at, pilot_revision, pilot_live_attempt_bounded)
+select ${ORG}, ${F}.zc_rest(), ${F}.zc_branch(), ${dev(2)}, ${lop(label)}, ${ord(orderLabel)}, ${id('shift-2')},
+       ${F}.zc_id('drawer-' || ${dev(2)}::text), ${id('employee-8')}, ${id('membership-8')}, 'live', 'sent', 1234,
+       'ILS', 1, 'zc-term-live-1', 'zc-cred-live-1', w.sd, w.dd, 'alpha16-l32-v1',
+       app.card_provider_key(w.sd, 'alpha16-l32-v1'), app.card_provider_key(w.dd, 'alpha16-l32-v1'),
+       clock_timestamp() + interval '90 seconds', ${Number(rev)}, true
+  from (select app.card_identity_digest('card-status-key/v1', ${ORG}, ${dev(2)}, ${lop(label)}) sd,
+               app.card_identity_digest('card-duplicate-key/v1', ${ORG}, ${dev(2)}, ${lop(label)}) dd) w
+returning id::text;`;
+async function c44AttemptCap(sc) {
+  await makeOrders('c44a1', 'c44a2', 'c44c1', 'c44c2', 'c44b2', 'c44d2');
+  await ops.query(`select count(*) from (select ${F}.zc_order(l, 1234, 2)
+    from unnest(array['c44b1', 'c44d1']::text[]) l) x;`);
+  const k = await keyValues({ terminal: terminalKeySql(1), purge: PURGE_KEY_SQL,
+    b2: identityKeySql(1, 'c44-b2'), d2: identityKeySql(1, 'c44-d2') });
+  const audits = () => keyValues({
+    started: `(select count(*) from public.audit_events e where e.organization_id = ${ORG}
+      and e.action = 'card_attempt.started')`,
+    denied: `(select count(*) from public.audit_events e where e.organization_id = ${ORG}
+      and e.action = 'card_attempt.denied')`,
+    cap: `(select count(*) from public.audit_events e where e.organization_id = ${ORG}
+      and e.action = 'card_attempt.denied' and e.new_values ->> 'denied_reason' = 'live_attempt_cap')` });
+  const delta = (after, before) => ({ started: after.started - before.started, denied: after.denied - before.denied,
+    cap: after.cap - before.cap });
+  const under = (rev) => count(`select count(*) from app.card_provider_attempts a where a.organization_id = ${ORG}
+    and a.pilot_revision = ${Number(rev)}`);
+  const pair = (a) => (a ? [Number(a.pilot_revision), a.pilot_live_attempt_bounded] : null);
+  const bounded = async (leg) => {
+    const r = await ops.json(`select ${boundedRevision(leg)}::text`);
+    sc.eq(pick(r, ['ok', 'enabled', 'mode', 'max_live_amount_minor', 'max_live_attempts']),
+      { ok: true, enabled: true, mode: 'live', max_live_amount_minor: 5000, max_live_attempts: 1 },
+      `(${leg}) a fresh bounded revision: enabled, LIVE, amount cap 5000, max_live_attempts 1`);
+    return Number(r.revision);
+  };
+  const created = { ok: true, claim_created: true, state: 'sent' };
+  const disabled = { ok: false, error: 'card_payments_disabled', server_ts: 'string' };
+  const A = await sc.open('a');
+  const B = await sc.open('b');
+  const standing = [];
+  // (a) / (a-rollback): two claims of the one enabled LIVE terminal for different orders.
+  const terminalLeg = async (leg, first, second, end) => {
+    const rev = await bounded(leg);
+    const before = await audits();
+    const claimedA = await A.json(svcTx(claimLive(1, `c44-${first}`, `c44${first}`)));
+    sc.eq(pick(claimedA, Object.keys(created)), created, `(${leg}) A: the LIVE claim c44-${first} is created (uncommitted)`);
+    const pending = B.json(svcTx(claimLive(1, `c44-${second}`, `c44${second}`)));
+    sc.detail[`${leg.replace('-', '_')}_claim_waits_on_the_terminal_lock`] = await provenWait(B, pending, A, ['advisory']);
+    sc.eq(lockSet(await advisoryLocks(B)), [`${k.terminal}/ExclusiveLock/waiting`],
+      `(${leg}) B, the claim c44-${second} of another order, waits on exactly the d1 terminal lock`);
+    await A.query(`${end};`);
+    const answer = await pending;
+    await B.query('commit;');
+    return { rev, claimedA, answer, delta: delta(await audits(), before) };
+  };
+  const a = await terminalLeg('a', 'a1', 'a2', 'commit');
+  sc.eq(tsShape(a.answer), disabled, '(a) B: once A committed, the waiting claim is refused card_payments_disabled');
+  sc.eq([a.delta, await under(a.rev), pair(await attempt(1, 'c44-a1')), await attempt(1, 'c44-a2')],
+    [{ started: 1, denied: 1, cap: 1 }, 1, [a.rev, true], null],
+    "(a) one card_attempt.started (A) and one card_attempt.denied {denied_reason: live_attempt_cap} (B); the revision holds one attempt, A's, with its bound; no row for B");
+  standing.push(['c44-a1', a.claimedA]);
+  const c = await terminalLeg('a-rollback', 'c1', 'c2', 'rollback');
+  sc.eq(pick(c.answer, Object.keys(created)), created, '(a-rollback) B: once A rolled back, the waiting claim is created');
+  sc.eq([c.delta, await under(c.rev), pair(await attempt(1, 'c44-c2')), await attempt(1, 'c44-c1')],
+    [{ started: 1, denied: 0, cap: 0 }, 1, [c.rev, true], null],
+    "(a-rollback) one card_attempt.started (B) and no denial; the revision holds one attempt, B's, with its bound; the rolled-back claim left no row");
+  standing.push(['c44-c2', c.answer]);
+  // (b) / (b-rollback): the partial unique index against a direct owner row that takes no terminal lock.
+  const indexLeg = async (leg, first, second, end) => {
+    const rev = await bounded(leg);
+    const before = await audits();
+    const planted = await A.one(plantBounded(`c44-${first}`, `c44${first}`, rev));
+    sc.ok(/^[0-9a-f-]{36}$/.test(planted),
+      `(${leg}) A: a direct owner LIVE row of till d2 under the bounded revision is inserted (uncommitted)`);
+    const pending = B.json(svc(claimLive(1, `c44-${second}`, `c44${second}`)));
+    sc.detail[`${leg.replace('-', '_')}_claim_waits_on_the_unique_index`] = await provenWait(B, pending, A, ['transactionid']);
+    sc.eq(lockSet(await advisoryLocks(B)), lockSet([{ key: k.terminal, mode: 'ExclusiveLock', granted: true },
+      { key: k[second], mode: 'ExclusiveLock', granted: true }, { key: k.purge, mode: 'ShareLock', granted: true }]),
+    `(${leg}) B holds its d1 terminal and identity locks and the purge barrier and waits on no advisory lock (it waits at the index)`);
+    await A.query(`${end};`);
+    const answer = await pending;
+    return { rev, planted, answer, delta: delta(await audits(), before) };
+  };
+  const b = await indexLeg('b', 'b1', 'b2', 'commit');
+  sc.eq(tsShape(b.answer), disabled,
+    '(b) B: once the direct row committed, the unique violation is mapped to card_payments_disabled');
+  sc.eq(Object.keys(b.answer).sort(), ['error', 'ok', 'server_ts'], '(b) B: typed, no SQLSTATE, no detail, no attempt fact');
+  sc.ok(!/duplicate key|unique/i.test(B.stderr), '(b) B: no raw unique-violation surfaced');
+  sc.eq([b.delta, await under(b.rev), pair(await attempt(2, 'c44-b1')), await attempt(1, 'c44-b2')],
+    [{ started: 0, denied: 0, cap: 0 }, 1, [b.rev, true], null],
+    '(b) no evidence for B (no card_attempt.started, no card_attempt.denied); the revision holds one attempt, the direct row; no row for B');
+  const p = await attempt(2, 'c44-b1');
+  standing.push(['c44-b1', { attempt_row_id: p.id, organization_id: p.organization_id, device_id: p.device_id,
+    local_operation_id: p.local_operation_id, mode: p.mode, amount_minor: p.amount_minor, currency_code: p.currency_code }]);
+  const d = await indexLeg('b-rollback', 'd1', 'd2', 'rollback');
+  sc.eq(pick(d.answer, Object.keys(created)), created, '(b-rollback) B: once the direct row rolled back, the claim is created');
+  sc.eq([d.delta, await under(d.rev), pair(await attempt(1, 'c44-d2')), await attempt(2, 'c44-d1')],
+    [{ started: 1, denied: 0, cap: 0 }, 1, [d.rev, true], null],
+    "(b-rollback) one card_attempt.started (B) and no denial; the revision holds one attempt, B's, with its bound; the rolled-back direct row left nothing");
+  standing.push(['c44-d2', d.answer]);
+  const tally = [];
+  for (const rev of [a.rev, c.rev, b.rev, d.rev]) tally.push(await under(rev));
+  sc.eq(tally, [1, 1, 1, 1], 'every bounded revision ends with exactly one attempt');
+  // Cleanup: every attempt the scenario left open is declined by the provider finish (d1 and d2 keep no unresolved
+  // attempt), then a fresh unbounded LIVE revision for the scenarios after this one.
+  for (const [label, claim] of standing) {
+    sc.eq(pick(await ops.json(svc(finish(claim, 'commit', 'declined', DECLINED))), ['ok', 'state']), { ok: true, state: 'declined' },
+      `cleanup: ${label} declined by the provider finish`);
+  }
+  sc.eq((await ops.json(`select ${F}.zc_pilot('live')::text`)).ok, true, 'cleanup: a fresh unbounded LIVE revision');
+  sc.eq(await ops.json(`select jsonb_build_object('enabled', r.enabled, 'mode', r.mode, 'max_live_attempts',
+    r.max_live_attempts)::text from app.card_payments_pilot_revisions r where r.organization_id = ${ORG}
+    and r.branch_id = ${F}.zc_branch() order by r.revision desc limit 1`),
+  { enabled: true, mode: 'live', max_live_attempts: null }, 'cleanup: the current revision is unbounded (direct read)');
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // Fixture: the shared synthetic prefix, rewritten from pg_temp to a committed schema of the race database.
 // ---------------------------------------------------------------------------------------------------------
 async function loadFixture() {
@@ -4496,6 +4641,10 @@ commit;
   // through d1 and d2, so it runs before C22 and C26.
   await scenario('C43', 'free reference: one provider confirmation binds one attempt across both manager-free paths (both orders, rollback, guard backstop)',
     c43FreeReferenceRace);
+  // D-075 (decision 037 section 4): the attempt cap; C44 claims on d1 (its LIVE binding enabled), so it runs before
+  // C22, and it ends with a fresh unbounded LIVE revision for the scenarios after it.
+  await scenario('C44', 'attempt cap: one newly created LIVE attempt per bounded revision (terminal lock and unique index, each committed / rolled back)',
+    c44AttemptCap);
   // C22 leaves d1's binding drained / rotated (configured).
   await scenario('C22', 'credential-reference lock: two bindings naming one reference in conflicting modes, both orders',
     c22CredentialReferenceLock);

@@ -11590,6 +11590,12 @@ abstract class AppLocalizations {
   /// **'The last refusal isn’t reported yet'**
   String get activityLogDeniedRefusalNotRecorded;
 
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 (D-075) Activity-log VALUE for denied_reason=live_attempt_cap on card_attempt.denied: the operator revision allowed one new LIVE card attempt and that attempt was already started; another attempt needs a new operator revision.
+  ///
+  /// In en, this message translates to:
+  /// **'The one allowed card attempt was already used'**
+  String get activityLogDeniedLiveAttemptCap;
+
   /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001D Activity-log VALUE for denied_reason=permission_denied on card_attempt.denied: the card proof answers that token both for a non-POS device and for a role not allowed to take card payments. A refusal or prior refusal of permission_denied is app.record_payment's role refusal and keeps activityLogDeniedPermission.
   ///
   /// In en, this message translates to:

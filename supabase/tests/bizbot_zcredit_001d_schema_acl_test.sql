@@ -317,7 +317,11 @@ insert into _sa_fn (ord, nsp, name, args, family, x_anon, x_auth, x_svc) values
   -- BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 (D-073 point 5): the scope-bound lookup reservation of
   -- the status action, a service-only pair on both layers like finish (no caller binding, D-060 point 4).
   (56, 'app',    'card_attempt_lookup_reserve',         'uuid,uuid,uuid,text,text,bigint,text,text',    'service',  false, false, true),
-  (57, 'public', 'card_attempt_lookup_reserve',         'uuid,uuid,uuid,text,text,bigint,text,text',    'service',  false, false, true);
+  (57, 'public', 'card_attempt_lookup_reserve',         'uuid,uuid,uuid,text,text,bigint,text,text',    'service',  false, false, true),
+  -- BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 (D-075): the pilot revision guard of the ledger (a
+  -- trigger function) and the bounded operator revision, both granted to none of the three roles.
+  (58, 'app',    'card_attempts_pilot_revision_guard',  '',                                             'trigger',  false, false, false),
+  (59, 'app',    'set_card_payments_pilot_bounded',     'timestamptz,bigint,integer,text,text,uuid',    'operator', false, false, false);
 update _sa_fn set sig = nsp || '.' || name || '(' || args || ')',
                   fn = to_regprocedure(nsp || '.' || name || '(' || args || ')')::oid;
 -- A typed all-NULL call per function, used only by the runtime privilege probes.
@@ -593,8 +597,9 @@ select is(
      'last_lookup_at', 'auto_poll_count', 'order_freed_at', 'order_freed_reason', 'confirmation_source',
      'confirmation_reference', 'order_freed_note', 'resolution', 'resolution_reference', 'resolved_at',
      'retention_until', 'incident_hold_at', 'incident_hold_reference', 'start_deadline_at', 'started_at',
-     'finished_at', 'created_at', 'updated_at', 'claim_signal_at', 'lookup_reserved_at', 'charge_evidence_at']) c),
-  'SA-026 app.card_provider_attempts has EXACTLY the DOMAIN 8.4 column list (67 columns, sorted; C1-1 added claim_signal_at, the durable claim signal of the snapshot watermark; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 added lookup_reserved_at, the D-073 point 5 lookup reservation stamp; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 added charge_evidence_at, the D-074 contradicting-evidence marker): no deleted_at, no provider message / raw column');
+     'finished_at', 'created_at', 'updated_at', 'claim_signal_at', 'lookup_reserved_at', 'charge_evidence_at',
+     'pilot_revision', 'pilot_live_attempt_bounded']) c),
+  'SA-026 app.card_provider_attempts has EXACTLY the DOMAIN 8.4 column list (69 columns, sorted; C1-1 added claim_signal_at, the durable claim signal of the snapshot watermark; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 added lookup_reserved_at, the D-073 point 5 lookup reservation stamp; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 added charge_evidence_at, the D-074 contradicting-evidence marker; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 added pilot_revision and pilot_live_attempt_bounded, the D-075 revision a LIVE claim admitted the attempt under and its bound): no deleted_at, no provider message / raw column');
 
 select is(
   (select array_agg(column_name::text order by column_name::text collate "C") from information_schema.columns
@@ -619,8 +624,8 @@ select is(
   (select array_agg(c order by c collate "C") from unnest(array[
      'revision', 'organization_id', 'restaurant_id', 'branch_id', 'enabled', 'mode', 'window_until',
      'max_test_amount_minor', 'max_live_amount_minor', 'reason', 'operator_reference', 'actor_app_user_id',
-     'executor_principal', 'recorded_at']) c),
-  'SA-029 app.card_payments_pilot_revisions has exactly the DOMAIN 8.7 column list (14 columns)');
+     'executor_principal', 'recorded_at', 'max_live_attempts']) c),
+  'SA-029 app.card_payments_pilot_revisions has exactly the DOMAIN 8.7 column list (15 columns; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 added max_live_attempts, the D-075 bound)');
 
 select is(
   (select array_agg(column_name::text order by column_name::text collate "C") from information_schema.columns
@@ -683,8 +688,8 @@ select is(
 select is(
   (select format('%s expected; unresolved: %s', count(*), coalesce(string_agg(sig, ', ' order by ord) filter (where fn is null), ''))
      from _sa_fn),
-  '57 expected; unresolved: ',
-  'SA-035 every one of the 57 functions of the family (9 caller / service pairs on both layers - the lookup reservation pair of D-073 point 5 added by BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 -, 2 internal guards, 5 operator RPCs, 2 lock helpers, 25 helpers - card_text_absent and card_proof_denial_evidence added by review fixes 14 and 2, card_caller_binding_denial by C2 - and 5 trigger functions) resolves at its exact identity signature (C1-3: the purge at its 4-argument identity (text,text,uuid,integer); C2: the five session-proving service-only pairs at their identities with the trailing uuid, and the helper at (uuid); D-073 point 5: the reservation pair at (uuid,uuid,uuid,text,text,bigint,text,text): the family is 57)');
+  '59 expected; unresolved: ',
+  'SA-035 every one of the 59 functions of the family (9 caller / service pairs on both layers - the lookup reservation pair of D-073 point 5 added by BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 -, 2 internal guards, 6 operator RPCs - the D-075 bounded revision added by BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 -, 2 lock helpers, 25 helpers - card_text_absent and card_proof_denial_evidence added by review fixes 14 and 2, card_caller_binding_denial by C2 - and 6 trigger functions - the D-075 pilot revision guard added -) resolves at its exact identity signature (C1-3: the purge at its 4-argument identity (text,text,uuid,integer); C2: the five session-proving service-only pairs at their identities with the trailing uuid, and the helper at (uuid); D-073 point 5: the reservation pair at (uuid,uuid,uuid,text,text,bigint,text,text); D-075: the pilot revision guard at () and the bounded revision at (timestamptz,bigint,integer,text,text,uuid): the family is 59)');
 
 select is(
   (select coalesce(string_agg(n.nspname::text || '.' || p.proname::text || '(' || pg_get_function_identity_arguments(p.oid) || ')',
@@ -692,10 +697,11 @@ select is(
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('app', 'public')
       and (p.proname like 'card\_%' or p.proname in ('owner_card_attempts', 'set_card_payments_pilot', 'set_payment_terminal',
-                                                    'purge_expired_test_card_attempts', 'payment_terminals_guard'))
+                                                    'purge_expired_test_card_attempts', 'payment_terminals_guard',
+                                                    'set_card_payments_pilot_bounded'))
       and p.oid not in (select fn from _sa_fn where fn is not null)),
   '',
-  'SA-036 no unlisted function or overload of the card family exists in app or public (the matrix below is complete, including app.card_text_absent(text) and app.card_proof_denial_evidence(jsonb,uuid,text,text) of review fixes 14 and 2; C1-3: the purge has the single 4-argument overload, the 3-argument identity is gone; C2: the five changed pairs exist only at their identities with the trailing uuid, and app.card_caller_binding_denial(uuid) is listed; D-073 point 5: the lookup reservation pair is listed)');
+  'SA-036 no unlisted function or overload of the card family exists in app or public (the matrix below is complete, including app.card_text_absent(text) and app.card_proof_denial_evidence(jsonb,uuid,text,text) of review fixes 14 and 2; C1-3: the purge has the single 4-argument overload, the 3-argument identity is gone; C2: the five changed pairs exist only at their identities with the trailing uuid, and app.card_caller_binding_denial(uuid) is listed; D-073 point 5: the lookup reservation pair is listed; D-075: the pilot revision guard and app.set_card_payments_pilot_bounded, named in the family filter, are listed)');
 
 select is(
   (select coalesce(string_agg(f.sig || ' ' || r.role || ' have=' || coalesce(has_function_privilege(r.role, f.fn, 'EXECUTE')::text, 'null'),
@@ -704,7 +710,7 @@ select is(
      from _sa_fn f
      cross join lateral (values ('anon', f.x_anon), ('authenticated', f.x_auth), ('service_role', f.x_svc)) r(role, expected)),
   '',
-  'SA-037 the EXECUTE matrix of all 57 functions x {anon, authenticated, service_role} (171 cells) equals packet 3.2 / 13.3 exactly (D-073 point 5: the lookup reservation pair is service_role only, like finish; review fixes 14 and 2: the two new helpers are granted to none; C1-3: the purge row at (text,text,uuid,integer), still granted to none; C2: the five changed pairs at their new identities stay service_role only, the helper is granted to none)');
+  'SA-037 the EXECUTE matrix of all 59 functions x {anon, authenticated, service_role} (177 cells) equals packet 3.2 / 13.3 exactly (D-075: the pilot revision guard and the bounded revision are granted to none; D-073 point 5: the lookup reservation pair is service_role only, like finish; review fixes 14 and 2: the two new helpers are granted to none; C1-3: the purge row at (text,text,uuid,integer), still granted to none; C2: the five changed pairs at their new identities stay service_role only, the helper is granted to none)');
 
 select is(
   (select coalesce(string_agg(f.sig, ', ' order by f.ord), '') from _sa_fn f
@@ -731,14 +737,14 @@ select is(
   (select coalesce(string_agg(f.sig, ', ' order by f.ord), '') from _sa_fn f
     where has_function_privilege('anon', f.fn, 'EXECUTE')),
   '',
-  'SA-040 anon executes none of the 57 functions (the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper card_caller_binding_denial included)');
+  'SA-040 anon executes none of the 59 functions (the D-075 pair, the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper card_caller_binding_denial included)');
 
 select is(
   (select coalesce(string_agg(f.sig, ', ' order by f.ord), '') from _sa_fn f join pg_proc p on p.oid = f.fn
     where exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
                    where a.grantee = 0 and a.privilege_type = 'EXECUTE')),
   '',
-  'SA-041 PUBLIC (grantee 0 of aclexplode(coalesce(proacl, acldefault(f, owner)))) holds EXECUTE on none of the 57 functions (the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper card_caller_binding_denial included)');
+  'SA-041 PUBLIC (grantee 0 of aclexplode(coalesce(proacl, acldefault(f, owner)))) holds EXECUTE on none of the 59 functions (the D-075 pair, the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper card_caller_binding_denial included)');
 
 select is(
   (select coalesce(string_agg(f.sig || ' acl=' || coalesce(p.proacl::text, 'NULL'), '; ' order by f.ord)
@@ -763,20 +769,20 @@ select is(
   (select format('%s probed; mismatches: %s', count(*), coalesce(string_agg(f.sig || '=' || coalesce(r.r ->> f.sig, 'missing'), ', ' order by f.ord)
             filter (where (r.r ->> f.sig) is distinct from case when f.x_anon then 'passed' else 'denied' end), ''))
      from _sa_fn f cross join (select r from _sa_r where label = 'fn-anon') r),
-  '57 probed; mismatches: ',
-  'SA-043 runtime AS anon: calling any of the 57 functions (the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper included) is refused 42501 by the privilege layer (none executes; C1-3: the purge probed at its 4-argument identity; C2: the five changed pairs probed at their identities with the trailing uuid)');
+  '59 probed; mismatches: ',
+  'SA-043 runtime AS anon: calling any of the 59 functions (the D-075 pair, the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper included) is refused 42501 by the privilege layer (none executes; C1-3: the purge probed at its 4-argument identity; C2: the five changed pairs probed at their identities with the trailing uuid)');
 select is(
   (select format('%s probed; mismatches: %s', count(*), coalesce(string_agg(f.sig || '=' || coalesce(r.r ->> f.sig, 'missing'), ', ' order by f.ord)
             filter (where (r.r ->> f.sig) is distinct from case when f.x_auth then 'passed' else 'denied' end), ''))
      from _sa_fn f cross join (select r from _sa_r where label = 'fn-authenticated') r),
-  '57 probed; mismatches: ',
-  'SA-044 runtime AS authenticated: only the 4 caller-authority functions pass the privilege layer (each public wrapper reaches its app body); the 53 others, every service-only pair (the D-073 point 5 reservation pair included), the two helpers of review fixes 14 and 2 and the C2 helper included, are refused 42501 (C1-3: the purge probed at its 4-argument identity; C2: the five changed pairs probed at their identities with the trailing uuid)');
+  '59 probed; mismatches: ',
+  'SA-044 runtime AS authenticated: only the 4 caller-authority functions pass the privilege layer (each public wrapper reaches its app body); the 55 others, every service-only pair (the D-073 point 5 reservation pair included), the two helpers of review fixes 14 and 2, the C2 helper and the D-075 pair included, are refused 42501 (C1-3: the purge probed at its 4-argument identity; C2: the five changed pairs probed at their identities with the trailing uuid)');
 select is(
   (select format('%s probed; mismatches: %s', count(*), coalesce(string_agg(f.sig || '=' || coalesce(r.r ->> f.sig, 'missing'), ', ' order by f.ord)
             filter (where (r.r ->> f.sig) is distinct from case when f.x_svc then 'passed' else 'denied' end), ''))
      from _sa_fn f cross join (select r from _sa_r where label = 'fn-service_role') r),
-  '57 probed; mismatches: ',
-  'SA-045 runtime AS service_role: only the 14 service-only functions (the D-073 point 5 reservation pair included) pass the privilege layer (each public wrapper reaches its app body); the 43 others (caller pair, guards, operator RPCs, lock helpers, helpers - the two of review fixes 14 and 2 and the C2 helper included - triggers) are refused 42501 (C1-3: the purge probed at its 4-argument identity; C2: the five changed pairs probed at their identities with the trailing uuid)');
+  '59 probed; mismatches: ',
+  'SA-045 runtime AS service_role: only the 14 service-only functions (the D-073 point 5 reservation pair included) pass the privilege layer (each public wrapper reaches its app body); the 45 others (caller pair, guards, operator RPCs - the D-075 bounded revision included -, lock helpers, helpers - the two of review fixes 14 and 2 and the C2 helper included - triggers - the D-075 guard included) are refused 42501 (C1-3: the purge probed at its 4-argument identity; C2: the five changed pairs probed at their identities with the trailing uuid)');
 
 -- ===========================================================================
 -- 4. Attributes: DEFINER / INVOKER, search_path, owner, volatility, overloads,
@@ -788,16 +794,16 @@ select is(
                                and pg_get_userbyid(p.proowner) = 'postgres')), '') || ' / ' || count(*)::text
      from _sa_fn f join pg_proc p on p.oid = f.fn
     where f.nsp = 'app' and f.family in ('caller', 'service', 'guard', 'operator')),
-  ' / 16',
-  'SA-046 the 16 app.* RPC bodies (9 caller / service bodies - the D-073 point 5 reservation body included -, 2 internal guards, 5 operator RPCs) are SECURITY DEFINER, proconfig {search_path=""}, owner postgres (C1-3: the purge body at its 4-argument identity; C2: the five changed service bodies at their identities with the trailing uuid)');
+  ' / 17',
+  'SA-046 the 17 app.* RPC bodies (9 caller / service bodies - the D-073 point 5 reservation body included -, 2 internal guards, 6 operator RPCs - the D-075 bounded revision included) are SECURITY DEFINER, proconfig {search_path=""}, owner postgres (C1-3: the purge body at its 4-argument identity; C2: the five changed service bodies at their identities with the trailing uuid)');
 
 select is(
   (select coalesce(string_agg(f.sig, ', ' order by f.ord)
             filter (where p.proconfig is distinct from array['search_path=""']
                        or pg_get_userbyid(p.proowner) <> 'postgres'), '') || ' / ' || count(*)::text
      from _sa_fn f join pg_proc p on p.oid = f.fn),
-  ' / 57',
-  'SA-047 all 57 family functions (the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper included) pin search_path to the empty string and are owned by postgres (C1-3: the purge at its 4-argument identity; C2: the five changed pairs at their identities with the trailing uuid)');
+  ' / 59',
+  'SA-047 all 59 family functions (the D-075 pair, the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper included) pin search_path to the empty string and are owned by postgres (C1-3: the purge at its 4-argument identity; C2: the five changed pairs at their identities with the trailing uuid)');
 
 select is(
   (select coalesce(string_agg(w.sig || ' secdef=' || pw.prosecdef::text || ' lang=' || l.lanname::text
@@ -835,17 +841,18 @@ select is(
                   (select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
                     where n.nspname = f.nsp and p.proname = f.name) as n
              from _sa_fn f) x),
-  ' / 57',
-  'SA-050 exactly one overload exists for each of the 57 family function names (per schema; the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper included; C2: the five changed names have no overload left at the old identity)');
+  ' / 59',
+  'SA-050 exactly one overload exists for each of the 59 family function names (per schema; the D-075 pair, the D-073 point 5 reservation pair, the two helpers of review fixes 14 and 2 and the C2 helper included; C2: the five changed names have no overload left at the old identity)');
 
 select is(
   (select coalesce(string_agg(p.proname::text, ', ' order by p.proname::text), '') from pg_proc p
     where p.pronamespace = 'public'::regnamespace
       and p.proname in ('card_claim_guard', 'card_recording_resume_guard', 'set_card_payments_pilot', 'set_payment_terminal',
                         'card_attempt_resolve_orphan', 'card_attempt_set_incident_hold', 'purge_expired_test_card_attempts',
-                        'card_identity_lock', 'card_terminal_lock', 'card_safe_text_ok')),
+                        'card_identity_lock', 'card_terminal_lock', 'card_safe_text_ok',
+                        'set_card_payments_pilot_bounded')),
   '',
-  'SA-051 no public.* function exists for any internal guard, operator RPC, lock helper or card_safe_text_ok (the ten named functions)');
+  'SA-051 no public.* function exists for any internal guard, operator RPC, lock helper or card_safe_text_ok (the eleven named functions; D-075 added app.set_card_payments_pilot_bounded)');
 
 select set_eq(
   $$select p.proname::text from pg_proc p
@@ -853,7 +860,7 @@ select set_eq(
   array['card_attempt_context', 'owner_card_attempts', 'card_attempt_claim', 'card_attempt_adapter_read', 'card_attempt_finish',
         'card_attempt_mark_release_requested', 'card_attempt_mark_recording_result', 'card_attempt_free_order',
         'card_attempt_lookup_reserve'],
-  'SA-052 the only public.* names of the family are the 9 wrappers (D-073 point 5 added card_attempt_lookup_reserve): no public function for any of the 39 internal / operator / lock / helper / trigger functions (review fixes 14 and 2 added two helpers; C2 added card_caller_binding_denial)');
+  'SA-052 the only public.* names of the family are the 9 wrappers (D-073 point 5 added card_attempt_lookup_reserve): no public function for any of the 41 internal / operator / lock / helper / trigger functions (review fixes 14 and 2 added two helpers; C2 added card_caller_binding_denial; D-075 added the pilot revision guard and the bounded revision)');
 
 select set_eq(
   $$select n.nspname::text || '.' || p.proname::text, pg_get_function_arguments(p.oid)
@@ -864,7 +871,8 @@ select set_eq(
        'public.card_attempt_mark_recording_result', 'public.card_attempt_free_order', 'public.owner_card_attempts',
        'app.card_claim_guard', 'app.card_recording_resume_guard', 'app.set_card_payments_pilot',
        'app.set_payment_terminal', 'app.card_attempt_resolve_orphan', 'app.purge_expired_test_card_attempts',
-       'app.card_attempt_set_incident_hold', 'app.card_safe_text_ok', 'app.card_identity_lock', 'app.card_terminal_lock'])$$,
+       'app.card_attempt_set_incident_hold', 'app.card_safe_text_ok', 'app.card_identity_lock', 'app.card_terminal_lock',
+       'app.set_card_payments_pilot_bounded'])$$,
   $$values
     ('public.card_attempt_context', 'p_pin_session_id uuid, p_device_id uuid, p_device_session_token text, p_order_id uuid, p_attempt_id text'),
     ('public.card_attempt_claim', 'p_pin_session_id uuid, p_device_id uuid, p_device_session_token text, p_attempt_id text, p_mode text, p_amount_minor bigint, p_currency_code text, p_order_id uuid, p_expected_revision integer, p_environment text, p_terminals jsonb, p_credentials jsonb, p_key_format_version text, p_caller_auth_user_id uuid'),
@@ -883,8 +891,9 @@ select set_eq(
     ('app.card_attempt_set_incident_hold', 'p_target_kind text, p_target_id uuid, p_hold boolean, p_hold_reference text, p_reason text, p_operator_reference text, p_actor_app_user_id uuid'),
     ('app.card_safe_text_ok', 'p_value text, p_field text'),
     ('app.card_identity_lock', 'p_organization_id uuid, p_device_id uuid, p_local_operation_id text'),
-    ('app.card_terminal_lock', 'p_organization_id uuid, p_device_id uuid')$$,
-  'SA-053 the 18 functions API 4.55.10 names expose exactly its parameter names, types and order (8 wrappers, p_mode DEFAULT ''live'' on owner_card_attempts; guards, operator RPCs, card_safe_text_ok, lock helpers; card_recording_resume_guard with the 4 resent-envelope parameters of packet 11 item 7 appended; C1-3: the purge with p_max_devices integer DEFAULT NULL appended)');
+    ('app.card_terminal_lock', 'p_organization_id uuid, p_device_id uuid'),
+    ('app.set_card_payments_pilot_bounded', 'p_window_until timestamp with time zone, p_max_live_amount_minor bigint, p_max_live_attempts integer, p_reason text, p_operator_reference text, p_actor_app_user_id uuid')$$,
+  'SA-053 the 19 functions API 4.55.10 names expose exactly its parameter names, types and order (8 wrappers, p_mode DEFAULT ''live'' on owner_card_attempts; guards, operator RPCs, card_safe_text_ok, lock helpers; card_recording_resume_guard with the 4 resent-envelope parameters of packet 11 item 7 appended; C1-3: the purge with p_max_devices integer DEFAULT NULL appended; D-075: the bounded operator revision)');
 
 select is(
   (select string_agg(x.sig || '=' || coalesce(p.provolatile::text, '?'), ', ' order by x.ord)
@@ -1217,6 +1226,7 @@ select set_eq(
     ('card_attempts_guard', 'CREATE TRIGGER card_attempts_guard BEFORE DELETE OR UPDATE ON app.card_provider_attempts FOR EACH ROW EXECUTE FUNCTION app.card_attempts_guard()'),
     ('card_attempts_insert_guard', 'CREATE TRIGGER card_attempts_insert_guard BEFORE INSERT ON app.card_provider_attempts FOR EACH ROW EXECUTE FUNCTION app.card_attempts_insert_guard()'),
     ('card_attempts_no_truncate', 'CREATE TRIGGER card_attempts_no_truncate BEFORE TRUNCATE ON app.card_provider_attempts FOR EACH STATEMENT EXECUTE FUNCTION app.card_append_only_guard()'),
+    ('card_attempts_pilot_revision_guard', 'CREATE TRIGGER card_attempts_pilot_revision_guard BEFORE INSERT OR UPDATE ON app.card_provider_attempts FOR EACH ROW EXECUTE FUNCTION app.card_attempts_pilot_revision_guard()'),
     ('card_events_guard', 'CREATE TRIGGER card_events_guard BEFORE DELETE OR UPDATE ON app.card_provider_private_events FOR EACH ROW EXECUTE FUNCTION app.card_events_guard()'),
     ('card_events_no_truncate', 'CREATE TRIGGER card_events_no_truncate BEFORE TRUNCATE ON app.card_provider_private_events FOR EACH STATEMENT EXECUTE FUNCTION app.card_append_only_guard()'),
     ('card_pilot_revisions_append_only', 'CREATE TRIGGER card_pilot_revisions_append_only BEFORE DELETE OR UPDATE ON app.card_payments_pilot_revisions FOR EACH ROW EXECUTE FUNCTION app.card_append_only_guard()'),
@@ -1225,14 +1235,14 @@ select set_eq(
     ('card_tombstones_no_truncate', 'CREATE TRIGGER card_tombstones_no_truncate BEFORE TRUNCATE ON app.card_attempt_identity_tombstones FOR EACH STATEMENT EXECUTE FUNCTION app.card_append_only_guard()'),
     ('payment_terminals_guard', 'CREATE TRIGGER payment_terminals_guard BEFORE INSERT OR DELETE OR UPDATE ON app.payment_terminals FOR EACH ROW EXECUTE FUNCTION app.payment_terminals_guard()'),
     ('payment_terminals_no_truncate', 'CREATE TRIGGER payment_terminals_no_truncate BEFORE TRUNCATE ON app.payment_terminals FOR EACH STATEMENT EXECUTE FUNCTION app.card_append_only_guard()')$$,
-  'SA-089 the triggers of the five tables are exactly card_attempts_guard, card_attempts_insert_guard, payment_terminals_guard, card_events_guard and the append-only / no-truncate set (timing, events, level, function pinned)');
+  'SA-089 the triggers of the five tables are exactly card_attempts_guard, card_attempts_insert_guard, card_attempts_pilot_revision_guard (D-075), payment_terminals_guard, card_events_guard and the append-only / no-truncate set (timing, events, level, function pinned)');
 
 select is(
   (select coalesce(string_agg(tgname::text || ':' || tgenabled::text, ',' order by tgname::text) filter (where tgenabled not in ('O', 'A')), '')
           || ' / ' || count(*)::text
      from pg_trigger where tgrelid in (select to_regclass('app.' || t) from _sa_tables) and not tgisinternal),
-  ' / 11',
-  'SA-090 all 11 triggers are enabled (fire in ordinary sessions)');
+  ' / 12',
+  'SA-090 all 12 triggers are enabled (fire in ordinary sessions; D-075 added card_attempts_pilot_revision_guard)');
 
 select set_eq(
   $$select conname::text, pg_get_constraintdef(oid) from pg_constraint
@@ -1274,12 +1284,13 @@ select set_eq(
     ('app.card_payments_pilot_revisions', 'card_pilot_revisions_mode'), ('app.card_payments_pilot_revisions', 'card_pilot_revisions_operator_reference'),
     ('app.card_payments_pilot_revisions', 'card_pilot_revisions_pilot_scope'), ('app.card_payments_pilot_revisions', 'card_pilot_revisions_reason'),
     ('app.card_payments_pilot_revisions', 'card_pilot_revisions_test_cap'),
+    ('app.card_payments_pilot_revisions', 'card_pilot_revisions_live_attempts'),
     ('app.card_attempt_identity_tombstones', 'card_tombstones_digests'), ('app.card_attempt_identity_tombstones', 'card_tombstones_key_version'),
     ('app.card_attempt_identity_tombstones', 'card_tombstones_keys'), ('app.card_attempt_identity_tombstones', 'card_tombstones_local_operation_id'),
     ('app.payment_terminals', 'payment_terminals_credential_ref'), ('app.payment_terminals', 'payment_terminals_lifecycle'),
     ('app.payment_terminals', 'payment_terminals_mode'), ('app.payment_terminals', 'payment_terminals_refs_distinct'),
     ('app.payment_terminals', 'payment_terminals_terminal_ref')$$,
-  'SA-092 the CHECK constraint set of the five tables is exactly the 51 named DOMAIN rules (TEST / LIVE shape, digests, keys, formatter version, field rules, tokens, scope, caps, event rules; C1-3 added card_events_test_device)');
+  'SA-092 the CHECK constraint set of the five tables is exactly the 52 named DOMAIN rules (TEST / LIVE shape, digests, keys, formatter version, field rules, tokens, scope, caps, event rules; C1-3 added card_events_test_device; D-075 added card_pilot_revisions_live_attempts)');
 
 select set_eq(
   $$select conrelid::regclass::text, pg_get_constraintdef(oid) from pg_constraint
@@ -1468,8 +1479,8 @@ select is(
      from _sa_src s where s.src ~ 'app\.card_text_absent\s*\('),
   'app.card_attempt_finish x2, app.card_attempt_free_order x2, app.card_attempt_resolve_orphan x1, '
   || 'app.card_attempt_set_incident_hold x1, app.purge_expired_test_card_attempts x1, app.set_card_payments_pilot x1, '
-  || 'app.set_payment_terminal x1',
-  'SA-109 review fix 14: app.card_text_absent is called exactly by card_attempt_finish (the provider-field loop and provider_return_class: 2 sites), card_attempt_free_order (reason and confirmation_reference: 2 sites) and the five operator RPCs (operator_reference: 1 site each), and by no other function');
+  || 'app.set_card_payments_pilot_bounded x1, app.set_payment_terminal x1',
+  'SA-109 review fix 14: app.card_text_absent is called exactly by card_attempt_finish (the provider-field loop and provider_return_class: 2 sites), card_attempt_free_order (reason and confirmation_reference: 2 sites) and the six operator RPCs (operator_reference: 1 site each; D-075 added app.set_card_payments_pilot_bounded), and by no other function');
 
 -- ===========================================================================
 -- 11. Correction C1 catalog facts (D-059): the snapshot watermark column
@@ -1613,29 +1624,45 @@ select is(
   'SA-119 C2 (D-060 point 2; restated from the pre-C1 check): context, owner_card_attempts and finish are byte-identical to their C1 definitions (CR-normalized pg_get_functiondef md5 = the C1 capture, no binding), and each of the five session-proving wrappers has its pinned C2 definition, which differs from its C1 definition exactly by the trailing parameter p_caller_auth_user_id uuid and its pass-through argument (2 occurrences; removing both restores the C1 md5)');
 
 select is(
-  (select format('functions=%s acl_md5=%s identity_acl_md5=%s | without the reservation pair: functions=%s acl_md5=%s '
+  (select format('functions=%s acl_md5=%s identity_acl_md5=%s | without the D-075 pair: functions=%s acl_md5=%s '
+                 || 'identity_acl_md5=%s | without the reservation pair: functions=%s acl_md5=%s '
                  || 'without_helper_md5=%s identity_acl_md5=%s', count(*)::text,
                  md5(string_agg(n.nspname || '.' || p.proname || '=' || coalesce(p.proacl::text, 'NULL'), ';'
                                 order by n.nspname, p.proname)),
                  md5(string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')='
                                 || coalesce(p.proacl::text, 'NULL'), ';' order by n.nspname, p.proname)),
-                 count(*) filter (where p.proname <> 'card_attempt_lookup_reserve'),
-                 md5(string_agg(n.nspname || '.' || p.proname || '=' || coalesce(p.proacl::text, 'NULL'), ';'
-                                order by n.nspname, p.proname) filter (where p.proname <> 'card_attempt_lookup_reserve')),
+                 count(*) filter (where p.proname not in ('card_attempts_pilot_revision_guard', 'set_card_payments_pilot_bounded')),
                  md5(string_agg(n.nspname || '.' || p.proname || '=' || coalesce(p.proacl::text, 'NULL'), ';'
                                 order by n.nspname, p.proname)
-                       filter (where p.proname not in ('card_attempt_lookup_reserve', 'card_caller_binding_denial'))),
+                       filter (where p.proname not in ('card_attempts_pilot_revision_guard', 'set_card_payments_pilot_bounded'))),
                  md5(string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')='
                                 || coalesce(p.proacl::text, 'NULL'), ';' order by n.nspname, p.proname)
-                       filter (where p.proname <> 'card_attempt_lookup_reserve')))
+                       filter (where p.proname not in ('card_attempts_pilot_revision_guard', 'set_card_payments_pilot_bounded'))),
+                 count(*) filter (where p.proname not in ('card_attempt_lookup_reserve', 'card_attempts_pilot_revision_guard',
+                                                         'set_card_payments_pilot_bounded')),
+                 md5(string_agg(n.nspname || '.' || p.proname || '=' || coalesce(p.proacl::text, 'NULL'), ';'
+                                order by n.nspname, p.proname)
+                       filter (where p.proname not in ('card_attempt_lookup_reserve', 'card_attempts_pilot_revision_guard',
+                                                       'set_card_payments_pilot_bounded'))),
+                 md5(string_agg(n.nspname || '.' || p.proname || '=' || coalesce(p.proacl::text, 'NULL'), ';'
+                                order by n.nspname, p.proname)
+                       filter (where p.proname not in ('card_attempt_lookup_reserve', 'card_caller_binding_denial',
+                                                       'card_attempts_pilot_revision_guard', 'set_card_payments_pilot_bounded'))),
+                 md5(string_agg(n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')='
+                                || coalesce(p.proacl::text, 'NULL'), ';' order by n.nspname, p.proname)
+                       filter (where p.proname not in ('card_attempt_lookup_reserve', 'card_attempts_pilot_revision_guard',
+                                                       'set_card_payments_pilot_bounded'))))
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('app', 'public')
       and (p.proname like 'card\_%' or p.proname in ('owner_card_attempts', 'set_card_payments_pilot', 'set_payment_terminal',
-                                                    'purge_expired_test_card_attempts', 'payment_terminals_guard'))),
-  'functions=57 acl_md5=f462a1caaaa9bb84e4a5c94446bede30 identity_acl_md5=18408c2f67f1ef8e6f6a1a361e97154c '
+                                                    'purge_expired_test_card_attempts', 'payment_terminals_guard',
+                                                    'set_card_payments_pilot_bounded'))),
+  'functions=59 acl_md5=ee2f3fd33204997bd71d661775d4edc0 identity_acl_md5=81eb571b9c9165ccc5ea4229eb1a1558 '
+  || '| without the D-075 pair: functions=57 acl_md5=f462a1caaaa9bb84e4a5c94446bede30 '
+  || 'identity_acl_md5=18408c2f67f1ef8e6f6a1a361e97154c '
   || '| without the reservation pair: functions=55 acl_md5=2d4b1a354a242624965e94bf2bbc0ff4 '
   || 'without_helper_md5=d871bd81dad4afc259cc5c4e4cf900b7 identity_acl_md5=3c2a83484c4e86d7a3a2728c7a5d684d',
-  'SA-120 C2 (D-060; restated from the pre-C1 check) and D-073 point 5: the card family is exactly 57 functions, pinned by its ordered (schema.name = ACL) list f462a1ca... and its identity / ACL list 18408c2f...; without the lookup reservation pair (service_role only, the only change of BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001) the family is the 55 of the C2 capture 2d4b1a35..., the same list without app.card_caller_binding_denial is the C1 capture d871bd81... (that helper, granted to none, was the only C2 addition; no grant changed), and the identity / ACL list is the C2 capture 3c2a8348...');
+  'SA-120 C2 (D-060; restated from the pre-C1 check), D-073 point 5 and D-075: the card family is exactly 59 functions, pinned by its ordered (schema.name = ACL) list ee2f3fd3... and its identity / ACL list 81eb571b...; without the D-075 pair (app.card_attempts_pilot_revision_guard and app.set_card_payments_pilot_bounded, both granted to none, the only change of BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001) it is the 57 of the D-073 capture f462a1ca... / 18408c2f...; without the lookup reservation pair as well (service_role only, the only change of BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001) the family is the 55 of the C2 capture 2d4b1a35..., the same list without app.card_caller_binding_denial is the C1 capture d871bd81... (that helper, granted to none, was the only C2 addition; no grant changed), and the identity / ACL list is the C2 capture 3c2a8348...');
 
 -- ===========================================================================
 -- 12. Correction C2 (D-060): the support boundary (packet 13.3; 13.5 SA).
@@ -1901,9 +1928,10 @@ select is(
      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('app', 'public')
       and (p.proname like 'card\_%' or p.proname in ('owner_card_attempts', 'set_card_payments_pilot', 'set_payment_terminal',
-                                                    'purge_expired_test_card_attempts', 'payment_terminals_guard'))),
-  'family=57 authenticated=4 service_role=14 anon=0 public=0 no_app_role=39',
-  'SA-130 C2 (packet 13.3) and D-073 point 5: the EXECUTE matrix of the whole card family read from the catalog (app and public; every card_* name plus the five named operator / guard functions) counts 57 functions: authenticated executes 4 (both layers of card_attempt_context and owner_card_attempts), service_role 14 (both layers of the five changed operations, of card_attempt_finish and of the lookup reservation card_attempt_lookup_reserve), anon 0, PUBLIC 0, and 39 are executable by no app role');
+                                                    'purge_expired_test_card_attempts', 'payment_terminals_guard',
+                                                    'set_card_payments_pilot_bounded'))),
+  'family=59 authenticated=4 service_role=14 anon=0 public=0 no_app_role=41',
+  'SA-130 C2 (packet 13.3) and D-073 point 5: the EXECUTE matrix of the whole card family read from the catalog (app and public; every card_* name plus the six named operator / guard functions) counts 59 functions: authenticated executes 4 (both layers of card_attempt_context and owner_card_attempts), service_role 14 (both layers of the five changed operations, of card_attempt_finish and of the lookup reservation card_attempt_lookup_reserve), anon 0, PUBLIC 0, and 41 are executable by no app role (D-075 added the pilot revision guard and the bounded revision, granted to none)');
 
 select is(
   (select format('first=[%s] guard_before_batch_shape_comment=%s',
@@ -2073,12 +2101,12 @@ select is(
             'app\.card_audit_write\(', 'audit',
             'app\.card_attempt_envelope\(a\)', 'envelope'])),
   jsonb_build_object(
-    'claim', 'check > terminal_lock > purge_barrier > proof > proof_evidence > identity_lock > check > config > config_check > config_event > test_evidence > replay > orders_lock > shifts_lock > drawers_lock > check > live_evidence > insert > replay > audit',
+    'claim', 'check > terminal_lock > purge_barrier > proof > proof_evidence > identity_lock > check > config > config_check > config_event > test_evidence > replay > orders_lock > shifts_lock > drawers_lock > check > live_evidence > live_evidence > insert > replay > audit',
     'adapter_read', 'check > proof > check > resolve > attempt_read > config_check > config_event > envelope',
     'mark_release_requested', 'check > proof > proof_evidence > check > resolve > attempt_lock > check > update > audit > envelope',
     'mark_recording_result', 'check > proof > proof_evidence > check > resolve > attempt_read > envelope > sync_lock > attempt_read > check > envelope > denial_evidence > update > audit > envelope',
     'free_order', 'check > proof > check > text_rule > text_rule > resolve > attempt_read > orders_lock > attempt_read > check > envelope > denial_evidence > update > audit > envelope'),
-  'SA-139 C2 (re-review fix FIXTESTS-01; packet 13.2): in each comment-stripped body the binding checks sit exactly where 13.2 puts them - early (before the proof and any lock); right after the proof where an attempt lookup follows (after the proof''s own refusal evidence); the claim''s after its identity lock and before its configuration checks, their event, the TEST evidence and the replay, and its last after the orders / shifts / drawers locks and before the LIVE refusal evidence and the insert; each mark''s and free_order''s last after its row locks and before its envelope, evidence and write - so no check can move below an evidence write or an attempt-data return without failing here');
+  'SA-139 C2 (re-review fix FIXTESTS-01; packet 13.2): in each comment-stripped body the binding checks sit exactly where 13.2 puts them - early (before the proof and any lock); right after the proof where an attempt lookup follows (after the proof''s own refusal evidence); the claim''s after its identity lock and before its configuration checks, their event, the TEST evidence and the replay, and its last after the orders / shifts / drawers locks and before the LIVE refusal evidence (D-075: the order refusals'', then the attempt cap''s) and the insert; each mark''s and free_order''s last after its row locks and before its envelope, evidence and write - so no check can move below an evidence write or an attempt-data return without failing here');
 
 select * from finish();
 rollback;

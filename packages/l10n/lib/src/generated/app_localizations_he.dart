@@ -6354,6 +6354,10 @@ class AppLocalizationsHe extends AppLocalizations {
   String get activityLogDeniedRefusalNotRecorded => 'הדחייה האחרונה טרם דווחה';
 
   @override
+  String get activityLogDeniedLiveAttemptCap =>
+      'ניסיון הכרטיס היחיד המותר כבר נוצל';
+
+  @override
   String get activityLogDeniedCardPermission =>
       'אין הרשאה במכשיר זה או לתפקיד זה';
 

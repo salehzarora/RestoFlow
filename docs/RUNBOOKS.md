@@ -435,6 +435,19 @@ queries + expected results instead. Prints **PASS/FAIL**.
   already paid by some tender, or its total is zero; no attempt row and no provider request exist.
   Confirm the existing payment (or the zero total) and never charge the card again on any till or
   record a hand-recorded card; no incident unless the provider reports a charge.
+- **Start refused `card_payments_disabled` after the pilot's one LIVE attempt (D-075; once its migration
+  is applied):** the first LIVE payment runs under the explicitly bounded revision
+  (`max_live_attempts = 1`, written by `app.set_card_payments_pilot_bounded` under its own owner
+  approval). Its one attempt spends the allowance whatever its outcome — approved, declined, unknown,
+  an anomaly, freed or resolved — so every further new LIVE start is refused `card_payments_disabled`
+  with one `card_attempt.denied` (the Activity log reads "The one allowed card attempt was already
+  used"). This is the cap, not an outage: no provider request was made and no attempt row exists. A
+  further attempt needs a new bounded revision under its own owner approval — never an unbounded
+  revision written to get around the cap. The spent attempt's recovery is unaffected: status, the
+  recording leg, the manager's free, the orphan resolution, the drain and the shift close stay
+  available. The revision's window ends on the database clock and then refuses every start, but
+  expiry never shows that the attempt is closed — confirm that by its status, the close predicate and
+  the reconciliation.
 - **Recovery — unknown / released (no anomaly):** repeat the operator lookup; if it stays
   inconclusive, obtain documented provider evidence that no approved charge exists — the provider's
   transaction report (`provider_report`) or its back office (`provider_back_office`) — then `free_order`

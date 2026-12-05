@@ -186,6 +186,7 @@ const Map<String, (String, List<String>)> _vocabularies = {
       'context_lost',
       'amount_mismatch',
       'refusal_not_recorded',
+      'live_attempt_cap',
     ],
   ),
 };
@@ -283,6 +284,7 @@ final Map<String, Map<String, String Function(AppLocalizations)>> _labelOf = {
     'context_lost': (l) => l.activityLogDeniedContextLost,
     'amount_mismatch': (l) => l.activityLogDeniedAmountMismatch,
     'refusal_not_recorded': (l) => l.activityLogDeniedRefusalNotRecorded,
+    'live_attempt_cap': (l) => l.activityLogDeniedLiveAttemptCap,
   },
 };
 
