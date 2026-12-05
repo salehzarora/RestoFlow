@@ -9067,6 +9067,71 @@ class AppLocalizationsHe extends AppLocalizations {
   String get posCardClose => 'סגירה';
 
   @override
+  String get posCardFreeOrder => 'שחרור ההזמנה (מנהל)';
+
+  @override
+  String get posCardFreeTitle => 'שחרור הזמנה זו';
+
+  @override
+  String get posCardFreeBody =>
+      'יש להשתמש בזה רק לאחר שספק הכרטיסים אישר שבקשת הכרטיס הזו לא חויבה. לאחר מכן אפשר לגבות את ההזמנה בדרך אחרת. אם הספק ידווח מאוחר יותר שהתשלום אושר, הוא יהפוך למקרה התאמה ולעולם לא יירשם כאן.';
+
+  @override
+  String get posCardFreeSourceLabel => 'אישור הספק';
+
+  @override
+  String get posCardFreeSourceReport => 'דוח הספק';
+
+  @override
+  String get posCardFreeSourceBackOffice => 'ממשק הניהול של הספק';
+
+  @override
+  String get posCardFreeReferenceLabel => 'אסמכתת הספק';
+
+  @override
+  String get posCardFreeReferenceHelp =>
+      'עד 64 אותיות, ספרות או התווים . _ : / - . ללא מספרי כרטיס.';
+
+  @override
+  String get posCardFreeReasonLabel => 'סיבה';
+
+  @override
+  String get posCardFreeReasonHelp => 'עד 200 תווים. ללא מספרי כרטיס.';
+
+  @override
+  String get posCardFreeInvalid =>
+      'לא התקבל. יש לבדוק את התווים המותרים ואת האורך.';
+
+  @override
+  String get posCardFreeConfirm => 'שחרור ההזמנה';
+
+  @override
+  String get posCardFreeCancel => 'ביטול';
+
+  @override
+  String get posCardNoteFreeing => 'שחרור ההזמנה מתבצע…';
+
+  @override
+  String get posCardNoteFreeChargeMayExist =>
+      'תשובת הספק פירושה שייתכן שקיים חיוב, ולכן אי אפשר לשחרר את ההזמנה כאן. הטיפול נעשה מול הספק דרך המפעיל.';
+
+  @override
+  String get posCardNoteFreeNotFreeable =>
+      'אי אפשר לשחרר את בקשת הכרטיס הזו במצבה הנוכחי. בדיקת סטטוס מציגה את מצבה העדכני.';
+
+  @override
+  String get posCardNoteFreeConfirmationRequired =>
+      'לא שוחרר: הספק עדיין לא נבדק, או שהאישור חסר. יש לבדוק סטטוס לאחר סגירת חלון התשלום, ואז להזין את אסמכתת הספק וסיבה.';
+
+  @override
+  String get posCardNoteFreeEvidenceRejected =>
+      'האסמכתה או הסיבה לא התקבלו. יש להשתמש רק בתווים המותרים וללא מספרי כרטיס.';
+
+  @override
+  String get posCardNoteFreeNotConfirmed =>
+      'השחרור לא אושר. בדיקת סטטוס תראה אם ההזמנה שוחררה.';
+
+  @override
   String get authForgotPassword => 'שכחת סיסמה?';
 
   @override
