@@ -231,12 +231,16 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, waitUntil 
     // DECISION D-071 (G3): the same hold covers a released attempt. SQL releases only a sent row before its
     // deadline, while that row's one commit may still be open at the provider, and the provider takes no status
     // query while a commit is in progress. The release itself, and recovery from the deadline on, are unchanged.
-    if (read.state === "sent" || read.state === "released") {
+    // O1 (DECISION D-073): the same hold covers an unknown attempt until its start deadline. Its one commit
+    // may have ended on our side (the commit budget or a transport error) while the terminal still waits for the
+    // PIN; recovery lookups start at the deadline, exactly as for a sent or released attempt.
+    if (read.state === "sent" || read.state === "released" || read.state === "unknown") {
       if (typeof read.start_deadline_passed !== "boolean") return UNAVAILABLE;
       if (read.start_deadline_passed === false) return envelope;
     }
     const position = { attempt_id: envelope.attempt_id, attempt_state: envelope.state };
-    if (input.source === "auto" && !MANAGER_ROLES.includes(proof.proven.role)) {
+    // O3 (DECISION D-073): the automatic cap counts every role; the count is per attempt, so across leases.
+    if (input.source === "auto") {
       const polls = integerText(read.auto_poll_count, 0, 2147483647);
       if (polls === null) return UNAVAILABLE;
       if (BigInt(polls) >= BigInt(AUTO_POLL_CAP)) return refusal("poll_limit", position);

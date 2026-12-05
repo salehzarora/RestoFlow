@@ -152,7 +152,9 @@ export const freshClaim = (mode = "test", extra = {}) => ({ ...envelope("sent", 
 export const replayClaim = (state = "sent", mode = "test", extra = {}) => ({ ...envelope(state, { mode }),
   ...adapterFacts({ mode, fresh: false }), claim_created: false, replayed: true, ...extra });
 export const adapterRead = (state = "sent", mode = "test", extra = {}) => ({ ...envelope(state, { mode }),
-  ...adapterFacts({ mode }), start_deadline_passed: false, auto_poll_count: 0, last_lookup_at: null,
+  // O1 (DECISION D-073): an unknown row is held until its start deadline like sent and released, so the
+  // default evidence of an unknown read is a passed deadline (the recovery case); tests of the hold set it to false.
+  ...adapterFacts({ mode }), start_deadline_passed: state === "unknown", auto_poll_count: 0, last_lookup_at: null,
   release_requested_at: null, ...extra });
 
 export function contextOk(extra = {}) {

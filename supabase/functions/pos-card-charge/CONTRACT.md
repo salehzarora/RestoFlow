@@ -33,11 +33,14 @@ id and facts the same request's claim or adapter read returned.
   count: its one commit may still be in flight, and only that commit's own reply concludes it
   (DECISION D-070). A `released` attempt before its start deadline answers the same way: SQL
   releases only a `sent` row before its deadline, so its one commit may still be open at the
-  provider, which takes no status query while a commit is in progress (DECISION D-071). A `sent` or
-  `released` attempt without that boolean answers `unavailable` before any provider request. For
-  `unknown`, and for `sent` / `released` from the start deadline on, without a resolution: one
-  lookup by the stored key under the attempt's own frozen references. At most 90
-  automatic (`source = 'auto'`) polls per attempt for a cashier; lookups of one attempt at least
+  provider, which takes no status query while a commit is in progress (DECISION D-071). An `unknown`
+  attempt before its start deadline answers the same way: its one commit may have ended on our side
+  (the commit budget, a transport error or an unreadable reply) while the terminal still waits for
+  the PIN (DECISION D-073). A `sent`, `released` or `unknown` attempt without that boolean answers
+  `unavailable` before any provider request. For `sent`, `released` and `unknown` from the start
+  deadline on, without a resolution: one lookup by the stored key under the attempt's own frozen
+  references. At most 90 automatic (`source = 'auto'`) polls per attempt for every role (DECISION
+  D-073; a `source = 'operator'` call is never capped); lookups of one attempt at least
   3 s apart for every source and role (database clock), inside that interval the stored envelope
   with no provider call and no write; an absent or unreadable stamp answers `unavailable`, and a stamp
   ahead of the database clock never suppresses a call. An attempt with a resolution answers its

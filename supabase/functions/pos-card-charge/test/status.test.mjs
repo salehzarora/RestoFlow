@@ -350,7 +350,7 @@ test("only the attempt's OWN records matter: an unrelated incomplete record neve
   assert.equal(finishOf(blocked_).length, 0);
 });
 
-test("poll cap: a cashier's automatic polling stops at the cap; operator and manager+ calls never get poll_limit", async () => {
+test("poll cap (O3): automatic polling stops at the cap for every role; operator calls never get poll_limit", async () => {
   const at = (count, extra = {}) => world({ rpc: scripted("unknown", "test", {
     card_attempt_adapter_read: adapterRead("unknown", "test", { auto_poll_count: count }), ...extra }), provider: { lookup: found() } });
   const capped = at(90);
@@ -366,9 +366,18 @@ test("poll cap: a cashier's automatic polling stops at the cap; operator and man
   assert.equal(operator.calls.provider.length, 1);
   assert.equal(finishOf(operator)[0].body.p_poll_source, "operator");
   for (const role of ["manager", "restaurant_owner", "org_owner"]) {
-    const manager = at(400, { card_attempt_context: contextOk({ role, attempt: contextAttempt("unknown") }) });
-    await manager.run(statusInput());
-    assert.equal(manager.calls.provider.length, 1, role);
+    for (const count of [90, 400]) {
+      const manager = at(count, { card_attempt_context: contextOk({ role, attempt: contextAttempt("unknown") }) });
+      const capped = await manager.run(statusInput());
+      assert.deepEqual(capped.body, { ok: false, error: "poll_limit", attempt_id: ATTEMPT, attempt_state: "unknown" }, `${role} ${count}`);
+      assert.deepEqual(manager.calls.provider, [], `${role} ${count}`);
+    }
+    const below = at(89, { card_attempt_context: contextOk({ role, attempt: contextAttempt("unknown") }) });
+    await below.run(statusInput());
+    assert.equal(below.calls.provider.length, 1, `${role} below the cap`);
+    const manual = at(400, { card_attempt_context: contextOk({ role, attempt: contextAttempt("unknown") }) });
+    await manual.run(statusInput({ source: "operator" }));
+    assert.equal(manual.calls.provider.length, 1, `${role} operator`);
   }
 });
 

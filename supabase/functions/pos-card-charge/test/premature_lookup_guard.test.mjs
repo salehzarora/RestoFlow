@@ -138,19 +138,33 @@ test("missing or malformed deadline evidence of a sent attempt fails closed befo
   }
 });
 
-test("unknown attempts are looked up whatever the deadline evidence says; approved, declined and resolved ones never", async () => {
+test("O1: unknown attempts are held until their start deadline like sent ones, fail closed without the evidence, and are looked up from it on; approved, declined and resolved ones never", async () => {
   const withoutEvidence = (state) => { const read = adapterRead(state, "test"); delete read.start_deadline_passed; return read; };
-  // DECISION D-071 (G3): a released attempt is no longer in this loop - it is held until its start deadline and fails
-  // closed without the evidence, as a sent one does (test/provider_recovery_semantics.test.mjs).
+  // DECISION D-071 (G3) holds a released attempt; O1 (DECISION D-073) holds an unknown one the same way: before
+  // its start deadline its own commit may have ended on our side while the terminal still waits for the PIN.
   for (const state of ["unknown"]) {
-    for (const read of [adapterRead(state, "test", SENT_BEFORE), adapterRead(state, "test", SENT_AFTER), withoutEvidence(state),
-      adapterRead(state, "test", { start_deadline_passed: "false" })]) {
-      for (const source of SOURCES) {
-        const w = world({ rpc: scripted(state, "test", {}, { card_attempt_adapter_read: read }), provider: { lookup: { SynError: true, SynReturn: -102 } } });
-        await w.run(statusInput({ source }));
-        assert.deepEqual(w.calls.provider.map((call) => call.op), ["lookup"], `${state} ${source}`);
-        assert.equal(finishOf(w)[0].body.p_outcome, "pending", `${state} ${source}`);
+    for (const source of SOURCES) {
+      for (const role of ROLES) {
+        const label = `${state} ${source} ${role}`;
+        const held = world({ rpc: scripted(state, "test", {}, { card_attempt_adapter_read: adapterRead(state, "test", SENT_BEFORE),
+          card_attempt_context: contextOk({ role, attempt: contextAttempt(state) }) }), provider: { lookup: WOULD_BE_ANOMALY } });
+        const out = await held.run(statusInput({ source }));
+        assert.equal(out.status, 200, label);
+        assert.deepEqual(out.body, envelope(state), `${label}: exactly the stored envelope`);
+        assertUntouched(held, `${label}: held`);
       }
+      for (const read of [withoutEvidence(state), adapterRead(state, "test", { start_deadline_passed: "false" })]) {
+        const w = world({ rpc: scripted(state, "test", {}, { card_attempt_adapter_read: read }), provider: { lookup: found() } });
+        const out = await w.run(statusInput({ source }));
+        assert.equal(out.status, 503, `${state} ${source}`);
+        assert.deepEqual(out.body, UNAVAILABLE, `${state} ${source}`);
+        assertUntouched(w, `${state} ${source}: fails closed`);
+      }
+      const w = world({ rpc: scripted(state, "test", {}, { card_attempt_adapter_read: adapterRead(state, "test", SENT_AFTER) }),
+        provider: { lookup: { SynError: true, SynReturn: -102 } } });
+      await w.run(statusInput({ source }));
+      assert.deepEqual(w.calls.provider.map((call) => call.op), ["lookup"], `${state} ${source}: looked up from the deadline on`);
+      assert.equal(finishOf(w)[0].body.p_outcome, "pending", `${state} ${source}`);
     }
   }
   // Final and resolved attempts answer their envelope before the guard: they need no deadline evidence at all.
@@ -301,7 +315,8 @@ test("a delayed decline and a commit that times out are concluded by the commit'
   assert.deepEqual((await declined.w.run(statusInput())).body, envelope("declined"));
   assert.deepEqual(declined.w.calls.provider.map((call) => call.op), ["commit"]);
   // A commit that never answers inside its budget: the commit's own finish writes unknown, and only then a lookup is made.
-  const lost = attemptLife({ timing: { ...TIMING, startWindowMs: 40, commitBudgetMs: 800 },
+  let lostPassed = false;
+  const lost = attemptLife({ deadlinePassed: () => lostPassed, timing: { ...TIMING, startWindowMs: 40, commitBudgetMs: 800 },
     provider: { commit: never, lookup: { SynError: false, SynReturn: -102 } } });
   assert.equal((await lost.w.run(startTest())).body.state, "sent");
   for (const source of [...SOURCES, ...SOURCES]) assert.deepEqual((await lost.w.run(statusInput({ source }))).body, envelope("sent"));
@@ -311,9 +326,14 @@ test("a delayed decline and a commit that times out are concluded by the commit'
   assert.equal(finishOf(lost.w)[0].body.p_source, "commit");
   assert.equal(finishOf(lost.w)[0].body.p_outcome, "unknown");
   assert.equal(lost.row.state, "unknown");
+  // O1: the row is unknown before its start deadline - held, as the terminal may still wait for the PIN.
+  for (const source of [...SOURCES, ...SOURCES]) assert.deepEqual((await lost.w.run(statusInput({ source }))).body, envelope("unknown"));
+  assert.deepEqual(lost.w.calls.provider.map((call) => call.op), ["commit"], "O1: no lookup before the start deadline");
+  assert.equal(finishOf(lost.w).length, 1);
+  lostPassed = true;
   const recovered = await lost.w.run(statusInput());
   assert.equal(recovered.body.state, "unknown");
-  assert.deepEqual(lost.w.calls.provider.map((call) => call.op), ["commit", "lookup"], "an unknown attempt is recovered by lookups, as before");
+  assert.deepEqual(lost.w.calls.provider.map((call) => call.op), ["commit", "lookup"], "an unknown attempt is recovered by lookups from the deadline on");
   assert.equal(finishOf(lost.w)[1].body.p_source, "lookup");
   assert.equal(lost.row.autoPolls, 1);
   assert.equal(lost.row.discardedCommitReplies, 0);
