@@ -103,13 +103,16 @@ class ProviderCardFreeEvidence {
 /// attempt the server last reported `unknown` or `released` — unresolved,
 /// unrecorded, with no local safety stop — that is still in progress, or
 /// whose only reported anomaly is `out_of_contract` (a provider reply that
-/// could not be read; the no-charge free of **D-074**, PROPOSED). The server
-/// alone decides that case: it frees only after the start window, a lookup
-/// after the attempt left `sent`, no stored authorization, voucher, deposit or
-/// success return code, and a reference no other attempt carries; otherwise
-/// it answers `charge_may_exist` or `confirmation_required` and nothing
-/// changes. Every other anomaly code is never offered: it stays with the
-/// provider and the operator's void or refund.
+/// could not be read; the no-charge free of **D-074**, a direction accepted by
+/// decision 037 and in force only once its migration is applied). The server
+/// alone decides: on every free, a reference no other attempt carries; for
+/// that anomaly, also no provider evidence of a charge ever stored (no
+/// authorization, voucher, deposit, success return code or approving / open
+/// class), the start window over and a lookup at or after both its end and
+/// the attempt's leaving `sent`; otherwise it answers `charge_may_exist` or
+/// `confirmation_required` and nothing changes. Every other anomaly code is
+/// never offered: it stays with the provider and the operator's void or
+/// refund.
 bool providerCardMayBeFreed(ProviderCardAttempt a) {
   final f = a.server;
   if (!a.isLive ||

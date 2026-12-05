@@ -3,8 +3,8 @@
 Work ID: `BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001` (accepted by the command-room decision
 "LIVE-ENGINEERING-EXECUTION-036" of 2026-12-05, §3, relayed by the owner; a local record outside Git). No backlog row
 is added to [IMPLEMENTATION_CHECKLIST](IMPLEMENTATION_CHECKLIST.md) here. Sections 1–6 cover the POS part (T4).
-Section 7 covers the server proposal for the anomaly / no-charge gap (T3, **D-074**, PROPOSED): a separate commit
-stacked on the POS commit, which needs its own review and approval before publication or application.
+Section 7 covers the server change for the anomaly / no-charge gap and the reference rule of every free (T3,
+**D-074**): decision 037 §3 accepts its direction, and its migration is applied only under its own approval.
 
 ## 1. Authorization and boundary
 
@@ -83,16 +83,17 @@ documented procedure (`generate` flipped for the run only; `pubspec.yaml` unchan
 
 ## 5. Dependencies and residual risk
 
-- **The start window.** The server's free does not check the attempt's start deadline (120 s after the claim). An
-  attempt can turn `unknown` before that deadline when the commit exchange fails, and the terminal may still finish a
-  charge then. A lookup at that moment can find nothing yet. The POS cannot see the deadline. Until either the T7 fix
-  (unknown attempts held until their start deadline) is deployed or the T3 proposal is applied, the run sheet must
-  forbid this free until the payment window has closed. The note for `confirmation_required` already says so. A free
-  given too early is not silent: a later approval becomes `orphan_approved`, which blocks the shift close and goes to
-  the operator's refund.
+- **The start window.** The server's in-progress free does not check the attempt's start deadline (120 s after the
+  claim). An attempt can turn `unknown` before that deadline when the commit exchange fails, and the terminal may
+  still finish a charge then. A lookup at that moment can find nothing yet. The POS cannot see the deadline. Until the
+  T7 fix (every `status` lookup of a `sent`, `unknown` or `released` attempt held until its start deadline,
+  **D-073**) is deployed, the run sheet must forbid this free until the payment window has closed. Once it is
+  deployed, every provider lookup, and so the `last_lookup_at` this free requires, comes at or after the start
+  deadline. T3 adds no start-window rule to this path (decision 037 §3 kept it narrow; section 7). The note for
+  `confirmation_required` names the payment window. A free given too early is not silent: a later approval becomes
+  `orphan_approved`, which blocks the shift close and goes to the operator's refund.
 - **Anomalies.** Under the merged contract, an attempt whose provider reply could not be read (`out_of_contract`) can
-  still not be freed. That gap is the T3 proposal (section 7): a server change that needs specific review and approval
-  (decision 036 §3).
+  still not be freed. T3 closes that gap once its migration is applied (section 7; decision 037 §3).
 
 ## 6. Remaining gates
 
@@ -101,77 +102,117 @@ documented procedure (`generate` flipped for the run only; `pubspec.yaml` unchan
 3. Owner approval of the merge.
 4. The signed release build (Work ID `BIZBOT-ANDROID-RELEASE-V84`) after this merge (decision 036 §5).
 
-## 7. The no-charge free proposal (T3; **D-074**, PROPOSED)
+## 7. The no-charge free and the reference rule of every free (T3; **D-074**, direction accepted)
 
-**Status: PROPOSED.** This is one commit stacked on the POS commit, on the branch
-`feat/BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001-no-charge-proposal`. Decision 036 §3: "Any new financial
-resolution contract or hosted migration requires specific review and approval before publication or application."
-Nothing in this section is published, merged or applied. The rule itself is **D-074** in [DECISIONS](DECISIONS.md).
+**Status: DIRECTION ACCEPTED; NOT APPLIED.** Decision 036 §3 asked for the smallest safe server-side design of the
+anomaly / no-charge gap. Decision 037 §3 (2026-12-05, relayed by the owner; a local record outside Git): "Accept the
+narrow D-074 design direction, but do not apply the migration yet." The branch
+`feat/BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001-no-charge-proposal` carries the T3 commits on the reviewed
+heads of #421 (T4, the POS part above), #420 (T5), #419 (T7, with the lookup reservation of **D-073** point 5) and
+#414 (B4), joined by merge commits. The migration order is `20261126170723` (B4), `20261205120000` (T7), then
+`20261205130000` (this one); the attempt cap of BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 follows it.
+Pushing the branch, merging it and applying the migration each need the owner's approval. The migration is applied to
+the hosted project before the POS changes of this section merge. The rule itself is **D-074** in
+[DECISIONS](DECISIONS.md).
 
 ### 7.1 The change
 
 | File | Change |
 |---|---|
-| `supabase/migrations/20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql` (new) | re-emits `app.card_attempt_free_order` and `app.card_attempts_guard` with CREATE OR REPLACE (signatures, owners and ACLs kept); each body is the `20261104141959` body plus only the blocks marked D-074; no table, constraint, index, policy or grant changes, and no row is written |
-| `supabase/tests/bizbot_zcredit_001f_live_flows_no_charge_test.sql` (new) | 28 pgTAP assertions (NC-01 to NC-28) on the shared ZC001D fixture, copied verbatim |
-| `supabase/tests/support/cinematic_001b_migration_contract.mjs`, `cinematic_001b_migration_wrapper.test.mjs` | the reviewed-migration pin extended by this file (name and raw-byte SHA-256 `02392ba1…`), as for every earlier successor |
+| `supabase/migrations/20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql` (new) | adds the nullable column `app.card_provider_attempts.charge_evidence_at` (no default, no backfill) and re-emits `app.card_attempt_free_order` and `app.card_attempts_guard` with CREATE OR REPLACE (signatures, owners and ACLs kept); each body is the `20261104141959` body plus only the blocks marked D-074; nothing else changes and no row is written. LF-byte SHA-256 `3e80a7f933a713f92ad0f6b8f618f6dfecf919e4d8923f850f6e05b7f4ccc150` |
+| `supabase/tests/bizbot_zcredit_001f_live_flows_no_charge_test.sql` (new) | 45 pgTAP assertions (NC-00 to NC-42, with NC-22b and NC-32b) on the shared ZC001D fixture, copied verbatim |
+| `supabase/tests/bizbot_zcredit_001d_schema_acl_test.sql` | SA-026: the table's column list gains `charge_evidence_at` (67 columns) |
+| `supabase/tests/bizbot_zcredit_001d_claim_identity_test.sql` | the C2 helper frees each fresh set with its own reference (`zc-report-c2-<set>`): with one reference per attempt on every free (**D-074** point 2), the shared reference was refused from the second set on (CI-374 to CI-389) |
+| `supabase/tests/support/run_bizbot_zcredit_001d_concurrency.mjs` | scenario C43: the reference race across both manager-free paths (section 7.4) |
+| `supabase/tests/support/cinematic_001b_migration_contract.mjs`, `cinematic_001b_migration_wrapper.test.mjs` | the reviewed-migration pin extended by this file (name and LF-byte SHA-256 `3e80a7f9…`), as for every earlier successor |
 | `apps/pos/lib/src/data/provider_card_free.dart`, `apps/pos/lib/src/widgets/provider_card_payment_view.dart`, `apps/pos/lib/src/state/provider_card_controller.dart` (comments) | the free is also offered for an `out_of_contract` anomaly, in the reconciliation view |
-| `apps/pos/test/provider_card_free_order_test.dart`, `apps/pos/test/support/provider_card_fakes.dart` | 12 new tests (34 in the file); the fake Edge emulates either the proposed server (`noChargeFree`) or the merged one |
-| [DECISIONS](DECISIONS.md) **D-074**, [API_CONTRACT](API_CONTRACT.md) §4.55.5 and §4.55.6, [DOMAIN_MODEL](DOMAIN_MODEL.md) §8.4, [RUNBOOKS](RUNBOOKS.md) §8 | the proposed rule, marked PROPOSED and not in force in each place |
+| `packages/l10n` (3 ARB files + committed generated output) | two changed texts: the dialog asks for the reference of the provider's record for this card request, showing no charge and nothing still pending, and says that one reference frees one card request; the `confirmation_required` note names the payment window, an incomplete confirmation and an already-used reference |
+| `apps/pos/test/provider_card_free_order_test.dart`, `apps/pos/test/support/provider_card_fakes.dart` | 13 tests for this section (35 in the file); the fake Edge emulates either the D-074 server (`noChargeFree`: the reference rule on every LIVE free and the no-charge predicate) or the merged one |
+| [DECISIONS](DECISIONS.md) **D-074**, [API_CONTRACT](API_CONTRACT.md) §4.55.5 and §4.55.6, [DOMAIN_MODEL](DOMAIN_MODEL.md) §8.4, [RUNBOOKS](RUNBOOKS.md) §8, [DEPLOYMENT](DEPLOYMENT.md) §18.3, [TESTING_STRATEGY](TESTING_STRATEGY.md) (the card-present pgTAP entry) | the rule, marked in each place as accepted in direction and in force only once applied |
 
 ### 7.2 Decision 036 §3, requirement by requirement
 
-| Requirement | How the proposal meets it (pgTAP case) |
+| Requirement | How the change meets it (pgTAP case) |
 |---|---|
 | Authenticated manager authority | the unchanged role-first proof in the Edge and in the body; a cashier is refused `permission_denied` with no attempt detail (NC-08) |
 | Documented provider evidence | one of the two provider sources, a sanitized reference and a reason (NC-09) |
-| Evidence bound to the exact attempt and transaction | the evidence is stamped on that attempt's row in the same write; a reference another attempt carries is refused, case-insensitively, under an advisory lock (NC-15, NC-16); the provider must have been asked about this attempt's own transaction (its stored status key) after the attempt left `sent` (NC-17, NC-18) |
+| Evidence bound to the exact attempt and transaction | the evidence is stamped on that attempt's row in the same write; a reference another attempt carries is refused, case-insensitively, under an advisory lock, on every free (NC-15, NC-16, NC-24, NC-29 to NC-32b; C43); the provider must have been asked about this attempt's own transaction after the start deadline and after the attempt left `sent` (NC-17, NC-18, NC-33 to NC-36) |
 | Never infer no charge from `not_found` or a timeout | no lookup result frees anything; only the manager's evidence does, and `not_found` stays non-concluding (**D-071** point 4) |
-| No duplicate charging or payment recording | refused while the terminal could still start the charge (before the start deadline, NC-05); a later approval is never recorded in-app: it becomes `orphan_approved` (`order_freed`) for the operator's void or refund (NC-22) |
-| History and auditable resolution evidence | the state is unchanged, the anomaly code is kept, the free stamp and the evidence stay on the row, and one `card_attempt.order_freed` carries `anomaly_code` (NC-10, NC-11); the owner projection is unchanged (NC-13) |
-| Refuse contradictory evidence and unresolved uncertainty | a stored authorization number, voucher number or deposit id, the stored success return code 0, an approving or open provider class, and each of the six other anomaly codes are refused `charge_may_exist` (NC-21); the ledger guard refuses the same at the table (NC-25 to NC-28) |
+| No duplicate charging or payment recording | refused while the terminal could still start the charge (before the start deadline, NC-05); a later approval is never recorded in-app: it becomes `orphan_approved` (`order_freed`) for the operator's void or refund (NC-22), and the recording leg for it is rejected (NC-22b) |
+| History and auditable resolution evidence | the state is unchanged, the anomaly code and the marker are kept, the free stamp and the evidence stay on the row, and one `card_attempt.order_freed` carries `anomaly_code` (NC-10, NC-11); the owner projection is unchanged (NC-13) |
+| Refuse contradictory evidence and unresolved uncertainty | a stored authorization number, voucher number or deposit id, the stored success return code 0, an approving or open provider class, and each of the six other anomaly codes are refused `charge_may_exist` (NC-21), also when a later lookup has overwritten them (the marker: NC-37 to NC-41); the ledger guard refuses the same at the table (NC-25 to NC-28, NC-35, NC-39) |
 | Ordinary shift closure only after a safe resolution | the freed attempt no longer blocks the close (NC-12); a later anomaly blocks it again (NC-23) |
-| No direct table edits, no forced shift closure | the free runs only through the existing service-only RPC behind the Edge proof; a direct write of the free stamp under a broken predicate raises 42501 (NC-26), and a bare clearing of `charge_may_exist` is a silent no-op (NC-25) |
+| No direct table edits, no forced shift closure | the free runs only through the existing service-only RPC behind the Edge proof; a direct write of the free stamp under a broken predicate raises 42501 (NC-26), a bare clearing of `charge_may_exist` is a silent no-op (NC-25), and a direct write of a reference another attempt carries raises 23514 (NC-32) |
 
-### 7.3 Results (local, 2026-12-05)
+### 7.3 Decision 037 §3, condition by condition
+
+| Condition | How the corrected migration meets it |
+|---|---|
+| The reference lock and the duplicate check applied only to the no-charge path; the in-progress free could still write a reference without them. "Verify and close any cross-path reference-reuse race. Require a concurrent regression test." | Verified: against the first proposal, the in-progress free accepted a reference that the no-charge free had bound, and the guard accepted a direct write of it (RED, section 7.4: NC-24 and NC-29 to NC-32 fail). Closed: every LIVE free with a reference takes the lock `card-free-reference/v1:<organization>:<lower reference>` and refuses a reference that another attempt carries (NC-24, NC-29 to NC-31); the guard takes the same lock on every write of a reference and raises 23514 (NC-32, NC-32b). Concurrent regression test: C43 |
+| "Documented provider confirmation is transaction-specific and establishes that no charge exists and no commit remains pending." | The evidence is the provider's record for this card request, bound to this attempt by its reference (one reference, one attempt). The POS dialog asks for exactly that record ("show that it did not charge and that nothing is still pending"), and [RUNBOOKS](RUNBOOKS.md) §8 says the same. The server checks the source, the reference's form and uniqueness, and the reason; the content of the record stays the manager's accountable confirmation |
+| "The start deadline alone is not treated as proof that the provider cannot complete an earlier request." | The deadline is a precondition only. The no-charge free also needs a provider lookup recorded at or after both the start deadline and the row's leaving `sent`: a lookup before the deadline is refused `confirmation_required` (NC-34), and the guard refuses the same write (NC-35); after a later lookup the free passes (NC-36). A **D-073** reservation never stamps `last_lookup_at` |
+| "Prior contradictory provider evidence remains disqualifying." | The column `charge_evidence_at`, set by the guard at the first write that holds contradicting evidence and kept: rows whose current values look clean after a later lookup, but that once held a pending or duplicate class, an amount mismatch or the success return code, are refused `charge_may_exist` (NC-37, NC-38), and the guard refuses the same write (NC-39); the marker is set on exactly the expected rows (NC-40) and no writer can clear, move or set it (NC-41) |
+| "Later approval after a free continues through orphan recovery and never creates an automatic second payment." | Unchanged rules, now tested end to end: after a no-charge free, an exact approval classifies `orphan_approved` (reason `order_freed`) (NC-22), and the recording leg the POS would send for it is rejected: no payment row, the order unsettled, `recorded` false (NC-22b) |
+| "Keep the anomaly history and audit evidence intact." | The anomaly code and the marker stay; every refusal writes its denial evidence; the free adds `anomaly_code` to its audit detail (NC-05, NC-10, NC-11, NC-38) |
+| TEST unchanged | A TEST attempt is approved, and its binding drained and retired, before the LIVE fixture; it keeps the marker NULL (NC-00, NC-42) |
+
+### 7.4 Results (local, 2026-12-05)
 
 The SQL runs used the disposable local stack (197 migrations, no attempt rows). Each test file ran twice inside one
-transaction that it rolls back: once as it stands, once after the migration.
+transaction that it rolls back: with the T7 migration (base) and with the T7 migration and this one (cand). The
+harness is this record's per-file runner, not CI's.
 
 | Check | Result |
 |---|---|
-| The new pgTAP file, after the migration | 28 of 28 passed |
-| RED: the same file without the migration | 11 passed, 17 failed |
-| RED: the same file against the first draft (no success-return-code rule) | 26 passed, 2 failed (NC-21, NC-26) |
-| The nine existing card pgTAP files, without and with the migration | identical results, all passing: claim identity 397, field rules 343, lifecycle and retention 244, recording recovery 273, regression 177, schema and ACL 139, test isolation 140, 001E drop evidence 91, 001G filter coverage 29 |
-| The local stack after every run | 197 migrations before and after; 0 attempt rows |
-| Edge function suite (`node --test supabase/functions/pos-card-charge/test/*.test.mjs`) | 237 passed |
-| Cinematic migration pin (`node --test supabase/tests/support/cinematic_001b_migration_wrapper.test.mjs`) | before the pin: 20 of 38 failed (`Unexpected migration sequence after the #379 target`); after it: 38 passed |
-| RED (POS): the new free-order test file against the POS commit | 25 passed, 9 failed (exactly the D-074 tests) |
-| POS, from the repository root as CI runs it: `flutter pub get --offline --enforce-lockfile`, then `dart format --output=none --set-exit-if-changed` on the five changed Dart files | 0 changed |
-| `git diff --check` | clean |
-| `dart analyze .` (after `dart pub get` in `tools/print_bridge`, as CI's analyze job) | No issues found |
-| The eight focused card test files (`provider_card_*`, `card_charge_transport_composition_test.dart`) | 235 passed |
-| The whole POS suite (`flutter test apps/pos`) | 5,777 passed, 27 skipped |
-| Guardrails: `check_l10n.dart`, `check_no_hardcoded_strings.sh`, `check_no_float_money.sh`, `check_secrets.sh` | all OK |
+| The new pgTAP file, cand | 45 passed, 0 failed |
+| The new pgTAP file, base (no migration) | 11 passed, 23 failed, then errors |
+| RED: the new file against the first proposal (`02392ba1…`) | NC-24 and NC-29 to NC-32 fail, then NC-32b aborts the transaction (29 passed, 5 failed) |
+| RED: a scratch copy of the file without section 7 and without the NC-37 setup check, against the first proposal | NC-34, NC-35, NC-36, NC-38 and NC-39 fail, and NC-40 stops on the missing marker column (30 passed, 5 failed) |
+| All 338 pgTAP files (the `zz_` concurrency files excluded), base and cand | identical except: the new file (above); schema and ACL 138 passed and 1 failed (SA-026) in base, 139 passed in cand; claim identity 397 passed in both after the C2 reference fix (before it, 9 failed in cand: CI-374 to CI-377, CI-384, CI-385, CI-387 to CI-389). The 17 files of the next row stop with errors in both runs here (they need the pgTAP extension created first). Two storefront files stop with errors in both runs, identically (`storefront_seo_discovery_001`, 229 error lines; `storefront_rollout_001c_controlled_submit`, 50 passed and 24 error lines): they do not fit this harness |
+| The 17 files that need the pgTAP extension created first (kitchen dispatch, order edit, POS order detail and sync), base and cand | identical, 0 failed (25, 22, 55, 55, 62, 64, 79, 33, 64, 41, 38, 44, 42, 14, 14, 19 and 30 passed) |
+| The local stack after every run | 197 migrations before and after; 0 attempt rows; neither the T7 nor this migration's objects left behind |
+| Function bodies after the migration (the committed LF bytes, local replay) | `md5(prosrc)`: free order `2f78e112de43dc8a3683cbab390ebd82`, guard `34db3ab3829b7966399eff5454917b0b` (before: `e42dae439d20e6e6a6cefc6ba9ff5e3e`, `9b5eeead86b333830d3d1f86223103f9`); both SECURITY DEFINER with an empty `search_path`; owners and ACLs unchanged |
+| Concurrency (a scratch copy of the card runner on the disposable stack; the second source database a clone with T7 and this migration) | C43: passed, 70 assertions; every waiting leg waited on the advisory lock of the reference. The whole runner: 43 scenarios passed, 1,442 assertions |
+| Edge function suite (`node --test supabase/functions/pos-card-charge/test/*.test.mjs`) | 244 passed |
+| Cinematic migration pin (`node --test supabase/tests/support/cinematic_001b_migration_wrapper.test.mjs`) | 38 passed |
+| POS: `dart format --output=none --set-exit-if-changed` on the five changed Dart files | 0 changed (after one format of the test file) |
+| `flutter analyze` in `apps/pos` and in `packages/l10n` | No issues found (both) |
+| The seven `provider_card_*` test files | 225 passed |
+| The whole POS suite (`flutter test` in `apps/pos`) | 5,787 passed, 27 skipped, 0 failed |
+| `flutter test` in `packages/l10n` | 95 passed |
+| Guardrails: `check_l10n.dart`, `check_no_float_money.sh`, `check_secrets.sh`, `check_no_hardcoded_strings.sh`; `git diff --check` | all exit 0 |
 
-### 7.4 Not validated
+### 7.5 Not validated
 
-- The card concurrency runner (`supabase/tests/support/run_bizbot_zcredit_001d_concurrency.mjs`), which races
-  `free_order` against other writers. It accepts only one local stack that is not used by a standing rule, or CI. CI
-  runs it after the push.
 - A full `supabase db reset` replay with the migration in its place in the sequence. CI's database job does that.
-- How the provider's report or back office names one exact attempt (which reference the manager records). This is an
-  owner-procedure item.
+- How the provider's report or back office names one exact card request, and whether it states that no commit remains
+  pending. This is an owner-procedure item that depends on the provider's documented semantics.
 - No hosted call and no device run.
+- The changed Arabic and Hebrew texts have not been reviewed by a native speaker.
 
-### 7.5 Merge order and gates
+### 7.6 The hosted application (prepared; not approved)
 
-1. Review of this proposal by Codex and the command room ("specific review and approval").
-2. Owner approval to push this branch (it carries the POS commit as well) and open its pull request; then CI.
-3. The merge should not come before the approval of the hosted application. Once merged, the POS offers the free for
-   an `out_of_contract` anomaly; a server without the migration refuses it `charge_may_exist`. That refusal is a note
-   and changes nothing, so it is safe, but the action does not work until the migration is applied.
-4. A separate owner approval of the hosted migration application, with ledger checks before and after.
-5. Another branch that adds a migration first (for example the release branch's `20261126170723`) or another decision
-   entry (**D-073** on the timing branch) means a rebase here: the pin and the decision log keep both entries.
+0. **Preconditions.** T7's migration `20261205120000` is applied first, under its own approval (**D-073** point 4 as
+   amended). This branch's independent review and CI have passed.
+1. **PRE (read immediately before, direct reads).** The hosted ledger as last accepted, with `20261205120000` and
+   without `20261205130000`; the column `charge_evidence_at` absent; `md5(prosrc)` of `app.card_attempt_free_order`
+   `e42dae439d20e6e6a6cefc6ba9ff5e3e` and of `app.card_attempts_guard` `9b5eeead86b333830d3d1f86223103f9`, with
+   their owners and ACLs recorded; no LIVE attempt (`mode = 'live'`: 0 rows) and no attempt with a
+   `confirmation_reference`; payments disabled. Any difference stops the application with nothing sent.
+2. **The application.** Exactly this one migration, from its committed LF bytes (SHA-256
+   `3e80a7f933a713f92ad0f6b8f618f6dfecf919e4d8923f850f6e05b7f4ccc150`), nothing else.
+3. **POST.** One more ledger row, version `20261205130000`; the column present (`timestamp with time zone`, nullable,
+   no default) and NULL on every row; `md5(prosrc)` `2f78e112de43dc8a3683cbab390ebd82` (free order) and
+   `34db3ab3829b7966399eff5454917b0b` (guard), both SECURITY DEFINER with an empty `search_path`, owners and ACLs
+   equal to the PRE read; no other change to the card family. A difference stops every later step and is reported.
+4. **After it.** No function deployment is needed. The POS changes of this branch may then merge, under the owner's
+   approval. The migration is forward-only: a defect needs a new, reviewed migration.
+
+### 7.7 Merge order and gates
+
+1. Independent review (Codex) of the T3 change, and fixes of its concrete findings.
+2. Owner approval to push this branch and open its pull request; then every applicable CI check.
+3. The pull requests it builds on merge first (#414, #420, #421, #419); this branch then takes `main` in by a merge
+   commit (the cinematic pin list and the decision log keep every entry) and CI runs again.
+4. The hosted application of section 7.6, under its own exact owner approval, after T7's migration.
+5. Owner approval of the merge. The POS changes then reach the signed release build.

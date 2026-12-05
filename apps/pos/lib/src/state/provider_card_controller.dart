@@ -1325,8 +1325,9 @@ class ProviderCardController extends Notifier<ProviderCardState> {
   // ---- the manager's free (API §4.55.6) --------------------------------------
 
   /// Free the order of a LIVE `unknown` / `released` attempt (in progress, or
-  /// an `out_of_contract` anomaly under the proposed **D-074**) on the
-  /// manager's documented provider confirmation that no charge exists —
+  /// an `out_of_contract` anomaly under **D-074**, once its migration is
+  /// applied) on the manager's documented provider confirmation, for this card
+  /// request, that no charge exists and nothing is still pending —
   /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001. Explicit, one request
   /// per tap, never automatic, never retried:
   ///

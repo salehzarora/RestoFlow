@@ -1,18 +1,23 @@
--- BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 (DECISION D-074, PROPOSED; command-room decision
--- LIVE-ENGINEERING-EXECUTION-036 section 3): the no-charge free of an out_of_contract anomaly through
--- app.card_attempt_free_order, and the same predicate at the ledger guard. Rollback-only synthetic fixtures, real
--- SQL roles, a disposable local or CI database; the shared ZC001D fixture below is copied verbatim.
--- Proves: before its start deadline, without a lookup at or after the row left sent, without evidence, with a
--- reference another attempt carries (case-insensitive), with a stored authorization / voucher / deposit, with the
--- stored success return code 0, or with an approving or open provider class the free is refused (one
--- card_attempt.denied each, no row change), while a stored not-found code (-80) does not refuse it; a cashier is
--- refused role-first; every other anomaly code stays charge_may_exist; the no-charge free clears charge_may_exist in
--- the same write as the free stamp, keeps the anomaly code, writes one card_attempt.order_freed carrying
--- anomaly_code (the owner projection unchanged) and releases the claim and the close block; unknown and released,
--- a lookup-born anomaly included; a later exact approval is orphan_approved and never recorded; a later anomaly
--- re-blocks the close (the documented residual); the in-progress free is unchanged; and the ledger guard admits the
--- clearing only with the manager free stamp under the full predicate (a bare clearing stays a silent no-op; every
--- broken predicate raises 42501).
+-- BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 (DECISION D-074; command-room decisions
+-- LIVE-ENGINEERING-EXECUTION-036 section 3 and LIVE-PUBLICATION-AND-ATTEMPT-CAP-037 section 3): the no-charge free
+-- of an out_of_contract anomaly through app.card_attempt_free_order, the reference rule of every manager free, the
+-- charge_evidence_at marker, and the same predicates at the ledger guard. Rollback-only synthetic fixtures, real SQL
+-- roles, a disposable local or CI database; the shared ZC001D fixture below is copied verbatim.
+-- Proves: before its start deadline, without a lookup at or after both the row's leaving sent and the start
+-- deadline (a lookup before the deadline does not count), without evidence, with a reference another attempt
+-- carries (case-insensitive), with a stored authorization / voucher / deposit, with the stored success return code
+-- 0, with an approving or open provider class, or with such evidence stored earlier and overwritten since (the
+-- marker) the free is refused (one card_attempt.denied each, no row change), while a stored not-found code (-80)
+-- does not refuse it; a cashier is refused role-first; every other anomaly code stays charge_may_exist; the
+-- no-charge free clears charge_may_exist in the same write as the free stamp, keeps the anomaly code, writes one
+-- card_attempt.order_freed carrying anomaly_code (the owner projection unchanged) and releases the claim and the
+-- close block; unknown and released, a lookup-born anomaly included; a later exact approval is orphan_approved,
+-- never recorded and never a second payment; a later anomaly re-blocks the close (the documented residual); the
+-- in-progress free now also refuses a reference another attempt carries, in both directions across the two paths;
+-- the marker is set exactly on the LIVE attempts that ever held provider evidence of a charge, never on TEST, and no
+-- writer can clear or set it; and the ledger guard admits the clearing only with the manager free stamp under the
+-- full predicate (a bare clearing stays a silent no-op; every broken predicate raises 42501) and refuses a
+-- reference another attempt carries (23514).
 -- Terse error output: a statement error prints its message only, never a DETAIL line.
 \set VERBOSITY terse
 begin;
@@ -344,6 +349,52 @@ language sql stable as $$
                 pg_temp.nc_aid(p_label));
 $$;
 
+-- The start deadline moved to the current clock (owner-only, the guard trigger off for one UPDATE, as
+-- pg_temp.zc_age_attempt): a lookup recorded before this call then predates the deadline, and the deadline has
+-- passed for every later statement.
+create function pg_temp.nc_age_clock(p_label text) returns void language plpgsql as $$
+begin
+  alter table app.card_provider_attempts disable trigger card_attempts_guard;
+  update app.card_provider_attempts a set start_deadline_at = clock_timestamp() where a.id = pg_temp.nc_aid(p_label);
+  alter table app.card_provider_attempts enable trigger card_attempts_guard;
+end $$;
+-- A direct owner UPDATE that writes a full manager free stamp (charge_may_exist cleared) with the given reference.
+create function pg_temp.nc_stamp_ref_sql(p_label text, p_reference text) returns text language sql stable as $$
+  select format('update app.card_provider_attempts set order_freed_at = clock_timestamp(), '
+                || 'order_freed_reason = ''manager_confirmed'', confirmation_source = ''provider_report'', '
+                || 'confirmation_reference = %L, order_freed_note = ''ZC001F NC direct owner write'', '
+                || 'charge_may_exist = false where id = %L', p_reference, pg_temp.nc_aid(p_label));
+$$;
+-- app.sync_push as the POS (call under SET LOCAL ROLE authenticated); a raise is captured, never aborting the file.
+create function pg_temp.nc_push(p_label text, p_n integer, p_ops jsonb) returns void language plpgsql volatile as $$
+begin
+  insert into _zc_r (label, r) values (p_label, pg_temp.zc_push(p_n, p_ops));
+exception when others then
+  insert into _zc_r (label, r) values (p_label, jsonb_build_object('__error__', sqlstate, 'message', sqlerrm));
+end $$;
+
+-- =============================================================================
+-- 0a. TEST first (d2): one TEST attempt approved with the success code 0 and the approved class (its marker is
+--     read in section 10); the TEST binding then drains and retires (one enabled binding per organization).
+-- =============================================================================
+insert into _zc_r select 'pilot_test', pg_temp.zc_pilot('test');
+insert into _zc_r select 'bind_test', pg_temp.zc_bind(2, 'test');
+set local role service_role;
+insert into _zc_r select 'claim_nc-t1', pg_temp.zc_claim(8, pg_temp.zc_lop('nc-t1'), 'test', 1234);
+insert into _zc_r select 'fin_nc-t1', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-t1'), 'commit', 'approved',
+                                                        pg_temp.zc_approved_fields());
+reset role;
+insert into _zc_r select 'drain_test', app.set_payment_terminal(pg_temp.zc_id('device-2'), 'test', 'zc-term-test-2',
+  'zc-cred-test-2', 'draining', 'test_end', 'ZC001D synthetic binding', 'zc001d-op/ref-2', pg_temp.zc_owner());
+insert into _zc_r select 'retire_test', app.set_payment_terminal(pg_temp.zc_id('device-2'), 'test', 'zc-term-test-2',
+  'zc-cred-test-2', 'retired', 'test_end', 'ZC001D synthetic binding', 'zc001d-op/ref-2', pg_temp.zc_owner());
+select is(jsonb_build_array(pg_temp.nc_r('pilot_test') ->> 'mode', pg_temp.nc_r('bind_test') ->> 'new_lifecycle',
+                            pg_temp.nc_r('claim_nc-t1') ->> 'state', pg_temp.nc_r('fin_nc-t1') ->> 'state',
+                            pg_temp.nc_r('drain_test') ->> 'new_lifecycle',
+                            pg_temp.nc_r('retire_test') ->> 'new_lifecycle'),
+  '["test", "enabled", "sent", "approved", "draining", "retired"]'::jsonb,
+  'NC-00 setup: a TEST revision, the TEST binding of d2 and one TEST attempt approved; the binding then drains and retires');
+
 -- =============================================================================
 -- 0. LIVE setup: the operator revision ON (live), an enabled LIVE binding of d1, one order and one LIVE claim
 --    (staff 1, cashier, on d1) per label.
@@ -362,7 +413,10 @@ insert into _nc_labels values
   ('nc-c-approved'), ('nc-c-pending'), ('nc-c-duplicate'), ('nc-c-phone_authorization'),
   ('nc-a-amount_mismatch'), ('nc-a-currency_mismatch'), ('nc-a-preauthorization'), ('nc-a-partial_refund'),
   ('nc-a-refunded'), ('nc-a-voided'),
-  ('nc-g1'), ('nc-g5');
+  ('nc-g1'), ('nc-g5'),
+  -- decision 037 section 3: the cross-path reference (nc-x, nc-g6), the lookup after the deadline (nc-dl, nc-g7)
+  -- and evidence stored earlier and overwritten since (nc-st-pend, nc-st-anom, nc-st-rc0, nc-g8).
+  ('nc-x'), ('nc-g6'), ('nc-dl'), ('nc-g7'), ('nc-st-pend'), ('nc-st-anom'), ('nc-st-rc0'), ('nc-g8');
 grant select on _nc_labels to service_role;
 select count(pg_temp.zc_order(l, 1234)) from _nc_labels;
 set local role service_role;
@@ -373,7 +427,7 @@ reset role;
 select is((select count(*) from _zc_r z join _nc_labels n on z.label = 'claim_' || n.l
             where z.r ->> 'claim_created' = 'true' and z.r ->> 'state' = 'sent'),
   (select count(*) from _nc_labels),
-  'NC-02 setup: one LIVE claim (sent) per label (22)');
+  'NC-02 setup: one LIVE claim (sent) per label (30)');
 
 -- The provider facts of each attempt (adapter calls as service_role).
 set local role service_role;
@@ -381,7 +435,14 @@ set local role service_role;
 insert into _zc_r select 'fin_' || l, pg_temp.zc_finish(pg_temp.nc_r('claim_' || l), 'commit', 'anomaly',
                                                         '{"anomaly_code": "out_of_contract"}'::jsonb)
   from unnest(array['nc-oc', 'nc-c-approved', 'nc-c-pending', 'nc-c-duplicate',
-                    'nc-c-phone_authorization', 'nc-g1', 'nc-g5']) l;
+                    'nc-c-phone_authorization', 'nc-g1', 'nc-g5',
+                    'nc-x', 'nc-dl', 'nc-g7', 'nc-st-pend', 'nc-g8']) l;
+-- decision 037 section 3: evidence of a charge stored by the commit itself - another anomaly code, or the success
+-- code 0 beside the anomaly - which a later lookup overwrites (section 9).
+insert into _zc_r select 'fin_nc-st-anom', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-st-anom'), 'commit', 'anomaly',
+  '{"anomaly_code": "amount_mismatch"}'::jsonb);
+insert into _zc_r select 'fin_nc-st-rc0', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-st-rc0'), 'commit', 'anomaly',
+  '{"anomaly_code": "out_of_contract", "provider_return_code": 0}'::jsonb);
 -- The same anomaly beside a readable not-found return code (-80), and beside the success code 0.
 insert into _zc_r select 'fin_nc-oc2', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-oc2'), 'commit', 'anomaly',
   '{"anomaly_code": "out_of_contract", "provider_return_code": -80}'::jsonb);
@@ -415,6 +476,10 @@ insert into _zc_r select 'fin_nc-pre', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-
 insert into _zc_r select 'fin_nc-ip', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-ip'), 'commit', 'unknown');
 insert into _zc_r select 'look_nc-ip', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-ip'), 'lookup', 'not_found',
   '{}'::jsonb, 'operator');
+-- A second in-progress attempt (for the guard's reference rule, section 7).
+insert into _zc_r select 'fin_nc-g6', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-g6'), 'commit', 'unknown');
+insert into _zc_r select 'look_nc-g6', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-g6'), 'lookup', 'not_found',
+  '{}'::jsonb, 'operator');
 reset role;
 select is(
   (select jsonb_object_agg(n.l, jsonb_build_array(a.state, a.charge_may_exist, a.provider_anomaly_code,
@@ -435,7 +500,12 @@ select is(
     "nc-a-preauthorization": ["unknown", true, "preauthorization", false],
     "nc-a-partial_refund": ["unknown", true, "partial_refund", false],
     "nc-a-refunded": ["unknown", true, "refunded", false], "nc-a-voided": ["unknown", true, "voided", false],
-    "nc-g1": ["unknown", true, "out_of_contract", false], "nc-g5": ["unknown", true, "out_of_contract", false]}'::jsonb,
+    "nc-g1": ["unknown", true, "out_of_contract", false], "nc-g5": ["unknown", true, "out_of_contract", false],
+    "nc-x": ["unknown", true, "out_of_contract", false], "nc-g6": ["unknown", false, null, true],
+    "nc-dl": ["unknown", true, "out_of_contract", false], "nc-g7": ["unknown", true, "out_of_contract", false],
+    "nc-st-pend": ["unknown", true, "out_of_contract", false],
+    "nc-st-anom": ["unknown", true, "amount_mismatch", false],
+    "nc-st-rc0": ["unknown", true, "out_of_contract", false], "nc-g8": ["unknown", true, "out_of_contract", false]}'::jsonb,
   'NC-03 setup: the provider facts - (state, charge_may_exist, anomaly code, looked up) of every attempt');
 select is(
   (select jsonb_build_array(a.approval_number, b.voucher_number, c.deposit_id, d.provider_return_code,
@@ -455,7 +525,7 @@ insert into _zc_r select 'oc_early', pg_temp.nc_fo('nc-oc');
 reset role;
 select is(pg_temp.nc_r('oc_early'), pg_temp.nc_refused('charge_may_exist', 'nc-oc', 'unknown'),
   'NC-05 inside the start window the no-charge free is refused charge_may_exist (the terminal may still start a charge): one card_attempt.denied, no private event, no row changed');
-select pg_temp.zc_age_attempt(pg_temp.nc_aid(l)) from _nc_labels where l not in ('nc-g5', 'nc-ip');
+select pg_temp.zc_age_attempt(pg_temp.nc_aid(l)) from _nc_labels where l not in ('nc-g5', 'nc-ip', 'nc-dl', 'nc-g7');
 set local role service_role;
 insert into _zc_r select 'oc_nolookup', pg_temp.nc_fo('nc-oc');
 reset role;
@@ -466,7 +536,7 @@ insert into _zc_r select 'look_' || l, pg_temp.zc_finish(pg_temp.nc_r('claim_' |
                                                          '{}'::jsonb, 'operator')
   from unnest(array['nc-oc', 'nc-oc2', 'nc-appr', 'nc-vouch', 'nc-dep', 'nc-rc0', 'nc-a-amount_mismatch',
                     'nc-a-currency_mismatch', 'nc-a-preauthorization', 'nc-a-partial_refund', 'nc-a-refunded',
-                    'nc-a-voided', 'nc-g1', 'nc-g5']) l;
+                    'nc-a-voided', 'nc-g1', 'nc-g5', 'nc-x']) l;
 insert into _zc_r select 'look_' || l, pg_temp.zc_finish(pg_temp.nc_r('claim_' || l), 'lookup', 'not_found',
                                                          jsonb_build_object('provider_return_class', substr(l, 6)),
                                                          'operator')
@@ -588,8 +658,8 @@ select is(
   'NC-21 refused charge_may_exist (one card_attempt.denied each, no row changed), the start window over and each looked up: a stored authorization number, voucher number or deposit id; the stored success return code 0; an approved, pending, duplicate or phone_authorization class; and each of the six other anomaly codes');
 
 -- =============================================================================
--- 5. After the free: a later exact approval, a later anomaly (the documented residual), the unchanged
---    in-progress free.
+-- 5. After the free: a later exact approval (never a second payment) and a later anomaly (the documented
+--    residual).
 -- =============================================================================
 set local role service_role;
 insert into _zc_r select 'oc_late_approval', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-oc'), 'lookup', 'approved',
@@ -597,7 +667,6 @@ insert into _zc_r select 'oc_late_approval', pg_temp.zc_finish(pg_temp.nc_r('cla
 insert into _zc_r select 'look_late_anomaly', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-look'), 'lookup', 'anomaly',
   '{"anomaly_code": "out_of_contract"}'::jsonb, 'operator');
 insert into _zc_r select 'look_free_again', pg_temp.nc_fo('nc-look', 'NC-BO/REF-6');
-insert into _zc_r select 'ip_free', pg_temp.nc_fo('nc-ip', 'NC-BO/REF-1');
 reset role;
 select is(
   (select jsonb_build_object('state', a.state, 'classification', d ->> 'classification', 'reason', d ->> 'reason',
@@ -607,6 +676,22 @@ select is(
   '{"state": "approved", "classification": "orphan_approved", "reason": "order_freed", "recorded": false,
     "blocks_close": true}'::jsonb,
   'NC-22 a later exact approval of a no-charge-freed attempt is orphan_approved (order_freed), never recorded, and blocks its shift close until the operator resolves it');
+set local role authenticated;
+select pg_temp.nc_push('oc_late_leg', 1, jsonb_build_array(
+  pg_temp.zc_pay_op(pg_temp.zc_lop('nc-oc'), pg_temp.zc_id('order-nc-oc'))));
+reset role;
+select is(
+  jsonb_build_object(
+    'leg_status', coalesce(pg_temp.nc_r('oc_late_leg') -> 'results' -> 0 ->> 'status', 'raised'),
+    'payments', (select count(*) from public.payments p
+                  where p.organization_id = pg_temp.zc_org() and p.order_id = pg_temp.zc_id('order-nc-oc')),
+    'settled', app.order_is_fully_settled(pg_temp.zc_org(), pg_temp.zc_id('order-nc-oc')),
+    'classification', app.card_attempt_derive(pg_temp.nc_row('nc-oc')) ->> 'classification',
+    'reason', app.card_attempt_derive(pg_temp.nc_row('nc-oc')) ->> 'reason',
+    'recorded', app.card_attempt_derive(pg_temp.nc_row('nc-oc')) -> 'recorded'),
+  '{"leg_status": "rejected", "payments": 0, "settled": false, "classification": "orphan_approved",
+    "reason": "order_freed", "recorded": false}'::jsonb,
+  'NC-22b decision 037 section 3: that later approval never becomes a second payment - even the canonical recording leg the POS would send for it is rejected, no payment row exists for the order, the order stays unsettled, and the attempt stays an order_freed orphan for the operator');
 select is(
   (select jsonb_build_object('charge_may_exist', a.charge_may_exist, 'classification', d ->> 'classification',
                              'blocks_close', d -> 'blocks_close',
@@ -616,9 +701,6 @@ select is(
   '{"charge_may_exist": true, "classification": "provider_anomaly", "blocks_close": true,
     "free_again": {"audit": [], "events": 0, "attempts_changed": 0}}'::jsonb,
   'NC-23 (the documented residual) a later anomaly on a freed attempt sets charge_may_exist again and blocks the close; another free writes nothing (the operator resolution or a later exact result settles it)');
-select is(pg_temp.nc_r('ip_free'),
-  pg_temp.nc_freed('nc-ip', 'unknown', '{"attempt_state": "unknown", "confirmation_source": "provider_back_office"}'::jsonb),
-  'NC-24 the in-progress free (no anomaly) is unchanged: inside its start window, with a reference another attempt carries, it is freed, and its audit row carries no anomaly_code');
 
 -- =============================================================================
 -- 6. The ledger guard under direct owner UPDATEs.
@@ -662,6 +744,160 @@ select is(
   '{"rows_changed": 1, "charge_may_exist": false, "anomaly": "out_of_contract", "reason": "manager_confirmed",
     "classification": "freed"}'::jsonb,
   'NC-28 the guard admits exactly the full predicate: the same stamp with charge_may_exist cleared and the anomaly code unchanged writes one row');
+
+-- =============================================================================
+-- 7. Decision 037 section 3: one provider confirmation binds one attempt on EVERY manager free, across both paths
+--    (the concurrent race of the two paths is the concurrency runner's C43).
+-- =============================================================================
+set local role service_role;
+insert into _zc_r select 'ip_dup', pg_temp.nc_fo('nc-ip', 'NC-BO/REF-1');
+insert into _zc_r select 'ip_free', pg_temp.nc_fo('nc-ip', 'NC-IP/REF-1');
+insert into _zc_r select 'x_dup', pg_temp.nc_fo('nc-x', 'nc-ip/ref-1');
+insert into _zc_r select 'x_free', pg_temp.nc_fo('nc-x', 'NC-BO/REF-X');
+reset role;
+select is(pg_temp.nc_r('ip_dup'), pg_temp.nc_refused('confirmation_required', 'nc-ip', 'unknown'),
+  'NC-24 the in-progress free (no anomaly) with a reference another attempt carries (NC-BO/REF-1 of the no-charge free of nc-oc) is refused confirmation_required: one card_attempt.denied, no row changed');
+select is(pg_temp.nc_r('ip_free'),
+  pg_temp.nc_freed('nc-ip', 'unknown', '{"attempt_state": "unknown", "confirmation_source": "provider_back_office"}'::jsonb),
+  'NC-29 the in-progress free with its own reference is freed inside its start window (no start-window rule on that path), and its audit row carries no anomaly_code');
+select is(pg_temp.nc_r('x_dup'), pg_temp.nc_refused('confirmation_required', 'nc-x', 'unknown'),
+  'NC-30 the other direction: a no-charge free with the in-progress free''s reference (nc-ip/ref-1 against NC-IP/REF-1, case-insensitive) is refused confirmation_required');
+select is(pg_temp.nc_r('x_free'), pg_temp.nc_freed('nc-x', 'unknown', pg_temp.nc_oc_detail('unknown')),
+  'NC-31 the same no-charge free with its own reference is freed');
+insert into _zc_r select 'g6_before', to_jsonb(pg_temp.nc_row('nc-g6'));
+insert into _zc_r select 'g6_taken', to_jsonb(pg_temp.nc_state(pg_temp.nc_stamp_ref_sql('nc-g6', 'NC-BO/REF-1')));
+insert into _zc_r select 'g6_taken_case', to_jsonb(pg_temp.nc_state(pg_temp.nc_stamp_ref_sql('nc-g6', 'nc-ip/REF-1')));
+select is(
+  jsonb_build_object('taken', pg_temp.nc_r('g6_taken'), 'taken_other_case', pg_temp.nc_r('g6_taken_case'),
+                     'row_identical', to_jsonb(pg_temp.nc_row('nc-g6')) = pg_temp.nc_r('g6_before')),
+  jsonb_build_object(
+    'taken', '23514 card_provider_attempts: a provider confirmation reference binds one attempt',
+    'taken_other_case', '23514 card_provider_attempts: a provider confirmation reference binds one attempt',
+    'row_identical', true),
+  'NC-32 the ledger guard is the final boundary of the reference rule: a direct owner free stamp with a reference another attempt carries (NC-BO/REF-1 of nc-oc; nc-ip/REF-1 against NC-IP/REF-1, case-insensitive) raises 23514 and changes nothing');
+select is(pg_temp.nc_rows(pg_temp.nc_stamp_ref_sql('nc-g6', 'NC-G6/REF-1')), 1::bigint,
+  'NC-32b ... and with its own reference the same direct stamp writes one row');
+
+-- =============================================================================
+-- 8. Decision 037 section 3: the start deadline alone is no proof - the lookup must be recorded at or after it.
+-- =============================================================================
+set local role service_role;
+insert into _zc_r select 'dl_look1', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-dl'), 'lookup', 'not_found',
+                                                       '{}'::jsonb, 'operator');
+insert into _zc_r select 'g7_look1', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-g7'), 'lookup', 'not_found',
+                                                       '{}'::jsonb, 'operator');
+reset role;
+select pg_temp.nc_age_clock('nc-dl');
+select pg_temp.nc_age_clock('nc-g7');
+select is(
+  (select jsonb_agg(jsonb_build_array(a.last_lookup_at > coalesce(a.finished_at, a.started_at),
+                                      a.last_lookup_at < a.start_deadline_at,
+                                      a.start_deadline_at <= clock_timestamp()) order by a.local_operation_id)
+     from app.card_provider_attempts a where a.id in (pg_temp.nc_aid('nc-dl'), pg_temp.nc_aid('nc-g7'))),
+  '[[true, true, true], [true, true, true]]'::jsonb,
+  'NC-33 setup: nc-dl and nc-g7 were looked up after leaving sent but before their start deadline, which has passed since');
+set local role service_role;
+insert into _zc_r select 'dl_early', pg_temp.nc_fo('nc-dl', 'NC-BO/REF-DL');
+reset role;
+select is(pg_temp.nc_r('dl_early'), pg_temp.nc_refused('confirmation_required', 'nc-dl', 'unknown'),
+  'NC-34 the start deadline has passed, but the only lookup predates it: the no-charge free is refused confirmation_required');
+insert into _zc_r select 'g7_before', to_jsonb(pg_temp.nc_row('nc-g7'));
+select is(
+  jsonb_build_object('stamp', pg_temp.nc_state(pg_temp.nc_stamp_sql('nc-g7', false)),
+                     'row_identical', to_jsonb(pg_temp.nc_row('nc-g7')) = pg_temp.nc_r('g7_before')),
+  '{"stamp": "42501 card_provider_attempts: the manager free predicate does not hold", "row_identical": true}'::jsonb,
+  'NC-35 the guard: the manager free stamp on a row whose only lookup predates its start deadline raises 42501 and changes nothing');
+set local role service_role;
+insert into _zc_r select 'dl_look2', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-dl'), 'lookup', 'not_found',
+                                                       '{}'::jsonb, 'operator');
+insert into _zc_r select 'dl_free', pg_temp.nc_fo('nc-dl', 'NC-BO/REF-DL');
+reset role;
+select is(pg_temp.nc_r('dl_free'), pg_temp.nc_freed('nc-dl', 'unknown', pg_temp.nc_oc_detail('unknown')),
+  'NC-36 after a lookup recorded at or after the start deadline the same free passes');
+
+-- =============================================================================
+-- 9. Decision 037 section 3: prior contradicting provider evidence stays disqualifying (charge_evidence_at).
+-- =============================================================================
+set local role service_role;
+-- An open class, then a lookup that overwrites it with not_found.
+insert into _zc_r select 'stp_look1', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-st-pend'), 'lookup', 'not_found',
+  '{"provider_return_class": "pending"}'::jsonb, 'operator');
+insert into _zc_r select 'stp_look2', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-st-pend'), 'lookup', 'not_found',
+  '{"provider_return_class": "not_found"}'::jsonb, 'operator');
+-- An amount mismatch (a transaction), then a lookup whose unreadable reply overwrites the code with out_of_contract.
+insert into _zc_r select 'sta_look', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-st-anom'), 'lookup', 'anomaly',
+  '{"anomaly_code": "out_of_contract"}'::jsonb, 'operator');
+-- The success code 0, then a lookup that overwrites it with the not-found code -80.
+insert into _zc_r select 'str_look', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-st-rc0'), 'lookup', 'anomaly',
+  '{"anomaly_code": "out_of_contract", "provider_return_code": -80}'::jsonb, 'operator');
+-- The guard row: a duplicate class, then not_found.
+insert into _zc_r select 'g8_look1', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-g8'), 'lookup', 'not_found',
+  '{"provider_return_class": "duplicate"}'::jsonb, 'operator');
+insert into _zc_r select 'g8_look2', pg_temp.zc_finish(pg_temp.nc_r('claim_nc-g8'), 'lookup', 'not_found',
+  '{"provider_return_class": "not_found"}'::jsonb, 'operator');
+reset role;
+select is(
+  (select jsonb_object_agg(n.l, jsonb_build_array(a.provider_anomaly_code, a.provider_return_class,
+                                                  a.provider_return_code, a.approval_number, a.voucher_number,
+                                                  a.deposit_id, a.start_deadline_at <= clock_timestamp(),
+                                                  a.last_lookup_at >= greatest(coalesce(a.finished_at, a.started_at),
+                                                                               a.start_deadline_at),
+                                                  a.charge_evidence_at is not null))
+     from unnest(array['nc-st-pend', 'nc-st-anom', 'nc-st-rc0', 'nc-g8']) n(l)
+     join app.card_provider_attempts a on a.id = pg_temp.nc_aid(n.l)),
+  '{"nc-st-pend": ["out_of_contract", "not_found", null, null, null, null, true, true, true],
+    "nc-st-anom": ["out_of_contract", null, null, null, null, null, true, true, true],
+    "nc-st-rc0": ["out_of_contract", null, -80, null, null, null, true, true, true],
+    "nc-g8": ["out_of_contract", "not_found", null, null, null, null, true, true, true]}'::jsonb,
+  'NC-37 setup: today each of the four rows looks like a clean out_of_contract anomaly past its deadline and looked up after it - only the marker remembers the pending class, the amount mismatch, the success code 0 and the duplicate class stored before');
+set local role service_role;
+insert into _zc_r select 'st_' || l, pg_temp.nc_fo(l, 'NC-BO/ST-' || l)
+  from unnest(array['nc-st-pend', 'nc-st-anom', 'nc-st-rc0']) l;
+reset role;
+select is(
+  (select coalesce(string_agg(n.l, ', ' order by n.l), '')
+     from unnest(array['nc-st-pend', 'nc-st-anom', 'nc-st-rc0']) n(l)
+    where pg_temp.nc_r('st_' || n.l) is distinct from pg_temp.nc_refused('charge_may_exist', n.l, 'unknown')),
+  '',
+  'NC-38 prior contradicting evidence stays disqualifying: each of the three is refused charge_may_exist (one card_attempt.denied each, no row changed)');
+insert into _zc_r select 'g8_before', to_jsonb(pg_temp.nc_row('nc-g8'));
+select is(
+  jsonb_build_object('stamp', pg_temp.nc_state(pg_temp.nc_stamp_sql('nc-g8', false)),
+                     'row_identical', to_jsonb(pg_temp.nc_row('nc-g8')) = pg_temp.nc_r('g8_before')),
+  '{"stamp": "42501 card_provider_attempts: the manager free predicate does not hold", "row_identical": true}'::jsonb,
+  'NC-39 the guard: the manager free stamp on a row whose marker is set raises 42501 and changes nothing');
+select is(
+  (select string_agg(n.l, ', ' order by n.l collate "C")
+     from _nc_labels n join app.card_provider_attempts a on a.id = pg_temp.nc_aid(n.l)
+    where a.charge_evidence_at is not null),
+  'nc-a-amount_mismatch, nc-a-currency_mismatch, nc-a-partial_refund, nc-a-preauthorization, nc-a-refunded, '
+  || 'nc-a-voided, nc-appr, nc-c-approved, nc-c-duplicate, nc-c-pending, nc-c-phone_authorization, nc-dep, nc-g8, '
+  || 'nc-oc, nc-rc0, nc-st-anom, nc-st-pend, nc-st-rc0, nc-vouch',
+  'NC-40 the marker is set on exactly the attempts that ever held provider evidence of a charge: an authorization, voucher or deposit, the success code 0, an approving or open class, another anomaly code - and nc-oc since its later exact approval');
+insert into _zc_r select 'stp_marker', to_jsonb((pg_temp.nc_row('nc-st-pend')).charge_evidence_at);
+select is(
+  jsonb_build_object(
+    'clear_rows', pg_temp.nc_rows(format('update app.card_provider_attempts set charge_evidence_at = null where id = %L',
+                                         pg_temp.nc_aid('nc-st-pend'))),
+    'kept', to_jsonb((pg_temp.nc_row('nc-st-pend')).charge_evidence_at) = pg_temp.nc_r('stp_marker'),
+    'move_rows', pg_temp.nc_rows(format('update app.card_provider_attempts set charge_evidence_at = clock_timestamp() '
+                                        || '- interval ''1 day'' where id = %L', pg_temp.nc_aid('nc-st-pend'))),
+    'still_kept', to_jsonb((pg_temp.nc_row('nc-st-pend')).charge_evidence_at) = pg_temp.nc_r('stp_marker'),
+    'set_rows', pg_temp.nc_rows(format('update app.card_provider_attempts set charge_evidence_at = clock_timestamp() '
+                                       || 'where id = %L', pg_temp.nc_aid('nc-dl'))),
+    'still_null', (pg_temp.nc_row('nc-dl')).charge_evidence_at is null),
+  '{"clear_rows": 1, "kept": true, "move_rows": 1, "still_kept": true, "set_rows": 1, "still_null": true}'::jsonb,
+  'NC-41 no writer can clear, move or set the marker: the guard keeps the stored value on a direct owner UPDATE that clears or moves it, and keeps it NULL on one that sets it on a row without evidence');
+
+-- =============================================================================
+-- 10. TEST attempts never carry the marker (the TEST attempt of section 0a).
+-- =============================================================================
+select is(
+  (select jsonb_build_array(a.mode, a.state, a.provider_return_code, a.provider_return_class,
+                            a.charge_evidence_at is null)
+     from app.card_provider_attempts a where a.id = pg_temp.nc_aid('nc-t1')),
+  '["test", "approved", 0, "approved", true]'::jsonb,
+  'NC-42 the TEST attempt approved with the success code 0 and the approved class keeps the marker NULL (the marker is LIVE only; TEST unchanged)');
 
 select * from finish();
 rollback;

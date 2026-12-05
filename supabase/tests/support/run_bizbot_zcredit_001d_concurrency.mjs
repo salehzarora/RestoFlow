@@ -30,7 +30,10 @@
 // support push while another session holds the terminal lock (no wait); and (C42, D-073 point 5) the lookup
 // reservation of the status action under the attempt row lock: two automatic polls at 89 (one granted, the waiting
 // one refused poll_limit), two operator checks (the waiting one inside the cadence) and a rolled-back reservation
-// (it consumes nothing).
+// (it consumes nothing); and (C43, D-074, decision 037 section 3) one provider confirmation reference across both
+// manager-free paths: two frees proven on different tills serialize on the reference advisory lock in both
+// directions (the waiting one refused), a rolled-back free consumes nothing, two in-progress frees, and the ledger
+// guard's backstop against a direct owner free stamp.
 // Disposable LOCAL clone only: the migrated schema of the named container's `postgres` database is dumped
 // (schema only, never a row) into a fresh zc001d_race_<creation epoch seconds>_<12 hex> database of the same
 // container (dump /tmp/zc001d-race-<epoch>-<hex>.dump); the synthetic fixture and every write below go to that
@@ -4094,6 +4097,155 @@ async function c42LookupReservation(sc) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// C43 (D-074; decision 037 section 3, BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001): one provider confirmation
+//      reference binds one attempt across both manager-free paths. Managers resolve attempts branch-wide, so two
+//      frees proven on different tills (manager 2 on d1, manager 3 on d2) share no device, orders or attempt row;
+//      the advisory lock card-free-reference/v1:<organization>:<lower reference> is their only serialization.
+//      (a) The in-progress free (no anomaly) of X holds ZC-C43/REF-A uncommitted; the no-charge free of Y with the
+//      same reference in another case waits on exactly that lock and, once A commits, is refused
+//      confirmation_required (one card_attempt.denied, Y not freed). (b) The reverse direction: the no-charge free
+//      first, the in-progress free refused. (c) A rolled-back free consumes nothing: the waiting free then passes
+//      with that reference. (d) Two in-progress frees: the second waits and is refused. (e) The ledger guard is the
+//      final boundary: a direct owner free stamp of another attempt with the held reference waits on the same lock
+//      and raises 23514 once the free commits, changing nothing. Every reference ends on exactly one attempt.
+// ---------------------------------------------------------------------------------------------------------
+const freeVia = (n, d, label, reference) => `public.card_attempt_free_order(${id(`pin-${n}`)}, ${dev(d)},
+  ${lit(`zc-token-${d}`)}, ${lop(label)}, 'ZC001D synthetic free', 'provider_report', ${lit(reference)}, ${F}.zc_caller())`;
+const freeReferenceKeySql = (reference) =>
+  `hashtextextended('card-free-reference/v1:' || ${ORG}::text || ':' || lower(${lit(reference)}), 0)::text`;
+// Runs a statement as the session's own role inside a PL/pgSQL block and answers 'no error' or
+// 'SQLSTATE:<code>:<message>' (its subtransaction rolled back; psql's ON_ERROR_STOP never ends the session).
+const ownerCaught = (sql) => `do $zc$ begin execute ${lit(sql)}; perform set_config('zc001d.caught', 'no error', false);
+exception when others then perform set_config('zc001d.caught', 'SQLSTATE:' || sqlstate || ':' || sqlerrm, false); end $zc$;
+select current_setting('zc001d.caught');`;
+async function c43FreeReferenceRace(sc) {
+  const tags = ['a-x', 'a-y', 'b-y', 'b-x', 'c-x', 'c-y', 'd-x1', 'd-x2', 'e-x1', 'e-x2'];
+  const orderOf = (tag) => `c43${tag.replace('-', '')}`;
+  await makeOrders(...tags.map(orderOf));
+  const claims = {};
+  for (const tag of tags) {
+    const label = `c43-${tag}`;
+    const claimed = await ops.json(svc(claimLive(1, label, orderOf(tag))));
+    sc.eq(pick(claimed, ['ok', 'claim_created', 'state']), { ok: true, claim_created: true, state: 'sent' },
+      `setup ${label}: a committed LIVE claim (sent)`);
+    if (tag.includes('-y')) {
+      // The no-charge candidate: the commit reply could not be read, the start deadline passed, then one lookup.
+      sc.eq((await ops.json(svc(finish(claimed, 'commit', 'anomaly', { anomaly_code: 'out_of_contract' })))).state,
+        'unknown', `setup ${label}: the commit reply could not be read (out_of_contract)`);
+      await ops.query(`select ${F}.zc_age_attempt(${lit(claimed.attempt_row_id)}::uuid);`);
+    } else {
+      sc.eq((await ops.json(svc(finish(claimed, 'commit', 'unknown')))).state, 'unknown',
+        `setup ${label}: commit reply unknown`);
+    }
+    sc.eq((await ops.json(svc(finish(claimed, 'lookup', 'not_found', {}, 'operator')))).state, 'unknown',
+      `setup ${label}: one provider lookup`);
+    claims[tag] = claimed;
+  }
+  const facts = async (tag) => {
+    const a = await attempt(1, `c43-${tag}`);
+    return { state: a.state, charge_may_exist: a.charge_may_exist, anomaly: a.provider_anomaly_code,
+      marker: a.charge_evidence_at, freed: a.order_freed_at !== null, reference: a.confirmation_reference };
+  };
+  const open = (noCharge) => ({ state: 'unknown', charge_may_exist: noCharge, anomaly: noCharge ? 'out_of_contract' : null,
+    marker: null, freed: false, reference: null });
+  for (const tag of tags) {
+    sc.eq(await facts(tag), open(tag.includes('-y')),
+      `setup c43-${tag}: ${tag.includes('-y') ? 'a no-charge candidate' : 'in progress (no anomaly)'}, not freed, no marker`);
+  }
+  const k = await keyValues(Object.fromEntries(['a', 'b', 'c', 'd', 'e']
+    .map((x) => [x, freeReferenceKeySql(`ZC-C43/REF-${x.toUpperCase()}`)])));
+  const audits = () => keyValues({
+    freed: `(select count(*) from public.audit_events e where e.organization_id = ${ORG} and e.action = 'card_attempt.order_freed')`,
+    denied: `(select count(*) from public.audit_events e where e.organization_id = ${ORG} and e.action = 'card_attempt.denied')` });
+  const delta = (after, before) => ({ freed: after.freed - before.freed, denied: after.denied - before.denied });
+  const freed = { ok: true, state: 'unknown', classification: 'freed' };
+  const refused = (tag) => ({ ok: false, error: 'precondition_failed', detail: 'confirmation_required',
+    attempt_id: nodeLop(`c43-${tag}`), attempt_state: 'unknown', server_ts: 'string' });
+  const A = await sc.open('a');
+  const B = await sc.open('b');
+  // One leg: A's free admitted and uncommitted, B's free of another attempt with the same reference proven waiting on
+  // that reference lock, then A ends (commit / rollback) and B commits.
+  const leg = async (name, first, second, key, end) => {
+    const before = await audits();
+    sc.eq(pick(await A.json(svcTx(freeVia(2, 1, `c43-${first.tag}`, first.reference))), Object.keys(freed)), freed,
+      `(${name}) A: the ${first.path} free of c43-${first.tag} (manager 2 on d1) with ${first.reference} is admitted (uncommitted)`);
+    sc.eq(lockSet(await advisoryLocks(A)), [`${key}/ExclusiveLock/granted`],
+      `(${name}) A holds exactly one advisory lock: the reference lock of ${first.reference}`);
+    const pending = B.json(svcTx(freeVia(3, 2, `c43-${second.tag}`, second.reference)));
+    sc.detail[`${name}_${second.path.replace('-', '_')}_free_waits_on_the_reference_lock`] =
+      await provenWait(B, pending, A, ['advisory']);
+    sc.eq(lockSet(await advisoryLocks(B)), [`${key}/ExclusiveLock/waiting`],
+      `(${name}) B (manager 3 on d2) waits on exactly that key: ${second.reference} is the same reference, case-insensitively`);
+    await A.query(`${end};`);
+    const answer = await pending;
+    await B.query('commit;');
+    return { answer, delta: delta(await audits(), before) };
+  };
+  // (a) the in-progress free first, the no-charge free refused.
+  const a = await leg('a', { tag: 'a-x', path: 'in-progress', reference: 'ZC-C43/REF-A' },
+    { tag: 'a-y', path: 'no-charge', reference: 'zc-c43/ref-a' }, k.a, 'commit');
+  sc.eq(tsShape(a.answer), refused('a-y'),
+    '(a) B: once A committed, the no-charge free of c43-a-y is refused confirmation_required');
+  sc.eq([a.delta, await facts('a-x'), await facts('a-y')],
+    [{ freed: 1, denied: 1 }, { ...open(false), freed: true, reference: 'ZC-C43/REF-A' }, open(true)],
+    '(a) one card_attempt.order_freed (A) and one card_attempt.denied (B); X freed with the reference, Y not freed (charge_may_exist kept)');
+  // (b) the no-charge free first, the in-progress free refused.
+  const b = await leg('b', { tag: 'b-y', path: 'no-charge', reference: 'ZC-C43/REF-B' },
+    { tag: 'b-x', path: 'in-progress', reference: 'zc-c43/ref-b' }, k.b, 'commit');
+  sc.eq(tsShape(b.answer), refused('b-x'),
+    '(b) B: once A committed, the in-progress free of c43-b-x is refused confirmation_required');
+  sc.eq([b.delta, await facts('b-y'), await facts('b-x')],
+    [{ freed: 1, denied: 1 }, { ...open(true), charge_may_exist: false, freed: true, reference: 'ZC-C43/REF-B' }, open(false)],
+    '(b) one card_attempt.order_freed (A) and one card_attempt.denied (B); Y freed with the reference (charge_may_exist cleared), X not freed');
+  // (c) a rolled-back free consumes nothing.
+  const c = await leg('c', { tag: 'c-x', path: 'in-progress', reference: 'ZC-C43/REF-C' },
+    { tag: 'c-y', path: 'no-charge', reference: 'zc-c43/ref-c' }, k.c, 'rollback');
+  sc.eq(pick(c.answer, Object.keys(freed)), freed,
+    '(c) B: once A rolled back, the waiting no-charge free of c43-c-y passes with that reference');
+  sc.eq([c.delta, await facts('c-x'), await facts('c-y')],
+    [{ freed: 1, denied: 0 }, open(false), { ...open(true), charge_may_exist: false, freed: true, reference: 'zc-c43/ref-c' }],
+    '(c) one card_attempt.order_freed (B); the rolled-back free left nothing');
+  // (d) two in-progress frees.
+  const d = await leg('d', { tag: 'd-x1', path: 'in-progress', reference: 'ZC-C43/REF-D' },
+    { tag: 'd-x2', path: 'in-progress', reference: 'ZC-C43/REF-D' }, k.d, 'commit');
+  sc.eq(tsShape(d.answer), refused('d-x2'),
+    '(d) B: once A committed, the second in-progress free with the same reference is refused confirmation_required');
+  sc.eq([d.delta, await facts('d-x1'), await facts('d-x2')],
+    [{ freed: 1, denied: 1 }, { ...open(false), freed: true, reference: 'ZC-C43/REF-D' }, open(false)],
+    '(d) one card_attempt.order_freed (A) and one card_attempt.denied (B); only the first attempt freed');
+  // (e) the ledger guard against a direct owner free stamp of another attempt.
+  const beforeE = await audits();
+  sc.eq(pick(await A.json(svcTx(freeVia(2, 1, 'c43-e-x1', 'ZC-C43/REF-E'))), Object.keys(freed)), freed,
+    '(e) A: the in-progress free of c43-e-x1 with ZC-C43/REF-E is admitted (uncommitted)');
+  const digest = await attemptDigest('c43-e-x2');
+  const stamp = `update app.card_provider_attempts set order_freed_at = clock_timestamp(),
+    order_freed_reason = 'manager_confirmed', confirmation_source = 'provider_report',
+    confirmation_reference = 'zc-c43/ref-e', order_freed_note = 'ZC001D synthetic direct owner write',
+    charge_may_exist = false where id = ${lit(claims['e-x2'].attempt_row_id)}::uuid`;
+  const pendingE = B.one(`begin; ${ownerCaught(stamp)}`);
+  sc.detail.e_direct_stamp_waits_on_the_reference_lock = await provenWait(B, pendingE, A, ['advisory']);
+  sc.eq(lockSet(await advisoryLocks(B)), [`${k.e}/ExclusiveLock/waiting`],
+    '(e) the guard of the direct owner stamp waits on exactly that key');
+  await A.query('commit;');
+  sc.eq(await pendingE, 'SQLSTATE:23514:card_provider_attempts: a provider confirmation reference binds one attempt',
+    '(e) once A committed, the guard raises 23514');
+  await B.query('rollback;');
+  sc.eq([await attemptDigest('c43-e-x2'), delta(await audits(), beforeE), await facts('e-x1')],
+    [digest, { freed: 1, denied: 0 }, { ...open(false), freed: true, reference: 'ZC-C43/REF-E' }],
+    '(e) the direct stamp changed nothing (that row identical); one card_attempt.order_freed (A)');
+  sc.eq(await ops.json(`select coalesce(jsonb_object_agg(s.r, s.n), '{}'::jsonb)::text from (select
+    lower(a.confirmation_reference) as r, count(*) as n from app.card_provider_attempts a where a.organization_id = ${ORG}
+    and lower(a.confirmation_reference) like 'zc-c43/ref-%' group by 1) s`),
+  { 'zc-c43/ref-a': 1, 'zc-c43/ref-b': 1, 'zc-c43/ref-c': 1, 'zc-c43/ref-d': 1, 'zc-c43/ref-e': 1 },
+  'every reference ends on exactly one attempt of the organization (case-insensitively)');
+  // Cleanup: the attempts left open are declined by a provider lookup, so d1 keeps no unresolved attempt.
+  for (const tag of ['a-y', 'b-x', 'c-x', 'd-x2', 'e-x2']) {
+    sc.eq(pick(await ops.json(svc(finish(claims[tag], 'lookup', 'declined', DECLINED, 'operator'))), ['ok', 'state']),
+      { ok: true, state: 'declined' }, `cleanup: c43-${tag} declined by a provider lookup`);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // Fixture: the shared synthetic prefix, rewritten from pg_temp to a committed schema of the race database.
 // ---------------------------------------------------------------------------------------------------------
 async function loadFixture() {
@@ -4340,6 +4492,10 @@ commit;
   // before C22.
   await scenario('C42', 'lookup reservation: two automatic polls at 89, two operator checks, a rolled-back reservation (one attempt row lock)',
     c42LookupReservation);
+  // D-074 (decision 037 section 3): the free reference lock across both manager-free paths; C43 claims on d1 and frees
+  // through d1 and d2, so it runs before C22 and C26.
+  await scenario('C43', 'free reference: one provider confirmation binds one attempt across both manager-free paths (both orders, rollback, guard backstop)',
+    c43FreeReferenceRace);
   // C22 leaves d1's binding drained / rotated (configured).
   await scenario('C22', 'credential-reference lock: two bindings naming one reference in conflicting modes, both orders',
     c22CredentialReferenceLock);

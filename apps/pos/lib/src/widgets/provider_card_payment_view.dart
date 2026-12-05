@@ -322,7 +322,7 @@ class _ProviderCardPaymentViewState
               widget.onDone,
             ),
           ],
-          // D-074 (PROPOSED): only an `out_of_contract` anomaly may be freed.
+          // D-074: only an `out_of_contract` anomaly may be freed.
           ProviderCardPhase.reconciliation => [
             check,
             if (freeable) free,
