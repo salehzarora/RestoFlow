@@ -163,7 +163,12 @@ its start audit and commit; its admission was decided before the end.
    its attempt, because `now()` is the transaction's start. Fixed: the window is checked again on `clock_timestamp()`
    at the admission, and once more when the insert ends, since the insert's own waits (the unique index, a foreign-key
    check) follow the admission; CAP-43 to CAP-45, the C44 legs (e) and (f), and the three window mutants prove it. The
-   second review: pending when this record was written; its outcome is recorded here before publication.
+   second review, of the fix `bafc4b97` and then of the whole change against `c4b7bcee`, reported no material
+   findings: the original P2 is closed, the window checks cover every wait up to the end of a bounded attempt's
+   insert, and the start audit and the commit that may finish after the end, for an attempt admitted before it, are
+   point 7 of **D-075** and leave no further admission gap. It ran the cinematic tests (38 passed), confirmed the
+   migration's SHA-256 and the `md5(prosrc)` values of section 7, and reviewed the pgTAP and concurrency tests
+   without running them.
 2. Owner approval to push this branch and open its pull request; then every applicable CI check.
 3. The pull requests it builds on merge first (#414, #420, #421, #419, then T3's); this branch then takes `main` in by
    a merge commit (the cinematic pin list and the decision log keep every entry) and CI runs again.
