@@ -196,7 +196,7 @@ export const excludedSuccessors = Object.freeze([
   // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 (D-074, PROPOSED): pinned for the local and CI proof
   // only; applying it to a hosted project needs its own review and approval.
   Object.freeze({ label: 'ZC 001F no-charge free', name: '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql',
-    sha256: '3e80a7f933a713f92ad0f6b8f618f6dfecf919e4d8923f850f6e05b7f4ccc150' }),
+    sha256: '999898f4722384b55e0a13589a047979cac158a37e7d998bdbdc1f68d1045bce' }),
 ]);
 
 export const targetFunctions = [

@@ -115,7 +115,7 @@ test('the sequence pins #379, payment 001D, product helpers, scene, background c
       { label: 'POS customer suggestions', name: '20261126170723_bizbot_pos_branch_customer_suggestions_001.sql', sha256: '28745cf2f684b325a5991e372785cbe2b14687d00506719ccf9e6adb7491d6cf' },
       { label: 'storefront price consent', name: '20261203150900_storefront_price_consent_001.sql', sha256: 'f5c2ae6be41a65cf365b8ec2fe1442c13ffce830e4460ab3790a6537af358bac' },
       { label: 'card lookup reservation', name: '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql', sha256: '2c58ef515056497226ebbd6d4d230d632947b9558ba7af9285f7f4c8fa3fdf92' },
-      { label: 'ZC 001F no-charge free', name: '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql', sha256: '3e80a7f933a713f92ad0f6b8f618f6dfecf919e4d8923f850f6e05b7f4ccc150' },
+      { label: 'ZC 001F no-charge free', name: '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql', sha256: '999898f4722384b55e0a13589a047979cac158a37e7d998bdbdc1f68d1045bce' },
     ],
   });
 });
@@ -313,7 +313,7 @@ test('eleven pinned successors carry their exact identities and are excluded fro
     ['POS customer suggestions', '20261126170723_bizbot_pos_branch_customer_suggestions_001.sql', '28745cf2f684b325a5991e372785cbe2b14687d00506719ccf9e6adb7491d6cf'],
     ['storefront price consent', '20261203150900_storefront_price_consent_001.sql', 'f5c2ae6be41a65cf365b8ec2fe1442c13ffce830e4460ab3790a6537af358bac'],
     ['card lookup reservation', '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql', '2c58ef515056497226ebbd6d4d230d632947b9558ba7af9285f7f4c8fa3fdf92'],
-    ['ZC 001F no-charge free', '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql', '3e80a7f933a713f92ad0f6b8f618f6dfecf919e4d8923f850f6e05b7f4ccc150'],
+    ['ZC 001F no-charge free', '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql', '999898f4722384b55e0a13589a047979cac158a37e7d998bdbdc1f68d1045bce'],
   ]);
   assert.ok(Object.isFrozen(excludedSuccessors) && excludedSuccessors.every(pin => Object.isFrozen(pin)));
   for (const pin of excludedSuccessors) assert.equal(sha256(bytesOf(pin.name)), pin.sha256);

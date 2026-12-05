@@ -11,7 +11,7 @@
 -- provider_refunded. When the provider documents that NO charge exists, nothing can free the order, and
 -- app.card_shift_close_blocked keeps that till's shift from closing.
 --
--- Forward-only. One nullable column, and two functions re-emitted with CREATE OR REPLACE and their unchanged
+-- Forward-only. One nullable column, and three functions re-emitted with CREATE OR REPLACE and their unchanged
 -- signatures, return types, languages, volatility, SECURITY DEFINER and empty search_path, so each keeps its OID,
 -- owner and ACL:
 -- 0. app.card_provider_attempts.charge_evidence_at (timestamptz; no default, no backfill): the database time at which
@@ -19,10 +19,12 @@
 --    deposit, the provider's success return code 0, an approved / pending / duplicate / phone_authorization class,
 --    or an anomaly code other than out_of_contract. A later lookup overwrites the stored return code, class and
 --    anomaly code, so the current values alone cannot show that such evidence was never stored; this marker can.
---    The guard below sets it on the first write of a LIVE attempt that holds such evidence (old or new values) and
---    keeps it; no writer can set, move or clear it, and it stays NULL on TEST. A row written before this column carries its earlier evidence only in its
---    current values, so both predicates below check the marker AND the current values (the hosted project holds
---    no LIVE attempt; the application's PRE check confirms it).
+--    The two ledger guards below own it: the insert guard marks a LIVE row inserted with such evidence, and the
+--    update guard marks the first accepted write of a LIVE attempt whose old or new values hold it; both then keep
+--    it. Whatever a writer supplies is replaced, so no writer can set, move or clear it, and it stays NULL on TEST.
+--    A row written before this column carries its earlier evidence only in its current values, so both predicates
+--    below check the marker AND the current values (the hosted project holds no LIVE attempt; the application's
+--    PRE check confirms it).
 -- 1. app.card_attempt_free_order (the public wrapper is untouched):
 --    - One provider confirmation binds one attempt, on EVERY manager free. A LIVE free with a reference takes a
 --      transaction advisory lock on card-free-reference/v1:<organization>:<lower reference>, and a reference that
@@ -49,11 +51,15 @@
 --    refused charge_may_exist as before: amount_mismatch, currency_mismatch and preauthorization report a
 --    transaction; voided, refunded and partial_refund are the operator's provider_voided / provider_refunded.
 -- 2. app.card_attempts_guard (the trigger is untouched). charge_may_exist may be cleared by the manager free stamp
---    only when the same no-charge predicate holds on the old row; otherwise the write raises 42501 as any broken
---    free predicate does. Every other clearing outside an exact approved / declined result stays a silent no-op.
---    The guard keeps the charge_evidence_at marker (point 0), and it is the final boundary of the reference rule:
---    any write of a confirmation reference takes the same advisory lock and raises 23514 when another attempt of
---    the organization carries that reference. lookup_reserved_at stays mutable, as before.
+--    only when the same no-charge predicate holds on the old row and that same write stores no provider evidence
+--    of a charge (no authorization, voucher or deposit, no success return code 0, no approved / pending /
+--    duplicate / phone_authorization class, the anomaly code unchanged); otherwise the write raises 42501 as any
+--    broken free predicate does. Every other clearing outside an exact approved / declined result stays a silent
+--    no-op. The guard keeps the charge_evidence_at marker (point 0), and it is the final boundary of the reference
+--    rule: any write of a confirmation reference takes the same advisory lock and raises 23514 when another attempt
+--    of the organization carries that reference. lookup_reserved_at stays mutable, as before.
+-- 3. app.card_attempts_insert_guard (the trigger is untouched): the marker of point 0 at the insert - set on a LIVE
+--    row inserted with such evidence, NULL otherwise (TEST always), whatever the insert supplies.
 -- Unchanged: every other table, column, constraint, index, policy and grant; every other function; the Edge
 -- function and its request, envelope and refusal vocabularies; the close predicate; resolve_orphan. A later exact
 -- approval of a freed attempt is orphan_approved (reason order_freed), never recorded in-app and never paid again
@@ -64,7 +70,7 @@
 alter table app.card_provider_attempts add column charge_evidence_at timestamptz;
 
 comment on column app.card_provider_attempts.charge_evidence_at is
-  'BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 (D-074; decision 037 section 3): the database time at which the ledger first held provider evidence that contradicts "no charge" (a stored authorization, voucher or deposit, the success return code 0, an approved / pending / duplicate / phone_authorization class, or an anomaly code other than out_of_contract). LIVE attempts only (always NULL on TEST). Set and kept by app.card_attempts_guard only; never set, moved or cleared by a writer. NULL = no such evidence since this column exists. The no-charge free of app.card_attempt_free_order requires it NULL.';
+  'BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 (D-074; decision 037 section 3): the database time at which the ledger first held provider evidence that contradicts "no charge" (a stored authorization, voucher or deposit, the success return code 0, an approved / pending / duplicate / phone_authorization class, or an anomaly code other than out_of_contract). LIVE attempts only (always NULL on TEST). Set and kept by the ledger guards only (app.card_attempts_insert_guard at the insert, app.card_attempts_guard at each update); whatever a writer supplies is replaced, so it is never set, moved or cleared by a writer. NULL = no such evidence since this column exists. The no-charge free of app.card_attempt_free_order requires it NULL.';
 
 create or replace function app.card_attempt_free_order(
   p_pin_session_id uuid, p_device_id uuid, p_device_session_token text, p_attempt_id text,
@@ -285,9 +291,9 @@ begin
     if new.order_freed_reason = 'manager_confirmed' then
       -- D-074: with charge_may_exist set, only the no-charge free of
       -- app.card_attempt_free_order (the out_of_contract anomaly; no provider
-      -- evidence of a charge, ever - the marker and the current values; the
-      -- start deadline passed and a lookup recorded at or after it and after the
-      -- row left sent) clears it here.
+      -- evidence of a charge, ever - the marker, the current values and the
+      -- values this same write stores; the start deadline passed and a lookup
+      -- recorded at or after it and after the row left sent) clears it here.
       if not (old.mode = 'live' and old.state in ('unknown', 'released') and new.state = old.state
               and not new.charge_may_exist and old.last_lookup_at is not null
               and new.provider_anomaly_code is not distinct from old.provider_anomaly_code
@@ -297,6 +303,10 @@ begin
                        and old.approval_number is null and old.voucher_number is null and old.deposit_id is null
                        and old.provider_return_code is distinct from 0
                        and coalesce(old.provider_return_class, 'unclassified')
+                             not in ('approved', 'pending', 'duplicate', 'phone_authorization')
+                       and new.approval_number is null and new.voucher_number is null and new.deposit_id is null
+                       and new.provider_return_code is distinct from 0
+                       and coalesce(new.provider_return_class, 'unclassified')
                              not in ('approved', 'pending', 'duplicate', 'phone_authorization')
                        and old.start_deadline_at <= clock_timestamp()
                        and old.last_lookup_at >= greatest(coalesce(old.finished_at, old.started_at),
@@ -372,6 +382,47 @@ begin
     new.claim_signal_at := old.claim_signal_at;
   end if;
   new.updated_at := clock_timestamp();
+  return new;
+end;
+$$;
+
+-- §8.4 ledger insert: a fresh row is sent, unresolved, unfreed; a LIVE drawer
+-- session belongs to the frozen shift; D-074: the guard sets the marker.
+create or replace function app.card_attempts_insert_guard()
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+as $$
+begin
+  if new.state <> 'sent' or new.resolution is not null or new.order_freed_at is not null
+     or new.charge_may_exist or new.recording_resume_count <> 0 or new.refusal_code is not null then
+    raise exception 'card_provider_attempts: a fresh attempt is an unresolved sent claim' using errcode = '23514';
+  end if;
+  if new.mode = 'live' and not exists (
+       select 1 from public.cash_drawer_sessions c
+        where c.organization_id = new.organization_id and c.id = new.cash_drawer_session_id
+          and c.shift_id = new.shift_id) then
+    raise exception 'card_provider_attempts: the drawer session must belong to the frozen shift' using errcode = '23514';
+  end if;
+  new.created_at := clock_timestamp();
+  new.updated_at := new.created_at;
+  new.claim_signal_at := new.created_at;
+  if new.mode = 'test' then
+    new.retention_until := new.created_at + interval '90 days';
+  end if;
+  -- D-074 (decision 037 section 3): the contradicting-evidence marker at the
+  -- insert. A LIVE row inserted with provider evidence of a charge is marked
+  -- now; every other row (TEST always) starts NULL, whatever the insert supplies.
+  if new.mode = 'live'
+     and (new.approval_number is not null or new.voucher_number is not null or new.deposit_id is not null
+          or new.provider_return_code = 0
+          or new.provider_return_class in ('approved', 'pending', 'duplicate', 'phone_authorization')
+          or coalesce(new.provider_anomaly_code, 'out_of_contract') <> 'out_of_contract') then
+    new.charge_evidence_at := new.created_at;
+  else
+    new.charge_evidence_at := null;
+  end if;
   return new;
 end;
 $$;
