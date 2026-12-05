@@ -404,6 +404,12 @@ queries + expected results instead. Prints **PASS/FAIL**.
   exact declined result ends it, a later exact approved result makes it an `order_freed` orphan (never
   recorded in-app; the orphan procedure below), and after its frozen shift closed it is a
   reconciliation incident only.
+  *Proposed by **D-074** (PROPOSED — not in force until its migration is reviewed, approved and
+  applied):* an `out_of_contract` anomaly alone (the provider's reply could not be read) may be freed by
+  the manager's POS action when the provider's report or back office documents that this exact attempt
+  did not charge. The server refuses it before the attempt's start deadline, without a provider lookup
+  after the attempt left `sent`, beside a stored authorization, voucher, deposit or success return code,
+  and with a reference another attempt already carries. Every other anomaly code stays as above.
 - **Shift close refused (`card_payment_in_progress`, D-055 / D-056):** the shift cannot close while the
   canonical close predicate of §4.55.3 holds for a LIVE attempt frozen to it — a `sent`, `unknown` or
   `released` attempt not freed on provider evidence, any unresolved provider anomaly, or an `approved`

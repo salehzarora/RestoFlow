@@ -201,6 +201,14 @@ class FakeCardAttempt {
   /// A provider lookup was attempted (`last_lookup_at`, API §4.55.6).
   bool lookedUp = false;
 
+  /// D-074 (PROPOSED) facts the POS never sees: a stored authorization,
+  /// voucher or deposit, the success return code 0, or an approving / open
+  /// provider class (a contradiction); whether the start window is over;
+  /// whether a lookup ran at or after the row left `sent`.
+  bool providerFactContradicts = false;
+  bool startWindowOver = true;
+  bool lookedUpAfterSent = true;
+
   /// When the latest refusal report was stored, and when the last authorized
   /// Resume reopened the row (the ledger's freshness order).
   int? reportedAt;
@@ -495,6 +503,14 @@ class CardServerFake
   /// The next `free_order` is refused `precondition_failed` with this detail.
   String? nextFreeDetail;
 
+  /// Emulates the server of the proposed **D-074** migration: the manager
+  /// free also accepts a LIVE `unknown` / `released` attempt whose only open
+  /// doubt is the `out_of_contract` anomaly, after its start window, with a
+  /// lookup after it left `sent`, no contradicting provider fact and a
+  /// reference no other attempt carries (case-insensitive); the free then
+  /// clears `charge_may_exist`. Off: the contract as merged.
+  bool noChargeFree = false;
+
   static const Set<String> _managerRoles = <String>{
     'manager',
     'restaurant_owner',
@@ -532,13 +548,31 @@ class CardServerFake
     final reason = b['reason'];
     final scripted = nextFreeDetail;
     nextFreeDetail = null;
+    // D-074 (PROPOSED): the no-charge case, decided before the refusals.
+    final noCharge =
+        noChargeFree &&
+        a.mode == 'live' &&
+        (a.state == 'unknown' || a.state == 'released') &&
+        a.resolution == null &&
+        a.chargeMayExist &&
+        (a.anomalyCode ?? 'out_of_contract') == 'out_of_contract' &&
+        !a.providerFactContradicts &&
+        a.startWindowOver;
+    final referenceUsed =
+        reference is String &&
+        freeEvidence.any(
+          (e) =>
+              e['attempt_id'] != id &&
+              (e['confirmation_reference'] as String?)?.toLowerCase() ==
+                  reference.trim().toLowerCase(),
+        );
     final detail =
         scripted ??
         (a.mode == 'test' ||
                 (a.state != 'unknown' && a.state != 'released') ||
                 a.resolution != null
             ? 'attempt_not_freeable'
-            : a.chargeMayExist
+            : a.chargeMayExist && !noCharge
             ? 'charge_may_exist'
             : !a.lookedUp ||
                   (source != 'provider_report' &&
@@ -547,6 +581,8 @@ class CardServerFake
                   reference.trim().isEmpty ||
                   reason is! String ||
                   reason.trim().isEmpty
+            ? 'confirmation_required'
+            : noCharge && (!a.lookedUpAfterSent || referenceUsed)
             ? 'confirmation_required'
             : null);
     if (detail != null) {
@@ -562,6 +598,8 @@ class CardServerFake
         },
       );
     }
+    // D-074: the same write clears charge_may_exist; the code stays history.
+    if (noCharge) a.chargeMayExist = false;
     a.freed = true;
     freeEvidence.add(<String, Object?>{
       'attempt_id': id,

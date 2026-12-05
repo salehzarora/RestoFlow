@@ -189,6 +189,10 @@ export const excludedSuccessors = Object.freeze([
   welcomeVideoSuccessor,
   Object.freeze({ label: 'storefront price consent', name: '20261203150900_storefront_price_consent_001.sql',
     sha256: 'f5c2ae6be41a65cf365b8ec2fe1442c13ffce830e4460ab3790a6537af358bac' }),
+  // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 (D-074, PROPOSED): pinned for the local and CI proof
+  // only; applying it to a hosted project needs its own review and approval.
+  Object.freeze({ label: 'ZC 001F no-charge free', name: '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql',
+    sha256: '02392ba1f5907a987898af01d72ccc79a1a195b86821a099e45cfeea333d8cf9' }),
 ]);
 
 export const targetFunctions = [

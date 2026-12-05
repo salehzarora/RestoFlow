@@ -3,7 +3,9 @@
 // §4.55.6) on the POS — when it is offered, the first checks of the evidence,
 // the exact body, the manager proof and the fresh provider word that come
 // before it, every closed refusal and the uncertain answer, and the card view's
-// action and dialog. Fake Edge only; the server decides.
+// action and dialog; and the proposed no-charge free of an out_of_contract
+// anomaly (D-074, PROPOSED) against a fake of the proposed server and of the
+// merged one. Fake Edge only; the server decides.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +54,18 @@ class _World {
     server.nextLookupState[id] = 'unknown';
     await ctrl.checkStatus(id);
     expect(attempt!.server!.state, 'unknown');
+  }
+
+  /// The server reports the anomaly [code] (`unknown`, a charge may exist)
+  /// and the POS has read it.
+  Future<void> toAnomaly(String code) async {
+    row
+      ..state = 'unknown'
+      ..chargeMayExist = true
+      ..anomalyCode = code;
+    await ctrl.checkStatus(id);
+    expect(attempt!.server!.anomalyCode, code);
+    expect(attempt!.phase, ProviderCardPhase.reconciliation);
   }
 }
 
@@ -173,7 +187,8 @@ void main() {
   });
 
   group('when the free is offered', () {
-    test('LIVE unknown / released in progress; nothing else (no anomaly)', () {
+    test('LIVE unknown / released in progress, or an out_of_contract anomaly '
+        '(D-074, PROPOSED); nothing else', () {
       expect(
         providerCardMayBeFreed(_with(_facts('unknown', 'in_progress'))),
         isTrue,
@@ -188,11 +203,16 @@ void main() {
             providerCardMayBeFreed(
               _with(_facts(state, 'provider_anomaly', anomaly: code)),
             ),
-            isFalse,
-            reason: '$state / $code: the server says a charge may exist',
+            code == 'out_of_contract',
+            reason: '$state / $code: only an unreadable reply may be freed',
           );
         }
       }
+      expect(
+        providerCardMayBeFreed(_with(_facts('approved', 'orphan_approved'))),
+        isFalse,
+        reason: 'an orphan approval is never freed',
+      );
       expect(
         providerCardMayBeFreed(_with(_facts('sent', 'in_progress'))),
         isFalse,
@@ -329,17 +349,16 @@ void main() {
       expect(w.attempt!.phase, ProviderCardPhase.declined);
     });
 
-    for (final code in <String>['out_of_contract', 'amount_mismatch']) {
-      test('a $code anomaly (the server says a charge may exist) is never '
-          'offered: nothing is sent and it stays in reconciliation', () async {
+    for (final code in kProviderCardAnomalyCodes.where(
+      (c) => c != 'out_of_contract',
+    )) {
+      test('a $code anomaly (a charge may exist) is never offered, even under '
+          'the proposed server: nothing is sent and it stays in '
+          'reconciliation', () async {
         final w = await _world();
+        w.server.noChargeFree = true;
         await w.start();
-        w.row
-          ..state = 'unknown'
-          ..chargeMayExist = true
-          ..anomalyCode = code;
-        await w.ctrl.checkStatus(w.id);
-        expect(w.attempt!.phase, ProviderCardPhase.reconciliation);
+        await w.toAnomaly(code);
         expect(providerCardMayBeFreed(w.attempt!), isFalse);
         final before = w.server.edgeBodies.length;
         await w.ctrl.freeOrder(w.id, _evidence());
@@ -347,8 +366,113 @@ void main() {
         expect(w.server.edgeCount('free_order'), 0);
         expect(w.attempt!.phase, ProviderCardPhase.reconciliation);
         expect(w.server.freeEvidence, isEmpty);
+        expect(w.row.chargeMayExist, isTrue);
       });
     }
+
+    test('an out_of_contract anomaly under the proposed server (D-074): '
+        'proof, a fresh operator check, then ONE free_order; the server '
+        'clears charge_may_exist and the order is unlocked', () async {
+      final w = await _world();
+      w.server.noChargeFree = true;
+      await w.start();
+      await w.toAnomaly('out_of_contract');
+      expect(providerCardMayBeFreed(w.attempt!), isTrue);
+      final before = w.server.edgeBodies.length;
+      await w.ctrl.freeOrder(w.id, _evidence());
+      final sent = w.server.edgeBodies.sublist(before);
+      expect(sent.map((b) => b['action']), <String>['status', 'free_order']);
+      expect(sent.first['source'], 'operator');
+      expect(sent.last['confirmation_reference'], 'ZC-BO/2026-12-05:A1');
+      expect(w.row.chargeMayExist, isFalse);
+      expect(w.row.anomalyCode, 'out_of_contract', reason: 'kept as history');
+      expect(w.server.freeEvidence, hasLength(1));
+      expect(w.attempt!.server!.classification, 'freed');
+      expect(w.attempt!.server!.state, 'unknown', reason: 'never a decline');
+      expect(w.attempt!.phase, ProviderCardPhase.freed);
+      expect(w.attempt!.isOpen, isFalse);
+      expect(w.state.notes[w.id], isNull);
+      expect(w.state.busy[w.id], isNull);
+    });
+
+    test('an out_of_contract anomaly under the merged server: offered, refused '
+        'charge_may_exist, and nothing changes', () async {
+      final w = await _world();
+      await w.start();
+      await w.toAnomaly('out_of_contract');
+      final facts = w.attempt!.server;
+      await w.ctrl.freeOrder(w.id, _evidence());
+      expect(w.server.edgeCount('free_order'), 1);
+      expect(w.state.notes[w.id], ProviderCardNote.freeChargeMayExist);
+      expect(w.attempt!.server, facts);
+      expect(w.attempt!.phase, ProviderCardPhase.reconciliation);
+      expect(w.row.chargeMayExist, isTrue);
+      expect(w.server.freeEvidence, isEmpty);
+    });
+
+    for (final (label, arrange, note)
+        in <(String, void Function(_World), ProviderCardNote)>[
+          (
+            'a stored provider fact contradicts "no charge"',
+            (w) => w.row.providerFactContradicts = true,
+            ProviderCardNote.freeChargeMayExist,
+          ),
+          (
+            'the start window is still open',
+            (w) => w.row.startWindowOver = false,
+            ProviderCardNote.freeChargeMayExist,
+          ),
+          (
+            'no lookup ran after the attempt left sent',
+            (w) => w.row.lookedUpAfterSent = false,
+            ProviderCardNote.freeConfirmationRequired,
+          ),
+          (
+            'another attempt already carries the reference (any case)',
+            (w) => w.server.freeEvidence.add(<String, Object?>{
+              'attempt_id': cardV4(7),
+              'confirmation_source': 'provider_report',
+              'confirmation_reference': 'zc-bo/2026-12-05:a1',
+              'reason': 'earlier',
+            }),
+            ProviderCardNote.freeConfirmationRequired,
+          ),
+        ]) {
+      test('D-074 refuses an out_of_contract free when $label: the note says '
+          'so and nothing changes', () async {
+        final w = await _world();
+        w.server.noChargeFree = true;
+        await w.start();
+        await w.toAnomaly('out_of_contract');
+        arrange(w);
+        final evidenceBefore = w.server.freeEvidence.length;
+        await w.ctrl.freeOrder(w.id, _evidence());
+        expect(w.server.edgeCount('free_order'), 1);
+        expect(w.state.notes[w.id], note);
+        expect(w.attempt!.phase, ProviderCardPhase.reconciliation);
+        expect(w.row.chargeMayExist, isTrue);
+        expect(w.row.freed, isFalse);
+        expect(w.server.freeEvidence.length, evidenceBefore);
+      });
+    }
+
+    test(
+      'the fresh check finds another anomaly code: no free_order is sent',
+      () async {
+        final w = await _world();
+        w.server.noChargeFree = true;
+        await w.start();
+        await w.toAnomaly('out_of_contract');
+        w.server.onEdge = (b) {
+          if (b['action'] == 'status') w.row.anomalyCode = 'amount_mismatch';
+        };
+        await w.ctrl.freeOrder(w.id, _evidence());
+        expect(w.server.edgeCount('free_order'), 0);
+        expect(w.attempt!.server!.anomalyCode, 'amount_mismatch');
+        expect(w.state.notes[w.id], ProviderCardNote.freeNotFreeable);
+        expect(w.attempt!.phase, ProviderCardPhase.reconciliation);
+      },
+    );
 
     for (final (detail, note) in <(String, ProviderCardNote)>[
       ('confirmation_required', ProviderCardNote.freeConfirmationRequired),
@@ -554,6 +678,31 @@ void main() {
       expect(find.byKey(const Key('card-state-freed')), findsOneWidget);
       expect(find.byKey(const Key('card-free-order-button')), findsNothing);
       expect(find.byKey(const Key('card-other-method-button')), findsOneWidget);
+    });
+
+    testWidgets('reconciliation offers the free for an out_of_contract '
+        'anomaly only (D-074, PROPOSED)', (tester) async {
+      final w = await pump(tester);
+      await tester.runAsync(() async {
+        w.server.noChargeFree = true;
+        await w.toAnomaly('amount_mismatch');
+      });
+      await tester.pump();
+      expect(
+        find.byKey(const Key('card-state-reconciliation')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('card-free-order-button')), findsNothing);
+      await tester.runAsync(() async {
+        w.row.anomalyCode = 'out_of_contract';
+        await w.ctrl.checkStatus(w.id);
+      });
+      await tester.pump();
+      expect(
+        find.byKey(const Key('card-state-reconciliation')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('card-free-order-button')), findsOneWidget);
     });
 
     testWidgets('cancel sends nothing', (tester) async {

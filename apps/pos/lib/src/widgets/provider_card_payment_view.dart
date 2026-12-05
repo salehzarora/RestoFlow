@@ -322,7 +322,12 @@ class _ProviderCardPaymentViewState
               widget.onDone,
             ),
           ],
-          ProviderCardPhase.reconciliation => [check, closeLater],
+          // D-074 (PROPOSED): only an `out_of_contract` anomaly may be freed.
+          ProviderCardPhase.reconciliation => [
+            check,
+            if (freeable) free,
+            closeLater,
+          ],
           // An unresolved TEST attempt is the restricted recovery surface of
           // its order on this till: no way back to the tender form and no
           // set-aside until it is final, whatever the lab toggle (correction
