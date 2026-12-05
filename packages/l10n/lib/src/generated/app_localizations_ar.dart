@@ -9137,6 +9137,71 @@ class AppLocalizationsAr extends AppLocalizations {
   String get posCardClose => 'إغلاق';
 
   @override
+  String get posCardFreeOrder => 'تحرير الطلب (للمدير)';
+
+  @override
+  String get posCardFreeTitle => 'تحرير هذا الطلب';
+
+  @override
+  String get posCardFreeBody =>
+      'يُستخدم هذا فقط بعد أن يؤكّد مزوّد البطاقات أنّ طلب البطاقة هذا لم يُخصم. بعد ذلك يمكن قبض الطلب بطريقة أخرى. إذا أبلغ المزوّد لاحقًا بأنّ هذه الدفعة مقبولة، تصبح حالة تسوية ولا تُسجَّل هنا أبدًا.';
+
+  @override
+  String get posCardFreeSourceLabel => 'تأكيد المزوّد';
+
+  @override
+  String get posCardFreeSourceReport => 'تقرير المزوّد';
+
+  @override
+  String get posCardFreeSourceBackOffice => 'لوحة إدارة المزوّد';
+
+  @override
+  String get posCardFreeReferenceLabel => 'مرجع المزوّد';
+
+  @override
+  String get posCardFreeReferenceHelp =>
+      'حتى 64 حرفًا أو رقمًا أو الرموز . _ : / - . بدون أرقام بطاقات.';
+
+  @override
+  String get posCardFreeReasonLabel => 'السبب';
+
+  @override
+  String get posCardFreeReasonHelp => 'حتى 200 حرف. بدون أرقام بطاقات.';
+
+  @override
+  String get posCardFreeInvalid =>
+      'غير مقبول. يُرجى التحقق من الأحرف المسموح بها ومن الطول.';
+
+  @override
+  String get posCardFreeConfirm => 'تحرير الطلب';
+
+  @override
+  String get posCardFreeCancel => 'إلغاء';
+
+  @override
+  String get posCardNoteFreeing => 'جارٍ تحرير الطلب…';
+
+  @override
+  String get posCardNoteFreeChargeMayExist =>
+      'يعني ردّ المزوّد أنّ خصمًا قد يكون موجودًا، لذلك لا يمكن تحرير هذا الطلب هنا. تتمّ معالجته مع المزوّد عبر المشغّل.';
+
+  @override
+  String get posCardNoteFreeNotFreeable =>
+      'لا يمكن تحرير طلب البطاقة هذا في حالته الحالية. يُظهر التحقق من الحالة آخر حالة له.';
+
+  @override
+  String get posCardNoteFreeConfirmationRequired =>
+      'لم يتمّ التحرير: لم يُتحقَّق من المزوّد بعد، أو أنّ التأكيد غير مكتمل. يُرجى التحقق من الحالة بعد انتهاء نافذة الدفع، ثم إدخال مرجع المزوّد وسبب.';
+
+  @override
+  String get posCardNoteFreeEvidenceRejected =>
+      'لم يُقبل المرجع أو السبب. يُرجى استخدام الأحرف المسموح بها فقط ودون أرقام بطاقات.';
+
+  @override
+  String get posCardNoteFreeNotConfirmed =>
+      'لم يُؤكَّد التحرير. يُظهر التحقق من الحالة ما إذا كان الطلب قد حُرِّر.';
+
+  @override
   String get authForgotPassword => 'نسيت كلمة المرور؟';
 
   @override

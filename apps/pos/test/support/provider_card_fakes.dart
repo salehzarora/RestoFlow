@@ -198,6 +198,9 @@ class FakeCardAttempt {
   bool freed = false;
   String? refusalCode;
 
+  /// A provider lookup was attempted (`last_lookup_at`, API §4.55.6).
+  bool lookedUp = false;
+
   /// When the latest refusal report was stored, and when the last authorized
   /// Resume reopened the row (the ledger's freshness order).
   int? reportedAt;
@@ -451,6 +454,7 @@ class CardServerFake
           );
         }
         providerLookups++;
+        a.lookedUp = true;
         if (b['source'] == 'auto') a.autoPolls++;
         final next = nextLookupState.remove(id);
         if (next != null) a.state = next;
@@ -473,12 +477,99 @@ class CardServerFake
           }
         }
         return (200, envelope(a));
+      case 'free_order':
+        return _freeOrder(id, b);
       default:
         return (
           400,
           <String, Object?>{'ok': false, 'error': 'invalid_request'},
         );
     }
+  }
+
+  // ---- free_order (API §4.55.6; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001)
+
+  /// The evidence of every free the fake granted, in order.
+  final List<Map<String, Object?>> freeEvidence = <Map<String, Object?>>[];
+
+  /// The next `free_order` is refused `precondition_failed` with this detail.
+  String? nextFreeDetail;
+
+  static const Set<String> _managerRoles = <String>{
+    'manager',
+    'restaurant_owner',
+    'org_owner',
+  };
+
+  /// The SQL body's order: the role before any attempt lookup, then the
+  /// attempt, an already-freed attempt's current envelope, then the
+  /// refusals, then the stamp.
+  (int, Object?) _freeOrder(String id, Map<String, dynamic> b) {
+    if (!_managerRoles.contains(role)) {
+      return (
+        200,
+        <String, Object?>{
+          'ok': false,
+          'error': 'permission_denied',
+          'server_ts': _ts,
+        },
+      );
+    }
+    final a = attempts[id];
+    if (a == null) {
+      return (
+        200,
+        <String, Object?>{
+          'ok': false,
+          'error': 'attempt_not_found',
+          'server_ts': _ts,
+        },
+      );
+    }
+    if (a.freed) return (200, envelope(a));
+    final source = b['confirmation_source'];
+    final reference = b['confirmation_reference'];
+    final reason = b['reason'];
+    final scripted = nextFreeDetail;
+    nextFreeDetail = null;
+    final detail =
+        scripted ??
+        (a.mode == 'test' ||
+                (a.state != 'unknown' && a.state != 'released') ||
+                a.resolution != null
+            ? 'attempt_not_freeable'
+            : a.chargeMayExist
+            ? 'charge_may_exist'
+            : !a.lookedUp ||
+                  (source != 'provider_report' &&
+                      source != 'provider_back_office') ||
+                  reference is! String ||
+                  reference.trim().isEmpty ||
+                  reason is! String ||
+                  reason.trim().isEmpty
+            ? 'confirmation_required'
+            : null);
+    if (detail != null) {
+      return (
+        200,
+        <String, Object?>{
+          'ok': false,
+          'error': 'precondition_failed',
+          'detail': detail,
+          'attempt_id': id,
+          'attempt_state': a.state,
+          'server_ts': _ts,
+        },
+      );
+    }
+    a.freed = true;
+    freeEvidence.add(<String, Object?>{
+      'attempt_id': id,
+      'confirmation_source': source,
+      'confirmation_reference': reference,
+      'reason': reason,
+    });
+    return (200, envelope(a));
   }
 
   static const Set<String> _recoverable = <String>{

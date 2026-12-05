@@ -285,6 +285,12 @@ String providerCardNoteText(
   ProviderCardNote.roleCannot => l10n.posCardNoteRole,
   ProviderCardNote.terminalUnavailable => l10n.posCardTerminalUnavailableNote,
   ProviderCardNote.postureUnknown => l10n.posCardNotePostureUnknown,
+  ProviderCardNote.freeChargeMayExist => l10n.posCardNoteFreeChargeMayExist,
+  ProviderCardNote.freeNotFreeable => l10n.posCardNoteFreeNotFreeable,
+  ProviderCardNote.freeConfirmationRequired =>
+    l10n.posCardNoteFreeConfirmationRequired,
+  ProviderCardNote.freeEvidenceRejected => l10n.posCardNoteFreeEvidenceRejected,
+  ProviderCardNote.freeNotConfirmed => l10n.posCardNoteFreeNotConfirmed,
 };
 
 /// The sentence while a request is in flight.
@@ -295,4 +301,5 @@ String providerCardBusyText(AppLocalizations l10n, ProviderCardBusy busy) =>
       ProviderCardBusy.releasing => l10n.posCardNoteReleasing,
       ProviderCardBusy.recording ||
       ProviderCardBusy.resuming => l10n.posCardNoteRecording,
+      ProviderCardBusy.freeing => l10n.posCardNoteFreeing,
     };

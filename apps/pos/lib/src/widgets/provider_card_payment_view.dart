@@ -16,9 +16,11 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/provider_card_attempt.dart';
+import '../data/provider_card_free.dart' show providerCardMayBeFreed;
 import '../format/money_format.dart';
 import '../format/provider_card_presentation.dart';
 import '../state/provider_card_controller.dart';
+import 'provider_card_free_order_dialog.dart';
 
 class ProviderCardPaymentView extends ConsumerStatefulWidget {
   const ProviderCardPaymentView({
@@ -224,6 +226,22 @@ class _ProviderCardPaymentViewState
       Icons.arrow_back,
       leave,
     );
+    // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: the manager's
+    // evidence-bound free (API §4.55.6), offered only where the server may
+    // grant it; the server re-proves and decides.
+    Future<void> freeOrder() async {
+      final evidence = await showProviderCardFreeOrderDialog(context);
+      if (evidence == null || !mounted) return;
+      await _controller.freeOrder(a.attemptId, evidence);
+    }
+
+    final freeable = providerCardMayBeFreed(a);
+    final free = secondary(
+      'card-free-order-button',
+      l10n.posCardFreeOrder,
+      Icons.lock_open_outlined,
+      freeOrder,
+    );
 
     final actions = <Widget>[
       // Preparing offers nothing (packet §7.1): the request is in flight.
@@ -265,9 +283,10 @@ class _ProviderCardPaymentViewState
           ProviderCardPhase.waiting => [
             check,
             if (releasable) release,
+            if (freeable) free,
             closeLater,
           ],
-          ProviderCardPhase.released => [check, closeLater],
+          ProviderCardPhase.released => [check, if (freeable) free, closeLater],
           ProviderCardPhase.approvedRecording ||
           ProviderCardPhase.recordingUnconfirmed => [
             primary(

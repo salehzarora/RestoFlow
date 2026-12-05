@@ -36,6 +36,7 @@ import '../data/order_identity.dart';
 import '../data/provider_card_attempt.dart';
 import '../data/provider_card_capability.dart';
 import '../data/provider_card_edge.dart';
+import '../data/provider_card_free.dart';
 import '../data/provider_card_recording.dart';
 import '../data/provider_card_store.dart';
 import '../data/sync_cursor_store.dart' show PosSyncScope;
@@ -175,11 +176,22 @@ final providerCardMonotonicProvider = Provider<Duration Function()>(
 // State
 // ---------------------------------------------------------------------------
 
-/// What is in flight for an attempt (one request at a time).
-enum ProviderCardBusy { starting, checking, releasing, recording, resuming }
+/// What is in flight for an attempt (one request at a time). [freeing]: the
+/// manager's free (BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001), its
+/// manager proof included.
+enum ProviderCardBusy {
+  starting,
+  checking,
+  releasing,
+  recording,
+  resuming,
+  freeing,
+}
 
 /// A transient note about the last action, where the attempt itself did not
-/// change (packet §6: a status failure never changes the attempt).
+/// change (packet §6: a status failure never changes the attempt). The
+/// `free*` notes answer the manager's free (BIZBOT-PAYMENTS-ZCREDIT-PILOT-
+/// 001F-LIVE-FLOWS-001; API §4.55.6).
 enum ProviderCardNote {
   notSent,
   signInAgain,
@@ -195,7 +207,38 @@ enum ProviderCardNote {
   roleCannot,
   terminalUnavailable,
   postureUnknown,
+
+  /// `charge_may_exist`: the provider's answer means a charge may exist.
+  freeChargeMayExist,
+
+  /// `attempt_not_freeable`, or the fresh check no longer permits a free.
+  freeNotFreeable,
+
+  /// `confirmation_required`: never looked up, or the evidence incomplete.
+  freeConfirmationRequired,
+
+  /// The reference or the reason failed the server's field rule.
+  freeEvidenceRejected,
+
+  /// The free may or may not have executed: Check status shows which.
+  freeNotConfirmed,
 }
+
+/// The note for a closed `free_order` refusal (API §4.55.6). Anything else is
+/// unavailable: no refusal proves that the order was freed.
+ProviderCardNote providerCardFreeRefusalNote(String error, String? detail) =>
+    switch ((error, detail)) {
+      ('precondition_failed', 'charge_may_exist') =>
+        ProviderCardNote.freeChargeMayExist,
+      ('precondition_failed', 'attempt_not_freeable') =>
+        ProviderCardNote.freeNotFreeable,
+      ('precondition_failed', 'confirmation_required') =>
+        ProviderCardNote.freeConfirmationRequired,
+      ('precondition_failed', 'out_of_contract') =>
+        ProviderCardNote.freeEvidenceRejected,
+      ('permission_denied', _) => ProviderCardNote.managerRequired,
+      _ => ProviderCardNote.unavailable,
+    };
 
 /// The answer to a start request.
 enum ProviderCardStartRequest {
@@ -1279,6 +1322,103 @@ class ProviderCardController extends Notifier<ProviderCardState> {
     }
   }
 
+  // ---- the manager's free (API §4.55.6) --------------------------------------
+
+  /// Free the order of a LIVE `unknown` / `released` attempt on the manager's
+  /// documented provider confirmation that no charge exists —
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001. Explicit, one request
+  /// per tap, never automatic, never retried:
+  ///
+  /// 1. a fresh manager proof (an active PIN session and membership of
+  ///    `manager` or higher on this till);
+  /// 2. a fresh `status` (`operator`) that must answer an envelope still
+  ///    permitting the free ([providerCardMayBeFreed]) — the latest provider
+  ///    word comes first, and the server's free needs a lookup;
+  /// 3. `free_order` with the evidence as given.
+  ///
+  /// The server decides and re-proves everything. A free changes no attempt
+  /// state and records nothing: the order is unlocked for another tender, and
+  /// a later provider approval of this attempt is a reconciliation incident.
+  Future<void> freeOrder(
+    String attemptId,
+    ProviderCardFreeEvidence evidence,
+  ) async {
+    final gen = _generation;
+    final scope = _scope;
+    final a = _latest(attemptId);
+    if (scope == null ||
+        a == null ||
+        !providerCardMayBeFreed(a) ||
+        !_idle(attemptId)) {
+      return;
+    }
+    // 1. A fresh manager proof.
+    if (!await _proveManager(gen, attemptId, busy: ProviderCardBusy.freeing)) {
+      return;
+    }
+    // 2. A fresh provider word that still permits the free.
+    final answer = await _status(
+      gen,
+      attemptId,
+      operator: true,
+      allowFirstLeg: false,
+    );
+    if (!_current(gen)) return;
+    if (answer != _StatusAnswer.envelope) return; // its note says why
+    final proven = _latest(attemptId);
+    if (proven == null || !providerCardMayBeFreed(proven)) {
+      // The attempt moved on (approved, declined, an anomaly: a charge may
+      // exist): its own state now says what is next.
+      if (proven != null && proven.phase != ProviderCardPhase.recorded) {
+        _note(gen, attemptId, ProviderCardNote.freeNotFreeable);
+      }
+      return;
+    }
+    if (!_idle(attemptId)) return;
+    // 3. The free itself.
+    _setBusy(gen, attemptId, ProviderCardBusy.freeing);
+    try {
+      final sentAt = _now();
+      final sentMono = _monotonic();
+      final r = await _wire(
+        attemptId,
+        () => _edge(gen).freeOrder(proven, evidence),
+      );
+      switch (r) {
+        case ProviderCardEdgeRefusal(:final error, :final detail):
+          _note(gen, attemptId, providerCardFreeRefusalNote(error, detail));
+        case ProviderCardEdgeNotApplied(:final httpStatus):
+          // 400 is the boundary's field rule (`invalid_request`).
+          _note(
+            gen,
+            attemptId,
+            httpStatus == 400
+                ? ProviderCardNote.freeEvidenceRejected
+                : ProviderCardNote.refusedBeforeProcessing,
+          );
+        case ProviderCardEdgeUncertain() || ProviderCardEdgeUnreadable():
+          _note(gen, attemptId, ProviderCardNote.freeNotConfirmed);
+        case ProviderCardEdgeEnvelope() ||
+            ProviderCardEdgeContradiction() ||
+            ProviderCardEdgeNotSent() ||
+            ProviderCardEdgeUnauthenticated():
+          // An envelope is recorded as any status answer is (a `freed`
+          // classification derives the freed phase).
+          await _applyStatus(
+            gen,
+            scope,
+            attemptId,
+            r,
+            sentAt: sentAt,
+            sentMono: sentMono,
+            sentFor: proven.startLastSentAt,
+          );
+      }
+    } finally {
+      _setBusy(gen, attemptId, null);
+    }
+  }
+
   // ---- the recording leg ----------------------------------------------------
 
   /// The automatic FIRST send: right after an envelope said
@@ -1393,8 +1533,12 @@ class ProviderCardController extends Notifier<ProviderCardState> {
     await _sendLeg(gen, scope, attemptId, resume: count);
   }
 
-  Future<bool> _proveManager(int gen, String attemptId) async {
-    _setBusy(gen, attemptId, ProviderCardBusy.resuming);
+  Future<bool> _proveManager(
+    int gen,
+    String attemptId, {
+    ProviderCardBusy busy = ProviderCardBusy.resuming,
+  }) async {
+    _setBusy(gen, attemptId, busy);
     try {
       final proof = await proveProviderCardManager(
         transport: _transport,

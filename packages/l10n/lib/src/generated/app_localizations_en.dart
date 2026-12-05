@@ -9201,6 +9201,71 @@ class AppLocalizationsEn extends AppLocalizations {
   String get posCardClose => 'Close';
 
   @override
+  String get posCardFreeOrder => 'Free the order (manager)';
+
+  @override
+  String get posCardFreeTitle => 'Free this order';
+
+  @override
+  String get posCardFreeBody =>
+      'Use this only when the card provider has confirmed that this card request did not charge. The order can then be paid another way. If the provider later reports this payment as approved, it becomes a reconciliation case and is never recorded here.';
+
+  @override
+  String get posCardFreeSourceLabel => 'The provider\'s confirmation';
+
+  @override
+  String get posCardFreeSourceReport => 'Provider report';
+
+  @override
+  String get posCardFreeSourceBackOffice => 'Provider back office';
+
+  @override
+  String get posCardFreeReferenceLabel => 'Provider reference';
+
+  @override
+  String get posCardFreeReferenceHelp =>
+      'Up to 64 letters, digits or the characters . _ : / - . No card numbers.';
+
+  @override
+  String get posCardFreeReasonLabel => 'Reason';
+
+  @override
+  String get posCardFreeReasonHelp => 'Up to 200 characters. No card numbers.';
+
+  @override
+  String get posCardFreeInvalid =>
+      'Not accepted. Check the allowed characters and the length.';
+
+  @override
+  String get posCardFreeConfirm => 'Free the order';
+
+  @override
+  String get posCardFreeCancel => 'Cancel';
+
+  @override
+  String get posCardNoteFreeing => 'Freeing the order…';
+
+  @override
+  String get posCardNoteFreeChargeMayExist =>
+      'The provider\'s answer means a charge may exist, so this order cannot be freed here. It is resolved with the provider through the operator.';
+
+  @override
+  String get posCardNoteFreeNotFreeable =>
+      'This card request cannot be freed in its current state. Check status shows its latest state.';
+
+  @override
+  String get posCardNoteFreeConfirmationRequired =>
+      'Not freed: the provider has not been checked yet, or the confirmation is incomplete. Check status after the payment window closes, then enter the provider\'s reference and a reason.';
+
+  @override
+  String get posCardNoteFreeEvidenceRejected =>
+      'The reference or the reason was not accepted. Use only the allowed characters and no card numbers.';
+
+  @override
+  String get posCardNoteFreeNotConfirmed =>
+      'The free was not confirmed. Check status shows whether the order was freed.';
+
+  @override
   String get authForgotPassword => 'Forgot password?';
 
   @override
