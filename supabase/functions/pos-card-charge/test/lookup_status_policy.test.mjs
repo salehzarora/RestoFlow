@@ -167,7 +167,8 @@ async function lookupOnce(mode, reply) {
   const out = await w.run(statusInput());
   const finishes = finishOf(w);
   assert.equal(finishes.length, 1);
-  assert.deepEqual(w.rpcNames(), ["card_attempt_context", "card_attempt_adapter_read", "card_attempt_finish"]);
+  assert.deepEqual(w.rpcNames(), ["card_attempt_context", "card_attempt_adapter_read", "card_attempt_lookup_reserve",
+    "card_attempt_finish"]);
   assert.deepEqual(w.calls.provider.map((call) => call.op), ["lookup"], "one lookup: no commit, no release, no retry");
   return { out, finish: finishes[0] };
 }
@@ -329,8 +330,11 @@ test("D-063 handler: repeated unknown results stay anomalies - one lookup and on
   }
   assert.deepEqual(w.calls.provider.map((call) => call.op), replies.map(() => "lookup"), "one lookup per call, no commit");
   const finishes = finishOf(w).map((call) => call.body);
+  // DECISION D-073 point 5: each call's reservation carries the operator source; its finish counts nothing again.
   assert.deepEqual(finishes.map((body) => [body.p_source, body.p_outcome, body.p_poll_source]),
-    replies.map(() => ["lookup", "anomaly", "operator"]));
+    replies.map(() => ["lookup", "anomaly", null]));
+  assert.deepEqual(w.calls.rpc.filter((call) => call.name === "card_attempt_lookup_reserve")
+    .map((call) => call.body.p_poll_source), replies.map(() => "operator"));
   const voucher = [{ field: "voucher_number", rule: "charset" }];
   assert.deepEqual(finishes.map((body) => body.p_provider_fields), [
     { approval_type: "D1", provider_status_code: "S7", ...OOC },

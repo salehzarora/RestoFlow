@@ -398,8 +398,11 @@ test("G3: from the start deadline on a released attempt is recovered as before -
         assertCleanProviderRequests(assert, w);
         const finishes = finishOf(w);
         assert.equal(finishes.length, 1, label);
+        // DECISION D-073 point 5: the reservation carries the poll source; the finish never counts it again.
         assert.deepEqual([finishes[0].body.p_source, finishes[0].body.p_outcome, finishes[0].body.p_poll_source,
-          finishes[0].body.p_attempt_row_id], ["lookup", outcome, source, ROW], label);
+          finishes[0].body.p_attempt_row_id], ["lookup", outcome, null, ROW], label);
+        assert.deepEqual(w.calls.rpc.filter((call) => call.name === "card_attempt_lookup_reserve")
+          .map((call) => call.body.p_poll_source), [source], label);
       }
     }
   }

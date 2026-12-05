@@ -1,4 +1,4 @@
-// Synthetic fixtures for the pos-card-charge suite: a scripted fake PostgREST (the seven card
+// Synthetic fixtures for the pos-card-charge suite: a scripted fake PostgREST (the eight card
 // RPCs), a scripted fake provider driven by an obviously synthetic wire profile, and request
 // builders. Every identifier, key, credential and amount is synthetic; no real host is used
 // (`.test` names only) and test/no_network.mjs refuses any real connection. Any request to an
@@ -137,6 +137,16 @@ export function envelope(state = "sent", extra = {}) {
   return out;
 }
 
+/** The keys app.card_attempt_envelope can answer (the reservation answers them plus lookup_reserved). */
+export const RESERVE_ENVELOPE_KEYS = Object.freeze(["ok", "attempt_id", "state", "classification", "recorded",
+  "amount_minor", "currency_code", "server_ts", "provider_return_code", "refusal_code", "anomaly_code", "resolution",
+  "recoverable", "resume_count", "payment_id"]);
+
+/** A scripted reservation answer: the envelope of `state` plus lookup_reserved (and lookup_refusal when given). */
+export function reservation(state, reserved, extra = {}) {
+  return { ...envelope(state, extra), lookup_reserved: reserved };
+}
+
 /** The adapter-only facts of a claim / adapter read. */
 export function adapterFacts({ mode = "test", fresh = true, ...extra } = {}) {
   return { attempt_row_id: ROW, organization_id: ORG, restaurant_id: REST, device_id: DEVICE, local_operation_id: ATTEMPT,
@@ -206,6 +216,15 @@ export function world({ env = {}, rpc = {}, provider = {}, profile = SYNTHETIC_P
     return typeof entry === "function" ? entry(...args) : entry;
   };
   const parse = (text) => { try { return JSON.parse(text); } catch { return null; } };
+  // DECISION D-073 point 5: unless a test scripts card_attempt_lookup_reserve, the reservation succeeds and answers the
+  // envelope of the same request's adapter read (the SQL reservation re-reads that row under its lock and adds
+  // lookup_reserved); tests of the reservation itself script it.
+  let lastRead = null;
+  const reserveDefault = () => ({ ...Object.fromEntries(RESERVE_ENVELOPE_KEYS
+    .filter((key) => lastRead !== null && Object.hasOwn(lastRead, key)).map((key) => [key, lastRead[key]])),
+  lookup_reserved: true });
+  const scripts = Object.hasOwn(rpc, "card_attempt_lookup_reserve") ? rpc
+    : { ...rpc, card_attempt_lookup_reserve: reserveDefault };
   // The provider operation a URL addresses: a synthetic /synthetic/<op> route, or one of the world profile's own routes
   // (a vendor-shaped candidate such as lib/provider/zcredit_profile.mjs) under the same synthetic base.
   const record = (value) => value !== null && typeof value === "object";
@@ -219,8 +238,9 @@ export function world({ env = {}, rpc = {}, provider = {}, profile = SYNTHETIC_P
       const name = url.slice(`${BASE}/rest/v1/rpc/`.length);
       const call = { name, raw: init.body, body: parse(init.body), headers: init.headers, init };
       calls.rpc.push(call);
-      if (!Object.hasOwn(rpc, name)) { stray.push(`unscripted rpc ${name}`); throw new Error(`unscripted rpc ${name}`); }
-      const result = await pick(rpc[name], [call.body, init, calls.rpc.filter((c) => c.name === name).length]);
+      if (!Object.hasOwn(scripts, name)) { stray.push(`unscripted rpc ${name}`); throw new Error(`unscripted rpc ${name}`); }
+      const result = await pick(scripts[name], [call.body, init, calls.rpc.filter((c) => c.name === name).length]);
+      if (name === "card_attempt_adapter_read" && record(result) && !(result instanceof Response)) lastRead = result;
       return result instanceof Response ? result : jsonAnswer(result);
     }
     const op = operationOf(url);

@@ -29,6 +29,7 @@ const WOULD_BE_ANOMALY = { SynError: true, SynReturn: -77, SynStatus: "S9", SynC
 const found = (fields = {}) => ({ SynError: false, SynReturn: 0, SynStatus: "S1", SynAmount: numberToken("12.34"), SynCurrency: 1,
   ...fields });
 const finishOf = (w) => w.calls.rpc.filter((call) => call.name === "card_attempt_finish");
+const reserveOf = (w) => w.calls.rpc.filter((call) => call.name === "card_attempt_lookup_reserve");
 const lookupEcho = (body) => envelope({ approved: "approved", declined: "declined" }[body.p_outcome] ?? "unknown", { mode: body.p_mode });
 const scripted = (state, mode, readExtra = {}, extra = {}) => ({
   card_attempt_context: contextOk({ attempt: contextAttempt(state, mode) }),
@@ -103,7 +104,9 @@ test("from the start deadline on the recovery lookup is unchanged: one lookup by
         assert.equal(finishes.length, 1, label);
         assert.equal(finishes[0].body.p_source, "lookup", label);
         assert.equal(finishes[0].body.p_outcome, outcome, label);
-        assert.equal(finishes[0].body.p_poll_source, source, label);
+        // DECISION D-073 point 5: the reservation carries the poll source; the finish never counts it again.
+        assert.equal(finishes[0].body.p_poll_source, null, label);
+        assert.deepEqual(reserveOf(w).map((call) => call.body.p_poll_source), [source], label);
         assert.equal(finishes[0].body.p_attempt_row_id, ROW, label);
       }
     }
@@ -236,11 +239,20 @@ test("the proof, the scope and the envelope come first: a still-sent attempt is 
  * One attempt over its life, as a SCRIPT of the three pinned rules of app.card_attempt_finish this unit rests on (it is
  * not a PostgreSQL run; the database's own behaviour is proven by its pgTAP suites and by the unit's local end-to-end
  * run): a commit reply finishes only a still-sent row; a lookup anomaly moves a sent row to unknown; an exact approved
- * or declined result is final. A lookup finish stamps and, for an automatic poll, counts.
+ * or declined result is final. A lookup finish stamps the lookup and, for an automatic poll source, counts (the adapter
+ * sends none since DECISION D-073 point 5); the reservation of D-073 point 5 refuses a final row, a row before its
+ * start deadline and an automatic poll at the cap, and otherwise counts an automatic poll.
  */
 function attemptLife({ provider, deadlinePassed = () => false, timing = TIMING, mode = "test", profile, env } = {}) {
   const row = { state: "sent", anomaly: null, lastLookupAt: null, autoPolls: 0, discardedCommitReplies: 0 };
   const rpc = {
+    card_attempt_lookup_reserve: (body) => {
+      const refuse = (extra = {}) => ({ ...envelope(row.state, { mode }), lookup_reserved: false, ...extra });
+      if (!["sent", "unknown", "released"].includes(row.state) || !deadlinePassed()) return refuse();
+      if (body.p_poll_source === "auto" && row.autoPolls >= 90) return refuse({ lookup_refusal: "poll_limit" });
+      if (body.p_poll_source === "auto") row.autoPolls += 1;
+      return { ...envelope(row.state, { mode }), lookup_reserved: true };
+    },
     card_attempt_context: (body) => contextOk({ attempt: body.p_attempt_id === null ? null : contextAttempt(row.state, mode) }),
     card_attempt_claim: freshClaim(mode),
     card_attempt_adapter_read: () => adapterRead(row.state, mode, { start_deadline_passed: deadlinePassed(),

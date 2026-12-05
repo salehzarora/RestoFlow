@@ -4,8 +4,9 @@
 // client opens only for a ProvenContext of the same request, so no service-only call can precede a
 // successful context proof; the five session-proving calls append that proof's caller_auth_user_id
 // as p_caller_auth_user_id themselves (DECISION D-060 point 2) - a caller cannot supply, cache or
-// substitute it. card_attempt_finish takes no binding and is scope-bound to the row id and facts
-// the same request's claim or adapter read returned. Each call is ONE PostgREST RPC: one
+// substitute it. card_attempt_finish and card_attempt_lookup_reserve (DECISION D-073 point 5) take
+// no binding and are scope-bound to the row id and facts the same request's claim or adapter read
+// returned. Each call is ONE PostgREST RPC: one
 // transaction at the platform default READ COMMITTED, never a multi-call transaction. The key is
 // never forwarded, returned, logged or used for the context proof.
 import { isObject, stringifyJson } from "./json.mjs";
@@ -65,6 +66,11 @@ export function openLedger({ keySource, fetchImpl, base, deadlineMs, maxBytes, p
       call("card_attempt_free_order", { ...session(input), p_reason: reason,
         p_confirmation_source: confirmationSource, p_confirmation_reference: confirmationReference,
         p_caller_auth_user_id: binding }),
+    reserveLookup: (scope, { pollSource }) =>
+      call("card_attempt_lookup_reserve", { p_attempt_row_id: scope.attemptRowId,
+        p_organization_id: scope.organizationId, p_device_id: scope.deviceId,
+        p_local_operation_id: scope.localOperationId, p_mode: scope.mode, p_amount_minor: scope.amountToken,
+        p_currency_code: scope.currencyCode, p_poll_source: pollSource }),
     finish: (scope, { source, outcome, fields, pollSource }) =>
       call("card_attempt_finish", { p_attempt_row_id: scope.attemptRowId, p_organization_id: scope.organizationId,
         p_device_id: scope.deviceId, p_local_operation_id: scope.localOperationId, p_mode: scope.mode,
