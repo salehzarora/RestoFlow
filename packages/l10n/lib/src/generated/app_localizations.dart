@@ -16414,6 +16414,120 @@ abstract class AppLocalizations {
   /// **'Close'**
   String get posCardClose;
 
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view action: the manager's evidence-bound free of a LIVE unknown / released attempt (API 4.55.6)
+  ///
+  /// In en, this message translates to:
+  /// **'Free the order (manager)'**
+  String get posCardFreeOrder;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog title
+  ///
+  /// In en, this message translates to:
+  /// **'Free this order'**
+  String get posCardFreeTitle;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog explanation: only on the provider's confirmation of no charge; a later approval is a reconciliation case
+  ///
+  /// In en, this message translates to:
+  /// **'Use this only when the card provider has confirmed that this card request did not charge. The order can then be paid another way. If the provider later reports this payment as approved, it becomes a reconciliation case and is never recorded here.'**
+  String get posCardFreeBody;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: the label of the confirmation source choice
+  ///
+  /// In en, this message translates to:
+  /// **'The provider\'s confirmation'**
+  String get posCardFreeSourceLabel;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: confirmation_source provider_report
+  ///
+  /// In en, this message translates to:
+  /// **'Provider report'**
+  String get posCardFreeSourceReport;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: confirmation_source provider_back_office
+  ///
+  /// In en, this message translates to:
+  /// **'Provider back office'**
+  String get posCardFreeSourceBackOffice;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: the confirmation_reference field
+  ///
+  /// In en, this message translates to:
+  /// **'Provider reference'**
+  String get posCardFreeReferenceLabel;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: the reference field's rule
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 64 letters, digits or the characters . _ : / - . No card numbers.'**
+  String get posCardFreeReferenceHelp;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: the reason field
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get posCardFreeReasonLabel;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: the reason field's rule
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 200 characters. No card numbers.'**
+  String get posCardFreeReasonHelp;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: a field fails its first check
+  ///
+  /// In en, this message translates to:
+  /// **'Not accepted. Check the allowed characters and the length.'**
+  String get posCardFreeInvalid;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: confirm
+  ///
+  /// In en, this message translates to:
+  /// **'Free the order'**
+  String get posCardFreeConfirm;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: cancel; nothing is sent
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get posCardFreeCancel;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view busy text: the manager's free is in flight
+  ///
+  /// In en, this message translates to:
+  /// **'Freeing the order…'**
+  String get posCardNoteFreeing;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view note: free_order refused charge_may_exist
+  ///
+  /// In en, this message translates to:
+  /// **'The provider\'s answer means a charge may exist, so this order cannot be freed here. It is resolved with the provider through the operator.'**
+  String get posCardNoteFreeChargeMayExist;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view note: free_order refused attempt_not_freeable, or the fresh check no longer permits a free
+  ///
+  /// In en, this message translates to:
+  /// **'This card request cannot be freed in its current state. Check status shows its latest state.'**
+  String get posCardNoteFreeNotFreeable;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view note: free_order refused confirmation_required
+  ///
+  /// In en, this message translates to:
+  /// **'Not freed: the provider has not been checked yet, or the confirmation is incomplete. Check status after the payment window closes, then enter the provider\'s reference and a reason.'**
+  String get posCardNoteFreeConfirmationRequired;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view note: the reference or reason failed the server's field rule
+  ///
+  /// In en, this message translates to:
+  /// **'The reference or the reason was not accepted. Use only the allowed characters and no card numbers.'**
+  String get posCardNoteFreeEvidenceRejected;
+
+  /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view note: the free may or may not have executed
+  ///
+  /// In en, this message translates to:
+  /// **'The free was not confirmed. Check status shows whether the order was freed.'**
+  String get posCardNoteFreeNotConfirmed;
+
   /// AUTH-256: opens the password-reset request from the sign-in form.
   ///
   /// In en, this message translates to:
