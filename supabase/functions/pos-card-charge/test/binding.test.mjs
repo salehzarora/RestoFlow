@@ -49,8 +49,10 @@ test("every session-proving call carries the proof's transport principal - never
         assert.equal(call.headers.apikey, ANON, "the proof never uses the service key");
         assert.ok(!JSON.stringify(call.headers).includes(SERVICE));
       } else {
-        assert.equal(call.name, "card_attempt_finish");
+        // The two scope-bound calls (D-060 point 4; D-073 point 5) carry no binding.
+        assert.ok(["card_attempt_finish", "card_attempt_lookup_reserve"].includes(call.name), call.name);
         assert.ok(!("p_caller_auth_user_id" in call.body));
+        assert.equal(call.headers.apikey, SERVICE);
       }
       assert.ok(!("Prefer" in call.headers) && !("prefer" in call.headers), "no transaction or isolation header");
     }
