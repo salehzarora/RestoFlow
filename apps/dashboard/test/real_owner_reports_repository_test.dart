@@ -256,26 +256,10 @@ void main() {
     );
   });
 
-  // --- LIVE-DASHBOARD-001: owner_daily_report -> sales_summary fallback -------
+  // --- DASHBOARD-COLLECTED-LABEL-001: no sales_summary fallback ---------------
 
-  // A deployed sales_summary payload (today + a zero-filled last-7-days tail).
-  Map<String, dynamic> salesSummary() => <String, dynamic>{
-    'ok': true,
-    'entity': 'sales_summary',
-    'currency_code': 'ILS',
-    'today': <String, dynamic>{
-      'orders_count': 5,
-      'payments_count': 3,
-      'gross_minor': 12000,
-    },
-    'last_7_days': <Map<String, dynamic>>[
-      {'day': '2026-06-29', 'orders_count': 0, 'gross_minor': 0},
-      {'day': '2026-07-05', 'orders_count': 5, 'gross_minor': 12000},
-    ],
-  };
-
-  test('missing owner_daily_report RPC (PGRST202) -> falls back to '
-      'sales_summary and maps its LIMITED figures', () async {
+  test('missing owner_daily_report RPC (PGRST202) -> OwnerReportsException; '
+      'the sales_summary fallback is refused (never called)', () async {
     final calls = <String>[];
     final transport = _FakeTransport((fn, _) {
       calls.add(fn);
@@ -289,17 +273,21 @@ void main() {
               'schema cache',
         );
       }
-      return salesSummary();
+      throw StateError('unexpected RPC $fn: the fallback must not be called');
     });
 
-    final report = await RealOwnerReportsRepository(
-      null,
-      scope: _scope(),
-      transport: transport,
-    ).loadReport();
+    await expectLater(
+      RealOwnerReportsRepository(
+        null,
+        scope: _scope(),
+        transport: transport,
+      ).loadReport(),
+      throwsA(isA<OwnerReportsException>()),
+    );
 
-    // Tried the new RPC FIRST, then fell back to the deployed one — same scope.
-    expect(calls, ['owner_daily_report', 'sales_summary']);
+    // Only the deployed today RPC is tried — same scope — and nothing after it:
+    // the all-tender `sales_summary` gross can never be shown as cash sales.
+    expect(calls, ['owner_daily_report']);
     expect(transport.lastParams, {
       'p_organization_id': 'org-1',
       // CODEX F-1A: the fixture membership is an ORG owner, so its COVERAGE is
@@ -309,62 +297,6 @@ void main() {
       'p_restaurant_id': null,
       'p_branch_id': null,
     });
-
-    // The figures sales_summary actually provides (integer minor, D-007).
-    expect(report.currencyCode, 'ILS');
-    expect(report.businessDateLabel, '2026-07-05');
-    expect(report.orderCount, 5);
-    expect(report.completedOrderCount, 3);
-    expect(report.grossSalesMinor, 12000);
-    // net/collected/cash mirror gross in the limited build (no discount/tenders).
-    expect(report.netSalesMinor, 12000);
-    expect(report.collectedMinor, 12000);
-    expect(report.cashSalesMinor, 12000);
-    // orders - completed payments = open/unpaid approximation.
-    expect(report.openOrderCount, 2);
-    expect(report.unpaidOrderCount, 2);
-  });
-
-  test('the sales_summary fallback keeps UNSUPPORTED fields honest / empty '
-      '(never fabricated)', () async {
-    final transport = _FakeTransport((fn, _) {
-      if (fn == 'owner_daily_report') {
-        throw const SyncTransportException(
-          SyncTransportErrorKind.server,
-          code: 'PGRST202',
-          message: 'Could not find the function public.owner_daily_report',
-        );
-      }
-      return salesSummary();
-    });
-
-    final report = await RealOwnerReportsRepository(
-      null,
-      scope: _scope(),
-      transport: transport,
-    ).loadReport();
-
-    expect(report.discountTotalMinor, 0);
-    expect(report.voidCount, 0);
-    expect(report.voidTotalMinor, 0);
-    expect(report.lastCashPaymentMinor, 0);
-    expect(report.paymentMethods, isEmpty); // no tender breakdown
-    // LIVE-UX-001: a comparison IS now derived from last_7_days, but this
-    // fixture's yesterday is zero, so deltaPercent guards it -> NO visible
-    // "vs yesterday" delta (honest, never a fabricated jump).
-    expect(report.comparison?.grossSalesMinor, 0);
-    expect(
-      deltaPercent(report.netSalesMinor, report.comparison?.netSalesMinor),
-      isNull,
-    );
-    expect(report.hourlyNetSales, isEmpty); // chart stays hidden
-    expect(report.branches, isEmpty);
-    expect(report.topItems, isEmpty);
-    expect(report.recentOrders, isEmpty);
-    expect(report.shiftStatus, 'none');
-    expect(report.openingFloatMinor, 0);
-    expect(report.expectedCashMinor, 0);
-    expect(report.countedCashMinor, 0);
   });
 
   test('permission-denied (42501) NEVER falls back -> OwnerReportsException '
@@ -415,80 +347,6 @@ void main() {
       expect(calls, ['owner_daily_report']);
     },
   );
-
-  // --- LIVE-UX-001: a SAFE "vs yesterday" comparison from last_7_days ----------
-
-  SyncTransportException missingOwnerReport() => const SyncTransportException(
-    SyncTransportErrorKind.server,
-    code: 'PGRST202',
-    message: 'Could not find the function public.owner_daily_report',
-  );
-
-  test('LIVE-UX-001: the sales_summary fallback derives a SAFE "vs yesterday" '
-      'comparison from last_7_days[len-2] (net/cash mirror gross, no '
-      'fabrication)', () async {
-    final transport = _FakeTransport((fn, _) {
-      if (fn == 'owner_daily_report') throw missingOwnerReport();
-      return <String, dynamic>{
-        'ok': true,
-        'entity': 'sales_summary',
-        'currency_code': 'ILS',
-        'today': {'orders_count': 5, 'payments_count': 3, 'gross_minor': 12000},
-        'last_7_days': <Map<String, dynamic>>[
-          {'day': '2026-07-03', 'orders_count': 2, 'gross_minor': 4000},
-          {'day': '2026-07-04', 'orders_count': 4, 'gross_minor': 8000}, // ytd
-          {'day': '2026-07-05', 'orders_count': 5, 'gross_minor': 12000}, // now
-        ],
-      };
-    });
-
-    final report = await RealOwnerReportsRepository(
-      null,
-      scope: _scope(),
-      transport: transport,
-    ).loadReport();
-
-    final c = report.comparison;
-    expect(c, isNotNull);
-    // yesterday = last_7_days[len-2] = {orders:4, gross:8000}; the limited build
-    // mirrors net/cash onto gross, so all three carry yesterday's gross_minor.
-    expect(c!.grossSalesMinor, 8000);
-    expect(c.netSalesMinor, 8000);
-    expect(c.cashSalesMinor, 8000);
-    expect(c.orderCount, 4);
-    // The KPI deltas now compute (today 12000 vs yesterday 8000 = +50%).
-    expect(
-      deltaPercent(report.netSalesMinor, c.netSalesMinor),
-      (12000 - 8000) * 100 ~/ 8000,
-    );
-    // Still NO fabricated hourly curve — the chart must stay hidden.
-    expect(report.hourlyNetSales, isEmpty);
-  });
-
-  test('LIVE-UX-001: a short / malformed last_7_days yields NO comparison '
-      '(never a fabricated delta)', () async {
-    final transport = _FakeTransport((fn, _) {
-      if (fn == 'owner_daily_report') throw missingOwnerReport();
-      return <String, dynamic>{
-        'ok': true,
-        'entity': 'sales_summary',
-        'currency_code': 'ILS',
-        'today': {'orders_count': 5, 'payments_count': 3, 'gross_minor': 12000},
-        // Only today -> no prior day to compare against.
-        'last_7_days': <Map<String, dynamic>>[
-          {'day': '2026-07-05', 'orders_count': 5, 'gross_minor': 12000},
-        ],
-      };
-    });
-
-    final report = await RealOwnerReportsRepository(
-      null,
-      scope: _scope(),
-      transport: transport,
-    ).loadReport();
-
-    expect(report.comparison, isNull);
-  });
 
   // --- RF-REPORT-002: TODAY sales-by-hour mapping ------------------------------
 
@@ -580,31 +438,6 @@ void main() {
     expect(report.hourlyNetSales.length, 1);
     expect(report.hourlyNetSales.single.hourLabel, '09:00');
     expect(report.hourlyNetSales.single.netSalesMinor, 1000);
-  });
-
-  test('RF-REPORT-002: the sales_summary fallback still has NO hourly (chart '
-      'stays hidden in fallback)', () async {
-    final transport = _FakeTransport((fn, _) {
-      if (fn == 'owner_daily_report') throw missingOwnerReport();
-      return <String, dynamic>{
-        'ok': true,
-        'entity': 'sales_summary',
-        'currency_code': 'ILS',
-        'today': {'orders_count': 5, 'payments_count': 3, 'gross_minor': 12000},
-        'last_7_days': <Map<String, dynamic>>[
-          {'day': '2026-07-04', 'orders_count': 4, 'gross_minor': 8000},
-          {'day': '2026-07-05', 'orders_count': 5, 'gross_minor': 12000},
-        ],
-      };
-    });
-
-    final report = await RealOwnerReportsRepository(
-      null,
-      scope: _scope(),
-      transport: transport,
-    ).loadReport();
-
-    expect(report.hourlyNetSales, isEmpty);
   });
 
   // --- RF-REPORT-003: TODAY shift / cash reconciliation mapping ---------------
@@ -728,29 +561,6 @@ void main() {
       report.shiftCash!.recentClosedShifts.length,
       1,
     ); // only the valid row
-  });
-
-  test('RF-REPORT-003: the sales_summary fallback has NO shift_cash', () async {
-    final transport = _FakeTransport((fn, _) {
-      if (fn == 'owner_daily_report') throw missingOwnerReport();
-      return <String, dynamic>{
-        'ok': true,
-        'entity': 'sales_summary',
-        'currency_code': 'ILS',
-        'today': {'orders_count': 5, 'payments_count': 3, 'gross_minor': 12000},
-        'last_7_days': <Map<String, dynamic>>[
-          {'day': '2026-07-06', 'orders_count': 5, 'gross_minor': 12000},
-        ],
-      };
-    });
-
-    final report = await RealOwnerReportsRepository(
-      null,
-      scope: _scope(),
-      transport: transport,
-    ).loadReport();
-
-    expect(report.shiftCash, isNull);
   });
 
   // --- RF-REPORT-004: owner_report_range (ranges + comparison + deep shift) ----
