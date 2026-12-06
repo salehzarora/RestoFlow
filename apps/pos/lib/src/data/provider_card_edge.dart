@@ -1,5 +1,6 @@
 /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F — the POS side of the `pos-card-charge`
-/// Edge exchange: the exact `start` / `status` / `release` bodies, the DIRECT
+/// Edge exchange: the exact `start` / `status` / `release` / `free_order`
+/// bodies (`free_order`: BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001), the DIRECT
 /// mapping of the 001C transport kinds and the closed parse of the answer
 /// (execution packet §4.1, §4.2, §6).
 ///
@@ -20,6 +21,7 @@ import 'package:restoflow_auth_identity/restoflow_auth_identity.dart'
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 
 import 'provider_card_attempt.dart';
+import 'provider_card_free.dart' show ProviderCardFreeEvidence;
 
 /// What one Edge exchange proved about the attempt.
 @immutable
@@ -330,6 +332,14 @@ class ProviderCardEdgeClient {
       _exchange(attempt, 'release', <String, dynamic>{
         'attempt_id': attempt.attemptId,
       });
+
+  /// `free_order` — the manager's evidence-bound free of a LIVE `unknown` /
+  /// `released` attempt (API §4.55.6; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-
+  /// LIVE-FLOWS-001). The evidence goes exactly as given and is never kept.
+  Future<ProviderCardEdgeResult> freeOrder(
+    ProviderCardAttempt attempt,
+    ProviderCardFreeEvidence evidence,
+  ) => _exchange(attempt, 'free_order', evidence.bodyFields(attempt.attemptId));
 
   /// The exact body: the action, the CURRENT session proof, then the attempt's
   /// frozen fields. The same attempt and session give the same bytes.
