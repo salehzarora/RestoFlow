@@ -18,9 +18,11 @@ original values.
 ## Which customers appear
 
 The source is the restaurant's existing named orders, including orders created
-before the directory feature was installed. Draft, cancelled, voided, deleted
-and unnamed orders are excluded. A submitted and synchronized unpaid order
-can already appear. Search and history pages are fetched as needed.
+before the directory feature was installed. Contacts already saved by older
+tills remain available. Cancelling or voiding a visit preserves the contact
+and excludes that visit from the purchase count and history. Draft, deleted
+and unnamed orders do not contribute purchases. A submitted and synchronized
+unpaid order can already appear. Search and history pages are fetched as needed.
 
 The directory groups equivalent spellings by case and whitespace, and accepts
 Arabic, Persian and ASCII digits in phone searches. Repeated orders with just
