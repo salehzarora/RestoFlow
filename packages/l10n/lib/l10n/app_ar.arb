@@ -1951,6 +1951,7 @@
   "activityLogDeniedContextLost": "أُغلقت الوردية أو درج النقود",
   "activityLogDeniedAmountMismatch": "المبلغ لا يطابق الطلب",
   "activityLogDeniedRefusalNotRecorded": "لم يُبلَّغ عن آخر رفض بعد",
+  "activityLogDeniedLiveAttemptCap": "تم استخدام محاولة البطاقة الوحيدة المسموح بها",
   "activityLogDeniedCardPermission": "غير مسموح على هذا الجهاز أو لهذا الدور",
   "activityLogYes": "نعم",
   "activityLogNo": "لا",

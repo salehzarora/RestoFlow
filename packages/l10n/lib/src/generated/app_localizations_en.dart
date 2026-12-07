@@ -6452,6 +6452,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'The last refusal isn’t reported yet';
 
   @override
+  String get activityLogDeniedLiveAttemptCap =>
+      'The one allowed card attempt was already used';
+
+  @override
   String get activityLogDeniedCardPermission =>
       'Not permitted on this device or for this role';
 

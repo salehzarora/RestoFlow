@@ -2471,7 +2471,7 @@ select is(pg_temp.lr_row('claim_fo_free'), coalesce(pg_temp.lr_r('tr_free_0'), '
 
 -- =============================================================================
 -- 14. The executor principal (API 4.55.10: "session_user, captured inside the definer body, never the definer's
---     current_user"; D-057 point 6): the definitions of the five operator RPCs.
+--     current_user"; D-057 point 6): the definitions of the six operator RPCs (D-075 added the bounded revision).
 -- =============================================================================
 select results_eq(
   $$ select p.proname::text collate "default",
@@ -2481,14 +2481,16 @@ select results_eq(
        from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'app'
         and p.proname in ('set_card_payments_pilot', 'set_payment_terminal', 'card_attempt_resolve_orphan',
-                          'card_attempt_set_incident_hold', 'purge_expired_test_card_attempts')
+                          'card_attempt_set_incident_hold', 'purge_expired_test_card_attempts',
+                          'set_card_payments_pilot_bounded')
       order by p.proname $$,
   $$ values ('card_attempt_resolve_orphan'::text, true, false, false),
             ('card_attempt_set_incident_hold', true, false, false),
             ('purge_expired_test_card_attempts', true, false, false),
             ('set_card_payments_pilot', true, false, false),
+            ('set_card_payments_pilot_bounded', true, false, false),
             ('set_payment_terminal', true, false, false) $$,
-  'LR-182 executor principal: pg_get_functiondef of each of the five operator RPCs (one definition each: app.card_attempt_resolve_orphan, app.card_attempt_set_incident_hold, app.purge_expired_test_card_attempts, app.set_card_payments_pilot, app.set_payment_terminal) contains session_user and contains neither current_user nor current_role');
+  'LR-182 executor principal: pg_get_functiondef of each of the six operator RPCs (one definition each: app.card_attempt_resolve_orphan, app.card_attempt_set_incident_hold, app.purge_expired_test_card_attempts, app.set_card_payments_pilot, app.set_card_payments_pilot_bounded - D-075 -, app.set_payment_terminal) contains session_user and contains neither current_user nor current_role');
 
 -- =============================================================================
 -- 15. Fix batch 6, change 24 (packet lock order: set_card_payments_pilot serializes on

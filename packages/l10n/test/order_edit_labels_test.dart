@@ -181,10 +181,12 @@ final Map<String, _Resolve> _orderEditKeys = <String, _Resolve>{
 const Set<String> _symbolOnlyKeys = <String>{'kdsEditQuantityIncrease'};
 
 /// The `activityLog*` key count after BIZBOT-PAYMENTS-ZCREDIT-PILOT-001D: the
-/// ORDER-EDIT-001A count of 200 plus its 73 card_attempt.* Activity-log keys.
+/// ORDER-EDIT-001A count of 200 plus its 73 card_attempt.* Activity-log keys,
+/// plus the one denied_reason label of
+/// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 (D-075).
 /// ORDER-EDIT-001C adds no audit strings; a later ticket that adds
 /// `activityLog*` keys updates this.
-const int _activityLogKeyCountSnapshot = 273;
+const int _activityLogKeyCountSnapshot = 274;
 
 String _arbDir() {
   for (final candidate in <String>['lib/l10n', 'packages/l10n/lib/l10n']) {

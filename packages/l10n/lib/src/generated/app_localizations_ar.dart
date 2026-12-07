@@ -6412,6 +6412,10 @@ class AppLocalizationsAr extends AppLocalizations {
   String get activityLogDeniedRefusalNotRecorded => 'لم يُبلَّغ عن آخر رفض بعد';
 
   @override
+  String get activityLogDeniedLiveAttemptCap =>
+      'تم استخدام محاولة البطاقة الوحيدة المسموح بها';
+
+  @override
   String get activityLogDeniedCardPermission =>
       'غير مسموح على هذا الجهاز أو لهذا الدور';
 

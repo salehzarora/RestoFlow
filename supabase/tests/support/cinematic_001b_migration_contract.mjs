@@ -197,6 +197,10 @@ export const excludedSuccessors = Object.freeze([
   // only; applying it to a hosted project needs its own review and approval.
   Object.freeze({ label: 'ZC 001F no-charge free', name: '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql',
     sha256: '999898f4722384b55e0a13589a047979cac158a37e7d998bdbdc1f68d1045bce' }),
+  // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 (D-075): one newly created LIVE attempt per bounded
+  // pilot revision; pinned for the local and CI proof only; applying it to a hosted project needs its own approval.
+  Object.freeze({ label: 'ZC 001F LIVE attempt cap', name: '20261205140000_bizbot_zcredit_001f_live_attempt_cap_001.sql',
+    sha256: 'a5f05f345d95dc135f8e849913df73c23dc56ce4fe36c268d7ef63a1c2feaf57' }),
 ]);
 
 export const targetFunctions = [

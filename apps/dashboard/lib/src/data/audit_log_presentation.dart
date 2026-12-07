@@ -1008,6 +1008,9 @@ class AuditEventPresenter {
     'context_lost' => l10n.activityLogDeniedContextLost,
     'amount_mismatch' => l10n.activityLogDeniedAmountMismatch,
     'refusal_not_recorded' => l10n.activityLogDeniedRefusalNotRecorded,
+    // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-ATTEMPT-CAP-001 (D-075): the bounded
+    // operator revision's one LIVE attempt was already started.
+    'live_attempt_cap' => l10n.activityLogDeniedLiveAttemptCap,
     _ => reason,
   };
 
