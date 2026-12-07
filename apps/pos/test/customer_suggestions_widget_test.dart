@@ -10,6 +10,7 @@ import 'package:restoflow_pos/src/state/cart_controller.dart';
 import 'package:restoflow_pos/src/state/order_setup_controller.dart';
 import 'package:restoflow_pos/src/state/pos_customer_suggestions.dart';
 import 'package:restoflow_pos/src/widgets/cart_panel.dart';
+import 'package:restoflow_pos/src/widgets/customer_directory_sheet.dart';
 import 'package:restoflow_pos/src/widgets/order_setup_section.dart';
 
 const _match = PosCustomerSuggestion(name: 'محمد مسعود', phone: '050-1234567');
@@ -53,6 +54,26 @@ String _value(WidgetTester tester, Finder field) =>
     tester.widget<TextField>(field).controller!.text;
 
 void main() {
+  testWidgets('directory opens from the empty cart and returns to the draft', (
+    tester,
+  ) async {
+    final c = await _pump(
+      tester,
+      (query, {required byPhone}) async => const [],
+      body: const CartPanel(),
+    );
+    final button = find.byKey(const Key('pos-open-customer-directory'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomerDirectorySheet), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(button, findsOneWidget);
+    expect(c.read(cartControllerProvider).isEmpty, isTrue);
+    expect(c.read(orderSetupControllerProvider).customerName, isNull);
+  });
+
   testWidgets(
     'debounced name lookup; explicit choice fills both editable fields',
     (tester) async {
