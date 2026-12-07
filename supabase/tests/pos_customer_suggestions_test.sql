@@ -189,5 +189,164 @@ set local role authenticated;
 select pg_temp.use_device('second');
 select throws_ok($$select pg_temp.search('second','نموذج')$$, '42501', null, 'an expired PIN cannot search');
 
+-- POS-CUSTOMER-DIRECTORY-API-001: re-use the genuine submitted-order fixtures
+-- above, including a historical directory capture failure and two namesakes.
+reset role;
+create function pg_temp.directory(p_station text,q text default '',c jsonb default null,lim integer default 25)
+returns jsonb language sql as $$
+  select public.pos_customer_directory(pg_temp.fixture_id('pin/'||p_station),q,c,lim);
+$$;
+create function pg_temp.history(p_station text,cid uuid,c jsonb default null,lim integer default 25)
+returns jsonb language sql as $$
+  select public.pos_customer_history(pg_temp.fixture_id('pin/'||p_station),cid,c,lim);
+$$;
+create function pg_temp.contact_edit(p_station text,cid uuid,rev integer,n text,p text)
+returns jsonb language sql as $$
+  select public.pos_customer_update(pg_temp.fixture_id('pin/'||p_station),cid,rev,n,p);
+$$;
+select ok(not has_function_privilege('anon','public.pos_customer_history(uuid,uuid,jsonb,integer)','execute')
+  and not has_function_privilege('service_role','app.pos_customer_directory_actor(uuid)','execute')
+  and not has_table_privilege('authenticated','app.pos_customer_aliases','select')
+  and not has_table_privilege('authenticated','app.pos_customer_edits','update'),
+  'unpaired roles and direct table callers cannot read or modify the directory');
+-- Synthetic historic line snapshots verify a detail independent of current menu labels.
+update public.order_items set notes='Fixture note' where order_id=pg_temp.fixture_id('order/example-blank');
+insert into public.order_item_modifiers(organization_id,restaurant_id,branch_id,order_item_id,modifier_option_id,modifier_name_snapshot,option_name_snapshot,price_minor_snapshot,quantity)
+ select organization_id,restaurant_id,branch_id,id,pg_temp.fixture_id('modifier/fixture'),'Sample group','Sample option',0,2 from public.order_items
+   where order_id=pg_temp.fixture_id('order/example-blank');
+
+set local role authenticated;
+select pg_temp.use_device('first');
+select is(pg_temp.directory('first','Missing')#>>'{rows,0,name}','Missing Phone',
+  'the previous name-only order is discoverable through public directory');
+select is(pg_temp.directory('first','Missing')#>'{rows,0,phone}','null'::jsonb,'missing phone is a JSON null');
+select is(pg_temp.directory('first','Missing')#>>'{rows,0,order_count}','1','order count is exact');
+select is(pg_temp.directory('first','Directory unavailable')#>>'{rows,0,order_count}','1',
+  'old missed captures are recovered from the canonical orders');
+select is(pg_temp.directory('first','Kiosk')#>>'{rows,0,name}','Kiosk Sample','named kiosk purchase is visible');
+select is(pg_temp.directory('first','Web Sample')#>>'{rows,0,name}','Web Sample','converted web purchase is visible');
+select is(pg_temp.directory('first','Reject')#>'{rows}','[]'::jsonb,'rejected and unsent orders do not contribute');
+select is(pg_temp.directory('first','٠٥٠٠٠٠٠١٠١')#>>'{rows,0,order_count}','2','normalized phone prefixes work and repeats are counted');
+select is(jsonb_array_length(pg_temp.directory('first','نموذج ألف')->'rows'),2,'different phones retain independent histories');
+select is(jsonb_array_length(pg_temp.directory('first','ن')->'rows'),3,'one character finds matching contacts');
+select is(pg_temp.directory('first','Listed Sibling')#>>'{rows,0,order_count}','0','a restaurant contact is shared across branches');
+select is(pg_temp.directory('first','Listed Sibling')#>'{rows,0,last_order_at}','null'::jsonb,'branch-scoped staff cannot see sibling activity');
+select is(pg_temp.directory('first','Listed Other')#>'{rows}','[]'::jsonb,'other restaurant customers stay private');
+select throws_ok($$select pg_temp.directory('second')$$,'42501',null,'a device cannot borrow another PIN');
+select throws_ok($$select pg_temp.directory('first','',null,1000)$$,'22023',null,'listing rejects oversized pages');
+select is(pg_temp.directory('first','Listed',null,3)#>>'{rows,0,id}'
+  = pg_temp.directory('first','Listed',pg_temp.directory('first','Listed',null,3)->'next_cursor',3)#>>'{rows,0,id}',
+  false,'keyset continuation advances through equal counts and equal timestamps');
+select is(pg_temp.directory('first','missing')#>'{next_cursor}','null'::jsonb,'end-of-list cursor is null');
+
+create temp table directory_target as
+ select (pg_temp.directory('first','Missing')#>>'{rows,0,id}')::uuid as id;
+select is(pg_temp.history('first',(select id from directory_target))#>>'{rows,0,items,0,name}','Sample','history contains order-time item');
+select is(pg_temp.history('first',(select id from directory_target))#>>'{rows,0,items,0,note}','Fixture note','line notes survive');
+select is(pg_temp.history('first',(select id from directory_target))#>>'{rows,0,items,0,modifiers,0,quantity}','2','modifier quantity survives');
+select is(pg_temp.history('first',(select id from directory_target))#>>'{rows,0,items,0,modifiers,0,name}','Sample option','modifier choice survives');
+select is(pg_temp.history('first',(select id from directory_target))#>>'{rows,0,grand_total_minor}','500','server returns integer minor amount');
+select is(pg_temp.contact_edit('first',(select id from directory_target),0,'Corrected Name','٠٥٠-١٢٣٤٥٦٧')#>>'{revision}','1',
+  'cashier corrects an old contact and adds an optional number');
+select is(pg_temp.directory('first','Missing')#>'{rows}','[]'::jsonb,'old display name is removed from suggestions');
+select is(pg_temp.directory('first','Corrected')#>>'{rows,0,phone}','050-1234567','edited phone is canonicalized');
+select throws_ok($$select pg_temp.contact_edit('first',(select id from directory_target),0,'Stale Name',null)$$,'40001',null,'concurrent editor must reload');
+select throws_ok($$select pg_temp.contact_edit('first',(select id from directory_target),1,'Listed 1','050001201')$$,'23505',null,'cannot combine existing people by overwriting their exact identity');
+select throws_ok($$select pg_temp.contact_edit('first',(select id from directory_target),1,'',null)$$,'22023',null,'blank customer name is rejected');
+select throws_ok($$select pg_temp.contact_edit('first',(select id from directory_target),1,'Valid','a')$$,'22023',null,'invalid phone rejected');
+select is(pg_temp.submit('first','legacy-spelling','Missing Phone',null)->>'status','applied','older client can submit the historic spelling');
+select is(pg_temp.submit('first','new-spelling','Corrected Name','0501234567')->>'status','applied','new client can submit updated contact');
+select is(pg_temp.directory('first','Corrected')#>>'{rows,0,order_count}','3','historic and subsequent visits count once under one stable profile');
+select is(pg_temp.directory('first','Corrected')#>>'{rows,0,id}',(select id::text from directory_target),'corrections retain profile id');
+select is(pg_temp.directory('first','Missing')#>'{rows}','[]'::jsonb,'a historic spelling does not recreate a duplicate');
+select is(jsonb_array_length(pg_temp.history('first',(select id from directory_target),
+  pg_temp.history('first',(select id from directory_target),null,2)->'next_cursor',2)->'rows'),1,'history keyset returns the remaining order');
+select is(pg_temp.contact_edit('first',(select id from directory_target),1,'Corrected Name',null)#>>'{revision}','2','phone can be cleared');
+select is(pg_temp.directory('first','Corrected')#>'{rows,0,phone}','null'::jsonb,'clearing a phone does not revive its order snapshot value');
+
+select pg_temp.use_device('sibling');
+select is(pg_temp.directory('sibling','Corrected')#>>'{rows,0,id}',(select id::text from directory_target),'another branch sees canonical edit');
+select is(pg_temp.history('sibling',(select id from directory_target))->'rows','[]'::jsonb,'restricted sibling cannot read order contents');
+select pg_temp.use_device('other');
+select throws_ok($$select pg_temp.history('other',(select id from directory_target))$$,'P0002',null,'foreign customer ID reveals no history');
+select throws_ok($$select pg_temp.contact_edit('other',(select id from directory_target),2,'Interloper',null)$$,'P0002',null,'foreign customer ID cannot be edited');
+select pg_temp.use_device('display');
+select throws_ok($$select pg_temp.directory('display')$$,'42501',null,'kitchen device cannot open directory');
+select pg_temp.use_device('kitchen');
+select throws_ok($$select pg_temp.directory('kitchen')$$,'42501',null,'kitchen role cannot open directory');
+select pg_temp.use_device('second');
+select throws_ok($$select pg_temp.directory('second')$$,'42501',null,'expired employee session cannot open directory');
+reset role;
+select is((select customer_name from public.orders where id=pg_temp.fixture_id('order/example-blank')),'Missing Phone',
+  'name/phone edits do not alter historical receipt snapshots');
+select ok((select count(*)=2 and bool_and(not (new_values ?| array['name','phone'])) from public.audit_events
+  where action='pos.customer.update' and organization_id=pg_temp.fixture_id('org/one')),
+  'only committed edits create audit events without raw customer identifiers');
+update public.memberships set branch_id=null where id=pg_temp.fixture_id('member/sibling');
+update public.employee_profiles set branch_id=null where id=pg_temp.fixture_id('employee/sibling');
+set local role authenticated;
+select pg_temp.use_device('sibling');
+select is(pg_temp.directory('sibling','Corrected')#>>'{rows,0,order_count}','3','restaurant-wide staff see authorised visits across branches');
+select is(jsonb_array_length(pg_temp.history('sibling',(select id from directory_target))->'rows'),3,'restaurant-wide history uses same scope as counts');
+
+-- Exercise both the normal committed projection and its authoritative read-through.
+reset role;
+set constraints pos_directory_after_order_contact,pos_directory_after_draft_submit immediate;
+select is((select original_phone from app.pos_customer_order_contacts where order_id=pg_temp.fixture_id('order/example-1')),
+ '0500-000101','capture uses the final phone after the POS has stamped both order fields');
+alter table app.pos_customer_order_contacts add constraint fixture_skip check (original_name<>'Projection missed');
+set local role authenticated;
+select pg_temp.use_device('first');
+select is(pg_temp.submit('first','projection-skipped','Projection missed',null)->>'status','applied',
+ 'optional projection failure leaves the sale intact');
+select is(pg_temp.directory('first','Projection missed')#>>'{rows,0,order_count}','1',
+ 'directory immediately recovers an accepted sale when optional capture failed');
+reset role;
+alter table app.pos_customer_order_contacts drop constraint fixture_skip;
+-- Synthetic copies of previously retained v1 contacts with no surviving order.
+insert into app.pos_customer_retained_names(organization_id,restaurant_id,source_id,original_name,original_phone)
+ select org,rest,app.pos_customer_source_id(rest,'Legacy Only','055-0000000'),'Legacy Only','055-0000000'
+ from actors where station='first';
+insert into public.restaurants(id,organization_id,name)
+ select pg_temp.fixture_id('other-restaurant'),org,'Second synthetic restaurant in same organization'
+ from actors where station='first';
+insert into app.pos_customer_retained_names(organization_id,restaurant_id,source_id,original_name)
+ select org,pg_temp.fixture_id('other-restaurant'),pg_temp.fixture_id('foreign-contact'),'Other restaurant private'
+ from actors where station='first';
+update public.orders set status='cancelled' where id=pg_temp.fixture_id('order/example-blank');
+update public.orders set status='voided' where id in
+ (pg_temp.fixture_id('order/legacy-spelling'),pg_temp.fixture_id('order/new-spelling'));
+set local role authenticated;
+select pg_temp.use_device('first');
+select is(pg_temp.directory('first','Corrected')#>>'{rows,0,order_count}','0',
+ 'edited customer persists after every prior purchase was cancelled or voided');
+select is(pg_temp.history('first',(select id from directory_target))->'rows','[]'::jsonb,
+ 'purchase history excludes cancelled purchases consistently with count');
+select is(pg_temp.directory('first','Legacy Only')#>>'{rows,0,order_count}','0',
+ 'legacy-only customer with no current orders remains available');
+select is(pg_temp.contact_edit('first',(pg_temp.directory('first','Legacy Only')#>>'{rows,0,id}')::uuid,0,'Legacy Corrected',null)#>>'{revision}','1',
+ 'legacy-only profile can be edited from the device');
+select throws_ok($$select pg_temp.contact_edit('first',
+ (pg_temp.directory('first','Legacy Corrected')#>>'{rows,0,id}')::uuid,1,'Missing Phone',null)$$,'23505',null,
+ 'historic aliases belong to their original corrected profile');
+select is(pg_temp.directory('first','Other restaurant')#>'{rows}','[]'::jsonb,
+ 'sibling restaurant inside one organization is isolated');
+select throws_ok($$select pg_temp.history('first',pg_temp.fixture_id('foreign-contact'))$$,'P0002',null,
+ 'same-organization sibling restaurant customer ID cannot read history');
+select is(pg_temp.submit('first','same-name-empty','نموذج ألف',null)->>'status','applied',
+ 'name-only purchase can share a name with multiple numbered customers');
+select is(jsonb_array_length(pg_temp.directory('first','نموذج ألف')->'rows'),3,
+ 'unattributed name-only purchases stay distinct from customers with different phone numbers');
+select is(pg_temp.submit('first','single-letter','س',null)->>'status','applied','one-letter customer name can be saved');
+select is(pg_temp.submit('first','longer-single-prefix','سليم',null)->>'status','applied','longer matching name is saved');
+select is(pg_temp.submit('first','longer-single-prefix-again','سليم',null)->>'status','applied','longer match has a higher count');
+select is(pg_temp.directory('first','س')#>>'{rows,0,name}','س','single-letter exact match comes first in suggestions');
+reset role;
+update public.device_sessions set is_active=false,revoked_at=now() where id=pg_temp.fixture_id('device-session/first');
+set local role authenticated;
+select throws_ok($$select pg_temp.directory('first')$$,'42501',null,'revoked paired session cannot browse contacts');
+select throws_ok($$select pg_temp.contact_edit('first',(select id from directory_target),2,'Revoked',null)$$,'42501',null,
+ 'revoked device cannot change a customer');
+
 select * from finish();
 rollback;

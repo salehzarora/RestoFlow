@@ -41,6 +41,12 @@ follow the employee's authorized branch scope. Corrections use a revision to
 detect overlapping edits on two tills. A session change discards displayed
 customer data. The APK stores no local customer directory.
 
+Two deferred triggers capture the final identity from a named order in
+private tables. If the capture fails, searches can recover the identity
+directly from the committed order. An edit keeps aliases for earlier spellings
+and records the customer ID and revision in the audit log. Amounts and order
+snapshots remain under their original order contracts.
+
 Install `20261207144230_pos_customer_directory_001.sql` before using this POS
 release. Earlier APKs retain their `pos_customer_suggestions` contract from
 `20261126170723_bizbot_pos_branch_customer_suggestions_001.sql`. That
