@@ -23,6 +23,14 @@ const int kCustomerPhoneMinDigits = 5;
 /// control characters, tabs or newlines. Mirrors the server regex `^[0-9 ()+-]+$`.
 final RegExp _kCustomerPhoneAllowed = RegExp(r'^[0-9 ()+-]+$');
 final RegExp _kNonDigit = RegExp(r'[^0-9]');
+final RegExp _localizedDigits = RegExp(r'[٠-٩۰-۹]');
+
+/// Accept the digits on regional keyboards; the server stores ASCII digits.
+String posCustomerPhoneAsciiDigits(String input) =>
+    input.replaceAllMapped(_localizedDigits, (match) {
+      final digit = match[0]!.codeUnitAt(0);
+      return (digit - (digit >= 0x6f0 ? 0x6f0 : 0x660)).toString();
+    });
 
 /// Why a non-empty phone is not storable — drives the localized inline error.
 enum CustomerPhoneError { unsupportedCharacters, tooFewDigits, tooLong }
@@ -48,8 +56,8 @@ class CustomerPhoneValidation {
 /// is either valid (value = trimmed, error null) or rejected (value = trimmed,
 /// error set) so the field can echo what was typed alongside the error.
 CustomerPhoneValidation validateCustomerPhone(String? raw) {
-  final trimmed = raw?.trim();
-  if (trimmed == null || trimmed.isEmpty) {
+  final trimmed = posCustomerPhoneAsciiDigits(raw?.trim() ?? '');
+  if (trimmed.isEmpty) {
     return const CustomerPhoneValidation(null, null);
   }
   if (trimmed.length > kCustomerPhoneMaxLength) {

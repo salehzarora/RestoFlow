@@ -133,15 +133,15 @@ class OrderSetupController extends Notifier<OrderSetupState> {
   }
 
   /// Apply the cashier's chosen suggestion as one draft update.
-  void selectCustomer({required String name, required String phone}) {
+  void selectCustomer({required String name, required String? phone}) {
     final displayName = normalizeCustomerName(name);
-    final displayPhone = normalizeCustomerPhone(phone);
-    if (displayName == null || displayPhone == null) return;
+    final displayPhone = validateCustomerPhone(phone);
+    if (displayName == null || !displayPhone.isAcceptable) return;
     state = OrderSetupState(
       orderType: state.orderType,
       assignedTable: state.assignedTable,
       customerName: displayName,
-      customerPhoneInput: displayPhone,
+      customerPhoneInput: displayPhone.value ?? '',
     );
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../data/customer_phone.dart';
+import '../data/pos_customer_directory.dart';
 import '../data/order_submission.dart' show kCustomerNameMaxLength;
 import 'pos_device_context.dart';
 import 'pos_offline_state.dart';
@@ -11,7 +12,7 @@ class PosCustomerSuggestion {
   const PosCustomerSuggestion({required this.name, required this.phone});
 
   final String name;
-  final String phone;
+  final String? phone;
 }
 
 final _searchCharacter = RegExp(r'[\p{L}\p{N}]', unicode: true);
@@ -22,7 +23,7 @@ String? posCustomerSuggestionPrefix(String input, {required bool byPhone}) {
   if (!byPhone) {
     final name = trimmed.replaceAll(RegExp(r'\s+'), ' ');
     return name.length <= kCustomerNameMaxLength &&
-            _searchCharacter.allMatches(name).take(2).length == 2
+            _searchCharacter.hasMatch(name)
         ? name
         : null;
   }
@@ -30,12 +31,8 @@ String? posCustomerSuggestionPrefix(String input, {required bool byPhone}) {
       !RegExp(r'^[0-9٠-٩۰-۹+() -]+$').hasMatch(trimmed)) {
     return null;
   }
-  final digits = trimmed.replaceAll(RegExp(r'[+() -]'), '').replaceAllMapped(
-    RegExp(r'[٠-٩۰-۹]'),
-    (match) {
-      final digit = match[0]!.codeUnitAt(0);
-      return (digit - (digit >= 0x6f0 ? 0x6f0 : 0x660)).toString();
-    },
+  final digits = posCustomerPhoneAsciiDigits(
+    trimmed.replaceAll(RegExp(r'[+() -]'), ''),
   );
   return digits.length >= 4 ? digits : null;
 }
@@ -83,25 +80,19 @@ final posCustomerSuggestionsLookupProvider =
             transport == null) {
           return const [];
         }
-        final response = await transport.invoke('pos_customer_suggestions', {
-          'p_pin_session_id': pin.pinSessionId,
-          'p_query': prefix,
-          'p_by_phone': byPhone,
-        });
-        if (response is! List) return const [];
-        final suggestions = <PosCustomerSuggestion>[];
-        for (final entry in response.take(5)) {
-          if (entry case {
-            'name': final String name,
-            'phone': final String phone,
-          }) {
-            if (name.trim().isNotEmpty &&
-                name.length <= kCustomerNameMaxLength &&
-                normalizeCustomerPhone(phone) != null) {
-              suggestions.add(PosCustomerSuggestion(name: name, phone: phone));
-            }
-          }
-        }
-        return suggestions;
+        final directory = PosCustomerDirectoryRepository(
+          transport,
+          pin.pinSessionId,
+        );
+        final page = await directory.search(prefix, limit: 5);
+        return [
+          for (final row in page.rows.take(5))
+            if (row.name.trim().isNotEmpty &&
+                row.name.length <= kCustomerNameMaxLength &&
+                (row.phone == null ||
+                    normalizeCustomerPhone(row.phone) != null) &&
+                (!byPhone || row.phone != null))
+              PosCustomerSuggestion(name: row.name, phone: row.phone),
+        ];
       };
     });

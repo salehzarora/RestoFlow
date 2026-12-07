@@ -6,6 +6,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../design/pos_visual_tokens.dart' show PosThemePair;
 import '../state/order_setup_controller.dart';
+import 'customer_directory_sheet.dart';
 import 'customer_suggestion_fields.dart';
 import 'table_picker_sheet.dart';
 
@@ -34,12 +35,27 @@ class OrderSetupSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            l10n.posOrderTypeLabel,
-            style: theme.textTheme.labelLarge?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w700,
-            ),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.posOrderTypeLabel,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('pos-open-customer-directory'),
+                onPressed: () {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  CustomerDirectorySheet.show(context);
+                },
+                icon: const Icon(Icons.contacts_outlined, size: 18),
+                label: Text(l10n.posCustomerDirectoryTitle),
+              ),
+            ],
           ),
           const SizedBox(height: RestoflowSpacing.xs),
           // POS-DESIGN-HANDOFF-IMPLEMENTATION-004: the approved SLIDING-THUMB

@@ -68,15 +68,15 @@ void main() {
       await tester.enterText(_phone, '05');
       await tester.enterText(_name, 'م');
       await tester.pump(_delay);
-      expect(calls, isEmpty);
+      expect(calls, ['م']);
       await tester.enterText(_name, 'مح');
       await tester.pump(const Duration(milliseconds: 250));
       await tester.enterText(_name, 'محمد');
       await tester.pump(const Duration(milliseconds: 299));
-      expect(calls, isEmpty);
+      expect(calls, ['م']);
       await tester.pump(const Duration(milliseconds: 1));
       await tester.pump();
-      expect(calls, ['محمد']);
+      expect(calls, ['م', 'محمد']);
       expect(find.text('محمد مسعود'), findsNWidgets(2));
       expect(find.text(_match.phone), findsNothing);
       expect(_value(tester, _phone), '05');
@@ -95,9 +95,31 @@ void main() {
       );
       container.read(orderSetupControllerProvider.notifier).reset();
       await tester.pump(_delay);
-      expect(calls, ['محمد']);
+      expect(calls, ['م', 'محمد']);
       expect(_value(tester, _name), isEmpty);
       expect(_value(tester, _phone), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'choosing a name-only customer clears the previous phone on the order',
+    (tester) async {
+      final c = await _pump(tester, (query, {required byPhone}) async {
+        return const [PosCustomerSuggestion(name: 'س', phone: null)];
+      });
+      await tester.enterText(_phone, '050-5551234');
+      await tester.enterText(_name, 'س');
+      await tester.pump(_delay);
+      await tester.pump();
+      final row = find.widgetWithText(ListTile, 'س');
+      expect(row, findsOneWidget);
+      await tester.tap(row);
+      await tester.pump();
+      expect(_value(tester, _phone), isEmpty);
+      final setup = c.read(orderSetupControllerProvider);
+      expect(setup.customerName, 'س');
+      expect(setup.customerPhone, isNull);
+      expect(setup.hasBlockingCustomerPhone, isFalse);
     },
   );
 

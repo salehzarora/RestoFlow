@@ -233,10 +233,12 @@ class _CustomerSuggestionFieldsState
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        trailing: Text(
-                          _maskedPhone(match.phone),
-                          textDirection: TextDirection.ltr,
-                        ),
+                        trailing: match.phone == null
+                            ? null
+                            : Text(
+                                _maskedPhone(match.phone!),
+                                textDirection: TextDirection.ltr,
+                              ),
                         onTap: () => _select(match, generation),
                       ),
                   ],
@@ -251,6 +253,6 @@ class _CustomerSuggestionFieldsState
 
 String _maskedPhone(String phone) {
   final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-  final suffix = digits.length > 4 ? digits.substring(digits.length - 4) : '';
+  final suffix = digits.substring(digits.length - 4);
   return '•••• $suffix';
 }
