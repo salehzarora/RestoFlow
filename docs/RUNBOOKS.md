@@ -406,6 +406,17 @@ queries + expected results instead. Prints **PASS/FAIL**.
   exact declined result ends it, a later exact approved result makes it an `order_freed` orphan (never
   recorded in-app; the orphan procedure below), and after its frozen shift closed it is a
   reconciliation incident only.
+  *Under **D-074** (direction accepted by decision 037 §3; in force only once its migration is applied
+  under its own approval):* an `out_of_contract` anomaly alone (the provider's reply could not be read)
+  may be freed by the manager's POS action when the provider's report or back office documents, for this
+  exact card request, that no charge exists and that no commit remains pending; enter that record's
+  reference. Check status first: the server refuses the free before the attempt's start deadline,
+  without a provider lookup recorded at or after both that deadline and the attempt's leaving `sent`,
+  beside any provider evidence of a charge stored now or earlier (an authorization, voucher, deposit,
+  success return code or approving / open class), and with a reference another attempt already carries.
+  The deadline alone never shows that the provider cannot still complete the request. Every other
+  anomaly code stays as above; a later approval of a freed attempt goes to the orphan procedure below
+  and is never paid again automatically.
 - **Shift close refused (`card_payment_in_progress`, D-055 / D-056):** the shift cannot close while the
   canonical close predicate of §4.55.3 holds for a LIVE attempt frozen to it — a `sent`, `unknown` or
   `released` attempt not freed on provider evidence, any unresolved provider anomaly, or an `approved`
@@ -432,7 +443,10 @@ queries + expected results instead. Prints **PASS/FAIL**.
   reference or reason the field rule refuses — 12 or more digits of any script across any punctuation,
   symbol or space, a masked card pattern, or a character outside its set — goes only into the sealed
   evidence, and the field gets a short non-numeric pointer to it, **D-058** point 10); the attempt stays
-  `unknown` / `released`. Poll-cap exhaustion, a provider outage, "still inconclusive" or any
+  `unknown` / `released`. *Under **D-074**, once its migration is applied:* one reference frees one
+  attempt — a reference or pointer that another attempt of the organization already carries, in any
+  letter case, is refused `confirmation_required`; record each attempt's own provider record. Poll-cap
+  exhaustion, a provider outage, "still inconclusive" or any
   self-attestation never frees the order, and no command-room override exists in phase 1 (**D-053**
   point 1). A later approval of a freed attempt is an `orphan_approved` incident (reason `order_freed`),
   never recorded in-app and handled by the orphan procedure below; a later anomaly is a

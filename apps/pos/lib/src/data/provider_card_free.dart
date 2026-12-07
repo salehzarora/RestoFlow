@@ -4,8 +4,10 @@
 ///
 /// The server decides: it re-proves a `manager`-or-higher session, refuses an
 /// attempt that is not LIVE `unknown` / `released`, one whose provider answer
-/// says a charge may exist, one never looked up, and evidence that is not a
-/// provider report or back-office confirmation with a reference and a reason.
+/// says a charge may exist (the proposed no-charge free of an unreadable reply
+/// aside, [providerCardMayBeFreed]), one never looked up, and evidence that is
+/// not a provider report or back-office confirmation with a reference and a
+/// reason.
 /// A free never asserts a decline: the attempt keeps its state, and a later
 /// provider approval is a reconciliation incident that is never recorded here.
 /// This file only says when the POS offers the action and what a well-formed
@@ -97,12 +99,20 @@ class ProviderCardFreeEvidence {
   };
 }
 
-/// Whether the POS offers the manager's free for [a] (API §4.55.6, the
-/// contract as it stands): a LIVE attempt the server last reported `unknown`
-/// or `released` and still in progress — unresolved, unrecorded, with no
-/// local safety stop. A `provider_anomaly` (the server's `charge_may_exist`)
-/// is never offered: the contract refuses it, and it stays with the provider
-/// and the operator's void or refund.
+/// Whether the POS offers the manager's free for [a] (API §4.55.6): a LIVE
+/// attempt the server last reported `unknown` or `released` — unresolved,
+/// unrecorded, with no local safety stop — that is still in progress, or
+/// whose only reported anomaly is `out_of_contract` (a provider reply that
+/// could not be read; the no-charge free of **D-074**, a direction accepted by
+/// decision 037 and in force only once its migration is applied). The server
+/// alone decides: on every free, a reference no other attempt carries; for
+/// that anomaly, also no provider evidence of a charge ever stored (no
+/// authorization, voucher, deposit, success return code or approving / open
+/// class), the start window over and a lookup at or after both its end and
+/// the attempt's leaving `sent`; otherwise it answers `charge_may_exist` or
+/// `confirmation_required` and nothing changes. Every other anomaly code is
+/// never offered: it stays with the provider and the operator's void or
+/// refund.
 bool providerCardMayBeFreed(ProviderCardAttempt a) {
   final f = a.server;
   if (!a.isLive ||
@@ -115,5 +125,7 @@ bool providerCardMayBeFreed(ProviderCardAttempt a) {
       (f.state != 'unknown' && f.state != 'released')) {
     return false;
   }
-  return f.classification == 'in_progress';
+  return f.classification == 'in_progress' ||
+      (f.classification == 'provider_anomaly' &&
+          f.anomalyCode == 'out_of_contract');
 }

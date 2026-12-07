@@ -1324,8 +1324,10 @@ class ProviderCardController extends Notifier<ProviderCardState> {
 
   // ---- the manager's free (API §4.55.6) --------------------------------------
 
-  /// Free the order of a LIVE `unknown` / `released` attempt on the manager's
-  /// documented provider confirmation that no charge exists —
+  /// Free the order of a LIVE `unknown` / `released` attempt (in progress, or
+  /// an `out_of_contract` anomaly under **D-074**, once its migration is
+  /// applied) on the manager's documented provider confirmation, for this card
+  /// request, that no charge exists and nothing is still pending —
   /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001. Explicit, one request
   /// per tap, never automatic, never retried:
   ///
@@ -1367,8 +1369,9 @@ class ProviderCardController extends Notifier<ProviderCardState> {
     if (answer != _StatusAnswer.envelope) return; // its note says why
     final proven = _latest(attemptId);
     if (proven == null || !providerCardMayBeFreed(proven)) {
-      // The attempt moved on (approved, declined, an anomaly: a charge may
-      // exist): its own state now says what is next.
+      // The attempt moved on (approved, declined, an anomaly other than
+      // `out_of_contract`: a charge may exist): its own state now says what
+      // is next.
       if (proven != null && proven.phase != ProviderCardPhase.recorded) {
         _note(gen, attemptId, ProviderCardNote.freeNotFreeable);
       }

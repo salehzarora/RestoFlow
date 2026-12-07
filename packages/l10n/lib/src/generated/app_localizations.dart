@@ -16429,7 +16429,7 @@ abstract class AppLocalizations {
   /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog explanation: only on the provider's confirmation of no charge; a later approval is a reconciliation case
   ///
   /// In en, this message translates to:
-  /// **'Use this only when the card provider has confirmed that this card request did not charge. The order can then be paid another way. If the provider later reports this payment as approved, it becomes a reconciliation case and is never recorded here.'**
+  /// **'Use this only when the card provider\'s records for this card request show that it did not charge and that nothing is still pending. Enter the reference of that record: one reference can free only one card request. The order can then be paid another way. If the provider later reports this payment as approved, it becomes a reconciliation case and is never recorded here.'**
   String get posCardFreeBody;
 
   /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: free dialog: the label of the confirmation source choice
@@ -16513,7 +16513,7 @@ abstract class AppLocalizations {
   /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view note: free_order refused confirmation_required
   ///
   /// In en, this message translates to:
-  /// **'Not freed: the provider has not been checked yet, or the confirmation is incomplete. Check status after the payment window closes, then enter the provider\'s reference and a reason.'**
+  /// **'Not freed: the provider has not been checked since the payment window closed, the confirmation is incomplete, or this reference was already used for another card request. Check status, then enter the reference of the provider\'s record for this card request and a reason.'**
   String get posCardNoteFreeConfirmationRequired;
 
   /// BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001: card view note: the reference or reason failed the server's field rule

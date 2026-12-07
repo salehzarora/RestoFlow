@@ -3669,6 +3669,7 @@ on conflict (id) do nothing;
 
 -- C2 helpers. One service-only operation on set p_set as the adapter calls it — cashier staff 1 for the claim, the
 -- read and the two marks, manager staff 2 for free_order, d1 and d1's token — with the explicit binding p_binding.
+-- Each set's free carries its own provider reference: one reference binds one attempt on every free (D-074 point 2).
 create function pg_temp.ci_c2_op(p_op text, p_set text, p_binding uuid, p_pin uuid default null,
     p_token text default 'zc-token-1', p_lop text default null, p_version text default 'alpha16-l32-v1')
 returns jsonb language sql volatile as $$
@@ -3688,7 +3689,7 @@ returns jsonb language sql volatile as $$
       coalesce(p_lop, pg_temp.zc_lop('ci-c2-' || p_set || '-rc')), 'permission_denied', p_binding)
     when 'free_order' then public.card_attempt_free_order(coalesce(p_pin, pg_temp.zc_id('pin-2')),
       pg_temp.zc_id('device-1'), p_token, coalesce(p_lop, pg_temp.zc_lop('ci-c2-' || p_set || '-fr')),
-      'ZC001D synthetic manager free', 'provider_report', 'zc-report-c2', p_binding)
+      'ZC001D synthetic manager free', 'provider_report', 'zc-report-c2-' || p_set, p_binding)
   end $$;
 -- The five operations on set p_set with one binding (p_pin replaces the cashier PIN, p_free_pin the manager PIN).
 create function pg_temp.ci_c2_five(p_set text, p_binding uuid, p_pin uuid default null, p_free_pin uuid default null,

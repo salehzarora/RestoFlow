@@ -593,8 +593,8 @@ select is(
      'last_lookup_at', 'auto_poll_count', 'order_freed_at', 'order_freed_reason', 'confirmation_source',
      'confirmation_reference', 'order_freed_note', 'resolution', 'resolution_reference', 'resolved_at',
      'retention_until', 'incident_hold_at', 'incident_hold_reference', 'start_deadline_at', 'started_at',
-     'finished_at', 'created_at', 'updated_at', 'claim_signal_at', 'lookup_reserved_at']) c),
-  'SA-026 app.card_provider_attempts has EXACTLY the DOMAIN 8.4 column list (66 columns, sorted; C1-1 added claim_signal_at, the durable claim signal of the snapshot watermark; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 added lookup_reserved_at, the D-073 point 5 lookup reservation stamp): no deleted_at, no provider message / raw column');
+     'finished_at', 'created_at', 'updated_at', 'claim_signal_at', 'lookup_reserved_at', 'charge_evidence_at']) c),
+  'SA-026 app.card_provider_attempts has EXACTLY the DOMAIN 8.4 column list (67 columns, sorted; C1-1 added claim_signal_at, the durable claim signal of the snapshot watermark; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 added lookup_reserved_at, the D-073 point 5 lookup reservation stamp; BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 added charge_evidence_at, the D-074 contradicting-evidence marker): no deleted_at, no provider message / raw column');
 
 select is(
   (select array_agg(column_name::text order by column_name::text collate "C") from information_schema.columns

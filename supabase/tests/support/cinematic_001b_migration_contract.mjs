@@ -193,6 +193,10 @@ export const excludedSuccessors = Object.freeze([
   // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001E-TIMING-AND-POLL-GUARDS-001 (D-073 point 5): the card lookup reservation.
   Object.freeze({ label: 'card lookup reservation', name: '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql',
     sha256: '2c58ef515056497226ebbd6d4d230d632947b9558ba7af9285f7f4c8fa3fdf92' }),
+  // BIZBOT-PAYMENTS-ZCREDIT-PILOT-001F-LIVE-FLOWS-001 (D-074, PROPOSED): pinned for the local and CI proof
+  // only; applying it to a hosted project needs its own review and approval.
+  Object.freeze({ label: 'ZC 001F no-charge free', name: '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql',
+    sha256: '999898f4722384b55e0a13589a047979cac158a37e7d998bdbdc1f68d1045bce' }),
 ]);
 
 export const targetFunctions = [
