@@ -11,7 +11,9 @@ import 'package:restoflow_pos/src/state/order_setup_controller.dart';
 import 'package:restoflow_pos/src/state/pos_customer_suggestions.dart';
 import 'package:restoflow_pos/src/widgets/cart_panel.dart';
 import 'package:restoflow_pos/src/widgets/customer_directory_sheet.dart';
+import 'package:restoflow_pos/src/widgets/customer_suggestion_fields.dart';
 import 'package:restoflow_pos/src/widgets/order_setup_section.dart';
+import 'package:restoflow_pos/src/widgets/pos_bottom_bar.dart';
 
 const _match = PosCustomerSuggestion(name: 'محمد مسعود', phone: '050-1234567');
 final _name = find.byKey(const Key('customer-name-field'));
@@ -280,8 +282,12 @@ void main() {
       await tester.pump();
       expect(tester.testTextInput.isVisible, isTrue);
       final match = find.text(_match.name);
-      await tester.ensureVisible(match);
       await tester.pumpAndSettle();
+      expect(tester.getBottomRight(match).dy, lessThan(760 - 280));
+      expect(
+        tester.widget<Text>(match).style!.fontSize,
+        greaterThanOrEqualTo(18),
+      );
       expect(match.hitTestable(), findsOneWidget);
       await tester.tap(match);
       await tester.pump();
@@ -290,6 +296,124 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('open results reposition when the landscape keyboard appears', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1024, 600);
+    addTearDown(tester.view.reset);
+    final c = await _pump(
+      tester,
+      (_, {required byPhone}) async => const [_match],
+      locale: const Locale('he'),
+      body: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: Builder(
+          builder: (context) => MediaQuery.removeViewInsets(
+            context: context,
+            removeBottom: true,
+            child: const Padding(
+              padding: EdgeInsets.only(top: 150),
+              child: SizedBox(width: 340, child: CustomerSuggestionFields()),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(_phone, '0501');
+    await tester.pump(_delay);
+    await tester.pumpAndSettle();
+    final popup = find.byKey(const Key('pos-customer-suggestion-popup'));
+    final before = tester.getRect(popup);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 310);
+    await tester.pumpAndSettle();
+    final after = tester.getRect(popup);
+    expect(after.bottom, lessThanOrEqualTo(290));
+    expect(after.bottom, lessThanOrEqualTo(tester.getTopLeft(_name).dy));
+    expect(after.top, lessThan(before.top));
+    expect(find.text(_match.name).hitTestable(), findsOneWidget);
+    await tester.tap(find.text(_match.name));
+    await tester.pumpAndSettle();
+    expect(c.read(orderSetupControllerProvider).customerPhone, _match.phone);
+  });
+
+  testWidgets('short landscape keeps a tappable row above a tall IME', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 480);
+    addTearDown(tester.view.reset);
+    await _pump(
+      tester,
+      (_, {required byPhone}) async => const [_match],
+      locale: const Locale('en'),
+      body: const SingleChildScrollView(
+        child: Padding(
+          padding: EdgeInsets.only(top: 30),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(width: 280, child: CustomerSuggestionFields()),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(_name, 'مح');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 350);
+    await tester.pump(_delay);
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(
+      find.byKey(const Key('pos-customer-suggestion-popup')),
+    );
+    expect(rect.height, greaterThanOrEqualTo(48));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(130));
+    expect(find.text(_match.name).hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('all five matches can be reached inside the phone cart sheet', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 760);
+    addTearDown(tester.view.reset);
+    final matches = List.generate(
+      5,
+      (i) => PosCustomerSuggestion(name: 'رنا $i', phone: null),
+    );
+    final c = await _pump(
+      tester,
+      (_, {required byPhone}) async => matches,
+      body: Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showPosCartSheet(context),
+          child: const Text('Open cart'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open cart'));
+    await tester.pumpAndSettle();
+    await tester.enterText(_name, 'رن');
+    tester.view.viewInsets = const FakeViewPadding(bottom: 330);
+    await tester.pump(_delay);
+    await tester.pumpAndSettle();
+    final popup = find.byKey(const Key('pos-customer-suggestion-popup'));
+    expect(tester.getBottomRight(popup).dy, lessThanOrEqualTo(430));
+    expect(find.text(matches.first.name).hitTestable(), findsOneWidget);
+    final list = find.descendant(of: popup, matching: find.byType(ListView));
+    await tester.drag(list, const Offset(0, -220));
+    await tester.pumpAndSettle();
+    final last = find.text(matches.last.name);
+    expect(last.hitTestable(), findsOneWidget);
+    await tester.tap(last);
+    await tester.pumpAndSettle();
+    expect(
+      c.read(orderSetupControllerProvider).customerName,
+      matches.last.name,
+    );
+    expect(c.read(orderSetupControllerProvider).customerPhone, isNull);
+    expect(popup, findsNothing);
+  });
 
   testWidgets('offline or failed lookup leaves manual ordering available', (
     tester,
