@@ -100,7 +100,7 @@ const [posDutySuccessor, g1Successor] = excludedSuccessors;
 
 test('the sequence pins #379, payment 001D, product helpers, scene, background clarity and twelve later successors', () => {
   assert.deepEqual(proveMigrationSequence(sources).summary, {
-    migrations: 200, before_target: 183, predecessor: predecessorName, target: migrationName, later_than_target: [followUpName, ...followupMigrations.map(item => item.name), ...successorNames],
+    migrations: 201, before_target: 183, predecessor: predecessorName, target: migrationName, later_than_target: [followUpName, ...followupMigrations.map(item => item.name), ...successorNames],
     prefix_names_sha256: prefixNamesFingerprint, follow_up_sha256: followUpFingerprint, follow_up_statements: 125,
     follow_up_no_embedded_transaction: true,
     visual_followups: followupMigrations.map(pin => ({ ...pin, version: pin.name.slice(0, 14), statements: statements(bytesOf(pin.name).toString('utf8')).length, no_embedded_transaction: true })),
@@ -117,6 +117,7 @@ test('the sequence pins #379, payment 001D, product helpers, scene, background c
       { label: 'card lookup reservation', name: '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql', sha256: '2c58ef515056497226ebbd6d4d230d632947b9558ba7af9285f7f4c8fa3fdf92' },
       { label: 'ZC 001F no-charge free', name: '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql', sha256: '999898f4722384b55e0a13589a047979cac158a37e7d998bdbdc1f68d1045bce' },
       { label: 'ZC 001F LIVE attempt cap', name: '20261205140000_bizbot_zcredit_001f_live_attempt_cap_001.sql', sha256: 'a5f05f345d95dc135f8e849913df73c23dc56ce4fe36c268d7ef63a1c2feaf57' },
+      { label: 'POS customer directory', name: '20261207144230_pos_customer_directory_001.sql', sha256: '36399f00436cfde02a0eed97a8fc105ef92aa912f29c1e7b511f3371ab90a572' },
     ],
   });
 });
@@ -316,6 +317,7 @@ test('twelve pinned successors carry their exact identities and are excluded fro
     ['card lookup reservation', '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql', '2c58ef515056497226ebbd6d4d230d632947b9558ba7af9285f7f4c8fa3fdf92'],
     ['ZC 001F no-charge free', '20261205130000_bizbot_zcredit_001f_live_flows_no_charge_001.sql', '999898f4722384b55e0a13589a047979cac158a37e7d998bdbdc1f68d1045bce'],
     ['ZC 001F LIVE attempt cap', '20261205140000_bizbot_zcredit_001f_live_attempt_cap_001.sql', 'a5f05f345d95dc135f8e849913df73c23dc56ce4fe36c268d7ef63a1c2feaf57'],
+    ['POS customer directory', '20261207144230_pos_customer_directory_001.sql', '36399f00436cfde02a0eed97a8fc105ef92aa912f29c1e7b511f3371ab90a572'],
   ]);
   assert.ok(Object.isFrozen(excludedSuccessors) && excludedSuccessors.every(pin => Object.isFrozen(pin)));
   for (const pin of excludedSuccessors) assert.equal(sha256(bytesOf(pin.name)), pin.sha256);
@@ -324,7 +326,7 @@ test('twelve pinned successors carry their exact identities and are excluded fro
   assert.equal(historical.length, 188);
   assert.deepEqual(historical, [...prefix, followUpName, ...followupMigrations.map(item => item.name)]);
   assert.deepEqual([...historical, ...successorNames], sources.map(([entry]) => entry));
-  assert.deepEqual(sources.slice(-12).map(([entry]) => entry), successorNames);
+  assert.deepEqual(sources.slice(-13).map(([entry]) => entry), successorNames);
   assert.ok(successorNames.every(name => !historical.includes(name) && !prefix.includes(name)));
   const visual = visualReleaseSources(sources).map(([entry]) => entry);
   assert.equal(visual.length, 187);
@@ -524,7 +526,7 @@ test('responsive banner has exactly one raw-byte pin and no embedded transaction
 });
 test('responsive lifecycle appends only the reviewed successor and preserves every older plan', () => {
   const detail = detailOriginalReleaseSources(sources), plan = responsiveBannerReleaseSources(sources);
-  assert.equal(sources.length, 200); assert.equal(detail.length, 190); assert.equal(plan.length, 191);
+  assert.equal(sources.length, 201); assert.equal(detail.length, 190); assert.equal(plan.length, 191);
   assert.deepEqual(plan.map(([name]) => name), [...detail.map(([name]) => name), responsiveBannerSuccessor.name]);
   assert.ok(plan.every(([name, bytes]) => bytes === bytesOf(name)));
   assert.equal(plan.filter(([name]) => name === responsiveBannerSuccessor.name).length, 1);
@@ -566,7 +568,7 @@ test('welcome video has one exact raw-byte identity and no transaction wrapper',
 });
 test('welcome lifecycle appends only welcome video after responsive and preserves every prior plan', () => {
   const before = responsiveBannerReleaseSources(sources), plan = welcomeVideoReleaseSources(sources);
-  assert.equal(sources.length, 200); assert.equal(before.length, 191); assert.equal(plan.length, 192);
+  assert.equal(sources.length, 201); assert.equal(before.length, 191); assert.equal(plan.length, 192);
   assert.deepEqual(plan.map(([name]) => name), [...before.map(([name]) => name), welcomeVideoSuccessor.name]);
   assert.ok(!plan.some(([name]) => name === '20261126170723_bizbot_pos_branch_customer_suggestions_001.sql'));
   assert.ok(!plan.some(([name]) => name === '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql'));

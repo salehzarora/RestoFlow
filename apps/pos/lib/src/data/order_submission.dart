@@ -16,7 +16,7 @@ String? normalizeCustomerName(String? raw) {
   if (trimmed == null || trimmed.isEmpty) return null;
   return trimmed.length <= kCustomerNameMaxLength
       ? trimmed
-      : trimmed.substring(0, kCustomerNameMaxLength);
+      : String.fromCharCodes(trimmed.runes.take(kCustomerNameMaxLength));
 }
 
 /// Sync-operation lifecycle state for a POS outbox entry (RF-115).

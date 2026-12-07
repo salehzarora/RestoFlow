@@ -1,35 +1,54 @@
-# POS customer suggestions
+# POS customer suggestions and directory
 
-Cashiers can type two name characters or four leading phone digits in the cart.
-After a 300 ms pause the POS shows up to five branch contacts, with the last
-four phone digits visible. Selecting a row fills both editable order fields.
-The name and phone rules for submitting an order still apply. When the till
-is offline or lookup is unavailable, the cashier can enter both fields by hand.
+The customer name and phone in the cart are optional. On a connected till,
+typing one name character or four leading phone digits searches the restaurant
+directory after a 300 ms pause. The till shows up to five suggestions and only
+the last four digits of each phone. Selecting a name-only customer clears
+any previously entered phone on the draft. Cashiers can enter an order manually
+when offline. An offline order appears on other tills after it synchronizes.
 
-## Directory and access
+The **Customers** button beside the order-type label opens the directory, even
+with an empty cart. The default order is highest order count first, then most
+recent purchase. Selecting a customer shows the permitted order history,
+newest first, with the recorded items, quantities, modifiers and notes.
+Cashiers can correct a customer's name or phone here. An edit changes the
+directory and future suggestions. Old order and receipt snapshots keep their
+original values.
 
-The server derives a contact from a newly accepted POS `order.submit` after
-the canonical order has its name and phone. Offline orders become eligible
-after synchronization. A replay, rejected order, unsent cart, kiosk checkout
-or storefront conversion does not add a contact. There is no historical import.
-A directory write failure leaves the accepted order intact. A later eligible
-order can remember that contact.
+## Which customers appear
 
-A private table stores one display name and phone per branch and normalized
-name/phone pair. Name keys fold whitespace and case. Phone keys remove display
-punctuation, preserving leading digits. Distinct names sharing a phone and
-distinct phones sharing a name are separate suggestions. Search accepts Arabic,
-Persian and ASCII phone digits and does not infer a country code.
+The source is the restaurant's existing named orders, including orders created
+before the directory feature was installed. Contacts already saved by older
+tills remain available. Cancelling or voiding a visit preserves the contact
+and excludes that visit from the purchase count and history. Draft, deleted
+and unnamed orders do not contribute purchases. A submitted and synchronized
+unpaid order can already appear. Search and history pages are fetched as needed.
 
-`public.pos_customer_suggestions(p_pin_session_id uuid, p_query text,
-p_by_phone boolean)` returns a JSON array of up to five objects with `name`
-and `phone`. There is no client-supplied branch. The RPC resolves it from the
-active employee PIN and current paired POS device bound to the authenticated
-principal. The cashier, manager and owner POS roles can search their active
-branch. The client discards suggestions on a session or pairing change and
-does not persist the directory on the till.
+The directory groups equivalent spellings by case and whitespace, and accepts
+Arabic, Persian and ASCII digits in phone searches. Repeated orders with just
+the same normalized name share one profile. An identical name with a different
+phone has a separate profile. A name alone cannot identify which numbered
+namesake placed an order. Editing a profile retains its linked order history
+and rejects collisions with existing identities.
 
-The migration is `20261126170723_bizbot_pos_branch_customer_suggestions_001.sql`.
-It adds the private table, two branch-first indexes, the bounded read and an
-accepted-order trigger. Install the contract before deploying a client that
-needs suggestions. No payment or sync RPC is redefined.
+## Server and device access
+
+The new POS calls `pos_customer_directory`, `pos_customer_history` and
+`pos_customer_update`. Each resolves the restaurant from an active employee
+PIN and a paired POS bound to the authenticated device session. Devices in
+the same restaurant share customer contacts. Counts, dates and order contents
+follow the employee's authorized branch scope. Corrections use a revision to
+detect overlapping edits on two tills. A session change discards displayed
+customer data. The APK stores no local customer directory.
+
+Two deferred triggers capture the final identity from a named order in
+private tables. If the capture fails, searches can recover the identity
+directly from the committed order. An edit keeps aliases for earlier spellings
+and records the customer ID and revision in the audit log. Amounts and order
+snapshots remain under their original order contracts.
+
+Install `20261207144230_pos_customer_directory_001.sql` before using this POS
+release. Earlier APKs retain their `pos_customer_suggestions` contract from
+`20261126170723_bizbot_pos_branch_customer_suggestions_001.sql`. That
+directory only captured new cashier orders with both a name and a phone in
+the current branch.

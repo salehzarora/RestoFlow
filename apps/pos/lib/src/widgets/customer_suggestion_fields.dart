@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +26,7 @@ class _CustomerSuggestionFieldsState
     extends ConsumerState<CustomerSuggestionFields> {
   late final TextEditingController _name;
   late final TextEditingController _phone;
+  final _popup = OverlayPortalController();
   Timer? _timer;
   int _generation = 0;
   String? _resultScope;
@@ -50,7 +52,8 @@ class _CustomerSuggestionFieldsState
     _timer?.cancel();
     _generation++;
     _resultScope = null;
-    if (_matches.isNotEmpty) setState(() => _matches = const []);
+    if (_popup.isShowing) _popup.hide();
+    _matches = const [];
   }
 
   void _typed(String input, {required bool byPhone}) {
@@ -71,10 +74,9 @@ class _CustomerSuggestionFieldsState
         final lookup = ref.read(posCustomerSuggestionsLookupProvider);
         final matches = await lookup(prefix, byPhone: byPhone);
         if (_stillCurrent(generation, scope) && matches.isNotEmpty) {
-          setState(() {
-            _resultScope = scope;
-            _matches = matches.take(5).toList(growable: false);
-          });
+          _resultScope = scope;
+          _matches = matches.take(5).toList(growable: false);
+          _popup.show();
         }
       } on Exception {
         // Suggestions are optional. The cashier can keep entering the order.
@@ -186,71 +188,160 @@ class _CustomerSuggestionFieldsState
         },
       ),
     );
-    final generation = _generation;
     return Focus(
       canRequestFocus: false,
       onFocusChange: (focused) {
         if (!focused && mounted) _dismiss();
       },
       child: TextFieldTapRegion(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth + 2 * RestoflowSpacing.lg;
-                if (width < kPosCartPairedFieldsMinWidth) {
-                  return Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [name, phone],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: name),
-                    const SizedBox(width: RestoflowSpacing.sm),
-                    Expanded(child: phone),
-                  ],
-                );
-              },
-            ),
-            if (_matches.isNotEmpty)
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 144),
-                child: ListView(
-                  primary: false,
-                  shrinkWrap: true,
-                  children: [
-                    for (final match in _matches)
-                      ListTile(
-                        dense: true,
-                        minTileHeight: 48,
-                        title: Text(
-                          match.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Text(
-                          _maskedPhone(match.phone),
-                          textDirection: TextDirection.ltr,
-                        ),
-                        onTap: () => _select(match, generation),
-                      ),
-                  ],
-                ),
+        onTapOutside: (_) => _dismiss(),
+        child: OverlayPortal.overlayChildLayoutBuilder(
+          controller: _popup,
+          overlayChildBuilder: (context, layout) {
+            final generation = _generation;
+            // The cart Scaffold can consume the IME inset. Read the Android
+            // view's metrics so an already open list also moves with the IME.
+            return MediaQuery.fromView(
+              view: View.of(context),
+              child: _SuggestionPopup(
+                layout: layout,
+                matches: _matches,
+                onSelected: (match) => _select(match, generation),
               ),
-          ],
+            );
+          },
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth + 2 * RestoflowSpacing.lg;
+              if (width < kPosCartPairedFieldsMinWidth) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [name, phone],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: name),
+                  const SizedBox(width: RestoflowSpacing.sm),
+                  Expanded(child: phone),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
 }
 
+class _SuggestionPopup extends StatelessWidget {
+  const _SuggestionPopup({
+    required this.layout,
+    required this.matches,
+    required this.onSelected,
+  });
+
+  final OverlayChildLayoutInfo layout;
+  final List<PosCustomerSuggestion> matches;
+  final ValueChanged<PosCustomerSuggestion> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final bounds = Offset.zero & layout.overlaySize;
+    final safe = MediaQuery.paddingOf(context)
+        .deflateRect(MediaQuery.viewInsetsOf(context).deflateRect(bounds))
+        .deflate(4);
+    final fields = MatrixUtils.transformRect(
+      layout.childPaintTransform,
+      Offset.zero & layout.childSize,
+    );
+    if (safe.isEmpty || fields.isEmpty || !fields.isFinite || matches.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final aboveEdge = (fields.top - 4).clamp(safe.top, safe.bottom);
+    final belowEdge = (fields.bottom + 4).clamp(safe.top, safe.bottom);
+    final above = aboveEdge - safe.top;
+    final below = safe.bottom - belowEdge;
+    final openAbove = above > below;
+    // In short landscape windows the two fields can fill nearly all free
+    // space. Let one option overlap the fields instead of clipping its tap area.
+    final firstRowSpace = math.min(80.0, safe.height);
+    final maxHeight = math.max(firstRowSpace, math.max(above, below));
+    final width = math.min(fields.width, safe.width);
+    final colors = Theme.of(context).colorScheme;
+    return Stack(
+      children: [
+        Positioned(
+          left: fields.left.clamp(safe.left, safe.right - width),
+          width: width,
+          top: openAbove
+              ? null
+              : math.min(belowEdge, safe.bottom - firstRowSpace),
+          bottom: openAbove
+              ? bounds.bottom - math.max(aboveEdge, safe.top + firstRowSpace)
+              : null,
+          child: TextFieldTapRegion(
+            child: Material(
+              key: const Key('pos-customer-suggestion-popup'),
+              color: colors.surface,
+              elevation: 6,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(RestoflowRadii.md),
+                side: BorderSide(color: colors.outlineVariant),
+              ),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: math.min(256, maxHeight),
+                ),
+                child: ListView.separated(
+                  primary: false,
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: matches.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final match = matches[index];
+                    return ListTile(
+                      minTileHeight: 52,
+                      title: Text(
+                        match.name,
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w600,
+                          color: colors.onSurface,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      subtitle: match.phone == null
+                          ? null
+                          : Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: Text(
+                                _maskedPhone(match.phone!),
+                                textDirection: TextDirection.ltr,
+                              ),
+                            ),
+                      onTap: () => onSelected(match),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 String _maskedPhone(String phone) {
-  final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
-  final suffix = digits.length > 4 ? digits.substring(digits.length - 4) : '';
+  final digits = posCustomerPhoneAsciiDigits(
+    phone,
+  ).replaceAll(RegExp(r'[^0-9]'), '');
+  final suffix = digits.substring(digits.length - 4);
   return '•••• $suffix';
 }

@@ -1550,6 +1550,65 @@ class AppLocalizationsEn extends AppLocalizations {
   String get posTableLabel => 'Table';
 
   @override
+  String posCustomerDirectoryQuantity(int quantity) {
+    return '×$quantity';
+  }
+
+  @override
+  String get posCustomerDirectoryUnnamedItem => 'Unnamed item';
+
+  @override
+  String get posCustomerDirectoryUnnamedOption => 'Unnamed option';
+
+  @override
+  String get posCustomerDirectoryTitle => 'Customers';
+
+  @override
+  String get posCustomerDirectorySearch => 'Search by name or phone';
+
+  @override
+  String posCustomerDirectoryCount(int count) {
+    return 'Orders: $count';
+  }
+
+  @override
+  String posCustomerDirectoryLastOrder(String date) {
+    return 'Last order: $date';
+  }
+
+  @override
+  String get posCustomerDirectoryEmpty => 'No customers found';
+
+  @override
+  String get posCustomerDirectoryNoOrders =>
+      'No orders found for this customer';
+
+  @override
+  String get posCustomerDirectoryUnavailable =>
+      'Connect to the internet and sign in on a paired register to view customers.';
+
+  @override
+  String get posCustomerDirectoryLoadError =>
+      'Couldn’t load the customer records.';
+
+  @override
+  String get posCustomerDirectoryEdit => 'Edit customer details';
+
+  @override
+  String get posCustomerDirectoryNameRequired => 'Enter a customer name.';
+
+  @override
+  String get posCustomerDirectoryEditConflict =>
+      'These details have changed or already belong to another customer. Refresh the list and check before saving.';
+
+  @override
+  String get posCustomerDirectorySaveError =>
+      'Couldn’t confirm the update. Refresh the customer list to check.';
+
+  @override
+  String get posCustomerDirectoryOrderHistory => 'Order history';
+
+  @override
   String get customerNameLabel => 'Customer name';
 
   @override
