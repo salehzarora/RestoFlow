@@ -99,7 +99,7 @@ void main() {
       await tester.pump();
       expect(calls, ['م', 'محمد']);
       expect(find.text('محمد مسعود'), findsNWidgets(2));
-      expect(find.text(_match.phone), findsNothing);
+      expect(find.text(_match.phone!), findsNothing);
       expect(_value(tester, _phone), '05');
       await tester.tap(find.text('•••• 4567'));
       await tester.pump();
