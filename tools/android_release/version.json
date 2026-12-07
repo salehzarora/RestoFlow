@@ -99,6 +99,42 @@
   },
   "previousOfficialReleases": [
     {
+      "versionName": "0.0.87",
+      "versionCode": 87,
+      "signing": "restoflow-production",
+      "status": "BUILT / PRODUCTION-SIGNED / VERIFIED / CONSUMED",
+      "sourceSha": "1be188e38cdf408f1436d456448a2fbaf0d28ede",
+      "buildDate": "2026-12-07",
+      "versionSymmetrySatisfied": true,
+      "certificateSha256": "4E:E0:03:49:AD:BD:65:24:49:6A:04:96:0B:AE:63:33:36:EE:BC:87:CB:6B:82:DF:7D:07:5C:F8:C4:7E:FA:E7",
+      "artifacts": {
+        "pos": {
+          "filename": "RestoFlow-POS-official-v87-1be188e.apk",
+          "packageId": "com.restoflow.pos",
+          "sizeBytes": 77803341,
+          "sha256": "4c0701e62802a5bd78e6c46b6072bd3d557d1a3b6e4cab0c59adb40ce9792a3b"
+        },
+        "kds": {
+          "filename": "RestoFlow-KDS-official-v87-1be188e.apk",
+          "packageId": "com.restoflow.kds",
+          "sizeBytes": 57971554,
+          "sha256": "2bddc178f749a421748a8b6dafd9fb85fd13a95d20b82ae1b2c1c6b9f3f83905"
+        }
+      },
+      "reservationAsRecorded": {
+        "versionName": "0.0.87",
+        "versionCode": 87,
+        "signing": "restoflow-production",
+        "status": "RESERVED - BUILD PENDING / NOT BUILT / NOT INSTALLED",
+        "intendedSource": "The protected main merge commit of BIZBOT-ANDROID-RELEASE-V87; its exact SHA is recorded with the build.",
+        "notes": [
+          "Build POS and KDS together, once, from that commit and preserve the POS background order alert configuration from v81.",
+          "The first official pair after v82. It carries the branch customer suggestions of v83 (PR #414), the manager's release of a held card attempt (PR #421) and the customer directory and suggestions of v85 and v86 (PR #425).",
+          "This reservation authorizes no installation, upload, card-payment activation or charge."
+        ]
+      }
+    },
+    {
       "versionName": "0.0.82",
       "versionCode": 82,
       "signing": "restoflow-production",
@@ -1244,15 +1280,14 @@
     }
   ],
   "nextOfficialRelease": {
-    "versionName": "0.0.87",
-    "versionCode": 87,
+    "versionName": "0.0.88",
+    "versionCode": 88,
     "signing": "restoflow-production",
-    "status": "RESERVED - BUILD PENDING / NOT BUILT / NOT INSTALLED",
-    "intendedSource": "The protected main merge commit of BIZBOT-ANDROID-RELEASE-V87; its exact SHA is recorded with the build.",
+    "status": "RESERVED - NOT PLANNED / NOT BUILT / NOT INSTALLED",
+    "intendedSource": "Bookkeeping reservation only. The source and the scope need a separate owner approval.",
     "notes": [
-      "Build POS and KDS together, once, from that commit and preserve the POS background order alert configuration from v81.",
-      "The first official pair after v82. It carries the branch customer suggestions of v83 (PR #414), the manager's release of a held card attempt (PR #421) and the customer directory and suggestions of v85 and v86 (PR #425).",
-      "This reservation authorizes no installation, upload, card-payment activation or charge."
+      "This reservation authorizes no build, signing, installation, upload, card-payment activation or charge.",
+      "Read the shared package and version claims before a build is planned: field tests use the same package id and may take code 88 first."
     ]
   },
   "ownerReportedAcceptanceRecords": [
