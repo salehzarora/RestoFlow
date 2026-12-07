@@ -1527,6 +1527,52 @@ class AppLocalizationsHe extends AppLocalizations {
   String get posTableLabel => 'שולחן';
 
   @override
+  String get posCustomerDirectoryTitle => 'לקוחות';
+
+  @override
+  String get posCustomerDirectorySearch => 'חיפוש לפי שם או טלפון';
+
+  @override
+  String posCustomerDirectoryCount(int count) {
+    return 'מספר הזמנות: $count';
+  }
+
+  @override
+  String posCustomerDirectoryLastOrder(String date) {
+    return 'הזמנה אחרונה: $date';
+  }
+
+  @override
+  String get posCustomerDirectoryEmpty => 'לא נמצאו לקוחות';
+
+  @override
+  String get posCustomerDirectoryNoOrders => 'לא נמצאו הזמנות ללקוח הזה';
+
+  @override
+  String get posCustomerDirectoryUnavailable =>
+      'כדי לצפות בלקוחות יש להתחבר לאינטרנט ולהיכנס בקופה משויכת.';
+
+  @override
+  String get posCustomerDirectoryLoadError => 'טעינת רשומות הלקוחות נכשלה.';
+
+  @override
+  String get posCustomerDirectoryEdit => 'עריכת פרטי הלקוח';
+
+  @override
+  String get posCustomerDirectoryNameRequired => 'יש להזין שם לקוח.';
+
+  @override
+  String get posCustomerDirectoryEditConflict =>
+      'הפרטים השתנו או שהם כבר משויכים ללקוח אחר. יש לרענן את הרשימה ולבדוק לפני השמירה.';
+
+  @override
+  String get posCustomerDirectorySaveError =>
+      'לא התקבל אישור לעדכון. יש לרענן את רשימת הלקוחות כדי לבדוק.';
+
+  @override
+  String get posCustomerDirectoryOrderHistory => 'היסטוריית הזמנות';
+
+  @override
   String get customerNameLabel => 'שם לקוח';
 
   @override

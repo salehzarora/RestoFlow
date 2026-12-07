@@ -1543,6 +1543,53 @@ class AppLocalizationsAr extends AppLocalizations {
   String get posTableLabel => 'طاولة';
 
   @override
+  String get posCustomerDirectoryTitle => 'الزبائن';
+
+  @override
+  String get posCustomerDirectorySearch => 'ابحث بالاسم أو رقم الهاتف';
+
+  @override
+  String posCustomerDirectoryCount(int count) {
+    return 'عدد الطلبات: $count';
+  }
+
+  @override
+  String posCustomerDirectoryLastOrder(String date) {
+    return 'آخر طلب: $date';
+  }
+
+  @override
+  String get posCustomerDirectoryEmpty => 'لم يتم العثور على زبائن';
+
+  @override
+  String get posCustomerDirectoryNoOrders =>
+      'لم يتم العثور على طلبات لهذا الزبون';
+
+  @override
+  String get posCustomerDirectoryUnavailable =>
+      'لعرض الزبائن، اتصل بالإنترنت وسجّل دخولك على جهاز كاشير مقترن.';
+
+  @override
+  String get posCustomerDirectoryLoadError => 'تعذّر تحميل سجل الزبائن.';
+
+  @override
+  String get posCustomerDirectoryEdit => 'تعديل بيانات الزبون';
+
+  @override
+  String get posCustomerDirectoryNameRequired => 'أدخل اسم الزبون.';
+
+  @override
+  String get posCustomerDirectoryEditConflict =>
+      'تغيّرت البيانات أو أنها مسجّلة لزبون آخر. حدّث القائمة وراجعها قبل الحفظ.';
+
+  @override
+  String get posCustomerDirectorySaveError =>
+      'تعذّر تأكيد التعديل. حدّث قائمة الزبائن للتحقق.';
+
+  @override
+  String get posCustomerDirectoryOrderHistory => 'سجل الطلبات';
+
+  @override
   String get customerNameLabel => 'اسم الزبون';
 
   @override

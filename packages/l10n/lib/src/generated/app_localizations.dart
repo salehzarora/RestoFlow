@@ -2788,6 +2788,84 @@ abstract class AppLocalizations {
   /// **'Table'**
   String get posTableLabel;
 
+  /// POS customer directory: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Customers'**
+  String get posCustomerDirectoryTitle;
+
+  /// POS customer directory: search.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or phone'**
+  String get posCustomerDirectorySearch;
+
+  /// POS customer directory: count.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders: {count}'**
+  String posCustomerDirectoryCount(int count);
+
+  /// POS customer directory: last order.
+  ///
+  /// In en, this message translates to:
+  /// **'Last order: {date}'**
+  String posCustomerDirectoryLastOrder(String date);
+
+  /// POS customer directory: empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No customers found'**
+  String get posCustomerDirectoryEmpty;
+
+  /// POS customer directory: no orders.
+  ///
+  /// In en, this message translates to:
+  /// **'No orders found for this customer'**
+  String get posCustomerDirectoryNoOrders;
+
+  /// POS customer directory: unavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to the internet and sign in on a paired register to view customers.'**
+  String get posCustomerDirectoryUnavailable;
+
+  /// POS customer directory: load error.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t load the customer records.'**
+  String get posCustomerDirectoryLoadError;
+
+  /// POS customer directory: edit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit customer details'**
+  String get posCustomerDirectoryEdit;
+
+  /// POS customer directory: name required.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a customer name.'**
+  String get posCustomerDirectoryNameRequired;
+
+  /// POS customer directory: edit conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'These details have changed or already belong to another customer. Refresh the list and check before saving.'**
+  String get posCustomerDirectoryEditConflict;
+
+  /// POS customer directory: save error.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t confirm the update. Refresh the customer list to check.'**
+  String get posCustomerDirectorySaveError;
+
+  /// POS customer directory: order history.
+  ///
+  /// In en, this message translates to:
+  /// **'Order history'**
+  String get posCustomerDirectoryOrderHistory;
+
   /// ORDER-CUSTOMER-001: label for the OPTIONAL customer-name field in the POS order/cart setup.
   ///
   /// In en, this message translates to:
