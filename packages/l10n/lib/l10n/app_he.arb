@@ -448,6 +448,8 @@
   "posOrderTypeDineIn": "ישיבה במקום",
   "posOrderTypeTakeaway": "טייק אווי",
   "posTableLabel": "שולחן",
+  "posCustomerDirectoryUnnamedItem": "פריט ללא שם",
+  "posCustomerDirectoryUnnamedOption": "אפשרות ללא שם",
   "posCustomerDirectoryTitle": "לקוחות",
   "posCustomerDirectorySearch": "חיפוש לפי שם או טלפון",
   "posCustomerDirectoryCount": "מספר הזמנות: {count}",

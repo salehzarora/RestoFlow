@@ -148,13 +148,13 @@ class CustomerHistoryItem {
       'name': final String name,
       'quantity': final int quantity,
       'modifiers': final List modifiers,
-    } when name.isNotEmpty && quantity > 0) {
+    } when quantity > 0) {
       final options = <CustomerHistoryModifier>[];
       for (final option in modifiers) {
         if (option case {
           'name': final String label,
           'quantity': final int count,
-        } when label.isNotEmpty && count > 0) {
+        } when count > 0) {
           options.add((name: label, quantity: count));
         } else {
           throw const FormatException('Invalid order modifier');

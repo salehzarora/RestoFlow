@@ -1550,6 +1550,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get posTableLabel => 'Table';
 
   @override
+  String get posCustomerDirectoryUnnamedItem => 'Unnamed item';
+
+  @override
+  String get posCustomerDirectoryUnnamedOption => 'Unnamed option';
+
+  @override
   String get posCustomerDirectoryTitle => 'Customers';
 
   @override

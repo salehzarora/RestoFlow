@@ -2788,6 +2788,18 @@ abstract class AppLocalizations {
   /// **'Table'**
   String get posTableLabel;
 
+  /// Order history item with an empty historical name.
+  ///
+  /// In en, this message translates to:
+  /// **'Unnamed item'**
+  String get posCustomerDirectoryUnnamedItem;
+
+  /// Order history modifier with an empty historical name.
+  ///
+  /// In en, this message translates to:
+  /// **'Unnamed option'**
+  String get posCustomerDirectoryUnnamedOption;
+
   /// POS customer directory: title.
   ///
   /// In en, this message translates to:

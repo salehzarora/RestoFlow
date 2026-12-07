@@ -131,6 +131,13 @@ void main() {
                       {'name': 'Test sauce', 'quantity': 3},
                     ],
                   },
+                  {
+                    'name': '',
+                    'quantity': 1,
+                    'modifiers': [
+                      {'name': '', 'quantity': 1},
+                    ],
+                  },
                 ],
               },
             ],
@@ -147,6 +154,8 @@ void main() {
       await tester.tap(find.text('TEST-101'));
       await tester.pumpAndSettle();
       expect(find.text('Test dish'), findsOneWidget);
+      expect(find.text('Unnamed item'), findsOneWidget);
+      expect(find.text('Unnamed option ×1'), findsOneWidget);
       expect(find.text('×2'), findsOneWidget);
       expect(find.textContaining('Test sauce ×3'), findsOneWidget);
       expect(find.textContaining('Test note'), findsOneWidget);

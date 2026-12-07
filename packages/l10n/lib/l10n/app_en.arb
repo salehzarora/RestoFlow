@@ -967,6 +967,10 @@
   "@posTableLabel": {
     "description": "POS label preceding a dining-table name/number."
   },
+  "posCustomerDirectoryUnnamedItem": "Unnamed item",
+  "@posCustomerDirectoryUnnamedItem": {"description":"Order history item with an empty historical name."},
+  "posCustomerDirectoryUnnamedOption": "Unnamed option",
+  "@posCustomerDirectoryUnnamedOption": {"description":"Order history modifier with an empty historical name."},
   "posCustomerDirectoryTitle": "Customers",
   "@posCustomerDirectoryTitle": {"description":"POS customer directory: title."},
   "posCustomerDirectorySearch": "Search by name or phone",
