@@ -318,7 +318,7 @@ class _HistoryOrderTile extends StatelessWidget {
         for (final line in order.items)
           ListTile(
             dense: true,
-            leading: Text('×${line.quantity}'),
+            leading: Text(l10n.posCustomerDirectoryQuantity(line.quantity)),
             title: Text(
               line.name.trim().isEmpty
                   ? l10n.posCustomerDirectoryUnnamedItem
@@ -329,7 +329,7 @@ class _HistoryOrderTile extends StatelessWidget {
                 : Text(
                     [
                       for (final m in line.modifiers)
-                        '${m.name.trim().isEmpty ? l10n.posCustomerDirectoryUnnamedOption : m.name} ×${m.quantity}',
+                        '${m.name.trim().isEmpty ? l10n.posCustomerDirectoryUnnamedOption : m.name} ${l10n.posCustomerDirectoryQuantity(m.quantity)}',
                       if (line.note case final note? when note.isNotEmpty) note,
                     ].join('\n'),
                   ),

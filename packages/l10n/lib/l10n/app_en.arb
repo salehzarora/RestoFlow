@@ -967,6 +967,8 @@
   "@posTableLabel": {
     "description": "POS label preceding a dining-table name/number."
   },
+  "posCustomerDirectoryQuantity": "×{quantity}",
+  "@posCustomerDirectoryQuantity": {"description":"Quantity on a purchased order item or option.","placeholders":{"quantity":{"type":"int"}}},
   "posCustomerDirectoryUnnamedItem": "Unnamed item",
   "@posCustomerDirectoryUnnamedItem": {"description":"Order history item with an empty historical name."},
   "posCustomerDirectoryUnnamedOption": "Unnamed option",

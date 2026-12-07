@@ -1543,6 +1543,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get posTableLabel => 'طاولة';
 
   @override
+  String posCustomerDirectoryQuantity(int quantity) {
+    return '×$quantity';
+  }
+
+  @override
   String get posCustomerDirectoryUnnamedItem => 'صنف بلا اسم';
 
   @override

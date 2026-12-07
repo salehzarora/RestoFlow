@@ -2788,6 +2788,12 @@ abstract class AppLocalizations {
   /// **'Table'**
   String get posTableLabel;
 
+  /// Quantity on a purchased order item or option.
+  ///
+  /// In en, this message translates to:
+  /// **'×{quantity}'**
+  String posCustomerDirectoryQuantity(int quantity);
+
   /// Order history item with an empty historical name.
   ///
   /// In en, this message translates to:

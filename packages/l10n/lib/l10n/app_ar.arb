@@ -448,6 +448,7 @@
   "posOrderTypeDineIn": "تناول في المطعم",
   "posOrderTypeTakeaway": "سفري",
   "posTableLabel": "طاولة",
+  "posCustomerDirectoryQuantity": "×{quantity}",
   "posCustomerDirectoryUnnamedItem": "صنف بلا اسم",
   "posCustomerDirectoryUnnamedOption": "إضافة بلا اسم",
   "posCustomerDirectoryTitle": "الزبائن",

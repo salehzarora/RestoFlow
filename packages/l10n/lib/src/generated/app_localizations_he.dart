@@ -1527,6 +1527,11 @@ class AppLocalizationsHe extends AppLocalizations {
   String get posTableLabel => 'שולחן';
 
   @override
+  String posCustomerDirectoryQuantity(int quantity) {
+    return '×$quantity';
+  }
+
+  @override
   String get posCustomerDirectoryUnnamedItem => 'פריט ללא שם';
 
   @override
