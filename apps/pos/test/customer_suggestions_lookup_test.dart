@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:restoflow_pos/src/data/customer_phone.dart';
+import 'package:restoflow_pos/src/data/order_submission.dart';
 import 'package:restoflow_pos/src/state/pos_customer_suggestions.dart';
 import 'package:restoflow_pos/src/state/pos_session.dart';
 
@@ -33,6 +34,9 @@ void main() {
       );
       expect(posCustomerSuggestionPrefix('٠٥۰ ١', byPhone: true), '0501');
       expect(normalizeCustomerPhone('٠٥۰-١٢٣٤٥٦٧'), '050-1234567');
+      final fullName = '${'س' * 79}𐐀';
+      expect(posCustomerSuggestionPrefix(fullName, byPhone: false), fullName);
+      expect(normalizeCustomerName('${fullName}A'), fullName);
       expect(posCustomerSuggestionPrefix('(+972) 50-', byPhone: true), '97250');
       for (final input in ['٠٥٠-', '05x03', '%1234']) {
         expect(posCustomerSuggestionPrefix(input, byPhone: true), isNull);

@@ -22,7 +22,7 @@ String? posCustomerSuggestionPrefix(String input, {required bool byPhone}) {
   final trimmed = input.trim();
   if (!byPhone) {
     final name = trimmed.replaceAll(RegExp(r'\s+'), ' ');
-    return name.length <= kCustomerNameMaxLength &&
+    return name.runes.length <= kCustomerNameMaxLength &&
             _searchCharacter.hasMatch(name)
         ? name
         : null;
@@ -88,7 +88,7 @@ final posCustomerSuggestionsLookupProvider =
         return [
           for (final row in page.rows.take(5))
             if (row.name.trim().isNotEmpty &&
-                row.name.length <= kCustomerNameMaxLength &&
+                row.name.runes.length <= kCustomerNameMaxLength &&
                 (row.phone == null ||
                     normalizeCustomerPhone(row.phone) != null) &&
                 (!byPhone || row.phone != null))

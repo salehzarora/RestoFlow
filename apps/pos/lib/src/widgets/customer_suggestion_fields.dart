@@ -252,7 +252,9 @@ class _CustomerSuggestionFieldsState
 }
 
 String _maskedPhone(String phone) {
-  final digits = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  final digits = posCustomerPhoneAsciiDigits(
+    phone,
+  ).replaceAll(RegExp(r'[^0-9]'), '');
   final suffix = digits.substring(digits.length - 4);
   return '•••• $suffix';
 }
