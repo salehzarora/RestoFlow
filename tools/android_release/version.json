@@ -1218,17 +1218,40 @@
       "notes": [
         "POS only, built from the head of PR #414 before that pull request was merged. No KDS artifact carries code 83. No rebuild under code 83."
       ]
+    },
+    {
+      "versionName": "0.0.85",
+      "versionCode": 85,
+      "packageId": "com.restoflow.pos",
+      "status": "BUILT / PRODUCTION-SIGNED / VERIFIED POS FIELD TEST / CONSUMED",
+      "sourceSha": "f515fe72907da825256094eb304b9f4cf3991af3",
+      "apkSha256": "ac545c740d8186c0e297c54aff12048abc4709a8584ff03675cd50aac689aa23",
+      "notes": [
+        "POS only, built for the customer directory (POS-CUSTOMER-DIRECTORY-001) from a commit of PR #425 before that pull request was merged. No KDS artifact carries code 85. No rebuild under code 85."
+      ]
+    },
+    {
+      "versionName": "0.0.86",
+      "versionCode": 86,
+      "packageId": "com.restoflow.pos",
+      "status": "BUILT / PRODUCTION-SIGNED / VERIFIED POS FIELD TEST / CONSUMED / OWNER-REPORTED FIELD TEST PASSED",
+      "sourceSha": "191f35728e0b8846f6fb9ea74393c0c6edd8d46f",
+      "apkSha256": "f571db9ce98a6e05526337f5e71e7c80bcf9d5ec9e57107a1b0c3531e0b1f68f",
+      "notes": [
+        "POS only, built for the customer suggestions above the Android keyboard (POS-CUSTOMER-SUGGEST-IME-001) from a commit of PR #425 before that pull request was merged. No KDS artifact carries code 86. No rebuild under code 86.",
+        "The owner reported on 2026-12-07 that the field test on the register passed. The installed package was not checked through ADB."
+      ]
     }
   ],
   "nextOfficialRelease": {
-    "versionName": "0.0.84",
-    "versionCode": 84,
+    "versionName": "0.0.87",
+    "versionCode": 87,
     "signing": "restoflow-production",
     "status": "RESERVED - BUILD PENDING / NOT BUILT / NOT INSTALLED",
-    "intendedSource": "The protected main merge commit of BIZBOT-ANDROID-RELEASE-V84; its exact SHA is recorded with the build.",
+    "intendedSource": "The protected main merge commit of BIZBOT-ANDROID-RELEASE-V87; its exact SHA is recorded with the build.",
     "notes": [
       "Build POS and KDS together, once, from that commit and preserve the POS background order alert configuration from v81.",
-      "The first official pair after v82. It carries the branch customer suggestions of v83 (PR #414) and the manager's release of a held card attempt (PR #421).",
+      "The first official pair after v82. It carries the branch customer suggestions of v83 (PR #414), the manager's release of a held card attempt (PR #421) and the customer directory and suggestions of v85 and v86 (PR #425).",
       "This reservation authorizes no installation, upload, card-payment activation or charge."
     ]
   },
@@ -1347,6 +1370,32 @@
         "record its facts here and never reuse versionCode 56: v57 > 56 updates in",
         "place over it either way."
       ]
+    },
+    {
+      "versionName": "0.0.84",
+      "versionCode": 84,
+      "status": "SKIPPED - NEVER BUILT",
+      "reason": [
+        "v84 was reserved here on 2026-12-07 (PR #424) for the first official pair",
+        "after v82. Its build never started. On the same day the customer directory",
+        "work consumed versionCode 85 and versionCode 86 for production-signed,",
+        "POS-only field tests on the SAME package id com.restoflow.pos, and the owner",
+        "reported a passed field test of v86 on the register. Android does not update",
+        "an installed app to a lower versionCode, so the pair moves to v87. No",
+        "artifact named v84 exists."
+      ],
+      "reservationAsRecorded": {
+        "versionName": "0.0.84",
+        "versionCode": 84,
+        "signing": "restoflow-production",
+        "status": "RESERVED - BUILD PENDING / NOT BUILT / NOT INSTALLED",
+        "intendedSource": "The protected main merge commit of BIZBOT-ANDROID-RELEASE-V84; its exact SHA is recorded with the build.",
+        "notes": [
+          "Build POS and KDS together, once, from that commit and preserve the POS background order alert configuration from v81.",
+          "The first official pair after v82. It carries the branch customer suggestions of v83 (PR #414) and the manager's release of a held card attempt (PR #421).",
+          "This reservation authorizes no installation, upload, card-payment activation or charge."
+        ]
+      }
     }
   ],
   "versionSymmetry": {
