@@ -99,6 +99,40 @@
   },
   "previousOfficialReleases": [
     {
+      "versionName": "0.0.82",
+      "versionCode": 82,
+      "signing": "restoflow-production",
+      "status": "BUILT / PRODUCTION-SIGNED / VERIFIED / CONSUMED",
+      "sourceSha": "7f26c6642ce5c0863cf723a5207461b6fef80d1e",
+      "buildDate": "2026-11-26",
+      "versionSymmetrySatisfied": true,
+      "certificateSha256": "4E:E0:03:49:AD:BD:65:24:49:6A:04:96:0B:AE:63:33:36:EE:BC:87:CB:6B:82:DF:7D:07:5C:F8:C4:7E:FA:E7",
+      "artifacts": {
+        "pos": {
+          "filename": "RestoFlow-POS-official-v82-7f26c66.apk",
+          "packageId": "com.restoflow.pos",
+          "sizeBytes": 77573865,
+          "sha256": "fce4ae8a84eb0896c88abf0da533fec315d0cca7d4f62200db8284765f3d4c4d"
+        },
+        "kds": {
+          "filename": "RestoFlow-KDS-official-v82-7f26c66.apk",
+          "packageId": "com.restoflow.kds",
+          "sizeBytes": 57971554,
+          "sha256": "725aa5126c76afa325e7dbb8df362b486360a68195d0631b274685fa18856f6a"
+        }
+      },
+      "reservationAsRecorded": {
+        "versionName": "0.0.82",
+        "versionCode": 82,
+        "signing": "restoflow-production",
+        "status": "RESERVED - OFFICIAL ROLL PRINTING UPDATE / BUILD PENDING",
+        "intendedSource": "Protected main merge of BIZBOT-POS-PRINT-ALL-002.",
+        "notes": [
+          "Build POS and KDS together from the same source and preserve the POS background order alert configuration from v81."
+        ]
+      }
+    },
+    {
       "versionName": "0.0.81",
       "versionCode": 81,
       "signing": "restoflow-production",
@@ -1173,16 +1207,29 @@
       "notes": [
         "Separate isolated lab package. Historical long-run human hearing remains NOT_VERIFIED. Existing QA78 artifact and evidence retained."
       ]
+    },
+    {
+      "versionName": "0.0.83",
+      "versionCode": 83,
+      "packageId": "com.restoflow.pos",
+      "status": "BUILT / PRODUCTION-SIGNED / VERIFIED POS FIELD TEST / CONSUMED / INSTALLED ON OPD2480",
+      "sourceSha": "13463b36b3e4fda4c97b6d5eff9642e5d38230d7",
+      "apkSha256": "8cfb3eaa8b9b6803161764fcc5a6506f5a152d397916dfeea3c3262015a4a49a",
+      "notes": [
+        "POS only, built from the head of PR #414 before that pull request was merged. No KDS artifact carries code 83. No rebuild under code 83."
+      ]
     }
   ],
   "nextOfficialRelease": {
-    "versionName": "0.0.82",
-    "versionCode": 82,
+    "versionName": "0.0.84",
+    "versionCode": 84,
     "signing": "restoflow-production",
-    "status": "RESERVED - OFFICIAL ROLL PRINTING UPDATE / BUILD PENDING",
-    "intendedSource": "Protected main merge of BIZBOT-POS-PRINT-ALL-002.",
+    "status": "RESERVED - BUILD PENDING / NOT BUILT / NOT INSTALLED",
+    "intendedSource": "The protected main merge commit of BIZBOT-ANDROID-RELEASE-V84; its exact SHA is recorded with the build.",
     "notes": [
-      "Build POS and KDS together from the same source and preserve the POS background order alert configuration from v81."
+      "Build POS and KDS together, once, from that commit and preserve the POS background order alert configuration from v81.",
+      "The first official pair after v82. It carries the branch customer suggestions of v83 (PR #414) and the manager's release of a held card attempt (PR #421).",
+      "This reservation authorizes no installation, upload, card-payment activation or charge."
     ]
   },
   "ownerReportedAcceptanceRecords": [
