@@ -67,7 +67,7 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(find.byType(CustomerDirectorySheet), findsOneWidget);
-    await tester.pageBack();
+    await tester.tap(find.byType(CloseButton));
     await tester.pumpAndSettle();
     expect(button, findsOneWidget);
     expect(c.read(cartControllerProvider).isEmpty, isTrue);
