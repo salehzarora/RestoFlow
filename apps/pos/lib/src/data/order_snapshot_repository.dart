@@ -33,6 +33,22 @@ class PosSnapshotPage {
   final PosSyncCursor? nextCursor;
 }
 
+/// A keyset page of the branch's open order IDs, independent of order age.
+class PosOpenOrderIdPage {
+  const PosOpenOrderIdPage({required this.orderIds, required this.hasMore});
+
+  final List<String> orderIds;
+  final bool hasMore;
+}
+
+abstract interface class PosOpenOrderIndexRepository
+    implements OrderSnapshotRepository {
+  Future<PosOpenOrderIdPage> fetchOpenOrderIds({
+    String? afterId,
+    int limit = 100,
+  });
+}
+
 /// Why a pull failed. The distinction is load-bearing: a TRANSPORT failure is
 /// retryable and must NOT clear the rows already on screen; a REFUSED session is
 /// not retryable by the same means; a MALFORMED page must never advance the cursor.
@@ -97,11 +113,42 @@ abstract class OrderSnapshotRepository {
 /// page. An empty page means "the server says nothing changed"; silence from a
 /// missing session means "we have no idea" — and reconciling against "no idea" as
 /// though it were "nothing changed" is precisely how stale data gets blessed.
-class RealOrderSnapshotRepository implements OrderSnapshotRepository {
+class RealOrderSnapshotRepository implements PosOpenOrderIndexRepository {
   const RealOrderSnapshotRepository(this._transport, this._session);
 
   final SyncRpcTransport? _transport;
   final SyncSession? _session;
+
+  @override
+  Future<PosOpenOrderIdPage> fetchOpenOrderIds({
+    String? afterId,
+    int limit = 100,
+  }) async {
+    final raw = await _read('pos_open_order_ids', {
+      'p_after_id': afterId,
+      'p_limit': limit,
+    });
+    final ids = raw['order_ids'];
+    final hasMore = raw['has_more'];
+    if (ids is! List ||
+        hasMore is! bool ||
+        ids.length > limit ||
+        ids.any((id) => id is! String || !_uuid.hasMatch(id))) {
+      throw const PosSnapshotException(PosSnapshotFailure.malformed);
+    }
+    final orderIds = ids.cast<String>();
+    if (!raw.containsKey('next_after_id') ||
+        (hasMore &&
+            (orderIds.isEmpty || raw['next_after_id'] != orderIds.last)) ||
+        (!hasMore && raw['next_after_id'] != null)) {
+      throw const PosSnapshotException(PosSnapshotFailure.malformed);
+    }
+    return PosOpenOrderIdPage(orderIds: orderIds, hasMore: hasMore);
+  }
+
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
 
   @override
   Future<PosSnapshotPage> fetchChanges({
@@ -138,7 +185,10 @@ class RealOrderSnapshotRepository implements OrderSnapshotRepository {
     });
   }
 
-  Future<PosSnapshotPage> _invoke(Map<String, dynamic> extra) async {
+  Future<Map<dynamic, dynamic>> _read(
+    String rpc,
+    Map<String, dynamic> extra,
+  ) async {
     final transport = _transport;
     final session = _session;
     if (transport == null || session == null) {
@@ -150,7 +200,7 @@ class RealOrderSnapshotRepository implements OrderSnapshotRepository {
 
     final Object? raw;
     try {
-      raw = await transport.invoke('pos_order_snapshots', <String, dynamic>{
+      raw = await transport.invoke(rpc, <String, dynamic>{
         'p_pin_session_id': session.pinSessionId,
         'p_device_id': session.deviceId,
         ...extra,
@@ -174,8 +224,13 @@ class RealOrderSnapshotRepository implements OrderSnapshotRepository {
       );
     }
 
+    return raw;
+  }
+
+  Future<PosSnapshotPage> _invoke(Map<String, dynamic> extra) async {
+    final raw = await _read('pos_order_snapshots', extra);
     final list = raw['orders'];
-    if (list is! List) {
+    if (list is! List || raw['has_more'] is! bool) {
       throw const PosSnapshotException(PosSnapshotFailure.malformed);
     }
 

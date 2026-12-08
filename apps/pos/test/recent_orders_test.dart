@@ -253,7 +253,7 @@ void main() {
   );
 
   test(
-    'recovery loads persisted orders and prunes older than yesterday',
+    'recovery prunes old completed orders and retains old paid open orders',
     () async {
       final store = InMemoryRecentOrdersStore();
       final now = DateTime.now();
@@ -262,6 +262,13 @@ void main() {
           order: _view('#OLD'),
           submittedAt: now.subtract(const Duration(days: 3)),
           payment: _payment('#OLD'),
+          status: 'completed',
+        ),
+        PosRecentOrder(
+          order: _view('#OPEN'),
+          submittedAt: now.subtract(const Duration(days: 3)),
+          payment: _payment('#OPEN'),
+          status: 'submitted',
         ),
         PosRecentOrder(
           order: _view('#NEW'),
@@ -277,7 +284,7 @@ void main() {
       container.read(posRecentOrdersControllerProvider);
       await _settle();
       final state = container.read(posRecentOrdersControllerProvider);
-      expect(state.map((o) => o.orderNumber).toList(), ['#NEW']);
+      expect(state.map((o) => o.orderNumber).toList(), ['#NEW', '#OPEN']);
     },
   );
 
@@ -297,6 +304,7 @@ void main() {
         order: _view('#PINNED'),
         submittedAt: pinned,
         payment: _payment('#PINNED'),
+        status: 'completed',
       ),
     ]);
     final container = ProviderContainer(
@@ -321,7 +329,7 @@ void main() {
   });
 
   test(
-    'the DEFAULT clock still prunes a far-past order (production unchanged)',
+    'the default clock prunes a far-past completed order',
     () async {
       final store = InMemoryRecentOrdersStore();
       await store.persist(kDemoSyncScope.key, [
@@ -329,6 +337,7 @@ void main() {
           order: _view('#ANCIENT'),
           submittedAt: DateTime.utc(2020, 1, 1, 12),
           payment: _payment('#ANCIENT'),
+          status: 'completed',
         ),
       ]);
       // No posSyncClockProvider override => the default DateTime.now (the real app),

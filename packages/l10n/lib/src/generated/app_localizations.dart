@@ -10600,6 +10600,18 @@ abstract class AppLocalizations {
   /// **'No order matches this search'**
   String get posOrdersSearchEmpty;
 
+  /// No description provided for @posOrdersBranchOpenScope.
+  ///
+  /// In en, this message translates to:
+  /// **'All open orders in this branch'**
+  String get posOrdersBranchOpenScope;
+
+  /// No description provided for @posOrdersRefreshIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Order refresh incomplete. Tap Refresh to try again.'**
+  String get posOrdersRefreshIncomplete;
+
   /// POS orders centre: empty Open section.
   ///
   /// In en, this message translates to:

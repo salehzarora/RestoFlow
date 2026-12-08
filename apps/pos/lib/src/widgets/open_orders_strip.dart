@@ -31,17 +31,10 @@ import 'order_status_pills.dart';
 ///    changes arrive event-driven through the branch-hint bridge
 ///    (pos_orders_realtime_bridge.dart: RF-058 private broadcast hint →
 ///    targeted authoritative refresh — never raw rows), which feeds the same
-///    collection this strip watches. The EXISTING resilience pull stays the
-///    fallback floor, DEMAND-DRIVEN: the strip counts as a visible orders
-///    surface only while it is showing open orders AND the app is resumed
-///    (see [_OpenOrdersStripState._applyRegistration]). NOTE: the device
-///    RECEIVE policy (pos_realtime_device_hints_013 migration) is LOCAL-ONLY
-///    until the owner approves the hosted apply — until then the hosted
-///    subscription authorizes nothing and polling remains the healer there.
+///    collection this strip watches. While the menu is in the foreground,
+///    the periodic pull also discovers the first order after a missed hint.
 ///
-/// The strip hides COMPLETELY when no order is open (no empty-state band) and
-/// inherits the collection's operational window (today + yesterday) — the
-/// same honest horizon every order surface shows.
+/// The strip hides completely when no order is open.
 class OpenOrdersStrip extends ConsumerStatefulWidget {
   const OpenOrdersStrip({super.key, this.compact = false});
 
@@ -64,36 +57,20 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
     with WidgetsBindingObserver {
   Timer? _elapsedTick;
 
-  /// DEMAND-DRIVEN visible-consumer registration (011 audit finding).
-  ///
-  /// The strip is NOT the modal the visible-consumer protocol was designed
-  /// for — it lives as long as the menu screen. Registering unconditionally
-  /// would arm the 30s heal pull for the whole session, backgrounded
-  /// included, violating the controller's own invariant ("a POS in a drawer
-  /// must not sit there hitting the server all night"). So the strip counts
-  /// as a visible orders surface ONLY while BOTH hold:
-  ///  * it is actually SHOWING open orders (an empty strip renders nothing
-  ///    and has nothing to heal), and
-  ///  * the app is RESUMED (same rule the ready poller / readiness heartbeat
-  ///    / reconnect probe already follow on background).
-  /// Registration never fires the immediate push-sweep+pull
-  /// (syncImmediately: false): startup/resume sync stays PosSyncLifecycle's
-  /// job; the sheet's own open-time sync is unchanged.
-  bool _registered = false;
-  bool _resumed = true;
-  bool _hasOpenOrders = false;
-
-  /// Captured at registration time — `ref` is not usable inside [dispose],
-  /// so the release path holds the notifier the way the Orders sheet does.
+  /// Holds one registration for the foreground menu, even with zero orders.
   PosOrderSyncController? _sync;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _resumed =
-        WidgetsBinding.instance.lifecycleState == null ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      _setForeground(
+        lifecycle == null || lifecycle == AppLifecycleState.resumed,
+      );
+    });
     final tick = ref.read(posOpenOrdersElapsedTickProvider);
     if (tick != null) {
       _elapsedTick = Timer.periodic(tick, (_) {
@@ -104,36 +81,27 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _resumed = state == AppLifecycleState.resumed;
-    _applyRegistration();
+    _setForeground(state == AppLifecycleState.resumed);
   }
 
-  /// Reconciles the actual consumer registration with the wanted state.
-  /// Never called during build — build schedules it post-frame.
-  void _applyRegistration() {
-    if (!mounted) {
-      return;
-    }
-    final want = _resumed && _hasOpenOrders;
-    if (want == _registered) return;
-    final sync = ref.read(posOrderSyncControllerProvider.notifier);
-    if (want) {
+  void _setForeground(bool foreground) {
+    if (foreground == (_sync != null)) return;
+    if (foreground) {
+      // The lifecycle owner does the immediate pull on startup and resume.
+      final sync = ref.read(posOrderSyncControllerProvider.notifier);
       sync.addVisibleConsumer(syncImmediately: false);
       _sync = sync;
     } else {
-      sync.removeVisibleConsumer();
+      _sync?.removeVisibleConsumer();
+      _sync = null;
     }
-    _registered = want;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _elapsedTick?.cancel();
-    if (_registered) {
-      _sync?.removeVisibleConsumer();
-      _registered = false;
-    }
+    _sync?.removeVisibleConsumer();
     super.dispose();
   }
 
@@ -147,13 +115,6 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
       for (final o in orders)
         if (sectionContains(PosOrderSection.open, o)) o,
     ];
-    // Registration follows CONTENT: the heal pull is armed only while the
-    // strip is showing something to heal (applied post-frame — provider
-    // mutation is illegal during build).
-    if (_hasOpenOrders != open.isNotEmpty) {
-      _hasOpenOrders = open.isNotEmpty;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _applyRegistration());
-    }
     if (open.isEmpty) return const SizedBox.shrink();
 
     final assembly = PosOrderActionsAssembly.watch(ref, orders);

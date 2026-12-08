@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../data/order_center_view.dart' show PosOrderSection, sectionContains;
 import '../data/order_identity.dart';
 import '../data/order_reconciler.dart';
 import '../data/order_snapshot.dart';
@@ -60,10 +61,12 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
   bool _isStale(int gen, String scopeKey) =>
       _disposed || gen != _generation || scopeKey != _scopeKey;
 
-  /// Only today + yesterday are surfaced (a lightweight cashier window, not a
-  /// heavy history); older orders are pruned on load/update. Capped to bound the
-  /// persisted size on a very busy day.
+  /// The closed-history budget. Open orders and pending local work retain
+  /// their own place until they leave the operational board.
   static const int _maxOrders = 200;
+
+  late Future<void> _recovery;
+  Future<void> get recoveryComplete => _recovery;
 
   @override
   List<PosRecentOrder> build() {
@@ -89,7 +92,7 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
       paymentControllerProvider,
       (previous, next) => _syncPayments(next),
     );
-    _recover();
+    _recovery = _recover();
     return const <PosRecentOrder>[];
   }
 
@@ -296,7 +299,10 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
   ///
   /// A queued operation is NEVER deleted or resolved here — a snapshot is not an
   /// acknowledgement (see order_reconciler.dart, rule 3).
-  Future<bool> applySnapshots(List<PosOrderSnapshot> snapshots) async {
+  Future<bool> applySnapshots(
+    List<PosOrderSnapshot> snapshots, {
+    Map<String, PosRecentOrder> confirmedAbsent = const {},
+  }) async {
     // NOTHING WAS STORED, so the caller must NOT advance its cursor past these rows.
     // Returning `true` here (the old behaviour) told the coordinator the page was
     // durable when the controller was gone and nothing had been written at all.
@@ -312,7 +318,7 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     // branch this device is paired to.
     if (scopeKey.isEmpty) return false;
 
-    if (snapshots.isEmpty) {
+    if (snapshots.isEmpty && confirmedAbsent.isEmpty) {
       // AN EMPTY PAGE IS ONLY A SUCCESS IF WE OWE THE DISK NOTHING. "Nothing changed"
       // is a statement about the SERVER; if a previous durable write failed, memory
       // and disk still disagree, and reporting success here let a quiet server clear
@@ -371,7 +377,19 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     }
 
     final result = reconcileSnapshots(base, snapshots);
-    if (!result.changedAnything && owedAtMerge == null) {
+    // Only an exhaustive branch scan AND an explicit ID lookup can establish
+    // absence. Never remove an unacknowledged local submit or a row that
+    // changed while the lookup was in flight.
+    final survivors = result.orders
+        .where(
+          (order) =>
+              order.snapshot == null ||
+              order.syncState.hasPendingWork ||
+              !identical(confirmedAbsent[order.orderId], order),
+        )
+        .toList();
+    final removed = survivors.length != result.orders.length;
+    if (!result.changedAnything && !removed && owedAtMerge == null) {
       // IDEMPOTENT: re-applying the same page is a genuine no-op — no state
       // churn, no rewrite, no rebuild.
       return true;
@@ -381,9 +399,7 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     // retry after a persistence failure quietly re-reported success, cleared the error,
     // stamped a fresh sync time — and lost the rows anyway at the next restart. If we
     // owe the disk a write, we attempt it, whatever reconciliation thinks.
-    final merged = result.changedAnything
-        ? _sortedPruned(result.orders)
-        : _sortedPruned(base);
+    final merged = _sortedPruned(survivors);
     if (_disposed) return false;
     state = merged;
     // PERSIST UNDER THE CAPTURED KEY, never under whatever `_scopeKey` happens to
@@ -792,19 +808,21 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     // app leaves posSyncClockProvider at its DateTime.now default, so production
     // windowing is unchanged.
     final cutoff = posRecentOrdersWindowStart(ref.read(posSyncClockProvider)());
-    final windowed = <PosRecentOrder>[
-      for (final o in list)
-        if (!o.sortAt.isBefore(cutoff)) o,
-    ];
-    return windowed.length > _maxOrders
-        ? windowed.sublist(0, _maxOrders)
-        : windowed;
+    var historyCount = 0;
+    return list.where((order) {
+      if (sectionContains(PosOrderSection.open, order) ||
+          order.syncState.hasPendingWork)
+        return true;
+      if (order.sortAt.isBefore(cutoff) || historyCount >= _maxOrders)
+        return false;
+      historyCount++;
+      return true;
+    }).toList();
   }
 }
 
 /// The start of the recent-orders window at [now]: the start of yesterday.
-/// Older orders are pruned (ORDER-EDIT-001F retires a stale change-slip
-/// record by the same rule).
+/// Older closed history is pruned; live branch work is retained independently.
 DateTime posRecentOrdersWindowStart(DateTime now) =>
     DateTime(now.year, now.month, now.day).subtract(const Duration(days: 1));
 

@@ -258,6 +258,8 @@ class _RecentOrdersSheetState extends ConsumerState<RecentOrdersSheet> {
     }
 
     final counts = sectionCounts(orders);
+    final showHistoryPaging =
+        _section != PosOrderSection.open && status.hasMoreHistory;
     final visible = _withFocusPinned(
       viewOrders(
         orders,
@@ -285,7 +287,7 @@ class _RecentOrdersSheetState extends ConsumerState<RecentOrdersSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _Header(l10n: l10n, status: status, theme: theme),
+          _Header(l10n: l10n, status: status, theme: theme, section: _section),
           const SizedBox(height: RestoflowSpacing.sm),
           _SectionTabs(
             l10n: l10n,
@@ -341,12 +343,12 @@ class _RecentOrdersSheetState extends ConsumerState<RecentOrdersSheet> {
                     l10n: l10n,
                     section: _section,
                     searching: _query.trim().isNotEmpty,
-                    offlineNoData:
-                        status.error == PosSyncError.offline && orders.isEmpty,
+                    status: status,
+                    hasSavedOrders: orders.isNotEmpty,
                   )
                 : ListView.separated(
                     shrinkWrap: true,
-                    itemCount: visible.length + (status.hasMoreHistory ? 1 : 0),
+                    itemCount: visible.length + (showHistoryPaging ? 1 : 0),
                     separatorBuilder: (_, _) =>
                         const SizedBox(height: RestoflowSpacing.sm),
                     itemBuilder: (context, i) {
@@ -399,10 +401,12 @@ class _Header extends ConsumerWidget {
     required this.l10n,
     required this.status,
     required this.theme,
+    required this.section,
   });
 
   final AppLocalizations l10n;
   final PosSyncStatus status;
+  final PosOrderSection section;
   final ThemeData theme;
 
   @override
@@ -412,10 +416,14 @@ class _Header extends ConsumerWidget {
       subtitle = l10n.posOrdersSyncing;
     } else if (status.error == PosSyncError.offline) {
       subtitle = l10n.posOrdersOffline;
+    } else if (status.error != null) {
+      subtitle = l10n.posOrdersRefreshIncomplete;
     } else if (status.lastSyncedAt != null) {
       subtitle = l10n.posOrdersLastUpdated(_hhmm(status.lastSyncedAt!));
     } else {
-      subtitle = l10n.posRecentOrdersWindow;
+      subtitle = section == PosOrderSection.open
+          ? l10n.posOrdersBranchOpenScope
+          : l10n.posRecentOrdersWindow;
     }
 
     return Row(
@@ -930,19 +938,25 @@ class _EmptyState extends StatelessWidget {
     required this.l10n,
     required this.section,
     required this.searching,
-    required this.offlineNoData,
+    required this.status,
+    required this.hasSavedOrders,
   });
 
   final AppLocalizations l10n;
   final PosOrderSection section;
   final bool searching;
-  final bool offlineNoData;
+  final PosSyncStatus status;
+  final bool hasSavedOrders;
 
   @override
   Widget build(BuildContext context) {
     final String title;
-    if (offlineNoData) {
+    if (!status.hasEverSynced && status.isSyncing) {
+      title = l10n.posOrdersSyncing;
+    } else if (status.error == PosSyncError.offline && !hasSavedOrders) {
       title = l10n.posOrdersEmptyOffline;
+    } else if (status.error != null) {
+      title = l10n.posOrdersRefreshIncomplete;
     } else if (searching) {
       title = l10n.posOrdersSearchEmpty;
     } else {
@@ -959,7 +973,9 @@ class _EmptyState extends StatelessWidget {
         key: const Key('recent-orders-empty'),
         icon: Icons.receipt_long_outlined,
         title: title,
-        message: l10n.posRecentEmptyHint,
+        message: status.error == null && !status.isSyncing
+            ? l10n.posRecentEmptyHint
+            : null,
       ),
     );
   }

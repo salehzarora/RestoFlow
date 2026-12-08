@@ -16,8 +16,10 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
     show runtimeConfigProvider;
 
 import '../data/demo_order_snapshots.dart';
+import '../data/order_center_view.dart' show PosOrderSection, sectionContains;
 import '../data/order_snapshot.dart';
 import '../data/order_snapshot_repository.dart';
+import '../data/recent_order.dart';
 import '../data/sync_cursor_store.dart';
 import 'outbox_controller.dart';
 import 'pos_session.dart';
@@ -107,6 +109,7 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
   Timer? _periodic;
   Future<void>? _inFlight;
   Future<void>? _inFlightLoadMore;
+  Future<void>? _openInFlight;
   int _visibleConsumers = 0;
   bool _disposed = false;
 
@@ -218,6 +221,7 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
     _windowScopeKey = null;
     _inFlight = null;
     _inFlightLoadMore = null;
+    _openInFlight = null;
   }
 
   DateTime _now() => ref.read(posSyncClockProvider)();
@@ -225,6 +229,95 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
   /// THE canonical scope — the SAME one the recent-order cache keys on. There is one
   /// definition of "where this till is", and it is not re-derived here.
   PosSyncScope? _scope() => ref.read(posSyncScopeProvider);
+
+  /// Rebuild branch membership from the complete index, independent of the
+  /// short history window. Only commit once all pages and ID lookups succeed.
+  Future<void> _reconcileOpenOrders(
+    OrderSnapshotRepository repo,
+    int gen,
+    String scopeKey,
+  ) {
+    if (repo is! PosOpenOrderIndexRepository) return Future<void>.value();
+    final underway = _openInFlight;
+    if (underway != null) return underway;
+    final run = _readOpenOrders(repo, gen, scopeKey);
+    _openInFlight = run;
+    return run.whenComplete(() {
+      if (identical(_openInFlight, run)) _openInFlight = null;
+    });
+  }
+
+  Future<void> _readOpenOrders(
+    PosOpenOrderIndexRepository repo,
+    int gen,
+    String scopeKey,
+  ) async {
+    const batchSize = 100;
+    final recent = ref.read(posRecentOrdersControllerProvider.notifier);
+    await recent.recoveryComplete;
+    if (_isStale(gen, scopeKey)) return;
+    final previouslyOpen = <String, PosRecentOrder>{
+      for (final order in ref.read(posRecentOrdersControllerProvider))
+        if (order.orderId != null &&
+            sectionContains(PosOrderSection.open, order))
+          order.orderId!: order,
+    };
+    final activeIds = <String>{};
+    String? cursor;
+    while (true) {
+      final page = await repo.fetchOpenOrderIds(
+        afterId: cursor,
+        limit: batchSize,
+      );
+      if (_isStale(gen, scopeKey)) return;
+      if (page.orderIds.length > batchSize ||
+          (page.hasMore && page.orderIds.isEmpty)) {
+        throw const PosSnapshotException(PosSnapshotFailure.malformed);
+      }
+      for (final id in page.orderIds) {
+        if (id.isEmpty || (cursor != null && id.compareTo(cursor) <= 0)) {
+          throw const PosSnapshotException(PosSnapshotFailure.malformed);
+        }
+        activeIds.add(id);
+        cursor = id;
+      }
+      if (!page.hasMore) break;
+    }
+
+    // A missing ID may have closed while this device was away; fetch its
+    // current status as well. Targeted snapshots bypass the history cutoff.
+    final ids = {...activeIds, ...previouslyOpen.keys}.toList();
+    final snapshots = <PosOrderSnapshot>[];
+    final confirmedAbsent = <String, PosRecentOrder>{};
+    for (var start = 0; start < ids.length; start += batchSize) {
+      final end = start + batchSize;
+      final batch = ids.sublist(start, end > ids.length ? ids.length : end);
+      final page = await repo.fetchOrders(batch);
+      if (_isStale(gen, scopeKey)) return;
+      final missing = batch.toSet();
+      if (page.hasMore ||
+          page.orders.any((order) => !missing.remove(order.orderId))) {
+        throw const PosSnapshotException(PosSnapshotFailure.malformed);
+      }
+      for (final id in missing) {
+        // An indexed row that disappeared between the two reads makes this
+        // scan inconclusive. Retry without retiring anything on this pass.
+        if (activeIds.contains(id)) {
+          throw const PosSnapshotException(PosSnapshotFailure.malformed);
+        }
+        final known = previouslyOpen[id];
+        if (known?.snapshot != null) confirmedAbsent[id] = known!;
+      }
+      snapshots.addAll(page.orders);
+    }
+    final ok = await recent.applySnapshots(
+      snapshots,
+      confirmedAbsent: confirmedAbsent,
+    );
+    if (!_isStale(gen, scopeKey) && !ok) {
+      throw const PosPersistenceException('open orders could not be persisted');
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Triggers
@@ -290,9 +383,8 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
         return;
       }
 
-      // A targeted fetch does NOT move the incremental cursor: it is not a page of
-      // the change feed and says nothing about what else may have changed.
-      state = state.copyWith(lastSyncedAt: _now(), clearError: true);
+      // One order is current. Only a full refresh can mark the branch current
+      // or clear a failure from an incomplete branch scan.
     } on PosSnapshotException catch (e) {
       if (_isStale(gen, scopeKey)) return;
       state = state.copyWith(error: _mapError(e));
@@ -406,8 +498,6 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
       state = state.copyWith(
         isLoadingMore: false,
         hasMoreHistory: page.hasMore,
-        lastSyncedAt: _now(),
-        clearError: true,
       );
     } on PosSnapshotException catch (e) {
       if (_isStale(gen, scopeKey)) return;
@@ -440,9 +530,10 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
     final scopeKey = scope.key;
     state = state.copyWith(isSyncing: true);
     try {
-      final page = await ref
-          .read(orderSnapshotRepositoryProvider)
-          .fetchWindow(limit: windowPageSize);
+      final repo = ref.read(orderSnapshotRepositoryProvider);
+      await _reconcileOpenOrders(repo, gen, scopeKey);
+      if (_isStale(gen, scopeKey)) return;
+      final page = await repo.fetchWindow(limit: windowPageSize);
       if (_isStale(gen, scopeKey)) return;
 
       final ok = await ref
@@ -548,6 +639,9 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
         return;
       }
 
+      await _reconcileOpenOrders(repo, gen, scope.key);
+      if (_isStale(gen, scopeKey)) return;
+
       // INCREMENTAL. Changes since the cursor are normally a handful of rows, so this
       // drains to the end rather than gambling on a cap. The cap that remains is a
       // runaway guard, and if it is ever hit we say so instead of claiming success.
@@ -652,6 +746,8 @@ final orderSnapshotRepositoryProvider = Provider<OrderSnapshotRepository>((
     // whole point of a branch view. Seeded from the injected clock, never
     // DateTime.now(): a demo that drifts with the wall clock cannot be tested.
     final now = ref.watch(posSyncClockProvider)();
+    // The demo feed only knows its sample rows. Local demo submissions live
+    // in the till; the feed cannot establish branch-wide absence.
     return DemoOrderSnapshotRepository(seed: demoBranchSnapshots(now))
       ..clock = now;
   }

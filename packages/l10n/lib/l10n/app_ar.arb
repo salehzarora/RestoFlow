@@ -1785,6 +1785,8 @@
   "posOrdersSearchHint": "ابحث برقم الطلب",
   "posOrdersSearchClear": "مسح البحث",
   "posOrdersSearchEmpty": "لا يوجد طلب مطابق لهذا البحث",
+  "posOrdersBranchOpenScope": "كل الطلبات المفتوحة في هذا الفرع",
+  "posOrdersRefreshIncomplete": "لم يكتمل تحديث الطلبات. اضغط على زر التحديث للمحاولة مجددًا.",
   "posOrdersEmptyOpen": "لا توجد طلبات مفتوحة الآن",
   "posOrdersEmptyNeedsPayment": "لا توجد طلبات بحاجة إلى دفع",
   "posOrdersEmptyCompleted": "لا توجد طلبات أُغلقت مؤخرًا",

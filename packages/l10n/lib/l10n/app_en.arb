@@ -3889,6 +3889,8 @@
   "@posOrdersSearchClear": {"description": "POS orders centre: clear the search field."},
   "posOrdersSearchEmpty": "No order matches this search",
   "@posOrdersSearchEmpty": {"description": "POS orders centre: empty search result."},
+  "posOrdersBranchOpenScope": "All open orders in this branch",
+  "posOrdersRefreshIncomplete": "Order refresh incomplete. Tap Refresh to try again.",
   "posOrdersEmptyOpen": "No open orders right now",
   "@posOrdersEmptyOpen": {"description": "POS orders centre: empty Open section."},
   "posOrdersEmptyNeedsPayment": "No orders currently need payment",

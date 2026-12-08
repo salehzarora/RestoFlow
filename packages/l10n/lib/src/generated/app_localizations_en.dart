@@ -5892,6 +5892,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get posOrdersSearchEmpty => 'No order matches this search';
 
   @override
+  String get posOrdersBranchOpenScope => 'All open orders in this branch';
+
+  @override
+  String get posOrdersRefreshIncomplete =>
+      'Order refresh incomplete. Tap Refresh to try again.';
+
+  @override
   String get posOrdersEmptyOpen => 'No open orders right now';
 
   @override

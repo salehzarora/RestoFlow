@@ -5856,6 +5856,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get posOrdersSearchEmpty => 'لا يوجد طلب مطابق لهذا البحث';
 
   @override
+  String get posOrdersBranchOpenScope => 'كل الطلبات المفتوحة في هذا الفرع';
+
+  @override
+  String get posOrdersRefreshIncomplete =>
+      'لم يكتمل تحديث الطلبات. اضغط على زر التحديث للمحاولة مجددًا.';
+
+  @override
   String get posOrdersEmptyOpen => 'لا توجد طلبات مفتوحة الآن';
 
   @override

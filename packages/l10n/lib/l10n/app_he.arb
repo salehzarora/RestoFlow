@@ -1785,6 +1785,8 @@
   "posOrdersSearchHint": "חיפוש לפי מספר הזמנה",
   "posOrdersSearchClear": "ניקוי החיפוש",
   "posOrdersSearchEmpty": "אין הזמנה שתואמת לחיפוש",
+  "posOrdersBranchOpenScope": "כל ההזמנות הפתוחות בסניף הזה",
+  "posOrdersRefreshIncomplete": "רענון ההזמנות לא הושלם. אפשר לנסות שוב בלחיצה על כפתור הרענון.",
   "posOrdersEmptyOpen": "אין כרגע הזמנות פתוחות",
   "posOrdersEmptyNeedsPayment": "אין הזמנות שממתינות לתשלום",
   "posOrdersEmptyCompleted": "אין הזמנות שנסגרו לאחרונה",

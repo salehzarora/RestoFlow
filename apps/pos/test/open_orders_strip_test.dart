@@ -527,12 +527,12 @@ void main() {
     });
   });
 
-  group('F. Freshness fallback — demand-driven, never an always-on poll', () {
+  group('F. Foreground freshness fallback', () {
     ProviderContainer containerOf(WidgetTester tester) =>
         ProviderScope.containerOf(tester.element(find.byType(PosMenuScreen)));
 
-    testWidgets('F1. the 30s heal poll is armed ONLY while the strip shows '
-        'open orders — an emptied strip disarms it', (tester) async {
+    testWidgets('F1. the foreground menu keeps polling after the last '
+        'open order closes', (tester) async {
       _size(tester);
       final store = await _seeded([_order('#U1', status: 'submitted')]);
       await tester.pumpWidget(
@@ -568,8 +568,7 @@ void main() {
       expect(_card('#U1'), findsOneWidget);
       expect(sync.isPolling, isTrue, reason: 'open order -> heal poll armed');
 
-      // The order leaves the open state -> the strip empties -> the poll
-      // DISARMS (a parked idle till must not hit the server all night).
+      // A missed notification from another till must recover even here.
       containerOf(tester)
           .read(posRecentOrdersControllerProvider.notifier)
           .markVoided(PosOrderIdentity.server('oid-#U1'), 'done');
@@ -577,7 +576,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(find.byKey(const Key('open-orders-strip')), findsNothing);
-      expect(sync.isPolling, isFalse, reason: 'empty strip -> poll released');
+      expect(
+        sync.isPolling,
+        isTrue,
+        reason: 'empty foreground menu still polls',
+      );
 
       // Unmount cleanly so no timer leaks into the binding check.
       await tester.pumpWidget(const SizedBox.shrink());
@@ -587,7 +590,7 @@ void main() {
     testWidgets('F2. backgrounding releases the poll; resuming re-arms it '
         '(same rule as the other periodic work)', (tester) async {
       _size(tester);
-      final store = await _seeded([_order('#U1', status: 'submitted')]);
+      final store = await _seeded([]);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [

@@ -5809,6 +5809,13 @@ class AppLocalizationsHe extends AppLocalizations {
   String get posOrdersSearchEmpty => 'אין הזמנה שתואמת לחיפוש';
 
   @override
+  String get posOrdersBranchOpenScope => 'כל ההזמנות הפתוחות בסניף הזה';
+
+  @override
+  String get posOrdersRefreshIncomplete =>
+      'רענון ההזמנות לא הושלם. אפשר לנסות שוב בלחיצה על כפתור הרענון.';
+
+  @override
   String get posOrdersEmptyOpen => 'אין כרגע הזמנות פתוחות';
 
   @override
