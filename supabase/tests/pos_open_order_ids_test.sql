@@ -135,8 +135,109 @@ select ok(not (pg_temp.page('first',(
 select is((select public.pos_order_snapshots(pin,device,p_order_ids=>array[pg_temp.fixture_id('open-1')]) #>> '{orders,0,status}'
            from tills where name='first'), 'completed', 'targeted snapshot confirms a concurrent closure');
 reset role;
+
+-- Newer cashiers use this POS scope for the customer name on open cards and
+-- for the rolling, closure-time-based five-day history.
+create function pg_temp.board(till text, section text, before_at timestamptz default null,
+                              before_id uuid default null, page_size integer default 100)
+returns jsonb language sql as $$
+  select public.pos_order_board_page(pin, device, section, before_at, before_id, page_size)
+    from tills where name=till;
+$$;
+update orders set customer_name = '  اختبار العميل  ', customer_phone = '000000000'
+  where id = pg_temp.fixture_id('open-2');
+create temp table terminal_cases(label text, status text, close_age interval, provenance text);
+insert into terminal_cases values
+  ('at-boundary', 'completed', interval '120 hours', 'audit'),
+  ('expired', 'completed', interval '120 hours 0.000001 seconds', 'audit'),
+  ('cancel', 'cancelled', interval '3 days', 'audit'),
+  ('recent-void', 'voided', interval '4 days', 'void'),
+  ('expired-void', 'voided', interval '7 days', 'void'),
+  ('legacy-void', 'voided', interval '4 days', 'ledger'),
+  ('expired-legacy-void', 'voided', interval '6 days', 'ledger'),
+  ('import', 'completed', interval '2 days', 'import');
+insert into terminal_cases select 'busy-' || i, 'completed', interval '1 hour', 'audit'
+  from generate_series(1,205) i;
+insert into public.orders(id,organization_id,restaurant_id,branch_id,device_id,pin_session_id,
+       opened_by_employee_profile_id,resolved_membership_id,order_type,status,currency_code,
+       subtotal_minor,grand_total_minor,local_operation_id,created_at,updated_at,voided_at,voided_from_status,customer_name)
+select pg_temp.fixture_id(c.label),t.org,t.rest,t.branch,t.device,t.pin,t.employee,t.member,
+       'takeaway',c.status,'ILS',0,0,c.label,now()-interval '40 days',
+       case when provenance='import' then now()-close_age else now() end,
+       case when provenance='void' then now()-close_age end,
+       case when provenance='void' then 'submitted' end, 'Private test name'
+  from terminal_cases c cross join tills t where t.name='first';
+insert into public.audit_events(organization_id,restaurant_id,branch_id,actor_employee_profile_id,
+       action,new_values,occurred_at)
+select org,rest,branch,employee,'order.status_updated',
+       jsonb_build_object('order_id',pg_temp.fixture_id(c.label),'status',c.status),now()-c.close_age
+  from terminal_cases c cross join tills t where c.provenance='audit' and t.name='first';
+insert into public.order_operations(organization_id,restaurant_id,branch_id,device_id,local_operation_id,
+       action,order_id,result,created_at)
+select org,rest,branch,device,c.label,'void_order',pg_temp.fixture_id(c.label),
+       '{"ok":true,"status":"voided"}',now()-c.close_age
+  from terminal_cases c cross join tills t where c.provenance='ledger' and t.name='first';
+set local role authenticated;
+select pg_temp.use_till('second');
+create temp table board_pages as
+with recursive pages(section,n,payload) as (
+  select s,1,pg_temp.board('second',s) from (values('open'),('closed')) initial(s)
+  union all
+  select section,n+1,pg_temp.board('second',section,(payload->>'next_before_at')::timestamptz,
+                                  (payload->>'next_before_id')::uuid)
+    from pages where (payload->>'has_more')::boolean and n<10
+) select * from pages;
+create temp table board_rows as
+select section, n, item, idx, item->>'order_id' as id, (item->>'sort_at')::timestamptz as sort_at
+  from board_pages cross join lateral jsonb_array_elements(payload->'orders') with ordinality js(item,idx);
+select ok(not has_function_privilege('anon','public.pos_order_board_page(uuid,uuid,text,timestamptz,uuid,integer)','execute')
+   and not has_function_privilege('anon','app.pos_order_board_page(uuid,uuid,text,timestamptz,uuid,integer)','execute'),
+   'anonymous cannot access either board entry point');
+select is((select item->>'customer_name' from board_rows where id=pg_temp.fixture_id('open-2')::text),
+   'اختبار العميل','a newly paired till reads the original open customer name');
+select ok((select bool_and((item - array['order_id','sort_at','revision','customer_name'])='{}'::jsonb
+          and item ?& array['order_id','sort_at','revision','customer_name']) from board_rows),
+   'board rows expose only id, timestamp, revision and display name');
+select ok((select bool_and(item->'customer_name'='null'::jsonb) from board_rows where section='closed'),
+   'closed receipts do not disclose customer names');
+select is((select count(*) from board_rows where section='closed' and id in
+             (select pg_temp.fixture_id('busy-'||i)::text from generate_series(1,205) i)),
+   205::bigint,'all 205 closures with a tied timestamp are delivered');
+select is((select count(*)-count(distinct id) from board_rows),0::bigint,'no duplicate cursor rows or cross-list membership');
+select ok(not exists(select 1 from (
+   select sort_at,id,lag(sort_at) over w prev_at,lag(id) over w prev_id from board_rows
+   window w as (partition by section order by n,idx)
+) s where (sort_at,id)>=(prev_at,prev_id)), 'both streams have strictly descending stable cursors');
+select is((select sort_at from board_rows where id=pg_temp.fixture_id('at-boundary')::text),
+          now()-interval '120 hours','an old order closed exactly 120 hours ago is included');
+select ok(not exists(select from board_rows where id in (pg_temp.fixture_id('expired')::text,
+          pg_temp.fixture_id('expired-void')::text,pg_temp.fixture_id('expired-legacy-void')::text)),
+          'later metadata updates do not extend an audited close or acknowledged void');
+select is((select sort_at from board_rows where id=pg_temp.fixture_id('cancel')::text),
+          now()-interval '3 days','cancelled order uses terminal transition time');
+select is((select sort_at from board_rows where id=pg_temp.fixture_id('recent-void')::text),
+          now()-interval '4 days','voided order uses server void time');
+select is((select sort_at from board_rows where id=pg_temp.fixture_id('legacy-void')::text),
+          now()-interval '4 days','legacy void uses successful operation time');
+select is((select sort_at from board_rows where id=pg_temp.fixture_id('import')::text),
+          now()-interval '2 days','legacy terminal import without provenance uses its stored timestamp');
+select is(pg_temp.board('second','closed',now())->>'error','invalid_cursor','partial cursor rejected');
+select is(pg_temp.board('second','open',null,null,101)->>'error','invalid_limit','board page limit enforced');
+select is(pg_temp.board('second','unknown')->>'error','invalid_section','unknown section rejected');
+select is(pg_temp.board('first','open')->>'error','invalid_session','board requires PIN bound to the calling device principal');
+select pg_temp.use_till('south');
+select is(jsonb_array_length(pg_temp.board('south','closed')->'orders'),0,'other branch cannot see first branch closures');
+select is(pg_temp.board('south','open')#>>'{orders,0,order_id}',pg_temp.fixture_id('other-south')::text,
+          'other branch sees own open card');
+select pg_temp.use_till('other');
+select is(jsonb_array_length(pg_temp.board('other','closed')->'orders'),0,'other organization cannot see closures');
+select pg_temp.use_till('kds');
+select is(pg_temp.board('kds','open')->>'error','invalid_session','kitchen device cannot read card names');
+reset role;
 update device_sessions set is_active=false,revoked_at=now() where id=(select session from tills where name='first');
 set local role authenticated;
+select pg_temp.use_till('first');
+select is(pg_temp.board('first','open')->>'error','invalid_session','revoked device cannot read board');
 select is(pg_temp.page('first')->>'error','invalid_session','revoked device loses read access');
 select * from finish();
 rollback;
