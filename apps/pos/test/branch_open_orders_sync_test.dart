@@ -79,31 +79,46 @@ Future<void> _sync(ProviderContainer till) => till
     .syncNow(pushFirst: false);
 
 class _Branch extends DemoOrderSnapshotRepository
-    implements PosOpenOrderIndexRepository {
+    implements PosOrderBoardRepository {
   _Branch({super.seed});
+  final closedAt = <String, DateTime>{};
+  final customerNames = <String, String>{};
 
   @override
-  Future<PosOpenOrderIdPage> fetchOpenOrderIds({
-    String? afterId,
+  Future<PosOrderBoardPage> fetchBoardPage(
+    PosOrderBoardSection section, {
+    PosSyncCursor? before,
     int limit = 100,
   }) async {
     final failure = nextFailure;
     nextFailure = null;
     if (failure != null) throw failure;
-    final ids =
-        all
-            .where(
-              (s) =>
-                  kPosOpenStatuses.contains(s.status) &&
-                  (afterId == null || s.orderId.compareTo(afterId) > 0),
-            )
-            .map((s) => s.orderId)
-            .toList()
-          ..sort();
-    final page = ids.take(limit).toList();
-    return PosOpenOrderIdPage(
-      orderIds: page,
-      hasMore: page.length < ids.length,
+    final open = section == PosOrderBoardSection.open;
+    final rows = <PosOrderBoardRow>[];
+    for (final s in all) {
+      if (open != kPosOpenStatuses.contains(s.status)) continue;
+      final stamp = open ? s.createdAt : (closedAt[s.orderId] ?? s.updatedAt);
+      if (!open && stamp.isBefore(clock.subtract(posClosedOrderRetention)))
+        continue;
+      if (before != null &&
+          (stamp.isAfter(before.at) ||
+              (stamp == before.at && s.orderId.compareTo(before.id) >= 0)))
+        continue;
+      rows.add(
+        PosOrderBoardRow(
+          PosSyncCursor(at: stamp, id: s.orderId),
+          s.revision,
+          customerName: open ? customerNames[s.orderId] : null,
+        ),
+      );
+    }
+    rows.sort((a, b) {
+      final byTime = b.cursor.at.compareTo(a.cursor.at);
+      return byTime == 0 ? b.cursor.id.compareTo(a.cursor.id) : byTime;
+    });
+    return PosOrderBoardPage(
+      rows.take(limit).toList(),
+      hasMore: rows.length > limit,
     );
   }
 }
@@ -111,21 +126,28 @@ class _Branch extends DemoOrderSnapshotRepository
 class _InterruptedBranch extends _Branch {
   _InterruptedBranch({required super.seed});
   bool failLaterIndex = false;
+  bool failClosedIndex = false;
   bool failLaterSnapshot = false;
   bool hideConfirmed = false;
 
   @override
-  Future<PosOpenOrderIdPage> fetchOpenOrderIds({
-    String? afterId,
+  Future<PosOrderBoardPage> fetchBoardPage(
+    PosOrderBoardSection section, {
+    PosSyncCursor? before,
     int limit = 100,
   }) async {
-    if (failLaterIndex && afterId != null) {
+    if ((failLaterIndex && before != null) ||
+        (failClosedIndex && section == PosOrderBoardSection.closed)) {
       throw const PosSnapshotException(PosSnapshotFailure.transport);
     }
-    final page = await super.fetchOpenOrderIds(afterId: afterId, limit: limit);
+    final page = await super.fetchBoardPage(
+      section,
+      before: before,
+      limit: limit,
+    );
     if (!hideConfirmed) return page;
-    return PosOpenOrderIdPage(
-      orderIds: page.orderIds.where((id) => id != 'known').toList(),
+    return PosOrderBoardPage(
+      page.rows.where((row) => row.cursor.id != 'known').toList(),
       hasMore: page.hasMore,
     );
   }
@@ -176,7 +198,7 @@ void main() {
       }
       expect(
         second.read(posRecentOrdersControllerProvider),
-        hasLength(200 + active.length + 1),
+        hasLength(240 + active.length + 1),
       );
 
       server.clock = _today.add(const Duration(days: 3));
@@ -197,6 +219,134 @@ void main() {
       await coordinator.onResume();
       expect(_open(second), active);
       expect(second.read(posOrderSyncControllerProvider).error, isNull);
+    },
+  );
+
+  test(
+    'closed history uses terminal time for five days, survives offline and expires by age',
+    () async {
+      final opened = _today.subtract(const Duration(days: 45));
+      final atBoundary = _today.subtract(posClosedOrderRetention);
+      final server = _Branch(
+        seed: [
+          _snapshot('boundary', opened, status: 'completed', updatedAt: _today),
+          _snapshot('too-old', opened, status: 'voided', updatedAt: _today),
+          _snapshot(
+            'late-close',
+            opened,
+            status: 'cancelled',
+            updatedAt: _today,
+          ),
+          _snapshot('active', opened),
+        ],
+      )..clock = _today;
+      server.closedAt.addAll({
+        'boundary': atBoundary,
+        'too-old': atBoundary.subtract(const Duration(microseconds: 1)),
+        'late-close': _today.subtract(const Duration(hours: 1)),
+      });
+      server.customerNames['active'] = 'QA customer';
+      final disk = InMemoryRecentOrdersStore();
+      // An older client knew only the update stamp; a later adjustment to an
+      // old terminal must not make that order a fresh closure again.
+      await disk.persist(_scope('A').key, [
+        PosRecentOrder.discovered(
+          server.all.singleWhere((s) => s.orderId == 'too-old'),
+        ),
+      ]);
+      final first = _till('A', server, store: disk);
+      await _sync(first);
+      List<String?> completed(ProviderContainer till) => viewOrders(
+        till.read(posRecentOrdersControllerProvider),
+        section: PosOrderSection.completedRecently,
+        now: server.clock,
+      ).map((o) => o.orderId).toList();
+      expect(completed(first), ['late-close', 'boundary']);
+      expect(first.read(posOpenOrderCustomerNamesProvider), {
+        'active': 'QA customer',
+      });
+      final saved = await disk.load(_scope('A').key);
+      expect(
+        saved.map((o) => o.toJson().toString()).join(),
+        isNot(contains('QA customer')),
+      );
+      expect(
+        PosRecentOrder.fromJson(
+          saved.singleWhere((o) => o.orderId == 'boundary').toJson(),
+        ).closedAt,
+        atBoundary,
+      );
+      server.clock = _today.add(const Duration(microseconds: 1));
+      server.nextFailure = const PosSnapshotException(
+        PosSnapshotFailure.transport,
+      );
+      final offline = _till('A', server, store: disk);
+      await _sync(offline);
+      expect(completed(offline), ['late-close']);
+      expect(_open(offline), {'active'});
+      expect(offline.read(posOpenOrderCustomerNamesProvider), isEmpty);
+    },
+  );
+
+  test(
+    'an interrupted history backfill leaves newly discovered open work ready',
+    () async {
+      final server = _InterruptedBranch(seed: [_snapshot('table', _old)])
+        ..clock = _today;
+      server.customerNames['table'] = 'QA name';
+      server.failClosedIndex = true;
+      final till = _till('B', server);
+      await _sync(till);
+      expect(_open(till), {'table'});
+      expect(till.read(posOpenOrderCustomerNamesProvider), {
+        'table': 'QA name',
+      });
+      expect(
+        till.read(posOrderSyncControllerProvider).error,
+        PosSyncError.offline,
+      );
+      expect(till.read(posOrderSyncControllerProvider).hasEverSynced, isFalse);
+    },
+  );
+
+  testWidgets(
+    'an idle offline cashier expires a closed row without a network pull',
+    (tester) async {
+      var now = _today;
+      final closed = _today
+          .subtract(posClosedOrderRetention)
+          .add(const Duration(seconds: 1));
+      final disk = InMemoryRecentOrdersStore();
+      await disk.persist(_scope('A').key, [
+        PosRecentOrder.discovered(
+          _snapshot('closed', _old, status: 'completed'),
+        ).copyWith(boardClosedAt: closed),
+        PosRecentOrder.discovered(_snapshot('open', _old)),
+      ]);
+      final till = ProviderContainer(
+        overrides: [
+          posSyncScopeProvider.overrideWithValue(_scope('A')),
+          posSyncClockProvider.overrideWithValue(() => now),
+          posSyncPollIntervalProvider.overrideWithValue(
+            const Duration(seconds: 30),
+          ),
+          posRecentOrdersStoreProvider.overrideWithValue(disk),
+        ],
+      );
+      try {
+        await till
+            .read(posRecentOrdersControllerProvider.notifier)
+            .recoveryComplete;
+        expect(till.read(posRecentOrdersControllerProvider), hasLength(2));
+        now = now.add(const Duration(seconds: 2));
+        await tester.pump(const Duration(seconds: 2));
+        expect(
+          till.read(posRecentOrdersControllerProvider).single.orderId,
+          'open',
+        );
+      } finally {
+        till.dispose();
+      }
     },
   );
 

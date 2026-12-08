@@ -117,13 +117,11 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
     ];
     if (open.isEmpty) return const SizedBox.shrink();
 
+    final names = ref.watch(posOpenOrderCustomerNamesProvider);
     final assembly = PosOrderActionsAssembly.watch(ref, orders);
     final now = ref.watch(posSyncClockProvider)();
-    // Accessibility scale: the band grows (bounded) with the text setting so
-    // the number + status rows always FIT — the metadata line is shed first
-    // (see the card), and beyond 1.5x the band stops growing.
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final height = (widget.compact ? 74.0 : 90.0) * textScale.clamp(1.0, 1.5);
+    final height = (widget.compact ? 74.0 : 90.0) * textScale.clamp(1.0, 2.5);
 
     return SizedBox(
       key: const Key('open-orders-strip'),
@@ -142,6 +140,8 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
           final order = open[i];
           return _OpenOrderCard(
             order: order,
+            customerName: (names[order.orderId] ?? order.order?.customerName)
+                ?.trim(),
             l10n: l10n,
             now: now,
             compact: widget.compact,
@@ -202,6 +202,7 @@ String posOpenOrderElapsedLabel(
 class _OpenOrderCard extends StatelessWidget {
   const _OpenOrderCard({
     required this.order,
+    required this.customerName,
     required this.l10n,
     required this.now,
     required this.compact,
@@ -209,31 +210,11 @@ class _OpenOrderCard extends StatelessWidget {
   });
 
   final PosRecentOrder order;
+  final String? customerName;
   final AppLocalizations l10n;
   final DateTime now;
   final bool compact;
   final VoidCallback onTap;
-
-  /// customer · table, table only, customer only — or the order-type label
-  /// when neither is known. Customer is the DEVICE-OWNED order-time name; a
-  /// branch-discovered order simply has none here (the preview's
-  /// authoritative fetch shows it) — we show what we have and invent nothing.
-  String _meta() {
-    final parts = <String>[
-      if (order.order?.customerName case final c? when c.trim().isNotEmpty)
-        c.trim(),
-      if (order.tableLabel case final t? when t.trim().isNotEmpty)
-        '${l10n.posTableLabel} ${t.trim()}',
-    ];
-    if (parts.isNotEmpty) return parts.join(' · ');
-    return switch (order.orderType) {
-      OrderType.dineIn => l10n.posOrderTypeDineIn,
-      OrderType.takeaway => l10n.posOrderTypeTakeaway,
-      // A discovered row whose snapshot carried no type: no metadata rather
-      // than an invented one.
-      null => '',
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -257,15 +238,34 @@ class _OpenOrderCard extends StatelessWidget {
         ? Icons.sync
         : orderStatusIcon(status, hasActiveRound: activeRound);
     final elapsed = posOpenOrderElapsedLabel(l10n, now, order.sortAt);
-    // 2x text scale: the metadata line is the first thing shed — the order
-    // number and the status always survive inside the fixed band.
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final showMeta = !compact || textScale <= 1.3;
-    final meta = _meta();
+    final tableLabel = order.tableLabel?.trim();
+    final table = tableLabel == null || tableLabel.isEmpty
+        ? null
+        : '${l10n.posTableLabel} $tableLabel';
+    final hasName = customerName?.isNotEmpty == true;
+    final primary = hasName
+        ? customerName!
+        : table ??
+              switch (order.orderType) {
+                OrderType.dineIn => l10n.posOrderTypeDineIn,
+                OrderType.takeaway => l10n.posOrderTypeTakeaway,
+                null => '',
+              };
+    final metaStyle = theme.textTheme.bodySmall?.copyWith(
+      fontSize: compact ? 12 : 13,
+      color: kRestoflowInk2,
+    );
 
     return Semantics(
       button: true,
-      label: [order.orderNumber, meta, statusLabel, elapsed].join(', '),
+      label: [
+        order.orderNumber,
+        if (primary.isNotEmpty) primary,
+        if (hasName && table != null) table,
+        statusLabel,
+        elapsed,
+      ].join(', '),
       child: Material(
         color: tone.container,
         borderRadius: BorderRadius.circular(12),
@@ -274,7 +274,7 @@ class _OpenOrderCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            width: compact ? 164 : 184,
+            width: (compact ? 164.0 : 184.0) * textScale.clamp(1.0, 1.5),
             padding: EdgeInsetsDirectional.fromSTEB(
               RestoflowSpacing.md,
               compact ? 6 : 8,
@@ -324,15 +324,36 @@ class _OpenOrderCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (showMeta && textScale <= 1.6 && meta.isNotEmpty)
-                  Text(
-                    meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: compact ? 11 : 12,
-                      color: kRestoflowInk2,
-                    ),
+                if (primary.isNotEmpty)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          primary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: hasName
+                              ? metaStyle?.copyWith(fontWeight: FontWeight.w600)
+                              : metaStyle,
+                        ),
+                      ),
+                      if (hasName && table != null) ...[
+                        const SizedBox(width: 4),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth:
+                                (compact ? 60.0 : 72.0) *
+                                textScale.clamp(1.0, 1.5),
+                          ),
+                          child: Text(
+                            table,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: metaStyle,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 Row(
                   mainAxisSize: MainAxisSize.min,

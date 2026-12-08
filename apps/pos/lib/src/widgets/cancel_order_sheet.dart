@@ -8,6 +8,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import '../data/recent_order.dart';
 import '../data/void_repository.dart';
 import '../format/money_format.dart';
+import '../format/order_action_reason.dart';
 import '../state/order_sync_controller.dart';
 import '../state/pos_offline_state.dart' show blockPosActionWhileOffline;
 import '../state/pos_sync_scope_provider.dart';
@@ -16,7 +17,7 @@ import '../state/void_controller.dart';
 
 /// MONEY-VOID-001: the modal "Cancel order" confirmation for a WRONG UNPAID
 /// order. Shows the order code / customer / total, a clear danger warning, and a
-/// REQUIRED cancellation reason, then pushes the SERVER-AUTHORITATIVE
+/// field for an optional cancellation reason, then pushes the SERVER-AUTHORITATIVE
 /// `order.void` op (real mode) or a demo-local success via [VoidRepository]. On
 /// success it marks the order cancelled locally + snackbars; on the honest
 /// server refusals it shows an inline reason ("only a manager can cancel this",
@@ -82,11 +83,7 @@ class _CancelOrderSheetState extends ConsumerState<CancelOrderSheet> {
     // BELT AND BRACES: a retired sheet holds the revision the server just refused;
     // it must be impossible to re-send it even by another route.
     if (_staleAfterRefusal) return;
-    final reason = _reasonController.text.trim();
-    if (reason.isEmpty) {
-      setState(() => _error = l10n.posCancellationReasonRequired);
-      return;
-    }
+    final reason = orderActionReason(_reasonController.text, l10n);
     setState(() {
       _submitting = true;
       _error = null;

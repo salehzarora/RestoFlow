@@ -268,6 +268,40 @@ void main() {
 
   group('D..H. the order time survives a server refresh', () {
     testWidgets(
+      'open orders at the same hour on different days show their dates',
+      (tester) async {
+        final earlier = _createdUtc.subtract(const Duration(days: 7));
+        await _pump(
+          tester,
+          mode: _printerOnly,
+          orders: [
+            PosRecentOrder(
+              order: _view('#AAA111', 'o-1'),
+              submittedAt: _createdUtc,
+            ),
+            PosRecentOrder(
+              order: _view('#BBB222', 'o-2'),
+              submittedAt: earlier,
+            ),
+          ],
+        );
+        for (final entry in {
+          '#AAA111': _createdUtc,
+          '#BBB222': earlier,
+        }.entries) {
+          final row = find.byKey(Key('recent-order-${entry.key}'));
+          final date = MaterialLocalizations.of(
+            tester.element(row),
+          ).formatCompactDate(entry.value.toLocal());
+          expect(
+            find.descendant(of: row, matching: find.text(date)),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+
+    testWidgets(
       'D. a CART-submitted order (device-local submittedAt, no server '
       'snapshot yet) shows the correct local time',
       (tester) async {

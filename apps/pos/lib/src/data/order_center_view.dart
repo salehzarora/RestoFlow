@@ -68,11 +68,17 @@ enum PosOrderTypeFilter {
 /// Newest first is the default: a POS is about what just happened.
 enum PosOrderSort { newestFirst, oldestFirst }
 
+const posClosedOrderRetention = Duration(days: 5);
+
 /// Whether [o] belongs in [section].
 ///
 /// A LOCAL DRAFT is in NO server section — it was never submitted, and putting it in
 /// "history" would claim the server knows about something it does not.
-bool sectionContains(PosOrderSection section, PosRecentOrder o) {
+bool sectionContains(
+  PosOrderSection section,
+  PosRecentOrder o, {
+  DateTime? now,
+}) {
   if (o.origin == PosOrderOrigin.localDraft) return false;
 
   // A3: a PERMANENTLY-REJECTED submit created no server order. It is not open work,
@@ -89,7 +95,10 @@ bool sectionContains(PosOrderSection section, PosRecentOrder o) {
     PosOrderSection.open =>
       !o.isTerminal && (status == null || kPosOpenStatuses.contains(status)),
     PosOrderSection.needsPayment => isCountedUnpaid(o),
-    PosOrderSection.completedRecently => o.isTerminal,
+    PosOrderSection.completedRecently =>
+      o.isTerminal &&
+          (now == null ||
+              !o.closedAt!.isBefore(now.subtract(posClosedOrderRetention))),
     PosOrderSection.all => true,
   };
 }
@@ -106,12 +115,13 @@ List<PosRecentOrder> viewOrders(
   String? status,
   String query = '',
   PosOrderSort sort = PosOrderSort.newestFirst,
+  DateTime? now,
 }) {
   final needle = _normalize(query);
 
   final list = <PosRecentOrder>[
     for (final o in orders)
-      if (sectionContains(section, o) &&
+      if (sectionContains(section, o, now: now) &&
           settlement.matches(o) &&
           type.matches(o) &&
           (status == null || o.serverStatus == status) &&
@@ -119,11 +129,17 @@ List<PosRecentOrder> viewOrders(
         o,
   ];
 
-  list.sort(
-    (a, b) => sort == PosOrderSort.newestFirst
-        ? b.sortAt.compareTo(a.sortAt)
-        : a.sortAt.compareTo(b.sortAt),
-  );
+  DateTime sortTime(PosRecentOrder order) =>
+      section == PosOrderSection.completedRecently
+      ? order.closedAt!
+      : order.sortAt;
+  list.sort((a, b) {
+    final byTime = sortTime(a).compareTo(sortTime(b));
+    final result = byTime == 0
+        ? a.identity.key.compareTo(b.identity.key)
+        : byTime;
+    return sort == PosOrderSort.newestFirst ? -result : result;
+  });
   return list;
 }
 
@@ -132,9 +148,12 @@ List<PosRecentOrder> viewOrders(
 /// HONEST BY CONSTRUCTION: this counts what is LOADED. The server contract returns a
 /// bounded page, so presenting these as full-branch totals would be a fabrication —
 /// the surface says so by offering "Load more" while more pages remain.
-Map<PosOrderSection, int> sectionCounts(Iterable<PosRecentOrder> orders) => {
+Map<PosOrderSection, int> sectionCounts(
+  Iterable<PosRecentOrder> orders, {
+  DateTime? now,
+}) => {
   for (final s in PosOrderSection.values)
-    s: orders.where((o) => sectionContains(s, o)).length,
+    s: orders.where((o) => sectionContains(s, o, now: now)).length,
 };
 
 /// Order-code + table-label search. Tolerant of the '#' and of case, because a

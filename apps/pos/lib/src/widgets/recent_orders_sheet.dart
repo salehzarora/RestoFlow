@@ -257,13 +257,17 @@ class _RecentOrdersSheetState extends ConsumerState<RecentOrdersSheet> {
       return owed ? entry : null;
     }
 
-    final counts = sectionCounts(orders);
+    final now = ref.watch(posSyncClockProvider)();
+    final counts = sectionCounts(orders, now: now);
     final showHistoryPaging =
-        _section != PosOrderSection.open && status.hasMoreHistory;
+        _section != PosOrderSection.open &&
+        _section != PosOrderSection.completedRecently &&
+        status.hasMoreHistory;
     final visible = _withFocusPinned(
       viewOrders(
         orders,
         section: _section,
+        now: now,
         settlement: _settlement,
         type: _type,
         status: _status,
@@ -358,6 +362,10 @@ class _RecentOrdersSheetState extends ConsumerState<RecentOrdersSheet> {
                       final o = visible[i];
                       return _OrderCard(
                         order: o,
+                        displayedAt:
+                            _section == PosOrderSection.completedRecently
+                            ? o.closedAt
+                            : o.sortAt,
                         l10n: l10n,
                         isWide: isWide,
                         awaitingSubmitAck: assembly.submitUnacknowledgedFor(o),
@@ -421,9 +429,12 @@ class _Header extends ConsumerWidget {
     } else if (status.lastSyncedAt != null) {
       subtitle = l10n.posOrdersLastUpdated(_hhmm(status.lastSyncedAt!));
     } else {
-      subtitle = section == PosOrderSection.open
-          ? l10n.posOrdersBranchOpenScope
-          : l10n.posRecentOrdersWindow;
+      subtitle = switch (section) {
+        PosOrderSection.open ||
+        PosOrderSection.needsPayment => l10n.posOrdersBranchOpenScope,
+        PosOrderSection.completedRecently => l10n.posOrdersClosedWindow,
+        PosOrderSection.all => l10n.posOrdersSectionAll,
+      };
     }
 
     return Row(
@@ -986,6 +997,7 @@ class _EmptyState extends StatelessWidget {
 class _OrderCard extends ConsumerWidget {
   const _OrderCard({
     required this.order,
+    required this.displayedAt,
     required this.l10n,
     required this.actions,
     required this.isWide,
@@ -995,6 +1007,7 @@ class _OrderCard extends ConsumerWidget {
   });
 
   final PosRecentOrder order;
+  final DateTime? displayedAt;
   final AppLocalizations l10n;
   final PosOrderActions actions;
   final bool isWide;
@@ -1068,24 +1081,30 @@ class _OrderCard extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(
+                            Wrap(
+                              spacing: RestoflowSpacing.sm,
+                              crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                Flexible(
-                                  child: Text(
-                                    order.orderNumber,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(fontWeight: FontWeight.w800),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                                const SizedBox(width: RestoflowSpacing.sm),
                                 Text(
-                                  _hhmm(order.sortAt),
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
+                                  order.orderNumber,
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
                                   ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
+                                if (displayedAt case final at?) ...[
+                                  Text(
+                                    MaterialLocalizations.of(
+                                      context,
+                                    ).formatCompactDate(at.toLocal()),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                  Text(
+                                    _hhmm(at),
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ],
                               ],
                             ),
                             if (meta.isNotEmpty) ...[

@@ -4968,7 +4968,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get posDiscountValueLabel => 'Discount value';
 
   @override
-  String get posDiscountReasonLabel => 'Reason';
+  String get posDiscountReasonLabel => 'Discount reason (optional)';
+
+  @override
+  String get posReasonNotProvided => 'No reason provided';
+
+  @override
+  String get posOrdersClosedWindow => 'Closed within the last 5 days';
 
   @override
   String get posCancelOrderAction => 'Cancel order';
@@ -4977,7 +4983,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get posCancelOrderConfirm => 'Confirm cancellation';
 
   @override
-  String get posCancellationReasonLabel => 'Cancellation reason';
+  String get posCancellationReasonLabel => 'Cancellation reason (optional)';
 
   @override
   String get posCancellationReasonRequired =>

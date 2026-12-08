@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
+import 'package:restoflow_pos/src/data/order_snapshot.dart';
 import 'package:restoflow_pos/src/data/order_snapshot_repository.dart';
 
 class _Transport implements SyncRpcTransport {
@@ -26,23 +27,43 @@ void main() {
   });
 
   test(
-    'index authenticates with this device and pages by order UUID',
+    'board authenticates with this device and pages by timestamp and UUID',
     () async {
+      final at = DateTime.utc(2026, 12, 9, 3, 55, 1, 100, 33);
       transport.response = {
         'ok': true,
-        'order_ids': [id],
+        'orders': [
+          {
+            'order_id': id,
+            'sort_at': at.toIso8601String(),
+            'revision': 2,
+            'customer_name': 'Sam',
+          },
+        ],
         'has_more': true,
-        'next_after_id': id,
+        'next_before_at': at.toIso8601String(),
+        'next_before_id': id,
       };
-      final page = await repo.fetchOpenOrderIds(afterId: before, limit: 1);
-      expect(page.orderIds, [id]);
+      final cursor = PosSyncCursor(
+        at: at.add(const Duration(seconds: 1)),
+        id: before,
+      );
+      final page = await repo.fetchBoardPage(
+        PosOrderBoardSection.open,
+        before: cursor,
+        limit: 1,
+      );
+      expect(page.rows.single.cursor, PosSyncCursor(at: at, id: id));
+      expect(page.rows.single.customerName, 'Sam');
       expect(page.hasMore, isTrue);
-      expect(transport.calls.single.$1, 'pos_open_order_ids');
+      expect(transport.calls.single.$1, 'pos_order_board_page');
       expect(transport.calls.single.$2, {
         'p_pin_session_id': 'pin',
         'p_device_id': 'device',
         'p_limit': 1,
-        'p_after_id': before,
+        'p_section': 'open',
+        'p_before_id': before,
+        'p_before_at': cursor.at.toIso8601String(),
       });
     },
   );
@@ -70,7 +91,7 @@ void main() {
       ]) {
         transport.response = envelope;
         await expectLater(
-          repo.fetchOpenOrderIds(),
+          repo.fetchBoardPage(PosOrderBoardSection.closed),
           throwsA(isA<PosSnapshotException>()),
         );
       }

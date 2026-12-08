@@ -33,18 +33,27 @@ class PosSnapshotPage {
   final PosSyncCursor? nextCursor;
 }
 
-/// A keyset page of the branch's open order IDs, independent of order age.
-class PosOpenOrderIdPage {
-  const PosOpenOrderIdPage({required this.orderIds, required this.hasMore});
+enum PosOrderBoardSection { open, closed }
 
-  final List<String> orderIds;
+class PosOrderBoardRow {
+  const PosOrderBoardRow(this.cursor, this.revision, {this.customerName});
+  final PosSyncCursor cursor;
+  final int revision;
+  final String? customerName;
+}
+
+class PosOrderBoardPage {
+  const PosOrderBoardPage(this.rows, {required this.hasMore});
+
+  final List<PosOrderBoardRow> rows;
   final bool hasMore;
 }
 
-abstract interface class PosOpenOrderIndexRepository
+abstract interface class PosOrderBoardRepository
     implements OrderSnapshotRepository {
-  Future<PosOpenOrderIdPage> fetchOpenOrderIds({
-    String? afterId,
+  Future<PosOrderBoardPage> fetchBoardPage(
+    PosOrderBoardSection section, {
+    PosSyncCursor? before,
     int limit = 100,
   });
 }
@@ -113,37 +122,70 @@ abstract class OrderSnapshotRepository {
 /// page. An empty page means "the server says nothing changed"; silence from a
 /// missing session means "we have no idea" — and reconciling against "no idea" as
 /// though it were "nothing changed" is precisely how stale data gets blessed.
-class RealOrderSnapshotRepository implements PosOpenOrderIndexRepository {
+class RealOrderSnapshotRepository implements PosOrderBoardRepository {
   const RealOrderSnapshotRepository(this._transport, this._session);
 
   final SyncRpcTransport? _transport;
   final SyncSession? _session;
 
   @override
-  Future<PosOpenOrderIdPage> fetchOpenOrderIds({
-    String? afterId,
+  Future<PosOrderBoardPage> fetchBoardPage(
+    PosOrderBoardSection section, {
+    PosSyncCursor? before,
     int limit = 100,
   }) async {
-    final raw = await _read('pos_open_order_ids', {
-      'p_after_id': afterId,
+    final raw = await _read('pos_order_board_page', {
+      'p_section': section.name,
+      'p_before_at': before?.at.toUtc().toIso8601String(),
+      'p_before_id': before?.id,
       'p_limit': limit,
     });
-    final ids = raw['order_ids'];
+    final items = raw['orders'];
     final hasMore = raw['has_more'];
-    if (ids is! List ||
-        hasMore is! bool ||
-        ids.length > limit ||
-        ids.any((id) => id is! String || !_uuid.hasMatch(id))) {
-      throw const PosSnapshotException(PosSnapshotFailure.malformed);
+    const malformed = PosSnapshotException(PosSnapshotFailure.malformed);
+    if (items is! List || hasMore is! bool || items.length > limit) {
+      throw malformed;
     }
-    final orderIds = ids.cast<String>();
-    if (!raw.containsKey('next_after_id') ||
+    final rows = <PosOrderBoardRow>[];
+    for (final item in items) {
+      if (item is! Map) throw malformed;
+      final id = item['order_id'];
+      final time = item['sort_at'];
+      final revision = item['revision'];
+      final name = item['customer_name'];
+      final at = time is String ? DateTime.tryParse(time) : null;
+      if (id is! String ||
+          !_uuid.hasMatch(id) ||
+          at == null ||
+          !at.isUtc ||
+          revision is! int ||
+          revision < 0 ||
+          (name != null && name is! String)) {
+        throw malformed;
+      }
+      rows.add(
+        PosOrderBoardRow(
+          PosSyncCursor(at: at, id: id),
+          revision,
+          customerName: section == PosOrderBoardSection.open
+              ? (name as String?)?.trim()
+              : null,
+        ),
+      );
+    }
+    final nextAt = raw['next_before_at'];
+    final nextId = raw['next_before_id'];
+    if (!raw.containsKey('next_before_at') ||
+        !raw.containsKey('next_before_id') ||
         (hasMore &&
-            (orderIds.isEmpty || raw['next_after_id'] != orderIds.last)) ||
-        (!hasMore && raw['next_after_id'] != null)) {
-      throw const PosSnapshotException(PosSnapshotFailure.malformed);
+            (rows.isEmpty ||
+                nextId != rows.last.cursor.id ||
+                nextAt is! String ||
+                DateTime.tryParse(nextAt) != rows.last.cursor.at)) ||
+        (!hasMore && (nextId != null || nextAt != null))) {
+      throw malformed;
     }
-    return PosOpenOrderIdPage(orderIds: orderIds, hasMore: hasMore);
+    return PosOrderBoardPage(rows, hasMore: hasMore);
   }
 
   static final _uuid = RegExp(

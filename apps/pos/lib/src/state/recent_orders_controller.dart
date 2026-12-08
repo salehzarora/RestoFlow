@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../data/order_center_view.dart' show PosOrderSection, sectionContains;
+import '../data/order_center_view.dart'
+    show PosOrderSection, sectionContains, posClosedOrderRetention;
 import '../data/order_identity.dart';
 import '../data/order_reconciler.dart';
 import '../data/order_snapshot.dart';
@@ -10,7 +11,8 @@ import '../data/payment.dart';
 import '../data/recent_order.dart';
 import '../data/recent_orders_store.dart';
 import '../data/sync_cursor_store.dart' show PosSyncScope;
-import 'order_sync_controller.dart' show posSyncClockProvider;
+import 'order_sync_controller.dart'
+    show posSyncClockProvider, posSyncPollIntervalProvider;
 import 'payment_controller.dart';
 import 'pos_sync_scope_provider.dart';
 import 'submitted_order_view.dart';
@@ -61,9 +63,9 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
   bool _isStale(int gen, String scopeKey) =>
       _disposed || gen != _generation || scopeKey != _scopeKey;
 
-  /// The closed-history budget. Open orders and pending local work retain
-  /// their own place until they leave the operational board.
+  /// Budget for miscellaneous local history, e.g. rejected submissions.
   static const int _maxOrders = 200;
+  Timer? _closedExpiry;
 
   late Future<void> _recovery;
   Future<void> get recoveryComplete => _recovery;
@@ -85,7 +87,10 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     );
     _onScopeChanged(ref.watch(posSyncScopeProvider)?.key ?? '');
     _disposed = false;
-    ref.onDispose(() => _disposed = true);
+    ref.onDispose(() {
+      _disposed = true;
+      _closedExpiry?.cancel();
+    });
     // Reactively attach a payment to its recent order the moment it is recorded
     // (covers the current-order pay-now path AND pay-later from this surface).
     ref.listen<PaymentState>(
@@ -302,6 +307,7 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
   Future<bool> applySnapshots(
     List<PosOrderSnapshot> snapshots, {
     Map<String, PosRecentOrder> confirmedAbsent = const {},
+    Map<String, DateTime> closureTimes = const {},
   }) async {
     // NOTHING WAS STORED, so the caller must NOT advance its cursor past these rows.
     // Returning `true` here (the old behaviour) told the coordinator the page was
@@ -318,7 +324,7 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     // branch this device is paired to.
     if (scopeKey.isEmpty) return false;
 
-    if (snapshots.isEmpty && confirmedAbsent.isEmpty) {
+    if (snapshots.isEmpty && confirmedAbsent.isEmpty && closureTimes.isEmpty) {
       // AN EMPTY PAGE IS ONLY A SUCCESS IF WE OWE THE DISK NOTHING. "Nothing changed"
       // is a statement about the SERVER; if a previous durable write failed, memory
       // and disk still disagree, and reporting success here let a quiet server clear
@@ -380,16 +386,25 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     // Only an exhaustive branch scan AND an explicit ID lookup can establish
     // absence. Never remove an unacknowledged local submit or a row that
     // changed while the lookup was in flight.
-    final survivors = result.orders
-        .where(
-          (order) =>
-              order.snapshot == null ||
-              order.syncState.hasPendingWork ||
-              !identical(confirmedAbsent[order.orderId], order),
-        )
-        .toList();
-    final removed = survivors.length != result.orders.length;
-    if (!result.changedAnything && !removed && owedAtMerge == null) {
+    var changed = result.changedAnything;
+    final survivors = <PosRecentOrder>[];
+    for (var order in result.orders) {
+      if (order.snapshot != null &&
+          !order.syncState.hasPendingWork &&
+          identical(confirmedAbsent[order.orderId], order)) {
+        changed = true;
+        continue;
+      }
+      final closedAt = closureTimes[order.orderId];
+      if (order.isTerminal &&
+          closedAt != null &&
+          order.boardClosedAt != closedAt) {
+        order = order.copyWith(boardClosedAt: closedAt);
+        changed = true;
+      }
+      survivors.add(order);
+    }
+    if (!changed && owedAtMerge == null) {
       // IDEMPOTENT: re-applying the same page is a genuine no-op — no state
       // churn, no rewrite, no rebuild.
       return true;
@@ -402,6 +417,7 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     final merged = _sortedPruned(survivors);
     if (_disposed) return false;
     state = merged;
+    _scheduleClosedExpiry(merged);
     // PERSIST UNDER THE CAPTURED KEY, never under whatever `_scopeKey` happens to
     // say by the time the write runs — through the ONE gate, which allocates the
     // content version, serializes the physical write behind the scope's previous
@@ -520,6 +536,7 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     final result = _sortedPruned(orders);
     if (_disposed) return;
     state = result;
+    _scheduleClosedExpiry(result);
     if (persist) {
       // Fire-and-forget for the LOCAL-WRITE paths (submit / payment / void), where the
       // in-memory state is already correct and a durability wobble must not break the
@@ -807,17 +824,47 @@ class PosRecentOrdersController extends Notifier<List<PosRecentOrder>> {
     // enforced across order_sync/ready-notifications/demo snapshots). The real
     // app leaves posSyncClockProvider at its DateTime.now default, so production
     // windowing is unchanged.
-    final cutoff = posRecentOrdersWindowStart(ref.read(posSyncClockProvider)());
+    final now = ref.read(posSyncClockProvider)();
+    final cutoff = posRecentOrdersWindowStart(now);
     var historyCount = 0;
     return list.where((order) {
       if (sectionContains(PosOrderSection.open, order) ||
           order.syncState.hasPendingWork)
         return true;
+      if (order.isTerminal) {
+        return sectionContains(
+          PosOrderSection.completedRecently,
+          order,
+          now: now,
+        );
+      }
       if (order.sortAt.isBefore(cutoff) || historyCount >= _maxOrders)
         return false;
       historyCount++;
       return true;
     }).toList();
+  }
+
+  /// A foreground offline till may receive no further writes or network events.
+  /// Expire its next historical row at the boundary without scheduling a poll.
+  void _scheduleClosedExpiry(List<PosRecentOrder> rows) {
+    _closedExpiry?.cancel();
+    if (ref.read(posSyncPollIntervalProvider) == null) return;
+    final now = ref.read(posSyncClockProvider)();
+    DateTime? next;
+    for (final order in rows) {
+      final closed = order.closedAt;
+      if (closed == null) continue;
+      final expires = closed
+          .add(posClosedOrderRetention)
+          .add(const Duration(milliseconds: 1));
+      if (expires.isAfter(now) && (next == null || expires.isBefore(next)))
+        next = expires;
+    }
+    if (next == null) return;
+    _closedExpiry = Timer(next.difference(now), () {
+      if (!_disposed && _scopeKey.isNotEmpty) _apply(state);
+    });
   }
 }
 

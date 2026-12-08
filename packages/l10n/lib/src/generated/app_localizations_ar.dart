@@ -4946,7 +4946,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String get posDiscountValueLabel => 'قيمة الخصم';
 
   @override
-  String get posDiscountReasonLabel => 'السبب';
+  String get posDiscountReasonLabel => 'سبب الخصم (اختياري)';
+
+  @override
+  String get posReasonNotProvided => 'لم يُذكر سبب';
+
+  @override
+  String get posOrdersClosedWindow => 'أُغلقت خلال آخر 5 أيام';
 
   @override
   String get posCancelOrderAction => 'إلغاء الطلب';
@@ -4955,7 +4961,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get posCancelOrderConfirm => 'تأكيد الإلغاء';
 
   @override
-  String get posCancellationReasonLabel => 'سبب الإلغاء';
+  String get posCancellationReasonLabel => 'سبب الإلغاء (اختياري)';
 
   @override
   String get posCancellationReasonRequired => 'سبب الإلغاء مطلوب';

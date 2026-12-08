@@ -15,7 +15,7 @@ import 'package:restoflow_pos/src/widgets/recent_orders_sheet.dart';
 import 'package:restoflow_pos/src/state/pos_sync_scope_provider.dart';
 
 /// MONEY-VOID-001: the POS cancel (void) flow for a WRONG UNPAID order. An
-/// unpaid card offers Cancel; the confirm sheet requires a reason and pushes the
+/// unpaid card offers Cancel; the confirm sheet accepts an optional note and pushes the
 /// server-authoritative void via [VoidRepository]; success marks the order
 /// cancelled locally (drops off the unpaid list, no pay/reprint); a server
 /// refusal is surfaced honestly and the order is left untouched. Money-free.
@@ -161,13 +161,14 @@ void main() {
     );
   });
 
-  testWidgets('an empty reason is rejected before any backend call', (
+  testWidgets('confirm without a note voids once and records the omission', (
     tester,
   ) async {
     _wide(tester);
-    final l10n = await _en();
+    const locale = Locale('ar');
+    final l10n = await AppLocalizations.delegate.load(locale);
     final repo = _FakeVoidRepo();
-    await tester.pumpWidget(_wrap(await _seededStore(), repo));
+    await tester.pumpWidget(_wrap(await _seededStore(), repo, locale: locale));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('recent-cancel-#U1')));
@@ -175,10 +176,10 @@ void main() {
     await tester.tap(find.byKey(const Key('cancel-confirm-button')));
     await tester.pumpAndSettle();
 
-    expect(repo.calls, 0);
-    expect(find.text(l10n.posCancellationReasonRequired), findsOneWidget);
-    // The order is untouched.
-    expect(find.byKey(const Key('recent-cancelled-#U1')), findsNothing);
+    expect(repo.calls, 1);
+    expect(repo.reasons.single, l10n.posReasonNotProvided);
+    expect(find.byKey(const Key('cancel-confirm-button')), findsNothing);
+    expect(find.byKey(const Key('recent-cancel-#U1')), findsNothing);
   });
 
   testWidgets(

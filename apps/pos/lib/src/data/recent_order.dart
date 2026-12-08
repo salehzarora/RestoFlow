@@ -34,6 +34,7 @@ class PosRecentOrder {
     DateTime? submittedAt,
     this.payment,
     this.voidedAt,
+    this.boardClosedAt,
     this.voidReason,
     this.status,
     this.snapshot,
@@ -133,6 +134,17 @@ class PosRecentOrder {
   /// when we have it, so a device-owned row and a discovered row sort against the
   /// same clock rather than against one local and one remote one.
   DateTime get sortAt => snapshot?.createdAt ?? submittedAt;
+
+  /// The branch's terminal transition time. Older caches have only the
+  /// terminal order update or the local acknowledgement until first sync.
+  final DateTime? boardClosedAt;
+  DateTime? get closedAt => isTerminal
+      ? boardClosedAt ??
+            voidedAt ??
+            (snapshot?.isTerminal == true ? snapshot?.updatedAt : null) ??
+            payment?.paidAt ??
+            submittedAt
+      : null;
 
   /// MONEY-VOID-001: when this order was CANCELLED (voided), or null. Set once
   /// the server confirms the void; persisted so a cancelled order stays
@@ -304,6 +316,7 @@ class PosRecentOrder {
 
   PosRecentOrder copyWith({
     CashPayment? payment,
+    DateTime? boardClosedAt,
     DateTime? voidedAt,
     String? voidReason,
     String? status,
@@ -317,6 +330,7 @@ class PosRecentOrder {
     order: order,
     submittedAt: _submittedAt,
     payment: payment ?? this.payment,
+    boardClosedAt: boardClosedAt ?? this.boardClosedAt,
     voidedAt: voidedAt ?? this.voidedAt,
     voidReason: voidReason ?? this.voidReason,
     status: status ?? this.status,
@@ -355,6 +369,7 @@ class PosRecentOrder {
     ),
     submittedAt: _submittedAt,
     payment: payment,
+    boardClosedAt: snap.isTerminal ? boardClosedAt : null,
     // A server-voided order is terminal even if THIS device never ran the void.
     voidedAt: voidedAt ?? (snap.status == 'voided' ? snap.updatedAt : null),
     voidReason: voidReason,
@@ -370,6 +385,8 @@ class PosRecentOrder {
     if (order != null) 'order': _orderToJson(order!),
     if (payment != null) 'payment': _paymentToJson(payment!),
     if (voidedAt != null) 'voided_at': voidedAt!.toIso8601String(),
+    if (boardClosedAt != null)
+      'closed_at': boardClosedAt!.toUtc().toIso8601String(),
     if (voidReason != null) 'void_reason': voidReason,
     if (status != null) 'status': status,
     // POS-OPERATIONS-SYNC-001 — additive. A record written by an OLDER build simply
@@ -485,6 +502,7 @@ class PosRecentOrder {
           ? _paymentFromJson(paymentRaw.cast<String, Object?>())
           : null,
       voidedAt: voidedAt,
+      boardClosedAt: DateTime.tryParse(_strOrNull(json['closed_at']) ?? ''),
       voidReason: _strOrNull(voidReasonRaw),
       // The record status gates Pay, Print bill and Void. A stringified int or
       // list is not a status this build knows how to reason about.

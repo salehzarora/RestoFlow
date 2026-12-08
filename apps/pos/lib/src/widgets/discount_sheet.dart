@@ -10,6 +10,7 @@ import '../data/discount.dart';
 import '../data/discount_repository.dart';
 import '../data/staff_capabilities.dart';
 import '../format/cash_input.dart';
+import '../format/order_action_reason.dart';
 import '../format/tax_math.dart';
 import '../state/cart_controller.dart';
 import '../state/discount_controller.dart';
@@ -17,14 +18,14 @@ import '../state/order_sync_controller.dart';
 import '../state/pos_offline_state.dart' show blockPosActionWhileOffline;
 
 /// Modal order-level discount entry (RF-117 part C): a FIXED ₪ amount OR a
-/// PERCENTAGE, plus a REQUIRED reason. On apply it pushes the SERVER-AUTHORITATIVE
+/// PERCENTAGE, plus an optional reason. On apply it pushes the SERVER-AUTHORITATIVE
 /// `order.discount` op (real mode) or applies locally (demo mode) via
 /// [DiscountRepository], then updates the confirmed order's total from the
 /// RESULT — never a fake local total in real mode. A cashier without the
 /// `apply_discount` permission sees an HONEST "ask a manager" message.
 ///
-/// Client-side validation (before any backend call): a non-empty reason, a
-/// positive value, a fixed amount that does not exceed the subtotal, and a
+/// Client-side validation (before any backend call): a positive value,
+/// a fixed amount that does not exceed the subtotal, and a
 /// percentage of at most 100%. Money is integer minor units throughout — the
 /// value is parsed via [parseCashToMinor] (₪ minor units for fixed; basis points
 /// for percentage, where "17.5" → 1750 bp). No float.
@@ -153,9 +154,6 @@ class _DiscountSheetState extends ConsumerState<DiscountSheet> {
     if (_type == DiscountType.fixed && value > widget.subtotalMinor) {
       return l10n.posDiscountExceedsSubtotal;
     }
-    if (_reasonController.text.trim().isEmpty) {
-      return l10n.posDiscountReasonRequired;
-    }
     // FULL-COMP-PERMISSION-001 — predict the server's rule rather than guessing at
     // it. The refusal depends on the RESULTING TOTAL, so this checks the computed
     // total and NOT whether a "100%" preset was chosen: a FIXED amount that happens
@@ -172,7 +170,7 @@ class _DiscountSheetState extends ConsumerState<DiscountSheet> {
   Future<void> _apply(AppLocalizations l10n, PosStaffCapabilities? caps) async {
     // BELT AND BRACES. The button is already gone once the sheet is stale; this makes
     // it impossible to re-send the rejected revision even by another route.
-    if (_staleAfterConflict) return;
+    if (_submitting || _staleAfterConflict) return;
     final error = _validate(l10n, caps);
     if (error != null) {
       setState(() => _applyError = error);
@@ -207,7 +205,7 @@ class _DiscountSheetState extends ConsumerState<DiscountSheet> {
             orderId: widget.orderId,
             type: _type,
             value: value,
-            reason: _reasonController.text.trim(),
+            reason: orderActionReason(_reasonController.text, l10n),
             subtotalMinor: widget.subtotalMinor,
             taxTotalMinor: widget.taxTotalMinor,
             expectedRevision: widget.expectedRevision,
