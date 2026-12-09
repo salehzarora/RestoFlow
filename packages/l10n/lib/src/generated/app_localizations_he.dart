@@ -10564,4 +10564,37 @@ class AppLocalizationsHe extends AppLocalizations {
   String overviewPeriodBranchBasis(String period, String branch, String basis) {
     return '$period · $branch\n$basis';
   }
+
+  @override
+  String get overviewAllPaymentMethods => 'כל אמצעי התשלום';
+
+  @override
+  String get overviewCashWithinCollected => 'מתוך כלל התקבולים';
+
+  @override
+  String get overviewNetComparisonTitle => 'השוואת מכירות נטו';
+
+  @override
+  String get overviewPreviousNetShare => 'ממכירות הנטו בתקופה הקודמת';
+
+  @override
+  String get overviewNoPreviousNet => 'אין מכירות בתקופה הקודמת';
+
+  @override
+  String get overviewComparisonUnavailable => 'אין השוואה זמינה';
+
+  @override
+  String get overviewDistributionTitle => 'התפלגות המכירות';
+
+  @override
+  String get overviewByBranch => 'לפי סניף';
+
+  @override
+  String get overviewByTime => 'לפי זמן';
+
+  @override
+  String get overviewRecordsTitle => 'הזמנות ותשלומים';
+
+  @override
+  String get overviewPayments => 'תשלומים';
 }

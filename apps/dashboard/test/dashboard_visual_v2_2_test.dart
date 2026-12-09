@@ -152,7 +152,7 @@ void main() {
       // Overview is the landing destination.
       expect(
         tileMaterial(tester, l10n.dashboardNavOverview).color,
-        const Color(0xFF008562),
+        const Color(0xFF23504B),
         reason:
             'the selected bed must be the Material surface, not a child '
             'decoration painted over the ink',
@@ -392,21 +392,28 @@ void main() {
     double topOf(WidgetTester tester, String key) =>
         tester.getTopLeft(find.byKey(Key(key))).dy;
 
-    testWidgets('the trend leads its zone and the comparison follows it', (
+    testWidgets('headline figures lead to insights, records, and operations', (
       tester,
     ) async {
       await pumpOverview(tester, const Size(1320, 3400));
-      // The chart is the primary analytical surface; the comparison strip is
-      // related but secondary, so it reads AFTER the thing it compares.
+      for (final insight in [
+        'overview-sales-gauge',
+        'payment-mix-card',
+        'overview-sales-distribution',
+      ]) {
+        expect(topOf(tester, 'kpi-orders'), lessThan(topOf(tester, insight)));
+        expect(
+          topOf(tester, insight),
+          lessThan(topOf(tester, 'recent-orders-card')),
+        );
+      }
       expect(
-        topOf(tester, 'sales-by-hour-card'),
-        lessThan(topOf(tester, 'period-comparison-card')),
-        reason: 'the chart must lead; the comparison supports it',
-      );
-      // ...and both stay above the secondary operational cards.
-      expect(
-        topOf(tester, 'period-comparison-card'),
+        topOf(tester, 'recent-orders-card'),
         lessThan(topOf(tester, 'kpi-unpaid')),
+      );
+      expect(
+        topOf(tester, 'kpi-unpaid'),
+        lessThan(topOf(tester, 'period-comparison-card')),
       );
     });
 
@@ -414,30 +421,16 @@ void main() {
       tester,
     ) async {
       await pumpOverview(tester, const Size(1320, 3400));
-      // Zone 2 -> Zone 3 is a boundary; the KPI grid to the chart therefore
-      // gets the wide gap. Measured as a RELATIVE claim: the exact constant is
-      // a design decision, the hierarchy is the contract.
-      // The complete headline grid may reflow when its real monetary values
-      // need more width. Measure its last row, rather than the gross-sales card.
       final kpiBottom =
-          [
-                'kpi-gross-sales',
-                'kpi-net-sales',
-                'kpi-orders',
-                'kpi-avg-ticket',
-                'kpi-cash-sales',
-                'kpi-collected',
-              ]
+          ['kpi-net-sales', 'kpi-orders', 'kpi-cash-sales', 'kpi-collected']
               .map((key) => tester.getBottomLeft(find.byKey(Key(key))).dy)
               .reduce((a, b) => a > b ? a : b);
-      final chartTop = topOf(tester, 'sales-by-hour-card');
-      final chartBottom = tester
-          .getBottomLeft(find.byKey(const Key('sales-by-hour-card')))
+      final betweenZones = topOf(tester, 'overview-sales-gauge') - kpiBottom;
+      final operationsBottom = tester
+          .getBottomLeft(find.byKey(const Key('kpi-unpaid')))
           .dy;
-      final comparisonTop = topOf(tester, 'period-comparison-card');
-
-      final betweenZones = chartTop - kpiBottom;
-      final withinZone = comparisonTop - chartBottom;
+      final withinZone = topOf(tester, 'top-items-card') - operationsBottom;
+      expect(withinZone, greaterThan(0));
       expect(
         betweenZones,
         greaterThan(withinZone),
@@ -460,7 +453,10 @@ void main() {
         'kpi-cash-sales',
         'kpi-completed',
         'kpi-unpaid',
-        'sales-by-hour-card',
+        'kpi-collected',
+        'overview-sales-gauge',
+        'sales-by-branch-card',
+        'overview-payment-ring',
         'payment-mix-card',
         'period-comparison-card',
         'top-items-card',
@@ -474,6 +470,11 @@ void main() {
           reason: '$key must survive the visual pass',
         );
       }
+      final byTime = find.byKey(const Key('overview-by-time'));
+      await tester.ensureVisible(byTime);
+      await tester.tap(byTime);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('sales-by-hour-card')), findsOneWidget);
     });
   });
 

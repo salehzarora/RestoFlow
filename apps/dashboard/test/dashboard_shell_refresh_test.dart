@@ -18,6 +18,7 @@ import 'package:restoflow_dashboard/src/support/support_mode_scope.dart';
 import 'package:restoflow_dashboard/src/data/audit_filter_options_repository.dart';
 import 'package:restoflow_dashboard/src/data/audit_log_models.dart';
 import 'package:restoflow_dashboard/src/data/currency_breakdown_repository.dart';
+import 'package:restoflow_dashboard/src/data/demo_report.dart' show ReportRange;
 import 'package:restoflow_dashboard/src/data/owner_reports_repository.dart';
 import 'package:restoflow_dashboard/src/data/owner_top_items_repository.dart';
 import 'package:restoflow_dashboard/src/data/order_history_repository.dart';
@@ -311,7 +312,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
             'kpi-collected',
             'kpi-cash-sales',
             'kpi-completed',
-            'sales-by-hour-card',
+            'overview-sales-gauge',
             'dashboard-bottom-nav',
           ])
             if (find.byKey(Key(key)).evaluate().isNotEmpty)
@@ -452,7 +453,7 @@ Future<void> _matrix(
           );
         }
         expect(
-          tester.getRect(find.byKey(const Key('sales-by-hour-card'))).top,
+          tester.getRect(find.byKey(const Key('overview-sales-gauge'))).top,
           lessThanOrEqualTo(navigation.top + 24),
           reason: 'sales chart starts at the first-fold boundary',
         );
@@ -508,7 +509,7 @@ Future<void> _matrix(
       await tester.pump();
     }
     for (final entry in {
-      'analytics': 'sales-by-hour-card',
+      'analytics': 'overview-sales-gauge',
       'top-items': 'top-items-card',
       'orders': 'recent-orders-card',
     }.entries) {
@@ -522,21 +523,27 @@ Future<void> _matrix(
           entry.key == 'analytics' &&
           scale == 1 &&
           width >= 1440) {
-        final sales = tester.getRect(
-          find.byKey(const Key('sales-by-hour-card')),
+        final gauge = tester.getRect(
+          find.byKey(const Key('overview-sales-gauge')),
         );
         final payments = tester.getRect(
           find.byKey(const Key('payment-mix-card')),
         );
-        final cash = tester.getRect(find.byKey(const Key('shift-cash-card')));
-        expect(payments.right, lessThan(sales.left));
-        expect(sales.right, lessThan(cash.left));
-        expect(sales.width, closeTo(payments.width * 2, 1));
-        expect(cash.width, closeTo(payments.width, 1));
-        expect(payments.top, closeTo(sales.top, 1));
-        expect(cash.top, closeTo(sales.top, 1));
-        expect(payments.bottom, closeTo(sales.bottom, 1));
-        expect(cash.bottom, closeTo(sales.bottom, 1));
+        final distribution = tester.getRect(
+          find.byKey(const Key('overview-sales-distribution')),
+        );
+        if (Directionality.of(
+              tester.element(find.byKey(const Key('overview-sales-gauge'))),
+            ) ==
+            TextDirection.rtl) {
+          expect(distribution.right, lessThan(payments.left));
+          expect(payments.right, lessThan(gauge.left));
+        } else {
+          expect(gauge.right, lessThan(payments.left));
+          expect(payments.right, lessThan(distribution.left));
+        }
+        expect(gauge.top, closeTo(payments.top, 1));
+        expect(distribution.top, closeTo(payments.top, 1));
       }
     }
     // Scroll all the genuine phone destinations into view without leaving
@@ -619,7 +626,7 @@ void main() {
       await tester.pumpWidget(_app('en', 1));
       await tester.pumpAndSettle();
       final chartBounds = tester.getRect(
-        find.byKey(const Key('sales-by-hour-card')),
+        find.byKey(const Key('overview-sales-gauge')),
       );
       for (final key in ['kpi-collected', 'kpi-cash-sales']) {
         expect(
@@ -641,6 +648,12 @@ void main() {
     _size(tester, 1440);
     await tester.pumpWidget(_app('ar', 1));
     await tester.pumpAndSettle();
+    final timeView = find.byKey(const Key('overview-by-time'));
+    if (timeView.evaluate().isNotEmpty) {
+      await tester.ensureVisible(timeView);
+      await tester.tap(timeView);
+      await tester.pumpAndSettle();
+    }
     final chart = find.byKey(const Key('sales-by-hour-chart'));
     // Scope and readiness affect the height above the report. Exercise the
     // chart while its plot is visible, regardless of that header content.
@@ -765,6 +778,24 @@ void main() {
         container.read(selectedAnalyticsBranchProvider)?.branchId,
         'fixture-branch-2',
       );
+      final period = find.byKey(const Key('reports-range-filter'));
+      expect(find.descendant(of: header, matching: period), findsOneWidget);
+      await tester.tap(period);
+      await tester.pumpAndSettle();
+      for (final choice in [
+        'today',
+        'yesterday',
+        'last7',
+        'last30',
+        'last60',
+        'last90',
+        'custom',
+      ]) {
+        expect(find.byKey(Key('range-chip-$choice')), findsOneWidget);
+      }
+      await tester.tap(find.byKey(const Key('range-chip-last7')));
+      await tester.pumpAndSettle();
+      expect(container.read(reportRangeProvider), ReportRange.last7);
       final identity = find.byKey(const Key('dashboard-header-context'));
       expect(
         find.descendant(of: identity, matching: find.textContaining('كفرمندا')),
@@ -781,6 +812,14 @@ void main() {
         container.read(selectedAnalyticsBranchProvider)?.branchId,
         'fixture-branch-2',
       );
+      await tester.tap(period);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('range-chip-custom')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('custom-range-dialog')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('custom-range-cancel')));
+      await tester.pumpAndSettle();
+      expect(container.read(reportRangeProvider), ReportRange.last7);
       for (final index in [2, 0]) {
         final nav = find.byKey(Key('dashboard-nav-$index'));
         await tester.ensureVisible(nav);

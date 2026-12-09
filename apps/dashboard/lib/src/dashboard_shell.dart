@@ -905,7 +905,7 @@ class _DashboardShellState extends State<DashboardShell> {
           final width = constraints.maxWidth;
           if (width >= DashboardShell._railBreakpoint) {
             final compact = width < DashboardShell._fullRailBreakpoint;
-            final railWidth = compact ? 80.0 : 232.0;
+            final railWidth = compact ? 80.0 : 220.0;
             return Row(
               children: [
                 _SideNav(
@@ -1048,19 +1048,12 @@ class _DashboardShellState extends State<DashboardShell> {
     // KeyedSubtree. This scope was recreated on every return to Overview,
     // which destroyed the report container and forced a refetch.
     return DashboardHomeScreen(
-      setupPanel: supportMode
+      setupPanel: setupPanel,
+      openOrdersStatus: supportMode
           ? null
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                OperationalOpenOrdersCard(
-                  onOpen: () => _goTo(DashboardDestination.orders, ref),
-                ),
-                if (setupPanel != null) ...[
-                  const SizedBox(height: RestoflowSpacing.md),
-                  setupPanel,
-                ],
-              ],
+          : OperationalOpenOrdersCard(
+              compact: true,
+              onOpen: () => _goTo(DashboardDestination.orders, ref),
             ),
       deviceSummary: deviceSummary,
       scopeInHeader: true,
@@ -1421,12 +1414,10 @@ class _NavItem {
   final String label;
 }
 
-// BIZBOT-DASHBOARD-VISUAL-FIDELITY-002: shell-only presentation tokens. The shared
-// theme and the independently approved Overview palette remain untouched.
-const _shellEmerald = Color(0xFF005541);
-const _shellDeep = Color(0xFF00382D);
-const _shellActive = Color(0xFF008562);
-const _shellMint = Color(0xFFA7F3D0);
+// The persistent sidebar's ink and mint palette.
+const _shellDeep = Color(0xFF102E31);
+const _shellActive = Color(0xFF23504B);
+const _shellMint = Color(0xFFBBDCCF);
 
 /// Existing context, source, language and sign-out controls, visible on every
 /// destination. The Overview embeds its existing analytics selector here;
@@ -1470,91 +1461,53 @@ class _ShellHeaderBar extends StatelessWidget {
       message: contextLabel,
       child: Container(
         key: const Key('dashboard-header-context'),
-        constraints: BoxConstraints(minHeight: phone ? 48 : 56),
-        padding: EdgeInsets.symmetric(
-          horizontal: stacked ? 10 : 14,
-          vertical: phone ? 4 : 10,
-        ),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: AlignmentDirectional.topStart,
-            end: AlignmentDirectional.bottomEnd,
-            colors: [Colors.white, Color(0xFFF0FBF5)],
-          ),
-          border: Border.all(color: const Color(0xFFD0E9DD)),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: _shellDeep.withValues(alpha: 0.035),
-              offset: const Offset(0, 3),
-              blurRadius: 10,
-            ),
-          ],
-        ),
+        constraints: const BoxConstraints(minHeight: 44),
         child: Row(
           children: [
             if (!stacked) ...[
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFFE2FFF0), Color(0xFFBDF0D8)],
-                  ),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: const Icon(
-                  Icons.storefront_outlined,
-                  size: 21,
-                  color: _shellEmerald,
-                ),
+              const Icon(
+                Icons.storefront_outlined,
+                color: _shellDeep,
+                size: 21,
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 9),
             ],
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    contextLabel,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: _shellDeep,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                  ),
-                  if (stacked && !compactPhone) ...[
-                    SizedBox(height: phone ? 3 : 5),
-                    source,
-                  ],
-                ],
+            Flexible(
+              child: Text(
+                contextLabel,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: _shellDeep,
+                  fontWeight: FontWeight.w600,
+                ),
+                overflow: TextOverflow.ellipsis,
+                maxLines: 1,
               ),
             ),
-            if (stacked && compactPhone) ...[const SizedBox(width: 6), source],
-            if (!stacked) ...[
-              const SizedBox(width: 12),
-              Container(width: 1, height: 24, color: const Color(0xFFD0E9DD)),
-              const SizedBox(width: 12),
-              ConstrainedBox(
-                constraints: BoxConstraints(
-                  maxWidth: 200 * MediaQuery.textScalerOf(context).scale(1),
+            const SizedBox(width: 8),
+            if (!stacked || compactPhone)
+              Flexible(child: source)
+            else
+              Tooltip(
+                message: isReal
+                    ? l10n.dashboardModeLiveData
+                    : l10n.dashboardModeDemoData,
+                child: Icon(
+                  isReal ? Icons.cloud_done_outlined : Icons.science_outlined,
+                  size: 18,
+                  semanticLabel: isReal
+                      ? l10n.dashboardModeLiveData
+                      : l10n.dashboardModeDemoData,
                 ),
-                child: source,
               ),
-            ],
           ],
         ),
       ),
     );
     final controls = Material(
-      color: const Color(0xFFF9FFFC),
+      color: Colors.white,
       shape: RoundedRectangleBorder(
-        side: const BorderSide(color: Color(0xFFCEE5DA)),
-        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFFDCE3DE)),
+        borderRadius: BorderRadius.circular(10),
       ),
       clipBehavior: Clip.antiAlias,
       child: Row(
@@ -1581,30 +1534,31 @@ class _ShellHeaderBar extends StatelessWidget {
       child: Container(
         key: const Key('dashboard-persistent-header'),
         width: double.infinity,
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            begin: AlignmentDirectional.centerStart,
-            end: AlignmentDirectional.centerEnd,
-            colors: [Color(0xFFE7F6ED), Color(0xFFF7FCF9), Color(0xFFEDF8F2)],
-          ),
-          border: const Border(bottom: BorderSide(color: Color(0xFFD1E6DA))),
-          boxShadow: [
-            BoxShadow(
-              color: _shellDeep.withValues(alpha: 0.045),
-              blurRadius: 16,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
+        color: const Color(0xFFFBFCFA),
         padding: EdgeInsets.symmetric(
           horizontal: phone ? 12 : 16,
-          vertical: phone ? 6 : 12,
+          vertical: phone ? 4 : 8,
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final stacked =
                 constraints.maxWidth <
                 820 * MediaQuery.textScalerOf(context).scale(1);
+            final filters = Row(
+              children: [
+                if (hasScope) ...[
+                  const Expanded(
+                    flex: 3,
+                    child: DashboardOverviewScopeSelector(embedded: true),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                const Expanded(
+                  flex: 2,
+                  child: DashboardOverviewRangeSelector(),
+                ),
+              ],
+            );
             if (stacked) {
               return Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1612,26 +1566,23 @@ class _ShellHeaderBar extends StatelessWidget {
                   Row(
                     children: [
                       Expanded(child: identity(stacked: true)),
-                      SizedBox(width: phone ? 8 : 10),
+                      const SizedBox(width: 8),
                       controls,
                     ],
                   ),
-                  if (hasScope) ...[
-                    SizedBox(height: phone ? 4 : 10),
-                    const DashboardOverviewScopeSelector(embedded: true),
+                  if (showOverviewScope) ...[
+                    const SizedBox(height: 4),
+                    filters,
                   ],
                 ],
               );
             }
             return Row(
               children: [
-                Expanded(flex: 5, child: identity(stacked: false)),
-                if (hasScope) ...[
-                  const SizedBox(width: 16),
-                  const Expanded(
-                    flex: 4,
-                    child: DashboardOverviewScopeSelector(embedded: true),
-                  ),
+                Expanded(child: identity(stacked: false)),
+                if (showOverviewScope) ...[
+                  const SizedBox(width: 12),
+                  SizedBox(width: hasScope ? 416 : 165, child: filters),
                 ],
                 const SizedBox(width: 12),
                 controls,
@@ -1788,162 +1739,80 @@ class _SideNav extends StatelessWidget {
     return Container(
       key: const Key('dashboard-side-rail'),
       width: width,
-      margin: const EdgeInsetsDirectional.fromSTEB(
-        RestoflowSpacing.md,
-        RestoflowSpacing.md,
-        0,
-        RestoflowSpacing.md,
-      ),
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: [Color(0xFF00614A), Color(0xFF004536), Color(0xFF002B25)],
-          stops: [0, 0.45, 1],
-        ),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: const Color(0xFF126C54)),
-        boxShadow: [
-          BoxShadow(
-            color: _shellDeep.withValues(alpha: 0.22),
-            offset: const Offset(0, 10),
-            blurRadius: 26,
-          ),
-        ],
-      ),
-      child: Stack(
+      color: _shellDeep,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Positioned.fill(
-            child: IgnorePointer(
-              child: Stack(
-                children: [
-                  PositionedDirectional(
-                    top: -70,
-                    start: -100,
-                    child: Container(
-                      width: 300,
-                      height: 300,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: _shellMint.withValues(alpha: 0.08),
-                          width: 38,
-                        ),
-                      ),
+          // The official Latin artwork remains consistent in every locale;
+          // only the tagline is localized text.
+          Container(
+            margin: EdgeInsetsDirectional.fromSTEB(
+              side,
+              14,
+              side,
+              RestoflowSpacing.lg,
+            ),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 0 : 10,
+              vertical: compact ? 6 : 14,
+            ),
+            child: compact
+                ? const Center(
+                    child: RestoflowBrandMark(size: 46, reverse: true),
+                  )
+                : Theme(
+                    data: Theme.of(context).copyWith(
+                      colorScheme: Theme.of(
+                        context,
+                      ).colorScheme.copyWith(onSurfaceVariant: _shellMint),
+                    ),
+                    child: RestoflowBrandMark(
+                      size: 48,
+                      reverse: true,
+                      wordmark: BizbotWordmark.latin,
+                      tagline: l10n.dashboardBrandTagline,
                     ),
                   ),
-                  PositionedDirectional(
-                    bottom: 170,
-                    end: -195,
-                    child: Transform.rotate(
-                      angle: 0.6,
-                      child: Container(
-                        width: 330,
-                        height: 330,
-                        decoration: BoxDecoration(
-                          color: _shellMint.withValues(alpha: 0.045),
-                          borderRadius: BorderRadius.circular(72),
-                          border: Border.all(
-                            color: _shellMint.withValues(alpha: 0.06),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          ),
+          Padding(
+            padding: EdgeInsetsDirectional.fromSTEB(side, 0, side, 12),
+            child: Container(
+              height: 1,
+              color: _shellMint.withValues(alpha: 0.16),
             ),
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // The official Latin artwork remains consistent in every locale;
-              // only the tagline is localized text.
-              Container(
-                margin: EdgeInsetsDirectional.fromSTEB(
-                  side,
-                  14,
-                  side,
-                  RestoflowSpacing.lg,
-                ),
-                padding: EdgeInsets.symmetric(
-                  horizontal: compact ? 0 : 10,
-                  vertical: compact ? 6 : 14,
-                ),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: AlignmentDirectional.topStart,
-                    end: AlignmentDirectional.bottomEnd,
-                    colors: [
-                      Colors.white.withValues(alpha: 0.09),
-                      Colors.white.withValues(alpha: 0.015),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
-                  ),
-                ),
-                child: compact
-                    ? const Center(
-                        child: RestoflowBrandMark(size: 46, reverse: true),
-                      )
-                    : Theme(
-                        data: Theme.of(context).copyWith(
-                          colorScheme: Theme.of(
-                            context,
-                          ).colorScheme.copyWith(onSurfaceVariant: _shellMint),
-                        ),
-                        child: RestoflowBrandMark(
-                          size: 48,
-                          reverse: true,
-                          wordmark: BizbotWordmark.latin,
-                          tagline: l10n.dashboardBrandTagline,
-                        ),
-                      ),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                RestoflowSpacing.sm,
+                0,
+                RestoflowSpacing.sm,
+                RestoflowSpacing.lg,
               ),
-              Padding(
-                padding: EdgeInsetsDirectional.fromSTEB(side, 0, side, 12),
-                child: Container(
-                  height: 1,
-                  color: _shellMint.withValues(alpha: 0.16),
-                ),
-              ),
-              Expanded(
-                child: ListView(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    RestoflowSpacing.sm,
-                    0,
-                    RestoflowSpacing.sm,
-                    RestoflowSpacing.lg,
-                  ),
-                  children: [
-                    // 037: hidden destinations are skipped, but the loop still
-                    // walks the CANONICAL index space, so selection and taps need
-                    // no translation here.
-                    for (var i = 0; i < destinations.length; i++)
-                      if (!_DashboardShellState._navHidden(i, supportMode))
-                        _SideNavTile(
-                          key: Key('dashboard-nav-$i'),
-                          item: destinations[i],
-                          selected: i == selectedIndex,
-                          compact: compact,
-                          onTap: () => onSelected(i),
-                        ),
-                  ],
-                ),
-              ),
-              if (member != null)
-                _RailFooter(
-                  membership: member,
-                  compact: compact,
-                  branchLabel: selectedIndex == 0
-                      ? reportBranch
-                      : member.branchName ?? member.restaurantName,
-                ),
-            ],
+              children: [
+                // 037: hidden destinations are skipped, but the loop still
+                // walks the CANONICAL index space, so selection and taps need
+                // no translation here.
+                for (var i = 0; i < destinations.length; i++)
+                  if (!_DashboardShellState._navHidden(i, supportMode))
+                    _SideNavTile(
+                      key: Key('dashboard-nav-$i'),
+                      item: destinations[i],
+                      selected: i == selectedIndex,
+                      compact: compact,
+                      onTap: () => onSelected(i),
+                    ),
+              ],
+            ),
           ),
+          if (member != null)
+            _RailFooter(
+              membership: member,
+              compact: compact,
+              branchLabel: selectedIndex == 0
+                  ? reportBranch
+                  : member.branchName ?? member.restaurantName,
+            ),
         ],
       ),
     );
@@ -1979,7 +1848,7 @@ class _SideNavTileState extends State<_SideNavTile> {
     final theme = Theme.of(context);
     final selected = widget.selected;
     final compact = widget.compact;
-    final radius = BorderRadius.circular(16);
+    final radius = BorderRadius.circular(10);
     final iconColor = selected ? Colors.white : const Color(0xFFD2EBDF);
     final labelColor = selected ? Colors.white : const Color(0xFFECF8F1);
 
@@ -2042,52 +1911,25 @@ class _SideNavTileState extends State<_SideNavTile> {
       color: selected ? _shellActive : Colors.transparent,
       borderRadius: radius,
       clipBehavior: Clip.antiAlias,
-      child: Ink(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          gradient: selected
-              ? const LinearGradient(
-                  begin: AlignmentDirectional.topStart,
-                  end: AlignmentDirectional.bottomEnd,
-                  colors: [Color(0xFF00A67A), _shellActive, Color(0xFF007C5E)],
-                )
-              : null,
-          border: selected
-              ? Border.all(color: _shellMint.withValues(alpha: 0.22))
-              : null,
-        ),
-        child: InkWell(
-          onTap: widget.onTap,
-          onFocusChange: (value) {
-            if (value != _focused) setState(() => _focused = value);
-          },
-          borderRadius: radius,
-          hoverColor: hoverColor,
-          focusColor: focusWash,
-          child: ExcludeSemantics(
-            child: compact
-                ? Tooltip(message: widget.item.label, child: body)
-                : body,
-          ),
+      child: InkWell(
+        onTap: widget.onTap,
+        onFocusChange: (value) {
+          if (value != _focused) setState(() => _focused = value);
+        },
+        borderRadius: radius,
+        hoverColor: hoverColor,
+        focusColor: focusWash,
+        child: ExcludeSemantics(
+          child: compact
+              ? Tooltip(message: widget.item.label, child: body)
+              : body,
         ),
       ),
     );
 
     final tile = AnimatedContainer(
       duration: RestoflowDurations.fast,
-      decoration: BoxDecoration(
-        borderRadius: radius,
-        // A deeper emerald shadow lifts the selected item off the rail.
-        boxShadow: selected
-            ? [
-                BoxShadow(
-                  color: _shellDeep.withValues(alpha: 0.34),
-                  offset: const Offset(0, 5),
-                  blurRadius: 12,
-                ),
-              ]
-            : null,
-      ),
+      decoration: BoxDecoration(borderRadius: radius),
       child: Stack(
         children: [
           interactive,
@@ -2145,10 +1987,7 @@ class _SideNavTileState extends State<_SideNavTile> {
   }
 }
 
-/// The rail footer workspace card: a gradient avatar (org initial) + the
-/// organization name and the localized membership role. No user display name is
-/// available in [MembershipContext], so it honestly shows the workspace + role,
-/// never a fabricated person. Collapses to the avatar alone when [compact].
+/// Identifies the current restaurant workspace and the signed-in user's role.
 class _RailFooter extends StatelessWidget {
   const _RailFooter({
     required this.membership,
@@ -2171,14 +2010,9 @@ class _RailFooter extends StatelessWidget {
       width: 40,
       height: 40,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: const [Color(0xFFD6FFE8), _shellMint],
-        ),
-        borderRadius: BorderRadius.circular(RestoflowRadii.md),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      decoration: const BoxDecoration(
+        color: _shellMint,
+        shape: BoxShape.circle,
       ),
       child: Text(
         initial,
@@ -2197,22 +2031,10 @@ class _RailFooter extends StatelessWidget {
         RestoflowSpacing.md,
       ),
       padding: EdgeInsets.all(compact ? RestoflowSpacing.xs : 12),
-      // Keep real workspace identity readable on the emerald surface.
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: AlignmentDirectional.topStart,
-          end: AlignmentDirectional.bottomEnd,
-          colors: [Color(0xFF17644E), Color(0xFF0B493A)],
+        border: Border(
+          top: BorderSide(color: _shellMint.withValues(alpha: 0.23)),
         ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _shellMint.withValues(alpha: 0.25)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.10),
-            offset: const Offset(0, 4),
-            blurRadius: 12,
-          ),
-        ],
       ),
       child: compact
           ? Center(child: avatar)

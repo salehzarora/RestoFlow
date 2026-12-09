@@ -50,7 +50,12 @@ final operationalOpenOrdersProvider =
     );
 
 class OperationalOpenOrdersCard extends ConsumerStatefulWidget {
-  const OperationalOpenOrdersCard({required this.onOpen, super.key});
+  const OperationalOpenOrdersCard({
+    required this.onOpen,
+    this.compact = false,
+    super.key,
+  });
+  final bool compact;
   final VoidCallback onOpen;
 
   @override
@@ -139,6 +144,55 @@ class _OperationalOpenOrdersState
     final stamp = updated == null
         ? null
         : '${material.formatShortDate(updated)} ${material.formatTimeOfDay(TimeOfDay.fromDateTime(updated))}';
+    void openOrders() {
+      ref.read(activeOrdersQueryProvider.notifier).state = ref.read(
+        operationalOpenQueryProvider,
+      );
+      ref.read(ordersInitialTabProvider.notifier).state = OrdersTab.active;
+      widget.onOpen();
+    }
+
+    if (widget.compact) {
+      final problem = !_online
+          ? l10n.offlineBootTitle
+          : state.error != null
+          ? l10n.ordersErrorHint
+          : state.refreshError
+          ? l10n.ordersActiveRefreshFailed
+          : null;
+      final details = [
+        l10n.overviewOpenNow,
+        if (age != null) l10n.overviewOldestOpen(age),
+        if (stamp != null) l10n.ordersActiveLastUpdated(stamp),
+        ?problem,
+      ].join('\n');
+      return Tooltip(
+        message: details,
+        child: TextButton.icon(
+          key: const Key('overview-open-now'),
+          style: TextButton.styleFrom(
+            foregroundColor: problem == null
+                ? const Color(0xFF275D4D)
+                : theme.colorScheme.error,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            minimumSize: const Size(44, 44),
+          ),
+          icon: Icon(
+            problem == null ? Icons.receipt_long_outlined : Icons.info_outline,
+            size: 17,
+          ),
+          onPressed: openOrders,
+          label: Text(
+            snapshot == null
+                ? l10n.overviewOpenNow
+                : l10n.overviewLabelCount(
+                    l10n.overviewOpenNow,
+                    snapshot.summary.total,
+                  ),
+          ),
+        ),
+      );
+    }
     return Card(
       key: const Key('overview-open-now'),
       child: ListTile(
@@ -179,13 +233,7 @@ class _OperationalOpenOrdersState
             const Icon(Icons.arrow_forward_ios, size: 18),
           ],
         ),
-        onTap: () {
-          ref.read(activeOrdersQueryProvider.notifier).state = ref.read(
-            operationalOpenQueryProvider,
-          );
-          ref.read(ordersInitialTabProvider.notifier).state = OrdersTab.active;
-          widget.onOpen();
-        },
+        onTap: openOrders,
       ),
     );
   }

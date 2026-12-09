@@ -9,8 +9,8 @@ abstract final class OverviewVisuals {
   static const mint = Color(0xFFA7F3D0);
   static const softMint = Color(0xFFD1FAE5);
   static const ink = Color(0xFF142D29);
-  static const canvas = Colors.white;
-  static const border = Color(0xFFE4EEE9);
+  static const canvas = Color(0xFFF3F5F3);
+  static const border = Color(0xFFDCE3DE);
   static const radius = BorderRadius.all(Radius.circular(16));
   static const metricPadding = 12.0;
   static const sage = Color(0xFFF5F9F3);
@@ -43,7 +43,7 @@ abstract final class OverviewVisuals {
       color: Colors.white,
       surfaceTintColor: Colors.transparent,
       margin: EdgeInsets.zero,
-      elevation: 2,
+      elevation: 0,
       shadowColor: Color(0x18047857),
       shape: RoundedRectangleBorder(
         borderRadius: radius,
@@ -81,125 +81,94 @@ class OverviewSectionCard extends RestoflowSectionCard {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      elevation: surface == OverviewSurface.analytics ? 3 : 1.5,
-      shadowColor: const Color(0x18047857),
-      child: Ink(
-        decoration: BoxDecoration(
-          borderRadius: OverviewVisuals.radius,
-          gradient: LinearGradient(
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
-            colors: switch (surface) {
-              OverviewSurface.analytics => const [
-                Colors.white,
-                Color(0xFFEDFAF4),
-              ],
-              OverviewSurface.sage => const [
-                Color(0xFFE7F5EC),
-                Color(0xFFF9FCF9),
-              ],
-              OverviewSurface.payments => const [
-                Colors.white,
-                Color(0xFFF0F8F6),
-              ],
-              OverviewSurface.standard => const [
-                Colors.white,
-                Color(0xFFFEFFFF),
-              ],
-            },
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (title != null) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: surface == OverviewSurface.analytics
-                        ? const Color(0xFFE5F5EE)
-                        : const Color(0xFFF3F8F6),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final heading = Row(
-                        children: [
-                          if (icon != null) ...[
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: surface == OverviewSurface.analytics
-                                    ? OverviewVisuals.deep
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                icon,
-                                size: 20,
-                                color: surface == OverviewSurface.analytics
-                                    ? Colors.white
-                                    : OverviewVisuals.deep,
-                              ),
+      elevation: 0,
+      color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      child: Padding(
+        padding: EdgeInsets.all(OverviewVisuals.isPhone(context) ? 12 : 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title != null) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final heading = Row(
+                      children: [
+                        if (icon != null) ...[
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: BoxDecoration(
+                              color: surface == OverviewSurface.analytics
+                                  ? OverviewVisuals.deep
+                                  : Colors.white,
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            const SizedBox(width: 8),
-                          ],
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  title!,
-                                  style: theme.textTheme.titleMedium?.copyWith(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.w800,
-                                    color: OverviewVisuals.ink,
-                                  ),
+                            child: Icon(
+                              icon,
+                              size: 20,
+                              color: surface == OverviewSurface.analytics
+                                  ? Colors.white
+                                  : OverviewVisuals.deep,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title!,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: OverviewVisuals.ink,
                                 ),
-                                if (subtitle != null)
-                                  Text(
-                                    subtitle!,
-                                    style: theme.textTheme.bodySmall,
-                                  ),
-                              ],
-                            ),
+                              ),
+                              if (subtitle != null)
+                                Text(
+                                  subtitle!,
+                                  style: theme.textTheme.bodySmall,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                    if (action == null) return heading;
+                    final scale =
+                        MediaQuery.textScalerOf(context).scale(14) / 14;
+                    if (constraints.maxWidth < 420 * scale) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          heading,
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: action!,
                           ),
                         ],
                       );
-                      if (action == null) return heading;
-                      final scale =
-                          MediaQuery.textScalerOf(context).scale(14) / 14;
-                      if (constraints.maxWidth < 420 * scale) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            heading,
-                            Align(
-                              alignment: AlignmentDirectional.centerEnd,
-                              child: action!,
-                            ),
-                          ],
-                        );
-                      }
-                      return Row(
-                        children: [
-                          Expanded(child: heading),
-                          action!,
-                        ],
-                      );
-                    },
-                  ),
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: heading),
+                        action!,
+                      ],
+                    );
+                  },
                 ),
-                const SizedBox(height: 2),
-              ],
-              ...children,
+              ),
+              const SizedBox(height: 2),
             ],
-          ),
+            ...children,
+          ],
         ),
       ),
     );

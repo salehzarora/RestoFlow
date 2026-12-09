@@ -372,13 +372,18 @@ void main() {
   });
 
   group('comparison wording', () {
+    Finder stripHeading(String label) => find.descendant(
+      of: find.byKey(const Key('period-comparison-card')),
+      matching: find.text(label),
+    );
+
     testWidgets('TODAY says "all of yesterday", in the strip heading and in '
         'every KPI delta', (tester) async {
       _size(tester);
       await tester.pumpWidget(_wrap(_report(comparison: _serverBComparison)));
       await tester.pumpAndSettle();
 
-      expect(find.text('Compared with all of yesterday'), findsOneWidget);
+      expect(stripHeading('Compared with all of yesterday'), findsOneWidget);
       expect(find.textContaining('vs all of yesterday'), findsWidgets);
     });
 
@@ -414,7 +419,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text(heading), findsOneWidget);
+        expect(stripHeading(heading), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }
@@ -435,7 +440,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text(heading), findsOneWidget);
+        expect(stripHeading(heading), findsOneWidget);
         // Never a calendar-week / calendar-month claim.
         expect(find.textContaining('last week'), findsNothing);
         expect(find.textContaining('last month'), findsNothing);

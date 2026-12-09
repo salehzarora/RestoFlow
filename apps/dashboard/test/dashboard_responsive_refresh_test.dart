@@ -318,20 +318,12 @@ Future<void> _verify(
         scale == 1 &&
         width >= 1440) {
       final metrics = [
-        for (final key in [
-          'gross-sales',
-          'net-sales',
-          'orders',
-          'avg-ticket',
-          'cash-sales',
-          'completed',
-        ])
+        for (final key in ['net-sales', 'collected', 'cash-sales', 'orders'])
           tester.getRect(find.byKey(Key('kpi-$key'))),
       ];
       expect(metrics.map((rect) => rect.top).toSet(), hasLength(1));
       expect(metrics.map((rect) => rect.height).toSet(), hasLength(1));
-      expect(metrics.first.height, lessThanOrEqualTo(132));
-      expect(metrics.first.height, inInclusiveRange(108, 124));
+      expect(metrics.first.height, inInclusiveRange(150, 220));
       expect(
         tester.getSize(find.byKey(const Key('overview-readiness-card'))).height,
         // The owner's revision explicitly replaces the compact strip with a
@@ -351,10 +343,9 @@ Future<void> _verify(
       final finder = find.byKey(Key('kpi-$key'));
       if (finder.evaluate().isEmpty) continue;
       final metric = tester.widget<RestoflowMetricCard>(finder);
-      final value = find.descendant(
-        of: finder,
-        matching: find.text(metric.value),
-      );
+      final value = find
+          .descendant(of: finder, matching: find.text(metric.value))
+          .first;
       final text = tester.widget<Text>(value);
       expect(text.maxLines, isNull);
       expect(text.overflow, isNot(TextOverflow.ellipsis));
@@ -382,7 +373,7 @@ Future<void> _verify(
     }
     if (scenario != _Scenario.unavailable) {
       for (final entry in {
-        'analytics': 'sales-by-hour-card',
+        'analytics': 'overview-sales-gauge',
         'orders': 'recent-orders-card',
       }.entries) {
         final card = find.byKey(Key(entry.value));

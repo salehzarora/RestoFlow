@@ -3184,5 +3184,16 @@
   "overviewShiftClosedAt": "נסגרה",
   "overviewLabelValue": "{label} · {value}",
   "overviewLabelCount": "{label} · {count}",
-  "overviewPeriodBranchBasis": "{period} · {branch}\n{basis}"
+  "overviewPeriodBranchBasis": "{period} · {branch}\n{basis}",
+  "overviewAllPaymentMethods": "כל אמצעי התשלום",
+  "overviewCashWithinCollected": "מתוך כלל התקבולים",
+  "overviewNetComparisonTitle": "השוואת מכירות נטו",
+  "overviewPreviousNetShare": "ממכירות הנטו בתקופה הקודמת",
+  "overviewNoPreviousNet": "אין מכירות בתקופה הקודמת",
+  "overviewComparisonUnavailable": "אין השוואה זמינה",
+  "overviewDistributionTitle": "התפלגות המכירות",
+  "overviewByBranch": "לפי סניף",
+  "overviewByTime": "לפי זמן",
+  "overviewRecordsTitle": "הזמנות ותשלומים",
+  "overviewPayments": "תשלומים"
 }

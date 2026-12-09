@@ -315,16 +315,31 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.byKey(Key('range-chip-$range')));
         await tester.pumpAndSettle();
+        final isToday = range == 'today';
+        final byTime = find.byKey(const Key('overview-by-time'));
+        if (isToday) {
+          await tester.ensureVisible(byTime);
+          await tester.tap(byTime);
+          await tester.pumpAndSettle();
+        } else {
+          // The range fixture has daily totals but no per-branch rows.
+          expect(byTime, findsNothing);
+        }
         final sales = find.byKey(
-          Key(range == 'today' ? 'sales-by-hour-card' : 'sales-by-day-card'),
+          Key(isToday ? 'sales-by-hour-card' : 'sales-by-day-card'),
         );
-        await tester.ensureVisible(sales);
-        await tester.pumpAndSettle();
-        final salesBounds = tester.getRect(sales);
-        for (final key in ['payment-mix-card', 'shift-cash-card']) {
+        final plot = tester.getRect(sales);
+        final distribution = isToday
+            ? tester.getRect(
+                find.byKey(const Key('overview-sales-distribution')),
+              )
+            : plot;
+        expect(plot.top, greaterThanOrEqualTo(distribution.top));
+        expect(plot.bottom, lessThanOrEqualTo(distribution.bottom));
+        for (final key in ['payment-mix-card', 'overview-sales-gauge']) {
           final bounds = tester.getRect(find.byKey(Key(key)));
-          expect(bounds.top, closeTo(salesBounds.top, 1));
-          expect(bounds.bottom, closeTo(salesBounds.bottom, 1));
+          expect(bounds.top, closeTo(distribution.top, 1));
+          expect(bounds.bottom, closeTo(distribution.bottom, 1));
         }
         expect(tester.takeException(), isNull);
       }
@@ -494,7 +509,20 @@ void main() {
 
     // Branches render, in order, scoped to the sales-by-branch card.
     final branchCard = find.byKey(const Key('sales-by-branch-card'));
-    expect(find.text('Sales by branch'), findsOneWidget);
+    final distribution = find.byKey(const Key('overview-sales-distribution'));
+    expect(
+      find.descendant(
+        of: distribution,
+        matching: find.text('Sales distribution'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const Key('overview-by-branch')))
+          .selected,
+      isTrue,
+    );
     for (final name in const ['Downtown', 'Seaside', 'Airport']) {
       expect(
         find.descendant(of: branchCard, matching: find.text(name)),
@@ -518,7 +546,13 @@ void main() {
     // window instead of the owner-report dataset, so in demo the Overview and
     // the Orders tab finally show the same orders. The old O-100x numbers came
     // from the report fixture, which no longer feeds this card.
-    expect(find.text('Recent orders'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('recent-orders-card')),
+        matching: find.text('Orders and payments'),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('recent-orders-list')), findsOneWidget);
     expect(find.byType(RecentOrderTile), findsWidgets);
     // F0.5: the recent-order pill no longer prints the raw wire token. It shows
@@ -769,11 +803,27 @@ void main() {
       for (final w in const ['today', 'yesterday', 'last7', 'last30']) {
         expect(find.byKey(Key('range-chip-$w')), findsOneWidget);
       }
+      final byTime = find.byKey(const Key('overview-by-time'));
+      await tester.ensureVisible(byTime);
+      await tester.tap(byTime);
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('sales-by-hour-card')), findsOneWidget);
 
-      // Switch to Last 7 days: a multi-day range has NO single-day curve.
+      // Scroll back to the range selector; only visible slivers stay mounted.
+      final scroll = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byKey(const Key('overview-scroll')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      scroll.position.jumpTo(0);
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('range-chip-last7')));
       await tester.pumpAndSettle();
+      expect(byTime, findsNothing);
+      expect(find.byKey(const Key('sales-by-day-card')), findsOneWidget);
       expect(find.byKey(const Key('sales-by-hour-card')), findsNothing);
       // The header subtitle reads the range (not "Report day: …").
       expect(find.text('Last 7 days'), findsWidgets);

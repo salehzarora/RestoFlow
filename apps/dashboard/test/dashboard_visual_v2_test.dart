@@ -437,30 +437,33 @@ void main() {
       final chart = tester.widget<RestoflowDonutChart>(
         find.byType(RestoflowDonutChart),
       );
-      // One shared mapper feeds both, so every segment colour must appear as a
-      // 10x10 legend swatch somewhere in the card.
-      final swatches = <Color>{};
-      for (final element
-          in find
-              .descendant(
-                of: find.byKey(const Key('payment-mix-card')),
-                matching: find.byType(Container),
-              )
-              .evaluate()) {
-        final container = element.widget as Container;
-        final constraints = container.constraints;
-        final decoration = container.decoration;
-        if (decoration is! BoxDecoration || decoration.color == null) continue;
-        if (constraints?.maxWidth == 10 && constraints?.maxHeight == 10) {
-          swatches.add(decoration.color!);
-        }
-      }
       for (final segment in chart.segments) {
-        expect(
-          swatches.contains(segment.color),
-          isTrue,
-          reason: 'no legend swatch matches the ${segment.label} segment',
+        final methodLabel = find.descendant(
+          of: find.byKey(const Key('payment-mix-card')),
+          matching: find.text(segment.label),
         );
+        final row = find.ancestor(
+          of: methodLabel,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith(
+                  'payment-mix-row-',
+                ),
+          ),
+        );
+        final swatch = find.descendant(
+          of: row,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Container &&
+                w.decoration is BoxDecoration &&
+                (w.decoration! as BoxDecoration).shape == BoxShape.circle,
+          ),
+        );
+        final decoration =
+            tester.widget<Container>(swatch).decoration! as BoxDecoration;
+        expect(decoration.color, segment.color, reason: segment.label);
       }
     });
   });

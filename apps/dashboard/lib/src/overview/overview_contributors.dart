@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
@@ -8,8 +7,6 @@ import '../analytics/analytics_labels.dart';
 import '../analytics/analytics_range.dart';
 import '../analytics/analytics_window.dart';
 import '../analytics/dashboard_analytics_scope.dart';
-import '../data/owner_report_source.dart';
-import '../data/owner_reports_repository.dart';
 import '../format/money_format.dart';
 import '../orders/order_detail_sheet.dart';
 import '../state/dashboard_membership_identity.dart';
@@ -51,40 +48,24 @@ Future<void> showOverviewContributors(
   final selectedWindow = container.read(analyticsWindowProvider);
   final window = windowOverride ?? selectedWindow;
   final isDemo = container.read(runtimeConfigProvider).isDemoMode;
-  Future<ContributorPage?> load(String? cursor) async {
-    if (isDemo) {
-      final repo = container.read(ownerReportsRepositoryProvider);
-      if (repo is! DemoOwnerReportsRepository) return null;
-      final data = repo.dataset ?? demoOwnerReportDataset();
-      if (currencyCode != null && currencyCode != data.currencyCode) {
-        return (rows: <OverviewContributor>[], nextCursor: null);
-      }
-      return demoContributors(data, window, metric, filter);
-    }
-    final transport = container.read(dashboardAuthTransportProvider);
-    if (scope == null ||
-        membership?.organizationId != scope.organizationId ||
-        transport == null) {
-      throw StateError('Missing contributor read scope');
-    }
-    try {
-      return await readOverviewContributors(
-        transport: transport,
-        scope: scope,
-        window: window,
-        metric: metric,
-        filter: filter,
-        cursor: cursor,
-        currencyCode: currencyCode,
-      );
-    } on SyncTransportException catch (error) {
-      if (error.kind != SyncTransportErrorKind.auth &&
-          const {'PGRST202', '404'}.contains(error.code)) {
-        return null;
-      }
-      rethrow;
-    }
-  }
+  final transport = isDemo
+      ? null
+      : container.read(dashboardAuthTransportProvider);
+  final demoRepo = isDemo
+      ? container.read(ownerReportsRepositoryProvider)
+      : null;
+  Future<ContributorPage?> load(String? cursor) => loadOverviewPage(
+    isDemo: isDemo,
+    demoRepository: demoRepo,
+    transport: transport,
+    scope: scope,
+    membershipOrganizationId: membership?.organizationId,
+    window: window,
+    metric: metric,
+    filter: filter,
+    cursor: cursor,
+    currencyCode: currencyCode,
+  );
 
   await showDialog<void>(
     context: context,
@@ -220,14 +201,26 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
         sameScope && rows.isNotEmpty && !loading && !failed && cursor == null
         ? _reconciledValue(l10n)
         : null;
+    final size = MediaQuery.sizeOf(context);
+    final phone = size.width < 600;
     return Dialog(
       key: const Key('overview-contributors'),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 24),
+      alignment: phone
+          ? Alignment.bottomCenter
+          : AlignmentDirectional.centerEnd,
+      shape: RoundedRectangleBorder(
+        borderRadius: phone
+            ? const BorderRadius.vertical(top: Radius.circular(18))
+            : BorderRadius.zero,
+      ),
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      insetPadding: EdgeInsets.zero,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(
-          maxWidth: 620,
-          maxHeight: 620,
-          minWidth: 560,
+        constraints: BoxConstraints(
+          minWidth: phone ? size.width : 360,
+          maxWidth: phone ? size.width : 480,
+          minHeight: phone ? 0 : size.height,
+          maxHeight: phone ? size.height * 0.86 : size.height,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -259,12 +252,23 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
                 ),
               ),
             if (reconciled != null)
-              Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 0),
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xffe9f4ec),
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Text(
                   reconciled,
                   key: const Key('contributor-reconciled-value'),
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xff154c39),
+                  ),
                 ),
               ),
             const Divider(),
@@ -289,49 +293,10 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
                       shrinkWrap: true,
                       itemCount: rows.length,
                       separatorBuilder: (_, _) => const Divider(height: 1),
-                      itemBuilder: (context, i) {
-                        final row = rows[i];
-                        final when = _localTimestamp(context, row.occurredAt);
-                        final description = [
-                          when,
-                          row.branchName,
-                          if (row.editNumber case final number?)
-                            l10n.kitchenEditChangeNumber(number),
-                          if (row.method case final method?)
-                            paymentMethodLabel(l10n, method),
-                          if (row.paymentId case final id? when id.length >= 6)
-                            '#${id.substring(id.length - 6).toUpperCase()}',
-                          if (row.quantity case final qty?) '×$qty',
-                        ].join(' · ');
-                        return ListTile(
-                          title: Text(
-                            row.orderCode,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: Text(description),
-                          trailing: widget.metric == 'edit_activity'
-                              ? null
-                              : Text(
-                                  MoneyFormatter.formatMinor(
-                                    row.amountMinor,
-                                    row.currencyCode,
-                                  ),
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
-                                ),
-                          onTap: () => showOrderDetailById(
-                            context,
-                            ref,
-                            orderId: row.orderId,
-                            orderCode: row.orderCode,
-                            detailLoader: row.demoOrder == null
-                                ? null
-                                : () async => demoContributorDetail(row),
-                          ),
-                        );
-                      },
+                      itemBuilder: (context, i) => OverviewContributorTile(
+                        row: rows[i],
+                        hideAmount: widget.metric == 'edit_activity',
+                      ),
                     ),
             ),
             if (sameScope && loading) const LinearProgressIndicator(),
@@ -400,8 +365,54 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
   }
 }
 
+/// A payment may be one of several on the same order. Keep its own timestamp,
+/// amount and currency on both the dashboard preview and the full paged list.
+class OverviewContributorTile extends ConsumerWidget {
+  const OverviewContributorTile({
+    required this.row,
+    this.hideAmount = false,
+    super.key,
+  });
+  final OverviewContributor row;
+  final bool hideAmount;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final when = overviewLocalTimestamp(context, row.occurredAt);
+    final description = [
+      when,
+      row.branchName,
+      if (row.editNumber case final number?)
+        l10n.kitchenEditChangeNumber(number),
+      if (row.method case final method?) paymentMethodLabel(l10n, method),
+      if (row.paymentId case final id? when id.length >= 6)
+        '#${id.substring(id.length - 6).toUpperCase()}',
+      if (row.quantity case final qty?) '×$qty',
+    ].join(' · ');
+    return ListTile(
+      title: Text(row.orderCode, maxLines: 2, overflow: TextOverflow.ellipsis),
+      subtitle: Text(description),
+      trailing: hideAmount
+          ? null
+          : Text(
+              MoneyFormatter.formatMinor(row.amountMinor, row.currencyCode),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+      onTap: () => showOrderDetailById(
+        context,
+        ref,
+        orderId: row.orderId,
+        orderCode: row.orderCode,
+        detailLoader: row.demoOrder == null
+            ? null
+            : () async => demoContributorDetail(row),
+      ),
+    );
+  }
+}
+
 /// The RPC already resolved this timestamp in the branch's time zone.
-String _localTimestamp(BuildContext context, String value) {
+String overviewLocalTimestamp(BuildContext context, String value) {
   final date = DateTime.tryParse(value);
   if (date == null) return value;
   final material = MaterialLocalizations.of(context);

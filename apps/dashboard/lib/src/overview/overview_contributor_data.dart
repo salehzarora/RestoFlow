@@ -4,6 +4,7 @@ import '../analytics/analytics_window.dart';
 import '../analytics/dashboard_analytics_scope.dart';
 import '../data/order_history_models.dart';
 import '../data/owner_report_source.dart';
+import '../data/owner_reports_repository.dart';
 
 /// A single contribution to a metric, which can be smaller than the order
 /// total (a split payment, a discount, or the lines of a particular product).
@@ -202,4 +203,50 @@ OrderDetail demoContributorDetail(OverviewContributor row) {
         ),
     ],
   );
+}
+
+Future<ContributorPage?> loadOverviewPage({
+  required bool isDemo,
+  required OwnerReportsRepository? demoRepository,
+  required SyncRpcTransport? transport,
+  required DashboardAnalyticsScope? scope,
+  required String? membershipOrganizationId,
+  required AnalyticsWindow window,
+  required String metric,
+  String? filter,
+  String? cursor,
+  String? currencyCode,
+}) async {
+  if (isDemo) {
+    final repo = demoRepository;
+    if (repo is! DemoOwnerReportsRepository) return null;
+    final data = repo.dataset ?? demoOwnerReportDataset();
+    if (currencyCode != null && currencyCode != data.currencyCode) {
+      return (rows: <OverviewContributor>[], nextCursor: null);
+    }
+    return demoContributors(data, window, metric, filter);
+  }
+
+  if (scope == null ||
+      membershipOrganizationId != scope.organizationId ||
+      transport == null) {
+    throw StateError('Missing contributor read scope');
+  }
+  try {
+    return await readOverviewContributors(
+      transport: transport,
+      scope: scope,
+      window: window,
+      metric: metric,
+      filter: filter,
+      cursor: cursor,
+      currencyCode: currencyCode,
+    );
+  } on SyncTransportException catch (error) {
+    if (error.kind != SyncTransportErrorKind.auth &&
+        const {'PGRST202', '404'}.contains(error.code)) {
+      return null;
+    }
+    rethrow;
+  }
 }

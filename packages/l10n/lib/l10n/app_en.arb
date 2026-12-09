@@ -6617,5 +6617,16 @@
         "type": "String"
       }
     }
-  }
+  },
+  "overviewAllPaymentMethods": "All payment methods",
+  "overviewCashWithinCollected": "Included in total collected",
+  "overviewNetComparisonTitle": "Net sales comparison",
+  "overviewPreviousNetShare": "of previous net sales",
+  "overviewNoPreviousNet": "No sales in the previous period",
+  "overviewComparisonUnavailable": "Comparison unavailable",
+  "overviewDistributionTitle": "Sales distribution",
+  "overviewByBranch": "By branch",
+  "overviewByTime": "By time",
+  "overviewRecordsTitle": "Orders and payments",
+  "overviewPayments": "Payments"
 }

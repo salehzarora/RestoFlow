@@ -69,7 +69,10 @@ void main() {
     expect(find.text('Overview'), findsOneWidget);
     expect(find.byKey(const Key('reports-refresh-button')), findsOneWidget);
 
-    // The sales-by-hour chart card + the RF-127 area chart.
+    // The distribution opens on branches. Choosing time reveals the hourly series.
+    expect(find.byKey(const Key('overview-by-branch')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('overview-by-time')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('sales-by-hour-card')), findsOneWidget);
     expect(find.byType(RestoflowAreaChart), findsOneWidget);
 
