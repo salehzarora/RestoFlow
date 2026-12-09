@@ -400,6 +400,24 @@ async function enterLoginPassword(page: Page, password: string): Promise<void> {
   await expect.poll(() => input.evaluate(el => el.matches(':focus')), {
     message: 'Actual Dashboard password control receives focus',
   }).toBe(true);
+  // Flutter activates its editing handlers in a semantics update after DOM
+  // focus. An early key can be lost even though this input is already focused.
+  const session = await page.context().newCDPSession(page);
+  try {
+    await expect.poll(async () => {
+      const { result, exceptionDetails } = await session.send('Runtime.evaluate', {
+        includeCommandLineAPI: true, returnByValue: true,
+        expression: `(() => {
+          const field = document.querySelector('input[type="password"]');
+          return field !== null && field === document.activeElement && (getEventListeners(field).input?.length ?? 0) > 0;
+        })()`,
+      });
+      if (exceptionDetails) throw new Error('Cannot observe the focused Dashboard password control.');
+      return result.value === true;
+    }, { message: 'Flutter has attached its editing handler to the focused password control' }).toBe(true);
+  } finally {
+    await session.detach();
+  }
   await page.keyboard.press('ControlOrMeta+A');
   await page.keyboard.press('Delete');
   const matches = (expected: string) => input.evaluate((el, value) =>
@@ -834,8 +852,17 @@ async function captureMediaLibrary(page: Page, mediaId: string, path: string): P
 }
 async function saveContent(page: Page, record?: (phase: 'request' | 'response', response: Response, body?: Obj) => void, buttonName: string = L.save): Promise<void> {
   await revealButton(page, buttonName);
+  const control = actualButton(page, buttonName);
+  const directHit = (await targetGeometry(page, control))?.centerHit === true;
+  if (!directHit) {
+    // After a wheel scroll the semantics rectangle can lag the painted button.
+    // Target the named Save control with the keyboard when its center hits a different surface.
+    await control.focus();
+    await expect(control).toBeFocused();
+  }
   const saved = observeResponse(page.waitForResponse(r => requestIs(r, '/rest/v1/rpc/set_restaurant_storefront_content_v1')));
-  const response = await responseAfterAction(saved, () => tapRevealedButton(page, buttonName));
+  const response = await responseAfterAction(saved,
+    () => directHit ? control.click() : page.keyboard.press('Space'));
   record?.('request', response);
   expect(response.status(), 'Content writer HTTP result').toBe(200);
   const body = await response.json(); record?.('response', response, body);
