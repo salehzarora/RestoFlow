@@ -47,6 +47,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
+import 'package:restoflow_dashboard/src/data/owner_overview_breakdown.dart';
 import 'package:restoflow_dashboard/src/analytics/analytics_labels.dart';
 import 'package:restoflow_dashboard/src/analytics/analytics_range.dart';
 import 'package:restoflow_dashboard/src/analytics/analytics_window.dart';
@@ -790,6 +791,17 @@ Widget _overview({
     // These tests are about tenders, so the window is declared single-ILS.
     dashboardCurrencyGuardProvider.overrideWith(
       (ref) async => const ReportCurrencyGuard.single('ILS'),
+    ),
+    // These fixture shifts have completed ILS payments stamped to them.
+    ownerOverviewBreakdownProvider.overrideWith(
+      (ref, key) async => OwnerOverviewBreakdown.fromPayload({
+        'branches': [],
+        'channels': [],
+        'order_types': [],
+        'current_currencies': ['ILS'],
+        'prior_currencies': ['ILS'],
+        'closed_shift_currency': 'ILS',
+      }),
     ),
     ownerReportsRepositoryProvider.overrideWithValue(
       RealOwnerReportsRepository(null, scope: _owner(), transport: transport),

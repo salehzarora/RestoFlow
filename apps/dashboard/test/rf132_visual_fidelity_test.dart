@@ -157,7 +157,13 @@ void main() {
     // could not express because Custom is not a ReportRange. The filter itself
     // is still ONE cohesive group under the same key.
     expect(find.byKey(const Key('reports-range-filter')), findsOneWidget);
-    expect(find.byType(ChoiceChip), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('reports-range-filter')),
+        matching: find.byType(ChoiceChip),
+      ),
+      findsNothing,
+    );
 
     // The stable keys survive, inside the group — now including 60/90/custom.
     for (final wire in const [
@@ -280,7 +286,8 @@ void main() {
     expect(topOf('kpi-unpaid'), lessThan(topOf('recent-orders-card')));
     expect(topOf('kpi-unpaid'), lessThan(topOf('payment-summary-card')));
     expect(topOf('kpi-cash-sales'), lessThan(topOf('sales-by-hour-card')));
-    expect(topOf('kpi-completed'), lessThan(topOf('sales-by-hour-card')));
+    expect(topOf('kpi-collected'), lessThan(topOf('sales-by-hour-card')));
+    expect(topOf('kpi-completed'), greaterThan(topOf('sales-by-hour-card')));
     // Values/captions preserved through the move.
     expect(
       tester
@@ -300,7 +307,12 @@ void main() {
           .value,
       '2',
     );
-    expect(find.textContaining('Open orders: 2'), findsOneWidget);
+    expect(
+      tester
+          .widget<RestoflowMetricCard>(find.byKey(const Key('kpi-open')))
+          .value,
+      '2',
+    );
   });
 
   testWidgets('live-limited: the honest limited-analytics panel holds the '

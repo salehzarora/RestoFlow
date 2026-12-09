@@ -58,8 +58,8 @@ void main() {
     expect(_kpi(tester, 'kpi-cash-sales'), '₪474.00');
     expect(_kpi(tester, 'kpi-completed'), '5');
     expect(_kpi(tester, 'kpi-unpaid'), '2');
-    // Open-order count is preserved as the completed card's caption.
-    expect(find.textContaining('Open orders: 2'), findsOneWidget);
+    expect(_kpi(tester, 'kpi-open'), '2');
+    expect(find.text('Opened in this period and still open'), findsOneWidget);
   });
 
   testWidgets('sales-by-hour is the dominant visualization beside the payment '

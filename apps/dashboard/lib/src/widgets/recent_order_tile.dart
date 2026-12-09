@@ -3,6 +3,8 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/demo_report.dart';
+import '../data/order_history_models.dart';
+import '../orders/settlement_badge.dart';
 import '../orders/order_history_screen.dart' show statusLabel, statusTone;
 import '../format/money_format.dart';
 import '../overview/overview_visuals.dart';
@@ -13,9 +15,14 @@ import '../overview/overview_visuals.dart';
 /// number/time/status are data, the paid/unpaid and type/table words are
 /// localized chrome.
 class RecentOrderTile extends StatelessWidget {
-  const RecentOrderTile({required this.row, super.key});
+  const RecentOrderTile({
+    required this.row,
+    this.showBranch = false,
+    super.key,
+  });
 
   final RecentOrderRow row;
+  final bool showBranch;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +35,11 @@ class RecentOrderTile extends StatelessWidget {
     final table = row.isDineIn && row.tableLabel != null
         ? ' · ${l10n.posTableLabel} ${row.tableLabel}'
         : '';
-    final meta = '${row.timeLabel} · $type$table';
+    final meta = [
+      row.timeLabel,
+      '$type$table',
+      if (showBranch && row.branchName != null) row.branchName!,
+    ].join(' · ');
 
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 4),
@@ -104,11 +115,12 @@ class RecentOrderTile extends StatelessWidget {
                   hasActiveRound: row.hasActiveRound,
                 ),
               ),
-              RestoflowStatusPill(
-                label: row.isPaid ? l10n.dashboardPaid : l10n.dashboardUnpaid,
-                tone: row.isPaid
-                    ? RestoflowTone.success
-                    : RestoflowTone.neutral,
+              settlementPill(
+                l10n,
+                row.settlement ??
+                    (row.isPaid
+                        ? SettlementState.paid
+                        : SettlementState.unpaid),
               ),
             ],
           ),

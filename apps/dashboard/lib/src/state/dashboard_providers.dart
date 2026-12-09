@@ -10,10 +10,12 @@ import '../analytics/owner_sales_series_query_key.dart';
 import '../data/audit_log_models.dart' show AuditBranchOption;
 import '../data/currency_breakdown_repository.dart';
 import '../data/demo_report.dart';
+import '../data/owner_overview_breakdown.dart';
 import '../data/owner_reports_repository.dart';
 import '../data/owner_sales_series.dart';
 import '../data/owner_sales_series_repository.dart';
 import '../data/real_owner_reports_repository.dart';
+import '../data/real_order_history_repository.dart';
 import '../data/real_owner_sales_series_repository.dart';
 // CODEX F-1B-3. The import graph between this file and the analytics-branch
 // lifecycle is cyclic (that file needs the coverage and effective-selection
@@ -340,6 +342,37 @@ final currentOwnerReportKeyProvider = Provider<OwnerReportQueryKey>(
   ],
 );
 
+final ownerOverviewBreakdownProvider = FutureProvider.autoDispose
+    .family<OwnerOverviewBreakdown, OwnerReportQueryKey>(
+      (ref, key) async {
+        final member = ref
+            .watch(dashboardMembershipIdentityProvider)
+            ?.membership;
+        final transport = ref.watch(dashboardAuthTransportProvider);
+        if (key.isDemoMode ||
+            member == null ||
+            transport == null ||
+            key.organizationId != member.organizationId) {
+          throw StateError(
+            'Overview breakdown requires a matching owner scope',
+          );
+        }
+        final raw = await transport.invoke('owner_overview_breakdown', {
+          'p_organization_id': member.organizationId,
+          'p_restaurant_id': key.restaurantId,
+          'p_branch_id': key.branchId,
+          ...analyticsWindowParams(key.window),
+        });
+        if (raw is! Map || raw['ok'] != true)
+          throw StateError('Overview breakdown unavailable');
+        return OwnerOverviewBreakdown.fromPayload(raw);
+      },
+      dependencies: [
+        dashboardMembershipIdentityProvider,
+        dashboardAuthTransportProvider,
+      ],
+    );
+
 /// F0.6 — the owner report FOR ONE EXACT REQUEST IDENTITY.
 ///
 /// Keyed by [OwnerReportQueryKey] so two scopes, or two ranges, are two
@@ -567,6 +600,24 @@ final ownerTopItemsRepositoryProvider = Provider<OwnerTopItemsRepository>(
   ],
 );
 
+final topItemsByQuantityProvider = StateProvider<bool>((ref) => false);
+final quantityTopItemsRepositoryProvider = Provider<OwnerTopItemsRepository>(
+  (ref) {
+    if (ref.watch(runtimeConfigProvider).isDemoMode) {
+      return const DemoOwnerTopItemsRepository(byQuantity: true);
+    }
+    return RealOwnerTopItemsRepository(
+      byQuantity: true,
+      scope: ref.watch(dashboardMembershipIdentityProvider)?.membership,
+      transport: ref.watch(dashboardAuthTransportProvider),
+    );
+  },
+  dependencies: [
+    dashboardMembershipIdentityProvider,
+    dashboardAuthTransportProvider,
+  ],
+);
+
 /// F3 — the identity of the top-items request the Overview currently needs.
 ///
 /// Unlike the sales series this is NEVER null: "what sold best" is a real
@@ -575,6 +626,7 @@ final currentOwnerTopItemsKeyProvider = Provider<OwnerTopItemsQueryKey>(
   (ref) {
     final scope = ref.watch(dashboardAnalyticsScopeProvider);
     return OwnerTopItemsQueryKey(
+      byQuantity: ref.watch(topItemsByQuantityProvider),
       organizationId: scope?.organizationId,
       restaurantId: scope?.restaurantId,
       branchId: scope?.branchId,
@@ -596,16 +648,26 @@ final currentOwnerTopItemsKeyProvider = Provider<OwnerTopItemsQueryKey>(
 /// scopes, or two windows, are two entries that can never satisfy each other.
 /// Not `autoDispose` — leaving Overview and returning must not refetch.
 final ownerTopItemsForKeyProvider =
-    FutureProvider.family<OwnerTopItems, OwnerTopItemsQueryKey>((ref, key) {
-      return ref
-          .watch(ownerTopItemsRepositoryProvider)
-          .loadTopItems(
-            range: key.range,
-            analyticsScope: key.analyticsScope,
-            customWindow: key.customWindow,
-            limit: key.limit,
-          );
-    }, dependencies: [ownerTopItemsRepositoryProvider]);
+    FutureProvider.family<OwnerTopItems, OwnerTopItemsQueryKey>(
+      (ref, key) {
+        return ref
+            .watch(
+              key.byQuantity
+                  ? quantityTopItemsRepositoryProvider
+                  : ownerTopItemsRepositoryProvider,
+            )
+            .loadTopItems(
+              range: key.range,
+              analyticsScope: key.analyticsScope,
+              customWindow: key.customWindow,
+              limit: key.limit,
+            );
+      },
+      dependencies: [
+        ownerTopItemsRepositoryProvider,
+        quantityTopItemsRepositoryProvider,
+      ],
+    );
 
 // ===========================================================================
 // ORDER-EDIT-001G — the Overview "Order edits" block (`owner_order_edits`).
@@ -704,7 +766,10 @@ final overviewRecentOrdersForKeyProvider =
       ref,
       key,
     ) {
-      return ref.watch(orderHistoryRepositoryProvider).loadHistory(key.query);
+      final repo = ref.watch(orderHistoryRepositoryProvider);
+      return repo is RealOrderHistoryRepository
+          ? repo.loadOverviewRecent(key.query)
+          : repo.loadHistory(key.query);
     }, dependencies: [orderHistoryRepositoryProvider]);
 
 /// Refreshes ONLY the currently selected report entry — and the daily series
@@ -804,6 +869,9 @@ class DashboardRefreshController extends StateNotifier<bool> {
     _ref.invalidate(
       ownerReportForKeyProvider(_ref.read(currentOwnerReportKeyProvider)),
     );
+    _ref.invalidate(
+      ownerOverviewBreakdownProvider(_ref.read(currentOwnerReportKeyProvider)),
+    );
     final seriesKey = _ref.read(currentOwnerSalesSeriesKeyProvider);
     if (seriesKey != null) {
       _ref.invalidate(ownerSalesSeriesForKeyProvider(seriesKey));
@@ -848,6 +916,7 @@ final dashboardRefreshControllerProvider =
         currentOwnerReportKeyProvider,
         currentOwnerSalesSeriesKeyProvider,
         ownerReportForKeyProvider,
+        ownerOverviewBreakdownProvider,
         ownerSalesSeriesForKeyProvider,
         currentOwnerTopItemsKeyProvider,
         ownerTopItemsForKeyProvider,

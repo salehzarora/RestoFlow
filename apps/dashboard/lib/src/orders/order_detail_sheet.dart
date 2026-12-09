@@ -38,10 +38,25 @@ Future<void> showOrderDetailSheet(
   BuildContext context,
   WidgetRef ref,
   OrderHistoryRow row,
-) {
+) => showOrderDetailById(
+  context,
+  ref,
+  orderId: row.orderId,
+  orderCode: row.orderCode,
+  allowCompletion: true,
+);
+
+Future<void> showOrderDetailById(
+  BuildContext context,
+  WidgetRef ref, {
+  required String orderId,
+  required String orderCode,
+  Future<OrderDetail> Function()? detailLoader,
+  bool allowCompletion = false,
+}) {
   final container = ProviderScope.containerOf(context);
-  Future<OrderDetail> loader() =>
-      ref.read(orderHistoryRepositoryProvider).loadDetail(row.orderId);
+  final repository = ref.read(orderHistoryRepositoryProvider);
+  Future<OrderDetail> loader() => repository.loadDetail(orderId);
   // PRINT-BRANDING-LOGO-001: the transient current-logo URL resolver (null ->
   // text-only reprint). Read once here where a WidgetRef exists.
   final resolveLogoUrl = ref.read(receiptLogoUrlResolverProvider);
@@ -54,8 +69,9 @@ Future<void> showOrderDetailSheet(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560, maxHeight: 760),
           child: _OrderDetailPanel(
-            row: row,
-            loader: loader,
+            orderCode: orderCode,
+            allowCompletion: allowCompletion,
+            loader: detailLoader ?? loader,
             resolveLogoUrl: resolveLogoUrl,
           ),
         ),
@@ -66,12 +82,14 @@ Future<void> showOrderDetailSheet(
 
 class _OrderDetailPanel extends StatefulWidget {
   const _OrderDetailPanel({
-    required this.row,
+    required this.orderCode,
+    required this.allowCompletion,
     required this.loader,
     this.resolveLogoUrl,
   });
 
-  final OrderHistoryRow row;
+  final String orderCode;
+  final bool allowCompletion;
   final Future<OrderDetail> Function() loader;
   final ReceiptLogoUrlResolver? resolveLogoUrl;
 
@@ -98,7 +116,7 @@ class _OrderDetailPanelState extends State<_OrderDetailPanel> {
             children: [
               Expanded(
                 child: Text(
-                  widget.row.orderCode,
+                  widget.orderCode,
                   style: theme.textTheme.titleLarge,
                 ),
               ),
@@ -149,6 +167,7 @@ class _OrderDetailPanelState extends State<_OrderDetailPanel> {
               }
               return _DetailContent(
                 detail: snap.data!,
+                allowCompletion: widget.allowCompletion,
                 l10n: l10n,
                 resolveLogoUrl: widget.resolveLogoUrl,
               );
@@ -163,11 +182,13 @@ class _OrderDetailPanelState extends State<_OrderDetailPanel> {
 class _DetailContent extends StatelessWidget {
   const _DetailContent({
     required this.detail,
+    required this.allowCompletion,
     required this.l10n,
     this.resolveLogoUrl,
   });
 
   final OrderDetail detail;
+  final bool allowCompletion;
   final AppLocalizations l10n;
   final ReceiptLogoUrlResolver? resolveLogoUrl;
 
@@ -185,7 +206,7 @@ class _DetailContent extends StatelessWidget {
         children: [
           // ORDER-COMPLETION-001: the ONLY write on this surface. It renders
           // nothing unless the order is `served` AND the viewer may settle orders.
-          OrderCompleteAction(detail: detail, l10n: l10n),
+          if (allowCompletion) OrderCompleteAction(detail: detail, l10n: l10n),
           _reprintBar(context),
           const SizedBox(height: RestoflowSpacing.lg),
           _infoCard(),

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:restoflow_dashboard/src/analytics/analytics_window.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_dashboard/src/data/demo_report.dart';
 import 'package:restoflow_dashboard/src/data/owner_reports_repository.dart';
@@ -86,6 +87,49 @@ Map<String, dynamic> _payload() => <String, dynamic>{
 };
 
 void main() {
+  test('custom history never uses the today-only legacy endpoint', () async {
+    final transport = _FakeTransport(
+      (rpc, _) => fail('Unexpected fallback: $rpc'),
+    );
+    final report =
+        await RealOwnerReportsRepository(
+          null,
+          scope: _scope(),
+          transport: transport,
+        ).loadReport(
+          customWindow: CustomAnalyticsWindow(
+            DateTime.utc(2026, 1, 1),
+            DateTime.utc(2026, 1, 2),
+          ),
+        );
+    expect(report.rangeSupported, isFalse);
+    expect(transport.lastFunction, isNull);
+  });
+
+  test(
+    'voids keep a period visible even with zero sales and collections',
+    () async {
+      final transport = _FakeTransport(
+        (_, _) => {
+          'ok': true,
+          'range': 'today',
+          'currency_code': 'ILS',
+          'current': {'void_count': 1, 'void_total_minor': 1200},
+        },
+        rangeMissing: false,
+      );
+      final report = await RealOwnerReportsRepository(
+        null,
+        scope: _scope(),
+        transport: transport,
+      ).loadReport();
+      expect(report.orderCount, 0);
+      expect(report.collectedMinor, 0);
+      expect(report.isEmpty, isFalse);
+      expect(report.readAt, isNotNull);
+    },
+  );
+
   test('maps the owner_daily_report payload into DashboardReport (billed vs '
       'collected SPLIT, integer minor)', () async {
     final transport = _FakeTransport((_, _) => _payload());

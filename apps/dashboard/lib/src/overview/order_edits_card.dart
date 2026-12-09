@@ -22,14 +22,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_currency/restoflow_currency.dart'
     show formatSignedCurrencyMinor;
 import 'package:restoflow_design_system/restoflow_design_system.dart';
+import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../analytics/owner_order_edits_query_key.dart';
 import '../data/owner_order_edits.dart';
 import '../format/money_format.dart';
+import '../orders/order_detail_sheet.dart';
+import '../support/support_mode_scope.dart';
 import '../state/dashboard_providers.dart';
 import '../state/order_edits_pages_controller.dart';
 import 'overview_visuals.dart';
+import 'overview_contributors.dart';
 
 /// The Overview "Order edits" card for one request identity.
 class OrderEditsCard extends ConsumerWidget {
@@ -53,8 +57,24 @@ class OrderEditsCard extends ConsumerWidget {
       key: const Key('order-edits-card'),
       icon: Icons.edit_note_outlined,
       title: l10n.dashboardOrderEditsTitle,
-      subtitle: l10n.dashboardOrderEditsSubtitle,
+      subtitle:
+          '${l10n.dashboardOrderEditsSubtitle} · ${l10n.dashboardByOrderDate}',
       children: [
+        if (!SupportModeScope.of(context) &&
+            !ref.watch(runtimeConfigProvider).isDemoMode)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const Key('overview-edits-by-execution'),
+              icon: const Icon(Icons.history),
+              label: Text(l10n.overviewEditsByExecution),
+              onPressed: () => showOverviewContributors(
+                context,
+                metric: 'edit_activity',
+                title: l10n.overviewEditsByExecution,
+              ),
+            ),
+          ),
         const SizedBox(height: RestoflowSpacing.sm),
         async.when(
           loading: () => const Padding(
@@ -251,17 +271,65 @@ class _OrderEditsBody extends ConsumerWidget {
         if (rows.isNotEmpty) ...[
           heading(l10n.ordersEditTimelineTitle, 'order-edits-latest'),
           for (final row in rows)
-            _FigureRow(
+            ExpansionTile(
               key: Key('order-edits-row-${row.orderEditId}'),
-              label:
-                  '${row.orderCode} · ${l10n.kitchenEditChangeNumber(row.editNumber)}',
-              secondary: [
-                row.createdAtLabel,
-                ?orderEditReasonLabel(l10n, row.reasonCode),
-                if (data.staffVisible) ?row.staffName,
-                if (row.orderVoided) l10n.ordersStatusVoided,
-              ].where((s) => s.isNotEmpty).join(' · '),
-              value: showMoney ? signed(row.figures.netChangeMinor) : null,
+              tilePadding: EdgeInsets.zero,
+              title: _FigureRow(
+                label:
+                    '${row.orderCode} · ${l10n.kitchenEditChangeNumber(row.editNumber)}',
+                secondary: [
+                  row.createdAtLabel,
+                  ?row.branchName,
+                  ?orderEditReasonLabel(l10n, row.reasonCode),
+                  if (data.staffVisible) ?row.staffName,
+                  if (row.orderVoided) l10n.ordersStatusVoided,
+                ].where((s) => s.isNotEmpty).join(' · '),
+                value: showMoney ? signed(row.figures.netChangeMinor) : null,
+              ),
+              children: [
+                if (row.currencyCode.isNotEmpty)
+                  for (final (label, amount) in [
+                    (
+                      l10n.dashboardOrderEditsGrossRemoved,
+                      row.figures.grossRetiredMinor,
+                    ),
+                    (
+                      l10n.dashboardOrderEditsNetChange,
+                      row.figures.netChangeMinor,
+                    ),
+                    (l10n.dashboardOrderEditsRemoved, row.figures.removedMinor),
+                    (
+                      l10n.dashboardOrderEditsReplacedOut,
+                      row.figures.replacedOutMinor,
+                    ),
+                    (
+                      l10n.dashboardOrderEditsReplacedIn,
+                      row.figures.replacedInMinor,
+                    ),
+                    (l10n.dashboardOrderEditsAdded, row.figures.addedMinor),
+                  ])
+                    _FigureRow(
+                      label: label,
+                      value: MoneyFormatter.formatMinor(
+                        amount,
+                        row.currencyCode,
+                      ),
+                    ),
+                if (!SupportModeScope.of(context))
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      onPressed: () => showOrderDetailById(
+                        context,
+                        ref,
+                        orderId: row.orderId,
+                        orderCode: row.orderCode,
+                      ),
+                      icon: const Icon(Icons.receipt_long_outlined),
+                      label: Text(l10n.ordersDetailInfo),
+                    ),
+                  ),
+              ],
             ),
           Padding(
             padding: const EdgeInsets.only(top: RestoflowSpacing.xs),

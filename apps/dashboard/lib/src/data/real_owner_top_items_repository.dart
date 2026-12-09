@@ -33,10 +33,15 @@ import 'owner_top_items_repository.dart';
 
 /// Reads [OwnerTopItems] from `public.owner_top_items`.
 class RealOwnerTopItemsRepository implements OwnerTopItemsRepository {
-  const RealOwnerTopItemsRepository({this.scope, this.transport});
+  const RealOwnerTopItemsRepository({
+    this.scope,
+    this.transport,
+    this.byQuantity = false,
+  });
 
   /// The active membership. Null in demo mode or before one is selected.
   final MembershipContext? scope;
+  final bool byQuantity;
 
   /// The AUTHENTICATED transport. Null => not wired (fail-closed).
   final SyncRpcTransport? transport;
@@ -70,16 +75,19 @@ class RealOwnerTopItemsRepository implements OwnerTopItemsRepository {
     final window = customWindow ?? AnalyticsWindow.preset(range);
     final Object? raw;
     try {
-      raw = await t.invoke('owner_top_items', <String, dynamic>{
-        'p_organization_id': m.organizationId,
-        'p_restaurant_id': selected.restaurantId,
-        'p_branch_id': selected.branchId,
-        // ONE mapper for every owner RPC: a preset sends only p_range, a custom
-        // window sends only the two dates. 60/90 travel as real tokens so the
-        // server resolves them per branch.
-        ...analyticsWindowParams(window),
-        'p_limit': limit,
-      });
+      raw = await t.invoke(
+        byQuantity ? 'owner_top_items_by_quantity' : 'owner_top_items',
+        <String, dynamic>{
+          'p_organization_id': m.organizationId,
+          'p_restaurant_id': selected.restaurantId,
+          'p_branch_id': selected.branchId,
+          // ONE mapper for every owner RPC: a preset sends only p_range, a custom
+          // window sends only the two dates. 60/90 travel as real tokens so the
+          // server resolves them per branch.
+          ...analyticsWindowParams(window),
+          'p_limit': limit,
+        },
+      );
     } on SyncTransportException catch (e) {
       if (_isMissingRpc(e)) return OwnerTopItems.unavailable(window.wire);
       throw const OwnerTopItemsException('owner_top_items transport failure');

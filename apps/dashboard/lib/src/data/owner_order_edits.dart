@@ -192,5 +192,6 @@ class OwnerOrderEdits {
   /// Money may be shown in [windowCurrency] only when every counted edit's
   /// order is in that currency. An empty window has nothing to mislabel.
   bool moneyRenderableIn(String windowCurrency) =>
+      (summary.editCount == 0 || currencyCodes.isNotEmpty) &&
       currencyCodes.every((code) => code == windowCurrency);
 }

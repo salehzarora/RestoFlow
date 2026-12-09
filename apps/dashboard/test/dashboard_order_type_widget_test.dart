@@ -272,48 +272,51 @@ void main() {
       expect(_secondary(tester, 'dine_in'), isNot(contains('of collected')));
     });
 
-    testWidgets('an UNKNOWN future type stays visible and display-only', (
-      tester,
-    ) async {
-      _size(tester);
-      await tester.pumpWidget(
-        _wrap(
-          seriesRepo: _CountingSeriesRepository(
-            series: OwnerSalesSeries(
-              currencyCode: 'ILS',
-              rangeWire: 'last7',
-              buckets: [
-                _bucket(
-                  '2026-08-08',
-                  types: const [
-                    OwnerSalesSeriesOrderType(
-                      orderType: 'dine_in',
-                      orderCount: 6,
-                      netMinor: 60000,
-                    ),
-                    OwnerSalesSeriesOrderType(
-                      orderType: 'delivery',
-                      orderCount: 2,
-                      netMinor: 20000,
-                    ),
-                  ],
-                ),
-              ],
+    testWidgets(
+      'an additional order type keeps its values and contributor action',
+      (tester) async {
+        _size(tester);
+        await tester.pumpWidget(
+          _wrap(
+            seriesRepo: _CountingSeriesRepository(
+              series: OwnerSalesSeries(
+                currencyCode: 'ILS',
+                rangeWire: 'last7',
+                buckets: [
+                  _bucket(
+                    '2026-08-08',
+                    types: const [
+                      OwnerSalesSeriesOrderType(
+                        orderType: 'dine_in',
+                        orderCount: 6,
+                        netMinor: 60000,
+                      ),
+                      OwnerSalesSeriesOrderType(
+                        orderType: 'delivery',
+                        orderCount: 2,
+                        netMinor: 20000,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await _selectRange(tester, 'last7');
+        );
+        await tester.pumpAndSettle();
+        await _selectRange(tester, 'last7');
 
-      // Present, with truthful figures and the honest raw-token fallback label.
-      expect(find.byKey(const Key('order-type-row-delivery')), findsOneWidget);
-      expect(_secondary(tester, 'delivery'), '2 · Orders · 25.0% of orders');
-      expect(_trailing(tester, 'delivery'), '₪200.00');
-      // ...and never clickable: the history filter has no value for it.
-      expect(_isRowTappable(tester, 'delivery'), isFalse);
-      expect(_isRowTappable(tester, 'dine_in'), isTrue);
-    });
+        // Present, with truthful figures and the honest raw-token fallback label.
+        expect(
+          find.byKey(const Key('order-type-row-delivery')),
+          findsOneWidget,
+        );
+        expect(_secondary(tester, 'delivery'), '2 · Orders · 25.0% of orders');
+        expect(_trailing(tester, 'delivery'), '₪200.00');
+        expect(_isRowTappable(tester, 'delivery'), isTrue);
+        expect(_isRowTappable(tester, 'dine_in'), isTrue);
+      },
+    );
 
     testWidgets('a window with no typed rows shows NO card — not two zero '
         'rows', (tester) async {
@@ -459,68 +462,62 @@ void main() {
   });
 
   group('drill-down', () {
-    for (final (type, filter) in const [
-      ('dine_in', OrderTypeFilter.dineIn),
-      ('takeaway', OrderTypeFilter.takeaway),
-    ]) {
-      testWidgets('tapping $type opens Orders history filtered to $type', (
-        tester,
-      ) async {
-        _size(tester);
-        DashboardDestination? landed;
-        late ProviderContainer container;
+    for (final type in const ['dine_in', 'takeaway']) {
+      testWidgets(
+        'tapping $type opens its period contributors without changing Orders filters',
+        (tester) async {
+          _size(tester);
+          DashboardDestination? landed;
+          late ProviderContainer container;
 
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              ownerReportsRepositoryProvider.overrideWithValue(
-                _FixedRepository(_report()),
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                ownerReportsRepositoryProvider.overrideWithValue(
+                  _FixedRepository(_report()),
+                ),
+                ownerSalesSeriesRepositoryProvider.overrideWithValue(
+                  _CountingSeriesRepository(),
+                ),
+              ],
+              child: Consumer(
+                builder: (context, ref, _) {
+                  container = ProviderScope.containerOf(context);
+                  return MaterialApp(
+                    locale: const Locale('en'),
+                    localizationsDelegates: restoflowLocalizationsDelegates,
+                    supportedLocales: kSupportedLocales,
+                    theme: restoflowBaseTheme(),
+                    home: DashboardHomeScreen(onNavigate: (d) => landed = d),
+                  );
+                },
               ),
-              ownerSalesSeriesRepositoryProvider.overrideWithValue(
-                _CountingSeriesRepository(),
-              ),
-            ],
-            child: Consumer(
-              builder: (context, ref, _) {
-                container = ProviderScope.containerOf(context);
-                return MaterialApp(
-                  locale: const Locale('en'),
-                  localizationsDelegates: restoflowLocalizationsDelegates,
-                  supportedLocales: kSupportedLocales,
-                  theme: restoflowBaseTheme(),
-                  home: DashboardHomeScreen(onNavigate: (d) => landed = d),
-                );
-              },
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
-        await _selectRange(tester, 'last7');
+          );
+          await tester.pumpAndSettle();
+          await _selectRange(tester, 'last7');
 
-        // A stale, conflicting filter set the drill-down must clear.
-        container
-            .read(orderHistoryQueryProvider.notifier)
-            .state = const OrderHistoryQuery(
-          status: OrderStatusFilter.voided,
-          search: 'leftover',
-          payment: PaymentFilter.cash,
-          orderType: OrderTypeFilter.dineIn,
-        );
+          // A stale, conflicting filter set the drill-down must clear.
+          container
+              .read(orderHistoryQueryProvider.notifier)
+              .state = const OrderHistoryQuery(
+            status: OrderStatusFilter.voided,
+            search: 'leftover',
+            payment: PaymentFilter.cash,
+            orderType: OrderTypeFilter.dineIn,
+          );
 
-        await tester.tap(find.byKey(Key('order-type-row-$type')));
-        await tester.pumpAndSettle();
+          await tester.tap(find.byKey(Key('order-type-row-$type')));
+          await tester.pumpAndSettle();
 
-        expect(landed, DashboardDestination.orders);
-        expect(container.read(ordersInitialTabProvider), OrdersTab.history);
-
-        final query = container.read(orderHistoryQueryProvider);
-        expect(query.orderType, filter);
-        expect(query.orderType.wire, type);
-        // A FRESH query per the F0 contract: the leftovers are gone.
-        expect(query.status, OrderStatusFilter.all);
-        expect(query.payment, PaymentFilter.all);
-        expect(query.searchOrNull, isNull);
-      });
+          expect(landed, isNull);
+          expect(
+            find.byKey(const Key('overview-contributors')),
+            findsOneWidget,
+          );
+          expect(container.read(orderHistoryQueryProvider).search, 'leftover');
+        },
+      );
     }
 
     testWidgets('with no navigation destination every row is display-only', (

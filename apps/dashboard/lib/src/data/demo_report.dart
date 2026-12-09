@@ -9,7 +9,7 @@
 /// there is no floating-point money. Single currency (ILS) for the demo.
 library;
 
-import 'order_history_models.dart' show OrderHistoryRow;
+import 'order_history_models.dart' show OrderHistoryRow, SettlementState;
 
 /// ISO 4217 currency for the demo, locked to ILS / ₪.
 const String kDemoCurrencyCode = 'ILS';
@@ -108,6 +108,8 @@ class RecentOrderRow {
     required this.totalMinor,
     required this.currencyCode,
     this.tableLabel,
+    this.settlement,
+    this.branchName,
     this.hasActiveRound = false,
   });
 
@@ -122,6 +124,8 @@ class RecentOrderRow {
   /// Canonical order status as a plain data string (e.g. `completed`).
   final String status;
   final bool isPaid;
+  final SettlementState? settlement;
+  final String? branchName;
   final int totalMinor;
   final String currencyCode;
 
@@ -132,18 +136,17 @@ class RecentOrderRow {
   /// F3 — the same row, built from a real order-history row.
   ///
   /// One tile widget serves both sources, so demo and real cannot drift
-  /// visually. Every field is COPIED, never derived: `createdAtLabel` is the
-  /// server's already-formatted BRANCH-LOCAL time (this client does not know the
-  /// branch's timezone and must not guess one), and paid-ness comes from
-  /// [SettlementState.isSettled] — the same settlement rule the server applies,
-  /// not the mere presence of a payment row.
+  /// visually. The server supplies the branch-local time and the settlement
+  /// state, including the separate state for orders with nothing to pay.
   factory RecentOrderRow.fromHistory(OrderHistoryRow row) => RecentOrderRow(
     orderNumber: row.receiptNumber ?? row.orderCode,
     timeLabel: row.createdAtLabel,
     isDineIn: row.orderType == 'dine_in',
     tableLabel: row.tableLabel,
     status: row.status,
-    isPaid: row.settlement.isSettled,
+    isPaid: row.settlement == SettlementState.paid,
+    settlement: row.settlement,
+    branchName: row.branchName,
     totalMinor: row.grandTotalMinor,
     currencyCode: row.currencyCode,
     hasActiveRound: row.hasActiveRound == true,
@@ -373,6 +376,7 @@ class DashboardReport {
     this.shiftCash,
     this.range = ReportRange.today,
     this.rangeSupported = true,
+    this.readAt,
     this.rangeStartLabel,
     this.rangeEndLabel,
   });
@@ -427,6 +431,7 @@ class DashboardReport {
   /// The UI then shows an honest "range not available yet" note instead of
   /// falling back to today's data or fabricating figures. Always true in demo.
   final bool rangeSupported;
+  final DateTime? readAt;
 
   /// Optional branch-local range bounds (`YYYY-MM-DD` data strings) for a "X → Y"
   /// caption. Null when not sourced.
@@ -514,6 +519,7 @@ class DashboardReport {
   bool get isEmpty =>
       orderCount == 0 &&
       completedOrderCount == 0 &&
+      voidCount == 0 &&
       recentOrders.isEmpty &&
       grossSalesMinor == 0 &&
       collectedMinor == 0 &&

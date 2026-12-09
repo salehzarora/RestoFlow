@@ -104,6 +104,28 @@ Map<String, Object?> _okBody() => <String, Object?>{
 };
 
 void main() {
+  test(
+    'Overview requests just the oldest row and retains the full server count',
+    () async {
+      final transport = _FakeTransport(_okBody());
+      final repo = RealActiveOrdersRepository(
+        null,
+        transport: transport,
+        scope: _membership(MembershipRole.orgOwner),
+      );
+      final result = await repo.summaryOnly.loadActive(
+        const ActiveOrdersQuery(
+          queue: ActiveOrderQueue.allActive,
+          sort: ActiveOrdersSort.oldest,
+        ),
+      );
+      expect(transport.lastArgs!['p_limit'], 1);
+      expect(transport.lastArgs!['p_queue'], 'all_active');
+      expect(transport.lastArgs!['p_sort'], 'oldest');
+      expect(result.summary.total, 7);
+    },
+  );
+
   test('R1 maps rows, summary, currency and honest truncation', () async {
     final transport = _FakeTransport(_okBody());
     final repo = RealActiveOrdersRepository(

@@ -2573,7 +2573,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get dashboardGrossSales => 'إجمالي المبيعات';
 
   @override
-  String get dashboardCashSales => 'المبيعات النقدية';
+  String get dashboardCashSales => 'المحصّل نقدًا';
 
   @override
   String get dashboardUnpaidOrders => 'الطلبات غير المدفوعة';
@@ -10506,4 +10506,142 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get posOnlineInboxPrintHistoryReviewFailed =>
       'تعذّر حفظ المراجعة. يبقى التنبيه دون تغيير.';
+
+  @override
+  String get overviewOpenNow => 'الطلبات المفتوحة الآن';
+
+  @override
+  String overviewOldestOpen(String age) {
+    return 'أقدم طلب مفتوح منذ $age';
+  }
+
+  @override
+  String get overviewChooseReadinessBranch => 'اختر فرعًا لفحص جاهزيته';
+
+  @override
+  String get overviewWorkflowUnavailable =>
+      'تعذّر التحقق من نظام المطبخ لهذا الفرع';
+
+  @override
+  String get dashboardByPaymentDate => 'حسب وقت تحصيل الدفعة';
+
+  @override
+  String get dashboardByOrderDate => 'حسب وقت إنشاء الطلب';
+
+  @override
+  String get dashboardAverageBasis => 'صافي المبيعات مقسومًا على عدد الطلبات';
+
+  @override
+  String get overviewPeriodSummary => 'ملخص الفترة';
+
+  @override
+  String get overviewNoCash => 'لا توجد دفعات نقدية في هذه الفترة';
+
+  @override
+  String get overviewByQuantity => 'حسب الكمية';
+
+  @override
+  String get overviewByRevenue => 'حسب المبيعات';
+
+  @override
+  String get overviewChannels => 'المبيعات حسب مصدر الطلب';
+
+  @override
+  String get overviewPos => 'الكاشير';
+
+  @override
+  String get overviewWeb => 'المنيو الإلكتروني';
+
+  @override
+  String get overviewKiosk => 'الكيوسك';
+
+  @override
+  String get overviewUnknownSource => 'مصدر غير محدد';
+
+  @override
+  String get overviewTodayNet => 'صافي مبيعات اليوم قبل الضريبة';
+
+  @override
+  String get overviewNet => 'صافي المبيعات قبل الضريبة';
+
+  @override
+  String get overviewSalesBasis =>
+      'المبيعات بحسب تاريخ إنشاء الطلب، والتحصيل بحسب تاريخ الدفعة.';
+
+  @override
+  String get overviewOpenInPeriod => 'طلبات فُتحت في الفترة وما زالت مفتوحة';
+
+  @override
+  String get overviewMenuUnavailable =>
+      'لا توجد أصناف متاحة للبيع في هذا الفرع';
+
+  @override
+  String get overviewEditsByExecution => 'التعديلات التي أُجريت خلال الفترة';
+
+  @override
+  String get overviewByEditDate => 'حسب وقت التعديل';
+
+  @override
+  String get overviewWebWaiting => 'طلبات الموقع بانتظار القبول عند التحديث';
+
+  @override
+  String get overviewWebPendingBasis =>
+      'تدخل الطلبات المقبولة في المبيعات عند إنشاء الطلب.';
+
+  @override
+  String get overviewNetByHour => 'صافي المبيعات حسب الساعة';
+
+  @override
+  String get overviewNetByDay => 'صافي المبيعات حسب اليوم';
+
+  @override
+  String get dashboardSameTimeTitle => 'اليوم وأمس حتى الآن';
+
+  @override
+  String get dashboardSameTimeSubtitle =>
+      'من منتصف الليل حتى الساعة نفسها بتوقيت كل فرع';
+
+  @override
+  String get overviewSelectedPeriod => 'الفترة المحددة';
+
+  @override
+  String get overviewPreviousPeriod => 'الفترة السابقة';
+
+  @override
+  String get overviewBranchLocalTime => 'بحسب التوقيت المحلي لكل فرع';
+
+  @override
+  String get overviewShiftCurrencyUnavailable =>
+      'تعذّر التحقق من عملة الصندوق لهذه الورديات.';
+
+  @override
+  String get overviewClosedShifts => 'الورديات المغلقة';
+
+  @override
+  String get overviewOpenShifts => 'الورديات المفتوحة الآن';
+
+  @override
+  String get overviewShiftOpenedAt => 'فُتحت';
+
+  @override
+  String get overviewShiftClosedAt => 'أُغلقت';
+
+  @override
+  String overviewLabelValue(String label, String value) {
+    return '$label · $value';
+  }
+
+  @override
+  String overviewLabelCount(String label, int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$label · $countString';
+  }
+
+  @override
+  String overviewPeriodBranchBasis(String period, String branch, String basis) {
+    return '$period · $branch\n$basis';
+  }
 }

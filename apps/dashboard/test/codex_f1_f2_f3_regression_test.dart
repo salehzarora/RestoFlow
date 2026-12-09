@@ -63,6 +63,11 @@ class _RecordingTransport implements SyncRpcTransport {
     functions.add(function);
     params.add(args);
     return switch (function) {
+      'owner_overview_contributors' => {
+        'ok': true,
+        'rows': [],
+        'next_cursor': null,
+      },
       'owner_order_history' => <String, dynamic>{
         'ok': true,
         'currency_code': 'ILS',
@@ -662,7 +667,7 @@ void main() {
     });
 
     testWidgets('one representative drill-down: the Cash payment row lands on '
-        'Orders history with payment=cash AND Branch B', (tester) async {
+        'the payment contribution list for cash and Branch B', (tester) async {
       final (transport, _) = await pumpShell(tester);
       await selectBranchB(tester);
 
@@ -677,9 +682,11 @@ void main() {
       await tester.tap(cashRow);
       await tester.pumpAndSettle();
 
-      final history = transport.lastTo('owner_order_history');
+      final history = transport.lastTo('owner_overview_contributors');
       expect(history, isNotNull);
-      expect(history!['p_payment'], 'cash');
+      expect(history!['p_metric'], 'tender');
+      expect(history['p_filter'], 'cash');
+      expect(history['p_range'], 'today');
       expect(history['p_branch_id'], 'branch-2');
       expect(history['p_restaurant_id'], 'rest-2');
       // The F0 fresh-query contract still holds alongside the scope.

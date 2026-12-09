@@ -3,6 +3,10 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 
 import 'overview_visuals.dart';
 
+class FlatOverviewDelta extends RestoflowMetricDelta {
+  const FlatOverviewDelta(String label) : super(label: label, positive: true);
+}
+
 /// Local rendering of the established presentation-only metric contract.
 /// Values, deltas and callbacks remain supplied by the existing callers.
 class OverviewMetricCard extends RestoflowMetricCard {
@@ -26,7 +30,11 @@ class OverviewMetricCard extends RestoflowMetricCard {
     final change = delta;
     final changeColor = change == null
         ? null
-        : (change.positive ? RestoflowTone.success : RestoflowTone.danger)
+        : (change is FlatOverviewDelta
+                  ? RestoflowTone.neutral
+                  : change.positive
+                  ? RestoflowTone.success
+                  : RestoflowTone.danger)
               .styleOf(theme)
               .accent;
     return _MetricSurface(
@@ -129,7 +137,9 @@ class OverviewMetricCard extends RestoflowMetricCard {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
-                              change.positive
+                              change is FlatOverviewDelta
+                                  ? Icons.remove
+                                  : change.positive
                                   ? Icons.arrow_upward
                                   : Icons.arrow_downward,
                               size: 14,

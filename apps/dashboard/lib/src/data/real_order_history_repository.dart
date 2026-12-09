@@ -55,7 +55,16 @@ class RealOrderHistoryRepository implements OrderHistoryRepository {
   Future<OrderHistoryPage> loadHistory(
     OrderHistoryQuery query, {
     String? cursor,
-  }) async {
+  }) => _loadHistory(query, 'owner_order_history', cursor);
+
+  Future<OrderHistoryPage> loadOverviewRecent(OrderHistoryQuery query) =>
+      _loadHistory(query, 'owner_overview_recent_orders', null);
+
+  Future<OrderHistoryPage> _loadHistory(
+    OrderHistoryQuery query,
+    String rpc,
+    String? cursor,
+  ) async {
     final t = transport;
     final m = scope;
     if (t == null || m == null) {
@@ -74,7 +83,7 @@ class RealOrderHistoryRepository implements OrderHistoryRepository {
 
     final Object? raw;
     try {
-      raw = await t.invoke('owner_order_history', <String, dynamic>{
+      raw = await t.invoke(rpc, <String, dynamic>{
         // The organization stays the membership's — it is the authorization
         // anchor, and the selected scope is only ever a filter inside it.
         'p_organization_id': m.organizationId,
@@ -183,6 +192,7 @@ class RealOrderHistoryRepository implements OrderHistoryRepository {
       currencyCode: currency,
       // paid | unpaid | not_chargeable, straight from the ONE server predicate.
       settlement: SettlementState.fromWire(row['payment_status']),
+      branchName: _strOrNull(row['branch_name']),
       receiptNumber: _strOrNull(row['receipt_number']),
       customerName: _strOrNull(row['customer_name']),
       customerPhone: _strOrNull(row['customer_phone']),

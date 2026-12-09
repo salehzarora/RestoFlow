@@ -26,6 +26,7 @@ import 'analytics/payment_tender_colors.dart';
 import 'data/audit_log_models.dart' show AuditBranchOption;
 import 'data/currency_breakdown_repository.dart';
 import 'data/demo_report.dart';
+import 'data/owner_overview_breakdown.dart';
 import 'data/owner_sales_series.dart';
 import 'data/owner_top_items.dart';
 import 'format/money_format.dart';
@@ -35,11 +36,16 @@ import 'state/dashboard_providers.dart';
 // CLIENT-D: the ONE localized order-type mapper, already shared by the order
 // history list, the active board and the detail sheet. Imported rather than
 // re-declared so this surface cannot drift from what those call a dine-in.
+import 'orders/order_detail_sheet.dart' show showOrderDetailSheet;
 import 'orders/order_history_screen.dart' show orderTypeLabel;
 import 'widgets/daily_summary_card.dart';
 import 'widgets/recent_order_tile.dart';
 import 'widgets/section_card.dart';
 import 'overview/overview_metric_card.dart';
+import 'overview/pending_web_requests_card.dart';
+import 'overview/same_time_comparison_card.dart';
+import 'overview/overview_contributors.dart';
+import 'overview/overview_shift_records.dart';
 import 'overview/overview_visuals.dart';
 import 'overview/overview_alert_strip.dart';
 import 'overview/order_edits_card.dart';
@@ -127,10 +133,6 @@ class DashboardHomeScreen extends ConsumerWidget {
     // not a synonym for "still checking". Collapsing the two made the Overview
     // flash the permanent money-hidden state on every load, which is how a
     // transient breakdown failure came to look like a settled fact.
-    final guardAsync = ref.watch(dashboardCurrencyGuardProvider);
-    final guard = guardAsync.valueOrNull ?? const ReportCurrencyGuard.unknown();
-    final guardPending = guardAsync.isLoading && !guardAsync.hasValue;
-
     // ORDER-EDIT-001G — the "Order edits" block. Never requested in platform
     // support mode: the reader names staff, so the server refuses a support
     // session (42501), and asking anyway would only paint an error card. The
@@ -139,6 +141,31 @@ class DashboardHomeScreen extends ConsumerWidget {
     // request failed; while it first loads, and for a scope that never turned
     // editing on, it takes no space at all.
     final supportMode = SupportModeScope.of(context);
+    final breakdown = isDemo || supportMode
+        ? null
+        : ref.watch(
+            ownerOverviewBreakdownProvider(
+              ref.watch(currentOwnerReportKeyProvider),
+            ),
+          );
+    final awaitingExactScope =
+        breakdown?.isLoading == true && breakdown?.asData == null;
+    final precise = breakdown?.asData?.value.currencyGuard(
+      reportAsync.asData?.value.currencyCode,
+    );
+    final guardAsync = precise == null && !awaitingExactScope
+        ? ref.watch(dashboardCurrencyGuardProvider)
+        : null;
+    final guard = awaitingExactScope
+        ? const ReportCurrencyGuard.unknown()
+        : precise ??
+              guardAsync?.asData?.value ??
+              const ReportCurrencyGuard.unknown();
+    final guardPending =
+        awaitingExactScope ||
+        (precise == null &&
+            guardAsync?.isLoading == true &&
+            guardAsync?.asData == null);
     final orderEditsKey = supportMode
         ? null
         : ref.watch(currentOwnerOrderEditsKeyProvider);
@@ -182,6 +209,13 @@ class DashboardHomeScreen extends ConsumerWidget {
                         ),
                         child: panel,
                       ),
+                    if (breakdown?.asData?.value.pendingWeb case final pending?)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: RestoflowSpacing.lg,
+                        ),
+                        child: PendingWebRequestsCard(requests: pending),
+                      ),
                     reportAsync.when(
                       data: (report) => _ReportContent(
                         report: report,
@@ -192,11 +226,16 @@ class DashboardHomeScreen extends ConsumerWidget {
                         currencyGuardPending: guardPending,
                         window: window,
                         isDemo: isDemo,
+                        breakdown: breakdown,
                         deviceSummary: deviceSummary,
                         salesByDay: seriesKey == null
                             ? null
                             : _SalesByDayCard(
                                 queryKey: seriesKey,
+                                canInspect:
+                                    nav != null &&
+                                    !isDemo &&
+                                    !SupportModeScope.of(context),
                                 currencyCode:
                                     guard.displayCurrency ??
                                     report.currencyCode,
@@ -252,7 +291,12 @@ class _OverviewChrome extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final range = ref.watch(reportRangeProvider);
-    final report = ref.watch(dashboardReportProvider).valueOrNull;
+    final selected = ref.watch(analyticsWindowProvider);
+    final scope = ref.watch(dashboardAnalyticsScopeProvider);
+    final allBranches = scope != null && scope.branchId == null;
+    final report = ref.watch(dashboardReportProvider).asData?.value;
+    final readAt = report?.readAt?.toLocal();
+    final material = MaterialLocalizations.of(context);
     final hasScope =
         !scopeInHeader && ref.watch(dashboardCoveredScopeProvider) != null;
     final theme = Theme.of(context);
@@ -279,11 +323,35 @@ class _OverviewChrome extends ConsumerWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                _subtitleFor(l10n, range, report),
+                selected is CustomAnalyticsWindow
+                    ? l10n.dashboardRangeCustomSelected(
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatShortDate(selected.startDay),
+                        MaterialLocalizations.of(
+                          context,
+                        ).formatShortDate(selected.endDay),
+                      )
+                    : allBranches
+                    ? l10n.overviewLabelValue(
+                        _rangeLabel(l10n, range),
+                        l10n.overviewBranchLocalTime,
+                      )
+                    : _subtitleFor(l10n, range, report),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (readAt != null)
+                Text(
+                  l10n.ordersActiveLastUpdated(
+                    l10n.overviewLabelValue(
+                      material.formatShortDate(readAt),
+                      material.formatTimeOfDay(TimeOfDay.fromDateTime(readAt)),
+                    ),
+                  ),
+                  style: theme.textTheme.bodySmall,
+                ),
             ],
           ),
         ),
@@ -833,7 +901,8 @@ class DashboardRangeChipProbe extends StatelessWidget {
 /// "Unavailable" and "empty" are the pair that matters. Collapsing them would
 /// tell an owner their best week sold nothing because a migration had not run.
 class _TopItemsCard extends ConsumerWidget {
-  const _TopItemsCard({required this.currencyCode});
+  const _TopItemsCard({required this.currencyCode, required this.canInspect});
+  final bool canInspect;
 
   /// OPS-043 Phase 5A: the WINDOW's currency, not the top-items envelope's.
   /// `owner_top_items` carries its own label, and a card that disagreed with
@@ -843,6 +912,7 @@ class _TopItemsCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final byQuantity = ref.watch(topItemsByQuantityProvider);
     final async = ref.watch(
       ownerTopItemsForKeyProvider(ref.watch(currentOwnerTopItemsKeyProvider)),
     );
@@ -851,6 +921,21 @@ class _TopItemsCard extends ConsumerWidget {
       icon: Icons.leaderboard_outlined,
       title: l10n.dashboardTopItems,
       children: [
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final quantity in [false, true])
+              ChoiceChip(
+                label: Text(
+                  quantity ? l10n.overviewByQuantity : l10n.overviewByRevenue,
+                ),
+                selected: quantity == byQuantity,
+                onSelected: (_) =>
+                    ref.read(topItemsByQuantityProvider.notifier).state =
+                        quantity,
+              ),
+          ],
+        ),
         const SizedBox(height: RestoflowSpacing.sm),
         async.when(
           loading: () => const Padding(
@@ -875,7 +960,7 @@ class _TopItemsCard extends ConsumerWidget {
             tone: RestoflowTone.danger,
             message: l10n.dashboardReportsError,
           ),
-          data: (items) => _topItemsBody(context, l10n, items),
+          data: (items) => _topItemsBody(context, l10n, items, byQuantity),
         ),
       ],
     );
@@ -885,6 +970,7 @@ class _TopItemsCard extends ConsumerWidget {
     BuildContext context,
     AppLocalizations l10n,
     OwnerTopItems items,
+    bool byQuantity,
   ) {
     if (!items.supported) {
       return RestoflowStateView(
@@ -900,7 +986,7 @@ class _TopItemsCard extends ConsumerWidget {
         message: l10n.dashboardNoDataForRange,
       );
     }
-    final top = items.topRevenueMinor;
+    final top = byQuantity ? items.items.first.quantity : items.topRevenueMinor;
     return Column(
       key: const Key('top-items-list'),
       // STRETCH, not the Column default of center: a centred child sizes to its
@@ -909,15 +995,31 @@ class _TopItemsCard extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < items.items.length; i++)
-          _OverviewRankRow(
-            rank: i + 1,
-            name: items.items[i].name,
-            meta:
-                '×${items.items[i].quantity} · '
-                '${MoneyFormatter.formatMinor(items.items[i].lineRevenueMinor, currencyCode)}',
-            // Display-only ratio for the share bar. Money itself stays integer
-            // minor everywhere above (D-007) — this never reaches a total.
-            fraction: top == 0 ? 0 : items.items[i].lineRevenueMinor / top,
+          _MaybeTappableRow(
+            onTap: !canInspect
+                ? null
+                : () => showOverviewContributors(
+                    context,
+                    metric: 'item',
+                    title: items.items[i].name,
+                    filter: items.items[i].menuItemId,
+                    currencyCode: currencyCode,
+                  ),
+            child: _OverviewRankRow(
+              rank: i + 1,
+              name: items.items[i].name,
+              meta:
+                  '×${items.items[i].quantity} · '
+                  '${MoneyFormatter.formatMinor(items.items[i].lineRevenueMinor, currencyCode)}',
+              // Display-only ratio for the share bar. Money itself stays integer
+              // minor everywhere above (D-007) — this never reaches a total.
+              fraction: top == 0
+                  ? 0
+                  : (byQuantity
+                            ? items.items[i].quantity
+                            : items.items[i].lineRevenueMinor) /
+                        top,
+            ),
           ),
       ],
     );
@@ -1031,6 +1133,9 @@ class _RecentOrdersCard extends ConsumerWidget {
       ),
     );
     final viewAll = onViewAll;
+    final showBranch =
+        ref.watch(currentOwnerReportKeyProvider).branchId == null;
+    final canOpen = !SupportModeScope.of(context);
     return OverviewSectionCard(
       key: const Key('recent-orders-card'),
       icon: Icons.receipt_long_outlined,
@@ -1045,12 +1150,6 @@ class _RecentOrdersCard extends ConsumerWidget {
           // UI-ORANGE-BALANCE-POLISH-001: the ONE action on this card gets a
           // small orange chevron and an orange label.
           //
-          // Nothing new becomes clickable — this is the same `viewAll` callback
-          // and the same typed drill-down that already existed. It is an
-          // affordance change only: an action that read as body text now reads
-          // as an action. The rows themselves stay inert; row-level navigation
-          // is DASHBOARD-RECENT-ORDER-ROW-DRILLDOWN-001 and is NOT in this
-          // ticket.
           : TextButton.icon(
               key: const Key('recent-orders-view-all'),
               onPressed: viewAll,
@@ -1097,7 +1196,16 @@ class _RecentOrdersCard extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     for (final row in page.rows)
-                      RecentOrderTile(row: RecentOrderRow.fromHistory(row)),
+                      InkWell(
+                        key: ValueKey('recent-order-${row.orderId}'),
+                        onTap: canOpen
+                            ? () => showOrderDetailSheet(context, ref, row)
+                            : null,
+                        child: RecentOrderTile(
+                          row: RecentOrderRow.fromHistory(row),
+                          showBranch: showBranch,
+                        ),
+                      ),
                   ],
                 ),
         ),
@@ -1149,6 +1257,7 @@ class _ReportContent extends StatelessWidget {
     this.currencyGuardPending = false,
     required this.window,
     required this.isDemo,
+    this.breakdown,
     this.deviceSummary,
     this.salesByDay,
     this.salesSeriesKey,
@@ -1156,6 +1265,7 @@ class _ReportContent extends StatelessWidget {
     this.onDrillDown,
   });
 
+  final AsyncValue<OwnerOverviewBreakdown>? breakdown;
   final DashboardReport report;
 
   /// OPS-043 Phase 2B (D3) — how many currencies this window's money is in.
@@ -1215,6 +1325,16 @@ class _ReportContent extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
 
     final drill = onDrillDown;
+    final canInspect = drill != null && !SupportModeScope.of(context);
+    VoidCallback? contributors(String metric, String title, {String? filter}) =>
+        !canInspect
+        ? null
+        : () => showOverviewContributors(
+            context,
+            metric: metric,
+            title: title,
+            filter: filter,
+          );
     // OPS-043 Phase 2B — LABEL AUTHORITY. The currency comes from the guard,
     // i.e. from what the window's money is ACTUALLY in, falling back to the
     // report envelope. A past range of ILS orders keeps saying ILS after the
@@ -1249,6 +1369,16 @@ class _ReportContent extends StatelessWidget {
     String deltaLabel(int pct) =>
         analyticsComparisonDeltaLabel(l10n, window, pct);
     final comparison = report.comparison;
+    final groups = breakdown?.asData?.value;
+    final exactCurrencies = groups?.currentCurrencies;
+    final currencyMismatch =
+        exactCurrencies != null &&
+        exactCurrencies.isNotEmpty &&
+        currencyGuard.canRenderMergedMoney &&
+        (exactCurrencies.length != 1 ||
+            !exactCurrencies.contains(windowCurrency));
+    final comparable =
+        isDemo || (groups?.canCompareMoney(windowCurrency) ?? false);
     // CLIENT-B: the KPI deltas now go through the SHARED [ComparisonDelta]
     // instead of the loose `deltaPercent`, so the zero-baseline rule lives in
     // one place for every surface. Behaviour is unchanged by construction —
@@ -1257,13 +1387,10 @@ class _ReportContent extends StatelessWidget {
     RestoflowMetricDelta? deltaOf(int current, int? prior) {
       final delta = ComparisonDelta.of(current, prior);
       if (!delta.hasBasis) return null;
+      if (delta.state == ComparisonState.flat)
+        return FlatOverviewDelta(deltaLabel(0));
       return RestoflowMetricDelta(
         label: deltaLabel(delta.percent!.abs()),
-        // RestoflowMetricDelta is binary (success/danger); it has no neutral
-        // tone, and widening a shared design-system component is not this
-        // slice's business. A measured `flat` therefore keeps its existing
-        // rendering here, and the comparison strip below — which is app-local —
-        // is where flat and the ambiguous-direction metrics are shown neutrally.
         positive: !delta.isDecrease,
       );
     }
@@ -1272,6 +1399,8 @@ class _ReportContent extends StatelessWidget {
     // from INTEGER primitives only — `net ~/ orders` on both sides, never a
     // double. A prior window with no orders has no average to compare against,
     // so the getter returns null and ComparisonDelta renders no basis.
+    RestoflowMetricDelta? moneyDelta(int value, int? previous) =>
+        comparable ? deltaOf(value, previous) : null;
     final priorAvgOrderValueMinor = comparison?.avgOrderValueMinor;
 
     // RF-140: demo mode shows the demo-data notice; real mode shows a slim
@@ -1285,9 +1414,9 @@ class _ReportContent extends StatelessWidget {
         : OverviewAlertStrip(
             key: const Key('reports-realmode-banner'),
             title: l10n.dashboardLiveReportsTitle,
-            body: l10n.dashboardRealModeNotice,
+            body: l10n.overviewSalesBasis,
             icon: Icons.insights_outlined,
-            tone: RestoflowTone.warning,
+            tone: RestoflowTone.info,
           );
 
     // RF-REPORT-004: the selected range could not be served — honest note (never
@@ -1303,22 +1432,114 @@ class _ReportContent extends StatelessWidget {
       );
     }
 
+    List<Widget> groupCards(
+      OwnerOverviewBreakdown data, {
+      bool includeOrderTypes = false,
+    }) {
+      Widget card(String metric, String title, List<OverviewSalesGroup> rows) =>
+          OverviewSectionCard(
+            key: ValueKey('overview-group-$metric'),
+            title: title,
+            children: [
+              if (rows.isEmpty) Text(l10n.dashboardNoDataForRange),
+              for (final row in rows)
+                Builder(
+                  builder: (context) {
+                    final name = switch (metric) {
+                      'branch' => row.label,
+                      'order_type' => orderTypeLabel(l10n, row.id),
+                      _ => switch (row.id) {
+                        'pos' => l10n.overviewPos,
+                        'kiosk' => l10n.overviewKiosk,
+                        'web' => l10n.overviewWeb,
+                        _ => l10n.overviewUnknownSource,
+                      },
+                    };
+                    return InkWell(
+                      onTap: !canInspect
+                          ? null
+                          : () => showOverviewContributors(
+                              context,
+                              metric: metric,
+                              filter: row.id,
+                              title: name,
+                              currencyCode: row.currency,
+                            ),
+                      child: SectionRow(
+                        label: name,
+                        secondary: l10n.overviewLabelCount(
+                          l10n.dashboardOrders,
+                          row.count,
+                        ),
+                        trailingValue: MoneyFormatter.formatMinor(
+                          row.netMinor,
+                          row.currency,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+            ],
+          );
+      return [
+        if (data.branches.isNotEmpty)
+          card('branch', l10n.dashboardSalesByBranch, data.branches),
+        card('channel', l10n.overviewChannels, data.channels),
+        if (includeOrderTypes || salesSeriesKey == null)
+          card('order_type', l10n.dashboardSalesByOrderType, data.orderTypes),
+      ];
+    }
+
+    final editHistory = !isDemo && canInspect
+        ? TextButton.icon(
+            onPressed: contributors(
+              'edit_activity',
+              l10n.overviewEditsByExecution,
+            ),
+            icon: const Icon(Icons.history),
+            label: Text(l10n.overviewEditsByExecution),
+          )
+        : null;
+
+    // RF-REPORT-003: the real (or demo) shift/cash reconciliation card — present
+    // whenever shiftCash is populated; null in the fallback so it hides (never
+    // fabricated).
+    final shiftCash = report.shiftCash;
+    final Widget? shiftCashCard = shiftCash == null
+        ? null
+        : _ShiftCashCard(
+            shiftCash: shiftCash,
+            canInspect: canInspect,
+            currencyCode: isDemo ? windowCurrency : groups?.closedShiftCurrency,
+            isToday: window.presetRange?.wire == 'today',
+          );
+
     // OPS-043 Phase 2B (D3): NEVER sum unlike currencies. When the window
     // holds more than one currency — or when we could not establish that it
     // holds only one — every merged monetary figure below is suppressed and
     // this section stands in its place. Suppression is deliberate on the
     // unknown path: a screen that quietly adds ILS to USD is worse than a
     // screen that admits it does not know.
-    if (!currencyGuard.canRenderMergedMoney) {
+    if (!currencyGuard.canRenderMergedMoney || currencyMismatch) {
       return _OverviewSections(
         padding: const EdgeInsets.all(RestoflowSpacing.lg),
         children: [
           banner,
           const SizedBox(height: RestoflowSpacing.xl),
           if (currencyGuardPending)
-            _CurrencyCheckPending(report: report)
+            _CurrencyCheckPending(report: report, canInspect: canInspect)
           else
-            _CurrencySafetySection(guard: currencyGuard, report: report),
+            _CurrencySafetySection(
+              guard: currencyMismatch
+                  ? const ReportCurrencyGuard.unknown()
+                  : currencyGuard,
+              report: report,
+              canInspect: canInspect,
+            ),
+          if (editHistory != null) editHistory,
+          if (shiftCashCard != null) shiftCashCard,
+          if (currencyGuard.mode == ReportMoneyMode.mixed && groups != null)
+            ...groupCards(groups, includeOrderTypes: true),
         ],
       );
     }
@@ -1330,6 +1551,12 @@ class _ReportContent extends StatelessWidget {
           banner,
           const SizedBox(height: RestoflowSpacing.xl),
           const _EmptyState(),
+          if (editHistory != null) editHistory,
+          if (groups?.sameTime case final sameTime?)
+            SameTimeComparisonCard(
+              comparison: sameTime,
+              canInspect: canInspect,
+            ),
         ],
       );
     }
@@ -1340,27 +1567,30 @@ class _ReportContent extends StatelessWidget {
     final primaryKpis = <Widget>[
       OverviewMetricCard(
         key: const Key('kpi-gross-sales'),
+        onTap: contributors('gross', l10n.dashboardGrossSales),
         style: RestoflowMetricCardStyle.kpi,
         label: l10n.dashboardGrossSales,
         value: money(report.grossSalesMinor),
         icon: Icons.point_of_sale_outlined,
-        delta: deltaOf(report.grossSalesMinor, comparison?.grossSalesMinor),
+        delta: moneyDelta(report.grossSalesMinor, comparison?.grossSalesMinor),
       ),
       OverviewMetricCard(
         key: const Key('kpi-net-sales'),
+        onTap: contributors('net', l10n.dashboardNetSales),
         style: RestoflowMetricCardStyle.kpi,
         tone: RestoflowTone.success,
         // "Today's sales" only reads right for today; other ranges use the
         // range-neutral "Net sales".
-        label: report.range == ReportRange.today
-            ? l10n.dashboardTodaySales
-            : l10n.dashboardNetSales,
+        label: window.presetRange?.wire == 'today'
+            ? l10n.overviewTodayNet
+            : l10n.overviewNet,
         value: money(report.netSalesMinor),
         icon: Icons.payments_outlined,
-        delta: deltaOf(report.netSalesMinor, comparison?.netSalesMinor),
+        delta: moneyDelta(report.netSalesMinor, comparison?.netSalesMinor),
       ),
       OverviewMetricCard(
         key: const Key('kpi-orders'),
+        onTap: contributors('orders', l10n.dashboardOrders),
         style: RestoflowMetricCardStyle.kpi,
         tone: RestoflowTone.info,
         label: l10n.dashboardOrders,
@@ -1370,6 +1600,7 @@ class _ReportContent extends StatelessWidget {
       ),
       OverviewMetricCard(
         key: const Key('kpi-avg-ticket'),
+        onTap: contributors('average', l10n.dashboardAvgOrderValue),
         style: RestoflowMetricCardStyle.kpi,
         tone: RestoflowTone.success,
         label: l10n.dashboardAvgOrderValue,
@@ -1380,37 +1611,44 @@ class _ReportContent extends StatelessWidget {
         // delta is a like-for-like figure rather than a ratio of ratios.
         delta: report.orderCount == 0
             ? null
-            : deltaOf(report.avgOrderValueMinor, priorAvgOrderValueMinor),
+            : moneyDelta(report.avgOrderValueMinor, priorAvgOrderValueMinor),
       ),
     ];
 
     // --- Secondary operational summary (RF-127): compact, not a wall of equal
     // cards. Every previously-shown figure is preserved (none removed). ---
-    final openCaption = '${l10n.dashboardOpenOrders}: ${report.openOrderCount}';
     final secondaryKpis = <Widget>[
+      OverviewMetricCard(
+        key: const Key('kpi-collected'),
+        label: l10n.dashboardShiftCollected,
+        value: money(report.collectedMinor),
+        icon: Icons.savings_outlined,
+        onTap: contributors('collected', l10n.dashboardShiftCollected),
+      ),
       OverviewMetricCard(
         key: const Key('kpi-cash-sales'),
         style: RestoflowMetricCardStyle.kpi,
         label: l10n.dashboardCashSales,
         value: money(report.cashSalesMinor),
-        // F0.4: cash is the ONLY tender the history filter can express
-        // today. card / bit / external stay display-only until the Phase-A
-        // server widening exists - offering a filter the RPC would reject
-        // is worse than offering none.
-        onTap: drill == null
-            ? null
-            : () => drill(const OrdersHistoryDrillDown.cash()),
+        onTap: contributors('cash', l10n.dashboardCashSales),
         icon: Icons.account_balance_wallet_outlined,
-        delta: deltaOf(report.cashSalesMinor, comparison?.cashSalesMinor),
+        delta: moneyDelta(report.cashSalesMinor, comparison?.cashSalesMinor),
       ),
       OverviewMetricCard(
         key: const Key('kpi-completed'),
+        onTap: contributors('completed', l10n.dashboardCompletedOrders),
         style: RestoflowMetricCardStyle.kpi,
         tone: RestoflowTone.success,
         label: l10n.dashboardCompletedOrders,
         value: report.completedOrderCount.toString(),
-        caption: openCaption,
         icon: Icons.task_alt,
+      ),
+      OverviewMetricCard(
+        key: const Key('kpi-open'),
+        label: l10n.overviewOpenInPeriod,
+        value: report.openOrderCount.toString(),
+        icon: Icons.pending_outlined,
+        onTap: contributors('open', l10n.overviewOpenInPeriod),
       ),
       OverviewMetricCard(
         key: const Key('kpi-unpaid'),
@@ -1419,12 +1657,7 @@ class _ReportContent extends StatelessWidget {
         label: l10n.dashboardUnpaidOrders,
         value: report.unpaidOrderCount.toString(),
         icon: Icons.pending_actions_outlined,
-        // F0.4: the outstanding-money question opens the list that
-        // answers it. RestoflowMetricCard.onTap already exists
-        // (RF-141D), so this is wiring only - no component change.
-        onTap: drill == null
-            ? null
-            : () => drill(const OrdersHistoryDrillDown.unpaid()),
+        onTap: contributors('unpaid', l10n.dashboardUnpaidOrders),
       ),
       // Dashboard V2: the honest device readiness card (real repositories
       // only) completes the reference's four-card operational row.
@@ -1436,17 +1669,28 @@ class _ReportContent extends StatelessWidget {
       // "nothing was removed" guard can name it instead of matching localized
       // prose that a translation pass would quietly break.
       key: const Key('daily-summary-card'),
-      title: l10n.dashboardDailySummary,
+      title: window.presetRange?.wire == 'today'
+          ? l10n.dashboardDailySummary
+          : l10n.overviewPeriodSummary,
       rows: [
         SummaryRow(
+          onTap: contributors('net', l10n.dashboardNetSales),
           label: l10n.dashboardNetSales,
           value: money(report.netSalesMinor),
         ),
         SummaryRow(
+          onTap: contributors('discounts', l10n.dashboardDiscounts),
           label: l10n.dashboardDiscounts,
           value: money(report.discountTotalMinor),
         ),
+        if (canInspect && !isDemo && orderEdits == null)
+          SummaryRow(
+            label: l10n.overviewEditsByExecution,
+            trailing: const Icon(Icons.history, size: 20),
+            onTap: contributors('edit_activity', l10n.overviewEditsByExecution),
+          ),
         SummaryRow(
+          onTap: contributors('voids', l10n.dashboardVoids),
           label: l10n.dashboardVoids,
           value: '${report.voidCount} · ${money(report.voidTotalMinor)}',
         ),
@@ -1454,6 +1698,7 @@ class _ReportContent extends StatelessWidget {
         // card, Bit, external), so it carries the tender-neutral "Collected" the
         // Shift & cash card uses for the same figure, never a cash label.
         SummaryRow(
+          onTap: contributors('collected', l10n.dashboardShiftCollected),
           label: l10n.dashboardShiftCollected,
           value: money(report.collectedMinor),
         ),
@@ -1495,16 +1740,17 @@ class _ReportContent extends StatelessWidget {
         // counted / variance) are owned by the "Shift & cash" card when present —
         // here they would duplicate it (and read ₪0.00 in real mode). The payment
         // card keeps the collection figures (cash sales, last cash, tenders).
-        if (report.shiftCash == null)
+        if (report.shiftCash == null && reportHasShiftState(report))
           SummaryRow(
             label: l10n.dashboardOpeningFloat,
             value: money(report.openingFloatMinor),
           ),
         SummaryRow(
+          onTap: contributors('cash', l10n.dashboardCashSales),
           label: l10n.dashboardCashSales,
           value: money(report.cashSalesMinor),
         ),
-        if (report.shiftCash == null) ...[
+        if (report.shiftCash == null && reportHasShiftState(report)) ...[
           SummaryRow(
             label: l10n.dashboardExpectedDrawer,
             value: money(report.expectedCashMinor),
@@ -1519,11 +1765,22 @@ class _ReportContent extends StatelessWidget {
           ),
         ],
         SummaryRow(
+          onTap: contributors('last_cash', l10n.dashboardLastCashPayment),
           label: l10n.dashboardLastCashPayment,
-          value: money(report.lastCashPaymentMinor),
+          value:
+              report.paymentMethods.any(
+                (m) => m.method == 'cash' && m.count > 0,
+              )
+              ? money(report.lastCashPaymentMinor)
+              : l10n.overviewNoCash,
         ),
         for (final method in report.paymentMethods)
           SummaryRow(
+            onTap: contributors(
+              'tender',
+              _methodLabel(l10n, method.method),
+              filter: method.method,
+            ),
             label: _methodLabel(l10n, method.method),
             value: '${method.count} · ${money(method.totalMinor)}',
           ),
@@ -1535,12 +1792,21 @@ class _ReportContent extends StatelessWidget {
       title: l10n.dashboardSalesByBranch,
       children: [
         for (final branch in report.branches)
-          SectionRow(
-            label: branch.branchName,
-            secondary: '${branch.orderCount} · ${l10n.dashboardOrders}',
-            trailingValue: MoneyFormatter.formatMinor(
-              branch.netSalesMinor,
-              branch.currencyCode,
+          _MaybeTappableRow(
+            onTap: !isDemo || window.wire != 'today'
+                ? null
+                : contributors(
+                    'branch',
+                    branch.branchName,
+                    filter: branch.branchName,
+                  ),
+            child: SectionRow(
+              label: branch.branchName,
+              secondary: '${branch.orderCount} · ${l10n.dashboardOrders}',
+              trailingValue: MoneyFormatter.formatMinor(
+                branch.netSalesMinor,
+                branch.currencyCode,
+              ),
             ),
           ),
       ],
@@ -1549,7 +1815,10 @@ class _ReportContent extends StatelessWidget {
     // F3 — both cards now own their own request, keyed on the committed window.
     // They used to be projections of DashboardReport, which meant they were
     // EMPTY in real mode and empty for every demo range except today.
-    final topItems = _TopItemsCard(currencyCode: windowCurrency);
+    final topItems = _TopItemsCard(
+      currencyCode: windowCurrency,
+      canInspect: canInspect,
+    );
     final recentOrders = _RecentOrdersCard(
       // The unfiltered history on the CURRENT window: `OrdersHistoryDrillDown`
       // with every filter left at "all". No new navigation path, and no chance
@@ -1582,7 +1851,7 @@ class _ReportContent extends StatelessWidget {
         key: const Key('sales-by-hour-card'),
         icon: Icons.bar_chart_rounded,
         surface: OverviewSurface.analytics,
-        title: l10n.dashboardSalesByHour,
+        title: l10n.overviewNetByHour,
         action: _ChartPeakValue(
           value: peakLabel,
           semanticsLabel: l10n.dashboardSalesByHourSemantics(
@@ -1591,6 +1860,23 @@ class _ReportContent extends StatelessWidget {
           ),
         ),
         children: [
+          if (canInspect && !isDemo)
+            _ChartOrdersMenu<HourlyNetSales>(
+              label: l10n.dashboardOrders,
+              entries: hourly,
+              entryLabel: (h) =>
+                  l10n.overviewLabelValue(h.hourLabel, money(h.netSalesMinor)),
+              onSelected: (h) => showOverviewContributors(
+                context,
+                metric: 'hour',
+                filter: int.parse(h.hourLabel.split(':').first).toString(),
+                title: l10n.overviewLabelValue(
+                  l10n.dashboardNetSales,
+                  h.hourLabel,
+                ),
+                currencyCode: windowCurrency,
+              ),
+            ),
           const SizedBox(height: RestoflowSpacing.sm),
           _OverviewChartSurface(
             child: RestoflowAreaChart(
@@ -1642,31 +1928,20 @@ class _ReportContent extends StatelessWidget {
               totalCollectedMinor: report.collectedMinor,
             ),
             currencyCode: windowCurrency,
-            supportsMethodFilters: report.supportsPaymentMethodHistoryFilters,
-            // F0.4 / CLIENT-C: a legend row answers "which orders make up this
-            // total?" through the SAME typed drill-down the KPI cards use, so
-            // the two surfaces can never disagree. Cash has always been
-            // expressible; the other three go through the capability gate
-            // inside the card, and an unknown method has no token at all.
-            onTapMethod: drill == null
+            onTapMethod: !canInspect
                 ? null
-                : (method) => switch (method) {
-                    'cash' => drill(const OrdersHistoryDrillDown.cash()),
-                    'card' => drill(const OrdersHistoryDrillDown.card()),
-                    'bit' => drill(const OrdersHistoryDrillDown.bit()),
-                    'external' => drill(
-                      const OrdersHistoryDrillDown.external(),
-                    ),
-                    // Unreachable: the card only offers a tap for the four
-                    // tokens above. Doing nothing is the safe floor if that
-                    // ever changes.
-                    _ => null,
-                  },
+                : (method) => showOverviewContributors(
+                    context,
+                    metric: 'tender',
+                    title: paymentMethodLabel(l10n, method),
+                    filter: method,
+                  ),
             trend: salesSeriesKey == null
                 ? null
                 : _MethodTrendStrip(
                     queryKey: salesSeriesKey!,
                     method: _trendMethodFor(report.paymentMethods),
+                    canInspect: canInspect && !isDemo,
                     currencyCode: windowCurrency,
                   ),
           );
@@ -1710,18 +1985,6 @@ class _ReportContent extends StatelessWidget {
       ],
     );
 
-    // RF-REPORT-003: the real (or demo) shift/cash reconciliation card — present
-    // whenever shiftCash is populated; null in the fallback so it hides (never
-    // fabricated).
-    final shiftCash = report.shiftCash;
-    final Widget? shiftCashCard = shiftCash == null
-        ? null
-        : _ShiftCashCard(
-            shiftCash: shiftCash,
-            currencyCode: windowCurrency,
-            range: report.range,
-          );
-
     // RF-127 hierarchy: top sellers + recent orders form the strong secondary
     // row; daily/payment/branch/shift summaries remain accessible below in a
     // balanced two-column grid rather than a wall of equal cards. RF-132: in
@@ -1743,24 +2006,28 @@ class _ReportContent extends StatelessWidget {
         : _OrderTypeCard(
             queryKey: salesSeriesKey!,
             currencyCode: windowCurrency,
-            onTapOrderType: drill == null
+            onTapOrderType: !canInspect
                 ? null
-                : (orderType) => switch (orderType) {
-                    'dine_in' => drill(const OrdersHistoryDrillDown.dineIn()),
-                    'takeaway' => drill(
-                      const OrdersHistoryDrillDown.takeaway(),
-                    ),
-                    // Unreachable: the card offers a tap only for the two
-                    // persisted tokens. Doing nothing is the safe floor.
-                    _ => null,
-                  },
+                : (type) => showOverviewContributors(
+                    context,
+                    metric: 'order_type',
+                    title: orderTypeLabel(l10n, type),
+                    filter: type,
+                  ),
           );
 
     final remaining = <Widget>[
       summary,
       payment,
       if (orderEdits != null) orderEdits!,
-      if (report.branches.isNotEmpty) branches,
+      if (groups != null)
+        ...groupCards(groups)
+      else if (breakdown?.hasError == true)
+        OverviewSectionCard(
+          title: l10n.overviewChannels,
+          children: [Text(l10n.dashboardReportsError)],
+        ),
+      if (report.branches.isNotEmpty && groups == null) branches,
       if (orderTypeCard != null) orderTypeCard,
     ];
 
@@ -1777,13 +2044,21 @@ class _ReportContent extends StatelessWidget {
     final comparisonStrip =
         (comparison != null &&
             (comparison.completedOrderCount != null ||
-                comparison.discountTotalMinor != null))
+                (comparable && comparison.discountTotalMinor != null)))
         ? _ComparisonStrip(
             title: analyticsComparisonTitle(l10n, window),
             rows: [
               if (comparison.completedOrderCount != null)
                 _ComparisonRowData(
                   key: 'comparison-completed',
+                  current: contributors(
+                    'completed',
+                    l10n.dashboardCompletedOrders,
+                  ),
+                  prior: contributors(
+                    'prior_completed',
+                    l10n.dashboardCompletedOrders,
+                  ),
                   label: l10n.dashboardCompletedOrders,
                   delta: ComparisonDelta.of(
                     report.completedOrderCount,
@@ -1791,9 +2066,14 @@ class _ReportContent extends StatelessWidget {
                   ),
                   format: (v) => v.toString(),
                 ),
-              if (comparison.discountTotalMinor != null)
+              if (comparable && comparison.discountTotalMinor != null)
                 _ComparisonRowData(
                   key: 'comparison-discounts',
+                  current: contributors('discounts', l10n.dashboardDiscounts),
+                  prior: contributors(
+                    'prior_discounts',
+                    l10n.dashboardDiscounts,
+                  ),
                   label: l10n.dashboardDiscounts,
                   delta: ComparisonDelta.of(
                     report.discountTotalMinor,
@@ -1852,6 +2132,8 @@ class _ReportContent extends StatelessWidget {
             cash: shiftCashCard,
           ),
         if (comparisonStrip != null) comparisonStrip,
+        if (groups?.sameTime case final sameTime?)
+          SameTimeComparisonCard(comparison: sameTime, canInspect: canInspect),
       ],
       // ZONE 4 — live operational state.
       [
@@ -1938,12 +2220,16 @@ class _ComparisonRowData {
     required this.label,
     required this.delta,
     required this.format,
+    required this.current,
+    required this.prior,
   });
 
   final String key;
   final String label;
   final ComparisonDelta delta;
   final String Function(int value) format;
+  final VoidCallback? current;
+  final VoidCallback? prior;
 }
 
 /// DASHBOARD-OWNER-ANALYTICS-PHASE-A (CLIENT-B) — the period-comparison strip.
@@ -2005,7 +2291,7 @@ class _ComparisonRow extends StatelessWidget {
       ComparisonState.decrease => (Icons.south, _text(delta)),
     };
 
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.symmetric(vertical: RestoflowSpacing.sm),
       child: OverviewValueRow(
         label: Text(data.label, style: theme.textTheme.titleSmall),
@@ -2031,6 +2317,35 @@ class _ComparisonRow extends StatelessWidget {
           ],
         ),
       ),
+    );
+    if (data.current == null) return content;
+    final l10n = AppLocalizations.of(context);
+    return PopupMenuButton<bool>(
+      tooltip: data.label,
+      onSelected: (previous) =>
+          previous ? data.prior?.call() : data.current?.call(),
+      itemBuilder: (context) => [
+        PopupMenuItem(
+          value: false,
+          child: Text(
+            l10n.overviewLabelValue(
+              l10n.overviewSelectedPeriod,
+              data.format(delta.current),
+            ),
+          ),
+        ),
+        if (delta.prior case final value?)
+          PopupMenuItem(
+            value: true,
+            child: Text(
+              l10n.overviewLabelValue(
+                l10n.overviewPreviousPeriod,
+                data.format(value),
+              ),
+            ),
+          ),
+      ],
+      child: content,
     );
   }
 
@@ -2077,7 +2392,12 @@ class _ComparisonRow extends StatelessWidget {
 ///  * empty    -> "no report data", the server's real answer;
 ///  * error    -> the shared error state.
 class _SalesByDayCard extends ConsumerWidget {
-  const _SalesByDayCard({required this.queryKey, required this.currencyCode});
+  const _SalesByDayCard({
+    required this.queryKey,
+    required this.currencyCode,
+    required this.canInspect,
+  });
+  final bool canInspect;
 
   /// OPS-043 Phase 5A: the WINDOW's currency. The series envelope carries its
   /// own, and the axis/tooltip must not contradict the KPI row.
@@ -2093,7 +2413,7 @@ class _SalesByDayCard extends ConsumerWidget {
       key: const Key('sales-by-day-card'),
       icon: Icons.bar_chart_rounded,
       surface: OverviewSurface.analytics,
-      title: l10n.dashboardSalesByDay,
+      title: l10n.overviewNetByDay,
       children: [
         const SizedBox(height: RestoflowSpacing.sm),
         async.when(
@@ -2154,33 +2474,97 @@ class _SalesByDayCard extends ConsumerWidget {
     }
     final peakLabel = money(peak.netMinor);
 
-    return _OverviewChartSurface(
-      child: RestoflowAreaChart(
-        lineColor: const Color(0xFF008F6A),
-        maxLabels: MediaQuery.textScalerOf(context).scale(14) > 20 ? 3 : 5,
-        key: const Key('sales-by-day-chart'),
-        height: 260,
-        points: points,
-        peakValueLabel: peakLabel,
-        yAxisTicks: _axisTicksFor(peak.netMinor),
-        yAxisLabelBuilder: money,
-        smooth: true,
-        // The full branch-local date, the day's net, and its order count — the
-        // three things an owner asks of a bar. The date is the server's exact
-        // calendar label, never a device-timezone re-render.
-        tooltipBuilder: (datum) {
-          final bucket = byDatum[datum];
-          if (bucket == null) return money(datum.value);
-          return '${bucket.day.label}\n${money(bucket.netMinor)}\n'
-              '${bucket.orderCount} · ${l10n.dashboardOrders}';
-        },
-        semanticsLabel: l10n.dashboardSalesByDaySemantics(
-          peak.day.label,
-          peakLabel,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (canInspect)
+          _ChartOrdersMenu<OwnerSalesSeriesBucket>(
+            label: l10n.dashboardOrders,
+            entries: series.buckets,
+            entryLabel: (b) =>
+                l10n.overviewLabelValue(b.day.label, money(b.netMinor)),
+            onSelected: (b) {
+              final day = DateTime.utc(
+                b.day.year,
+                b.day.month,
+                b.day.dayOfMonth,
+              );
+              showOverviewContributors(
+                context,
+                metric: 'net',
+                title: l10n.dashboardNetSales,
+                currencyCode: currencyCode,
+                windowOverride: AnalyticsWindow.custom(day, day),
+              );
+            },
+          ),
+        _OverviewChartSurface(
+          child: RestoflowAreaChart(
+            lineColor: const Color(0xFF008F6A),
+            maxLabels: MediaQuery.textScalerOf(context).scale(14) > 20 ? 3 : 5,
+            key: const Key('sales-by-day-chart'),
+            height: 260,
+            points: points,
+            peakValueLabel: peakLabel,
+            yAxisTicks: _axisTicksFor(peak.netMinor),
+            yAxisLabelBuilder: money,
+            smooth: true,
+            // The full branch-local date, the day's net, and its order count — the
+            // three things an owner asks of a bar. The date is the server's exact
+            // calendar label, never a device-timezone re-render.
+            tooltipBuilder: (datum) {
+              final bucket = byDatum[datum];
+              if (bucket == null) return money(datum.value);
+              return '${bucket.day.label}\n${money(bucket.netMinor)}\n'
+                  '${bucket.orderCount} · ${l10n.dashboardOrders}';
+            },
+            semanticsLabel: l10n.dashboardSalesByDaySemantics(
+              peak.day.label,
+              peakLabel,
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
+}
+
+/// A keyboard-accessible list of the same buckets as the chart tooltip.
+class _ChartOrdersMenu<T> extends StatelessWidget {
+  const _ChartOrdersMenu({
+    required this.label,
+    required this.entries,
+    required this.entryLabel,
+    required this.onSelected,
+  });
+  final String label;
+  final List<T> entries;
+  final String Function(T) entryLabel;
+  final ValueChanged<T> onSelected;
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: PopupMenuButton<T>(
+      tooltip: label,
+      onSelected: onSelected,
+      itemBuilder: (_) => [
+        for (final entry in entries)
+          PopupMenuItem(value: entry, child: Text(entryLabel(entry))),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.receipt_long_outlined, size: 18),
+            const SizedBox(width: 6),
+            Text(label),
+            const Icon(Icons.arrow_drop_down),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 /// Chart chrome uses the existing painter, raw points, ticks and interactions.
@@ -2524,7 +2908,7 @@ String _subtitleFor(
   DashboardReport? report,
 ) {
   if (report == null) return _rangeLabel(l10n, range);
-  if (report.range == ReportRange.today) {
+  if (range == ReportRange.today) {
     return '${l10n.dashboardReportDayLabel}: ${report.businessDateLabel}';
   }
   return _rangeSubtitle(l10n, report);
@@ -2568,22 +2952,34 @@ class _ShiftCashCard extends StatelessWidget {
   const _ShiftCashCard({
     required this.shiftCash,
     required this.currencyCode,
-    required this.range,
+    required this.isToday,
+    required this.canInspect,
   });
 
   final ShiftCash shiftCash;
-  final String currencyCode;
+  final String? currencyCode;
+  final bool canInspect;
 
   /// RF-REPORT-004 — the selected range, so the "closed" count reads "closed
   /// today" for today and range-neutral "closed" otherwise.
-  final ReportRange range;
+  final bool isToday;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    String money(int m) => MoneyFormatter.formatMinor(m, currencyCode);
+    final verifiedCurrency = currencyCode;
+    String money(int m) => MoneyFormatter.formatMinor(m, verifiedCurrency!);
+    VoidCallback? inspect(bool open) => !canInspect
+        ? null
+        : () => showOverviewShiftRecords(
+            context,
+            open: open,
+            shiftCash: shiftCash,
+            demoCurrency: verifiedCurrency,
+          );
+
     final last = shiftCash.lastClosedShift;
     // RF-REPORT-004: the additional closed shifts beyond the one shown in detail.
     // Exclude the last-closed by SHIFT ID (not positionally) so a payload whose
@@ -2594,7 +2990,7 @@ class _ShiftCashCard extends StatelessWidget {
         : shiftCash.recentClosedShifts
               .where((s) => s.shiftId != last.shiftId)
               .toList(growable: false);
-    final closedLabel = range == ReportRange.today
+    final closedLabel = isToday
         ? l10n.dashboardShiftClosedToday(shiftCash.closedShiftCount)
         : l10n.dashboardShiftClosedInRange(shiftCash.closedShiftCount);
 
@@ -2615,17 +3011,28 @@ class _ShiftCashCard extends StatelessWidget {
           spacing: RestoflowSpacing.sm,
           runSpacing: RestoflowSpacing.xs,
           children: [
-            RestoflowStatusPill(label: closedLabel, tone: RestoflowTone.info),
-            RestoflowStatusPill(
-              label: l10n.dashboardShiftOpenNow(shiftCash.openShiftCount),
-              tone: RestoflowTone.neutral,
+            _MaybeTappableRow(
+              key: const Key('shift-closed-records'),
+              onTap: inspect(false),
+              child: RestoflowStatusPill(
+                label: closedLabel,
+                tone: RestoflowTone.info,
+              ),
+            ),
+            _MaybeTappableRow(
+              key: const Key('shift-open-records'),
+              onTap: inspect(true),
+              child: RestoflowStatusPill(
+                label: l10n.dashboardShiftOpenNow(shiftCash.openShiftCount),
+                tone: RestoflowTone.neutral,
+              ),
             ),
           ],
         ),
         if (!shiftCash.hasClosedShifts) ...[
           const SizedBox(height: RestoflowSpacing.md),
           Text(
-            range == ReportRange.today
+            isToday
                 ? l10n.dashboardShiftNoneToday
                 : l10n.dashboardShiftNoneRange,
             key: const Key('shift-cash-empty'),
@@ -2633,29 +3040,46 @@ class _ShiftCashCard extends StatelessWidget {
               color: scheme.onSurfaceVariant,
             ),
           ),
+        ] else if (verifiedCurrency == null) ...[
+          _MaybeTappableRow(
+            onTap: inspect(false),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Text(l10n.overviewShiftCurrencyUnavailable),
+            ),
+          ),
         ] else ...[
-          SectionRow(
-            label: l10n.dashboardShiftExpectedCash,
-            icon: Icons.payments_outlined,
-            trailingValue: money(shiftCash.expectedCashMinor),
+          _MaybeTappableRow(
+            onTap: inspect(false),
+            child: SectionRow(
+              label: l10n.dashboardShiftExpectedCash,
+              icon: Icons.payments_outlined,
+              trailingValue: money(shiftCash.expectedCashMinor),
+            ),
           ),
-          SectionRow(
-            label: l10n.dashboardCountedCash,
-            icon: Icons.account_balance_wallet_outlined,
-            trailingValue: money(shiftCash.countedCashMinor),
+          _MaybeTappableRow(
+            onTap: inspect(false),
+            child: SectionRow(
+              label: l10n.dashboardCountedCash,
+              icon: Icons.account_balance_wallet_outlined,
+              trailingValue: money(shiftCash.countedCashMinor),
+            ),
           ),
-          _VarianceRow(
-            label: l10n.dashboardCashVariance,
-            varianceMinor: shiftCash.varianceMinor,
-            currencyCode: currencyCode,
+          _MaybeTappableRow(
+            onTap: inspect(false),
+            child: _VarianceRow(
+              label: l10n.dashboardCashVariance,
+              varianceMinor: shiftCash.varianceMinor,
+              currencyCode: verifiedCurrency,
+            ),
           ),
           if (last != null) ...[
             const Divider(height: RestoflowSpacing.xl),
-            _LastClosedShift(shift: last, currencyCode: currencyCode),
+            _LastClosedShift(shift: last, currencyCode: verifiedCurrency),
           ],
           if (more.isNotEmpty) ...[
             const SizedBox(height: RestoflowSpacing.sm),
-            _RecentShiftsList(shifts: more, currencyCode: currencyCode),
+            _RecentShiftsList(shifts: more, currencyCode: verifiedCurrency),
           ],
         ],
       ],
@@ -2762,7 +3186,7 @@ class _LastClosedShift extends StatelessWidget {
                 color: scheme.onSurfaceVariant,
               ),
             ),
-          if (shift.hasDetail) ...[
+          ...[
             const SizedBox(height: RestoflowSpacing.xs),
             _ShiftDetailChips(shift: shift, currencyCode: currencyCode),
           ],
@@ -2795,6 +3219,14 @@ class _ShiftDetailChips extends StatelessWidget {
     final scheme = theme.colorScheme;
     String money(int m) => MoneyFormatter.formatMinor(m, currencyCode);
     final pieces = <String>[
+      l10n.overviewLabelValue(
+        l10n.dashboardShiftExpectedCash,
+        money(shift.expectedCashMinor),
+      ),
+      l10n.overviewLabelValue(
+        l10n.dashboardCountedCash,
+        money(shift.countedCashMinor),
+      ),
       if (shift.orderCount != null)
         '${l10n.dashboardOrders}: ${shift.orderCount}',
       if (shift.collectedMinor != null)
@@ -2901,7 +3333,7 @@ class _RecentShiftTile extends StatelessWidget {
             ),
           ],
         ),
-        if (shift.hasDetail) ...[
+        ...[
           const SizedBox(height: RestoflowSpacing.xxs),
           _ShiftDetailChips(shift: shift, currencyCode: currencyCode),
         ],
@@ -2920,7 +3352,8 @@ class _RecentShiftTile extends StatelessWidget {
 /// (the D3 rule does not relax while we wait), but only one of them tells the
 /// owner that nothing is wrong yet. The counts that already arrived stay up.
 class _CurrencyCheckPending extends StatelessWidget {
-  const _CurrencyCheckPending({required this.report});
+  const _CurrencyCheckPending({required this.report, required this.canInspect});
+  final bool canInspect;
 
   final DashboardReport report;
 
@@ -2947,6 +3380,13 @@ class _CurrencyCheckPending extends StatelessWidget {
         const SizedBox(height: RestoflowSpacing.lg),
         OverviewMetricCard(
           key: const Key('currency-pending-order-count'),
+          onTap: canInspect
+              ? () => showOverviewContributors(
+                  context,
+                  metric: 'orders',
+                  title: l10n.dashboardOrders,
+                )
+              : null,
           style: RestoflowMetricCardStyle.kpi,
           tone: RestoflowTone.info,
           label: l10n.dashboardOrders,
@@ -2967,7 +3407,12 @@ class _CurrencyCheckPending extends StatelessWidget {
 /// The non-money counts stay in both: an order count is a valid integer no
 /// matter how many currencies the orders were taken in.
 class _CurrencySafetySection extends StatelessWidget {
-  const _CurrencySafetySection({required this.guard, required this.report});
+  const _CurrencySafetySection({
+    required this.guard,
+    required this.report,
+    required this.canInspect,
+  });
+  final bool canInspect;
 
   final ReportCurrencyGuard guard;
   final DashboardReport report;
@@ -2994,6 +3439,13 @@ class _CurrencySafetySection extends StatelessWidget {
           const SizedBox(height: RestoflowSpacing.lg),
           OverviewMetricCard(
             key: const Key('currency-safety-order-count'),
+            onTap: canInspect
+                ? () => showOverviewContributors(
+                    context,
+                    metric: 'orders',
+                    title: l10n.dashboardOrders,
+                  )
+                : null,
             style: RestoflowMetricCardStyle.kpi,
             tone: RestoflowTone.info,
             label: l10n.dashboardOrders,
@@ -3022,27 +3474,42 @@ class _CurrencySafetySection extends StatelessWidget {
               key: Key('currency-split-${total.currencyCode}'),
               title: currencySelectorLabel(total.currencyCode),
               children: [
-                SectionRow(
-                  key: Key('currency-split-net-${total.currencyCode}'),
-                  label: l10n.dashboardNetSales,
-                  trailingValue: MoneyFormatter.formatMinor(
-                    total.netMinor,
-                    total.currencyCode,
+                for (final entry in [
+                  (
+                    'net',
+                    l10n.dashboardNetSales,
+                    MoneyFormatter.formatMinor(
+                      total.netMinor,
+                      total.currencyCode,
+                    ),
                   ),
-                ),
-                // DASHBOARD-COLLECTED-LABEL-001: every tender; no cash label.
-                SectionRow(
-                  key: Key('currency-split-collected-${total.currencyCode}'),
-                  label: l10n.dashboardShiftCollected,
-                  trailingValue: MoneyFormatter.formatMinor(
-                    total.collectedMinor,
-                    total.currencyCode,
+                  (
+                    'collected',
+                    l10n.dashboardShiftCollected,
+                    MoneyFormatter.formatMinor(
+                      total.collectedMinor,
+                      total.currencyCode,
+                    ),
                   ),
-                ),
-                SectionRow(
-                  label: l10n.dashboardOrders,
-                  trailingValue: total.orderCount.toString(),
-                ),
+                  ('orders', l10n.dashboardOrders, total.orderCount.toString()),
+                ])
+                  InkWell(
+                    onTap: canInspect
+                        ? () => showOverviewContributors(
+                            context,
+                            metric: entry.$1,
+                            title: entry.$2,
+                            currencyCode: total.currencyCode,
+                          )
+                        : null,
+                    child: SectionRow(
+                      key: Key(
+                        'currency-split-${entry.$1}-${total.currencyCode}',
+                      ),
+                      label: entry.$2,
+                      trailingValue: entry.$3,
+                    ),
+                  ),
               ],
             ),
           ),
@@ -3050,6 +3517,13 @@ class _CurrencySafetySection extends StatelessWidget {
         // currencies the orders were taken in.
         OverviewMetricCard(
           key: const Key('currency-safety-order-count'),
+          onTap: canInspect
+              ? () => showOverviewContributors(
+                  context,
+                  metric: 'orders',
+                  title: l10n.dashboardOrders,
+                )
+              : null,
           style: RestoflowMetricCardStyle.kpi,
           tone: RestoflowTone.info,
           label: l10n.dashboardOrders,
@@ -3107,29 +3581,17 @@ String _shiftDurationText(AppLocalizations l10n, int minutes) {
 /// saying exactly that: nothing here is a processor approval, a reconciliation
 /// or a settlement, and the wording must never imply one.
 ///
-/// CLICKABILITY IS A DEPLOYMENT QUESTION. Cash has always been expressible by
-/// the history RPC. card / bit / external became expressible only with the
-/// SERVER-B migration, and BEFORE it an unknown `p_payment` returned an empty
-/// list rather than an error — so a row that navigated on an older database
-/// would answer "no orders" for money the owner can see. Those rows are
-/// therefore display-only until [supportsMethodFilters] proves otherwise, and
-/// an unrecognised future method is never clickable at all, because there is no
-/// filter token to send for it.
+/// Each tender opens completed payment records using its server method token.
 class _PaymentMixCard extends StatelessWidget {
   const _PaymentMixCard({
     required this.analytics,
     required this.currencyCode,
-    required this.supportsMethodFilters,
     this.onTapMethod,
     this.trend,
   });
 
   final List<PaymentMethodAnalytics> analytics;
   final String currencyCode;
-
-  /// Whether the deployed server can answer a card / bit / external history
-  /// filter. False leaves those rows display-only; cash is unaffected.
-  final bool supportsMethodFilters;
 
   /// Opens the order list for one tender method. Null keeps EVERY row
   /// display-only, exactly as before.
@@ -3139,17 +3601,7 @@ class _PaymentMixCard extends StatelessWidget {
   /// today / yesterday, which keep the current-window mix only.
   final Widget? trend;
 
-  /// Whether a row may be tapped: a destination must exist, the token must be
-  /// one the history filter knows, and for the three new ones the server must
-  /// have proven it can answer them.
-  bool _isTappable(String method) {
-    if (onTapMethod == null) return false;
-    return switch (method) {
-      'cash' => true,
-      'card' || 'bit' || 'external' => supportsMethodFilters,
-      _ => false,
-    };
-  }
+  bool _isTappable(String method) => onTapMethod != null && method.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
@@ -3374,11 +3826,7 @@ class _PaymentMixCard extends StatelessWidget {
 /// net. One unlabelled "share" next to an amount would be read as whichever the
 /// reader assumed.
 ///
-/// Rows are tappable. Unlike the tender methods, `p_order_type` has been part of
-/// `owner_order_history` since its first migration, so every deployed database
-/// can answer it — no capability gate is needed or wanted here. An UNRECOGNISED
-/// future type is still display-only, because the client filter enum has no
-/// value for it and inventing a token is how an owner lands on an empty list.
+/// Each reported type opens its matching orders in the selected window.
 class _OrderTypeCard extends ConsumerWidget {
   const _OrderTypeCard({
     required this.queryKey,
@@ -3392,10 +3840,8 @@ class _OrderTypeCard extends ConsumerWidget {
   /// Opens the order list for one type. Null keeps every row display-only.
   final void Function(String orderType)? onTapOrderType;
 
-  /// Whether a row may be tapped: a destination must exist and the token must
-  /// be one the history filter can actually express.
   bool _isTappable(String orderType) =>
-      onTapOrderType != null && kOrderTypeWireTokens.contains(orderType);
+      onTapOrderType != null && orderType.isNotEmpty;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -3467,11 +3913,13 @@ class _MethodTrendStrip extends ConsumerWidget {
   const _MethodTrendStrip({
     required this.queryKey,
     required this.method,
+    required this.canInspect,
     required this.currencyCode,
   });
 
   final OwnerSalesSeriesQueryKey queryKey;
   final String method;
+  final bool canInspect;
   final String currencyCode;
 
   /// At most this many x-axis labels; the rest render blank so 30 days stay
@@ -3514,6 +3962,30 @@ class _MethodTrendStrip extends ConsumerWidget {
           style: theme.textTheme.titleSmall,
         ),
         const SizedBox(height: RestoflowSpacing.sm),
+        if (canInspect)
+          _ChartOrdersMenu<OwnerSalesSeriesBucket>(
+            label: l10n.ordersDetailPayment,
+            entries: series.buckets,
+            entryLabel: (b) => l10n.overviewLabelValue(
+              b.day.label,
+              MoneyFormatter.formatMinor(_amountFor(b), currencyCode),
+            ),
+            onSelected: (b) {
+              final day = DateTime.utc(
+                b.day.year,
+                b.day.month,
+                b.day.dayOfMonth,
+              );
+              showOverviewContributors(
+                context,
+                metric: 'tender',
+                title: paymentMethodLabel(l10n, method),
+                filter: method,
+                currencyCode: currencyCode,
+                windowOverride: AnalyticsWindow.custom(day, day),
+              );
+            },
+          ),
         RestoflowBarChart(
           key: const Key('payment-method-trend-chart'),
           height: 120,

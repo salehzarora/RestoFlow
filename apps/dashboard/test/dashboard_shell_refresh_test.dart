@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
+import 'package:restoflow_data_remote/restoflow_data_remote.dart'
+    show SyncRpcTransport;
 import 'package:restoflow_core/restoflow_core.dart';
 import 'package:restoflow_dashboard/src/dashboard_shell.dart';
 import 'package:restoflow_dashboard/src/support/support_mode_scope.dart';
@@ -101,6 +103,28 @@ class _EmptyStaff extends InMemoryStaffStore {
   Future<AdminResult<List<StaffMember>>> load() async => const Success([]);
 }
 
+class _ReadTransport implements SyncRpcTransport {
+  final reads = <(String, Map<String, dynamic>)>[];
+  @override
+  Future<Object?> invoke(String name, Map<String, dynamic> args) async {
+    reads.add((name, {...args}));
+    if (name == 'get_branch_kitchen_workflow_mode') {
+      return {'ok': true, 'kitchen_workflow_mode': 'printer_only'};
+    }
+    if (name == 'list_staff') return {'ok': true, 'staff': []};
+    return {'ok': false};
+  }
+}
+
+class _ReadMenu implements MenuReadSource {
+  final scopes = <MenuScope>[];
+  @override
+  Future<MenuSnapshot> load(MenuScope scope) async {
+    scopes.add(scope);
+    return const MenuSnapshot();
+  }
+}
+
 class _Options implements AuditFilterOptionsRepository {
   const _Options();
   @override
@@ -130,6 +154,9 @@ Widget _app(
   VoidCallback? onSignOut,
   bool unavailable = false,
   bool longNames = false,
+  SyncRpcTransport? transport,
+  MenuReadSource? menuReader,
+  void Function(AdminScope)? recordDeviceScope,
   bool warningHeavy = false,
 }) {
   final member = longNames
@@ -154,6 +181,17 @@ Widget _app(
     key: _capture,
     child: ProviderScope(
       overrides: [
+        // Readiness warnings belong to one concrete branch. The ordinary
+        // matrix still starts at the owner's all-branches scope.
+        if (warningHeavy)
+          selectedAnalyticsBranchProvider.overrideWith(
+            (ref) => const AuditBranchOption(
+              organizationId: 'fixture-org',
+              restaurantId: 'fixture-restaurant',
+              branchId: 'fixture-branch',
+              label: 'كفرمندا',
+            ),
+          ),
         runtimeConfigProvider.overrideWithValue(
           RuntimeConfig.test(isDemoMode: demo),
         ),
@@ -193,8 +231,14 @@ Widget _app(
           ),
           membership: demo ? null : member,
           currencyCode: 'ILS',
-          deviceRepositoryFor: demo ? null : (_) => devices ?? _Devices(),
-          menuReadSource: demo ? null : menu,
+          deviceRepositoryFor: demo
+              ? null
+              : (scope) {
+                  recordDeviceScope?.call(scope);
+                  return devices ?? _Devices();
+                },
+          reportsTransport: transport,
+          menuReadSource: demo ? null : menuReader ?? menu,
           menuWriter: demo ? null : menu,
           printersRepository: demo ? null : InMemoryPrintersStore(),
           staffRepository: demo
@@ -264,6 +308,7 @@ Future<void> _shot(WidgetTester tester, String name) async {
             'kpi-net-sales',
             'kpi-orders',
             'kpi-avg-ticket',
+            'kpi-collected',
             'kpi-cash-sales',
             'kpi-completed',
             'sales-by-hour-card',
@@ -331,7 +376,7 @@ Future<void> _matrix(
     if (_kpiEvidenceOnly) {
       for (final entry in {
         'kpis': 'kpi-gross-sales',
-        'kpis-end': 'kpi-completed',
+        'kpis-end': 'kpi-cash-sales',
       }.entries) {
         await tester.scrollUntilVisible(
           find.byKey(Key(entry.value)),
@@ -397,8 +442,8 @@ Future<void> _matrix(
           'kpi-net-sales',
           'kpi-orders',
           'kpi-avg-ticket',
+          'kpi-collected',
           'kpi-cash-sales',
-          'kpi-completed',
         ]) {
           expect(
             tester.getRect(find.byKey(Key(key))).bottom,
@@ -566,6 +611,30 @@ Future<void> _loadFonts() async {
 }
 
 void main() {
+  testWidgets(
+    'collected and cash are headline figures and completed is operational',
+    (tester) async {
+      _size(tester, 1440);
+      tester.view.physicalSize = const Size(1440, 2500);
+      await tester.pumpWidget(_app('en', 1));
+      await tester.pumpAndSettle();
+      final chartBounds = tester.getRect(
+        find.byKey(const Key('sales-by-hour-card')),
+      );
+      for (final key in ['kpi-collected', 'kpi-cash-sales']) {
+        expect(
+          tester.getRect(find.byKey(Key(key))).bottom,
+          lessThanOrEqualTo(chartBounds.top),
+          reason: '$key belongs to the headline grid',
+        );
+      }
+      expect(
+        tester.getRect(find.byKey(const Key('kpi-completed'))).top,
+        greaterThanOrEqualTo(chartBounds.bottom),
+        reason: 'completed orders belong to the operational grid',
+      );
+    },
+  );
   testWidgets('POLISH-003 chart interaction isolates sibling painting', (
     tester,
   ) async {
@@ -573,6 +642,10 @@ void main() {
     await tester.pumpWidget(_app('ar', 1));
     await tester.pumpAndSettle();
     final chart = find.byKey(const Key('sales-by-hour-chart'));
+    // Scope and readiness affect the height above the report. Exercise the
+    // chart while its plot is visible, regardless of that header content.
+    await Scrollable.ensureVisible(tester.element(chart), alignment: 1);
+    await tester.pumpAndSettle();
     final chartPaint = tester.renderObject<RenderCustomPaint>(
       find.descendant(
         of: chart,
@@ -629,6 +702,50 @@ void main() {
   });
   TestWidgetsFlutterBinding.ensureInitialized();
   if (_screenshots) setUpAll(_loadFonts);
+  testWidgets('overview reads readiness for the chosen branch only', (
+    tester,
+  ) async {
+    _size(tester, 1440);
+    final transport = _ReadTransport();
+    final menu = _ReadMenu();
+    final devices = <AdminScope>[];
+    await tester.pumpWidget(
+      _app(
+        'en',
+        1,
+        transport: transport,
+        menuReader: menu,
+        recordDeviceScope: devices.add,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Select a branch to check its readiness'), findsOneWidget);
+    expect(menu.scopes, isEmpty);
+    expect(
+      transport.reads.where(
+        (r) =>
+            r.$1 == 'list_staff' || r.$1 == 'get_branch_kitchen_workflow_mode',
+      ),
+      isEmpty,
+    );
+    final selector = find.byKey(const Key('overview-scope-selector'));
+    await tester.tap(selector);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الناصرة').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Select a branch to check its readiness'), findsNothing);
+    expect(menu.scopes.single.branchId, 'fixture-branch-2');
+    expect(menu.scopes.single.restaurantId, 'fixture-restaurant');
+    expect(devices.last.branchId, 'fixture-branch-2');
+    for (final name in ['list_staff', 'get_branch_kitchen_workflow_mode']) {
+      final args = transport.reads.singleWhere((r) => r.$1 == name).$2;
+      expect(args['p_organization_id'], 'fixture-org');
+      expect(args['p_restaurant_id'], 'fixture-restaurant');
+      expect(args['p_branch_id'], 'fixture-branch-2');
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'V002 header branch filter preserves selection across resize and tabs',
     (tester) async {
@@ -647,6 +764,11 @@ void main() {
       expect(
         container.read(selectedAnalyticsBranchProvider)?.branchId,
         'fixture-branch-2',
+      );
+      final identity = find.byKey(const Key('dashboard-header-context'));
+      expect(
+        find.descendant(of: identity, matching: find.textContaining('كفرمندا')),
+        findsNothing,
       );
       tester.view.physicalSize = const Size(390, 900);
       await tester.pumpAndSettle();
@@ -755,7 +877,7 @@ void main() {
       expect(signOuts, 1);
       expect(
         find.byTooltip(
-          'مجموعة المطاعم الرئيسية — קבוצת המסעדות — Restaurant group · الفرع الرئيسي — הסניף הראשי — Main restaurant branch',
+          'مجموعة المطاعم الرئيسية — קבוצת המסעדות — Restaurant group',
         ),
         findsOneWidget,
       );
