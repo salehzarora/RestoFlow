@@ -3,6 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { enableFlutterSemantics, waitForFlutterBoot, readAccessibleText } from '../lib/flutter';
+import { screenshot } from './screenshot';
 import { controlGeometry, visibleGeometry } from './control-geometry.mjs';
 import { MAX_REVEAL_WHEELS, nextRevealMove, observeResponse, responseAfterAction } from './control-progress.mjs';
 import { observePublisherNative, type PublisherNativeObservation } from './publisher-native-observation';
@@ -1492,23 +1493,6 @@ async function verifyReferenceScene(page: Page, dim: number): Promise<void> {
   expect(result.footer).toBe('rgba(37, 37, 37, 0.8)');
   expect(result.fits, 'Reference scene fits the viewport').toBe(true);
 }
-async function screenshot(page: Page, path: string): Promise<void> {
-  // Load every section and lazy image before a full-page capture.
-  for (const section of await page.locator('[data-sf-module="sections"]').all()) await section.scrollIntoViewIfNeeded();
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await Promise.all(Array.from(document.images, img => img.decode()));
-    const label = document.createElement('div');
-    label.textContent = 'ISOLATED CI — SYNTHETIC TEST DATA';
-    label.setAttribute('data-cinematic-test-label', '');
-    Object.assign(label.style, { position: 'fixed', bottom: '0', left: '0', zIndex: '2147483647', background: '#fff', color: '#111', padding: '8px', font: '12px sans-serif' });
-    document.body.appendChild(label);
-    window.scrollTo(0, 0);
-  });
-  await page.screenshot({ path, fullPage: true });
-  await page.locator('[data-cinematic-test-label]').evaluateAll(nodes => nodes.forEach(n => n.remove()));
-}
-
 // BIZBOT-STOREFRONT-BANNER-PREVIEW-001: exercise the existing content writer
 // through the shipped editor, then require a fresh authenticated server read.
 async function verifyBannerFocalPersistence(page: Page, menu: Page, f: Fixture, token: string): Promise<void> {

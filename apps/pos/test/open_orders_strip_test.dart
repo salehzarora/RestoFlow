@@ -287,6 +287,29 @@ void main() {
   });
 
   group('C. Card content', () {
+    testWidgets('a name discovered on another till appears on its order card', (
+      tester,
+    ) async {
+      _size(tester);
+      final store = await _seeded([
+        _order('#C1', status: 'ready', origin: PosOrderOrigin.branchDiscovered),
+      ]);
+      await tester.pumpWidget(_app(store, locale: const Locale('ar')));
+      await tester.pumpAndSettle();
+      final names = ProviderScope.containerOf(
+        tester.element(_card('#C1')),
+      ).read(posOpenOrderCustomerNamesProvider.notifier);
+      names.replace({'oid-#C1': 'سارة'});
+      await tester.pump();
+      expect(
+        find.descendant(of: _card('#C1'), matching: find.text('سارة')),
+        findsOneWidget,
+      );
+      names.replace({});
+      await tester.pump();
+      expect(find.text('سارة'), findsNothing);
+    });
+
     testWidgets('C1. customer + table TOGETHER when both are known; each '
         'alone otherwise; order type when neither', (tester) async {
       _size(tester);
@@ -316,12 +339,16 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.descendant(
-          of: _card('#B1'),
-          matching: find.text('Ahmed · ${l10n.posTableLabel} 7'),
-        ),
+        find.descendant(of: _card('#B1'), matching: find.text('Ahmed')),
         findsOneWidget,
         reason: 'both known -> BOTH shown on one line',
+      );
+      expect(
+        find.descendant(
+          of: _card('#B1'),
+          matching: find.text('${l10n.posTableLabel} 7'),
+        ),
+        findsOneWidget,
       );
       expect(
         find.descendant(
@@ -527,12 +554,12 @@ void main() {
     });
   });
 
-  group('F. Freshness fallback — demand-driven, never an always-on poll', () {
+  group('F. Foreground freshness fallback', () {
     ProviderContainer containerOf(WidgetTester tester) =>
         ProviderScope.containerOf(tester.element(find.byType(PosMenuScreen)));
 
-    testWidgets('F1. the 30s heal poll is armed ONLY while the strip shows '
-        'open orders — an emptied strip disarms it', (tester) async {
+    testWidgets('F1. the foreground menu keeps polling after the last '
+        'open order closes', (tester) async {
       _size(tester);
       final store = await _seeded([_order('#U1', status: 'submitted')]);
       await tester.pumpWidget(
@@ -568,8 +595,7 @@ void main() {
       expect(_card('#U1'), findsOneWidget);
       expect(sync.isPolling, isTrue, reason: 'open order -> heal poll armed');
 
-      // The order leaves the open state -> the strip empties -> the poll
-      // DISARMS (a parked idle till must not hit the server all night).
+      // A missed notification from another till must recover even here.
       containerOf(tester)
           .read(posRecentOrdersControllerProvider.notifier)
           .markVoided(PosOrderIdentity.server('oid-#U1'), 'done');
@@ -577,7 +603,11 @@ void main() {
         await tester.pump(const Duration(milliseconds: 50));
       }
       expect(find.byKey(const Key('open-orders-strip')), findsNothing);
-      expect(sync.isPolling, isFalse, reason: 'empty strip -> poll released');
+      expect(
+        sync.isPolling,
+        isTrue,
+        reason: 'empty foreground menu still polls',
+      );
 
       // Unmount cleanly so no timer leaks into the binding check.
       await tester.pumpWidget(const SizedBox.shrink());
@@ -587,7 +617,7 @@ void main() {
     testWidgets('F2. backgrounding releases the poll; resuming re-arms it '
         '(same rule as the other periodic work)', (tester) async {
       _size(tester);
-      final store = await _seeded([_order('#U1', status: 'submitted')]);
+      final store = await _seeded([]);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -723,8 +753,8 @@ void main() {
       });
     }
 
-    testWidgets('R2. at 2x text scale the number and status survive; the '
-        'metadata line is shed on the compact band', (tester) async {
+    testWidgets('R2. name, table, number and status remain visible at 2x '
+        'text scale on the compact band', (tester) async {
       _size(tester, const Size(1024, 600));
       final l10n = await _l10n();
       final overflows = <String>[];
@@ -772,10 +802,16 @@ void main() {
       FlutterError.onError = prior;
       expect(find.text('#B1'), findsOneWidget);
       expect(find.text(l10n.posOrdersStatusPreparing), findsOneWidget);
-      // The metadata line yields at 2x on the compact band.
       expect(
-        find.text('Ahmed Houshan · ${l10n.posTableLabel} 4'),
-        findsNothing,
+        find.descendant(of: _card('#B1'), matching: find.text('Ahmed Houshan')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: _card('#B1'),
+          matching: find.text('${l10n.posTableLabel} 4'),
+        ),
+        findsOneWidget,
       );
       expect(
         overflows.where((d) => d.contains('open_orders_strip.dart')),

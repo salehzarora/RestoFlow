@@ -11,13 +11,16 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
     show runtimeConfigProvider;
 
 import '../data/demo_order_snapshots.dart';
+import '../data/order_center_view.dart' show PosOrderSection, sectionContains;
 import '../data/order_snapshot.dart';
 import '../data/order_snapshot_repository.dart';
+import '../data/recent_order.dart';
 import '../data/sync_cursor_store.dart';
 import 'outbox_controller.dart';
 import 'pos_session.dart';
@@ -107,6 +110,9 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
   Timer? _periodic;
   Future<void>? _inFlight;
   Future<void>? _inFlightLoadMore;
+  Future<void>? _boardInFlight;
+  PosSyncCursor? _newestClosed;
+  DateTime? _lastFullBoard;
   int _visibleConsumers = 0;
   bool _disposed = false;
 
@@ -190,6 +196,12 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
       posSyncScopeProvider,
       (previous, next) => _onScopeChanged(next?.key),
     );
+    ref.listen(posSyncSessionProvider.select((s) => s?.pinSessionId), (
+      previous,
+      next,
+    ) {
+      if (previous != next) _onScopeChanged(_scopeKey, staffChanged: true);
+    });
     _onScopeChanged(ref.watch(posSyncScopeProvider)?.key);
     _disposed = false;
     ref.onDispose(() {
@@ -210,14 +222,17 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
   ///
   /// The DURABLE cursor and the queued operations are NOT touched: they belong to their
   /// own scope's store and are still exactly right for it.
-  void _onScopeChanged(String? key) {
-    if (key == _scopeKey) return;
+  void _onScopeChanged(String? key, {bool staffChanged = false}) {
+    if (key == _scopeKey && !staffChanged) return;
     _generation++;
     _scopeKey = key;
     _windowCursor = null;
     _windowScopeKey = null;
     _inFlight = null;
     _inFlightLoadMore = null;
+    _boardInFlight = null;
+    _newestClosed = null;
+    _lastFullBoard = null;
   }
 
   DateTime _now() => ref.read(posSyncClockProvider)();
@@ -225,6 +240,157 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
   /// THE canonical scope — the SAME one the recent-order cache keys on. There is one
   /// definition of "where this till is", and it is not re-derived here.
   PosSyncScope? _scope() => ref.read(posSyncScopeProvider);
+
+  /// Rebuild branch membership from the complete index, independent of the
+  /// short history window. Only commit once all pages and ID lookups succeed.
+  Future<void> _reconcileBoard(
+    OrderSnapshotRepository repo,
+    int gen,
+    String scopeKey, {
+    required bool fullHistory,
+  }) {
+    if (repo is! PosOrderBoardRepository) return Future<void>.value();
+    final underway = _boardInFlight;
+    if (underway != null) return underway;
+    final run = _readBoard(repo, gen, scopeKey, fullHistory);
+    _boardInFlight = run;
+    return run.whenComplete(() {
+      if (identical(_boardInFlight, run)) _boardInFlight = null;
+    });
+  }
+
+  Future<void> _readBoard(
+    PosOrderBoardRepository repo,
+    int gen,
+    String scopeKey,
+    bool fullHistory,
+  ) async {
+    const batchSize = 100;
+    final pinId = ref.read(posSyncSessionProvider)?.pinSessionId;
+    bool stale() =>
+        _isStale(gen, scopeKey) ||
+        ref.read(posSyncSessionProvider)?.pinSessionId != pinId;
+    final recent = ref.read(posRecentOrdersControllerProvider.notifier);
+    await recent.recoveryComplete;
+    if (stale()) return;
+    final existing = {
+      for (final o in ref.read(posRecentOrdersControllerProvider))
+        if (o.orderId != null) o.orderId!: o,
+    };
+    final previouslyOpen = <String, PosRecentOrder>{
+      for (final e in existing.entries)
+        if (sectionContains(PosOrderSection.open, e.value)) e.key: e.value,
+    };
+    final activeIds = <String>{};
+    // On an ordinary poll the immutable close timeline only needs its new prefix.
+    // Startup, resume and explicit refresh always walk the full five days.
+    final full =
+        fullHistory ||
+        _lastFullBoard == null ||
+        _now().difference(_lastFullBoard!) >= const Duration(minutes: 10);
+    for (final section in PosOrderBoardSection.values) {
+      final isOpen = section == PosOrderBoardSection.open;
+      final rows = <String, PosOrderBoardRow>{};
+      PosSyncCursor? before;
+      while (true) {
+        final page = await repo.fetchBoardPage(
+          section,
+          before: before,
+          limit: batchSize,
+        );
+        if (stale()) return;
+        if (page.rows.length > batchSize ||
+            (page.hasMore && page.rows.isEmpty)) {
+          throw const PosSnapshotException(PosSnapshotFailure.malformed);
+        }
+        var caughtUp = false;
+        for (final row in page.rows) {
+          final cursor = row.cursor;
+          if (before != null &&
+                  (cursor.at.isAfter(before.at) ||
+                      (cursor.at.isAtSameMomentAs(before.at) &&
+                          cursor.id.compareTo(before.id) >= 0)) ||
+              rows.containsKey(cursor.id)) {
+            throw const PosSnapshotException(PosSnapshotFailure.malformed);
+          }
+          rows[cursor.id] = row;
+          before = cursor;
+          if (!full &&
+              section == PosOrderBoardSection.closed &&
+              cursor == _newestClosed) {
+            caughtUp = true;
+            break;
+          }
+        }
+        if (!page.hasMore || caughtUp) break;
+      }
+      // Publish each section atomically. Open work is usable even while fetching
+      // several days of closed orders on a slow connection.
+      final ids = isOpen
+          ? {...rows.keys, ...previouslyOpen.keys}.toList()
+          : [
+              for (final e in rows.entries)
+                if (existing[e.key]?.snapshot?.isTerminal != true ||
+                    existing[e.key]?.revision != e.value.revision)
+                  e.key,
+            ];
+      final snapshots = <PosOrderSnapshot>[];
+      final confirmedAbsent = <String, PosRecentOrder>{
+        if (!isOpen && full)
+          for (final e in existing.entries)
+            if (e.value.isTerminal &&
+                !rows.containsKey(e.key) &&
+                !activeIds.contains(e.key))
+              e.key: e.value,
+      };
+      for (var start = 0; start < ids.length; start += batchSize) {
+        final end = start + batchSize;
+        final batch = ids.sublist(start, end > ids.length ? ids.length : end);
+        final page = await repo.fetchOrders(batch);
+        if (stale()) return;
+        final missing = batch.toSet();
+        if (page.hasMore ||
+            page.orders.any((order) => !missing.remove(order.orderId))) {
+          throw const PosSnapshotException(PosSnapshotFailure.malformed);
+        }
+        for (final id in missing) {
+          // An indexed row that disappeared between the two reads makes this
+          // scan inconclusive. Retry without retiring anything on this pass.
+          if (rows.containsKey(id)) {
+            throw const PosSnapshotException(PosSnapshotFailure.malformed);
+          }
+          final known = previouslyOpen[id];
+          if (known?.snapshot != null) confirmedAbsent[id] = known!;
+        }
+        snapshots.addAll(page.orders);
+      }
+      final ok = await recent.applySnapshots(
+        snapshots,
+        confirmedAbsent: confirmedAbsent,
+        closureTimes: {
+          if (!isOpen)
+            for (final e in rows.entries) e.key: e.value.cursor.at,
+        },
+      );
+      if (stale()) return;
+      if (!ok) {
+        throw const PosPersistenceException(
+          'order board could not be persisted',
+        );
+      }
+      if (isOpen) {
+        activeIds.addAll(rows.keys);
+        ref.read(posOpenOrderCustomerNamesProvider.notifier).replace({
+          for (final e in rows.entries)
+            if (e.value.customerName?.isNotEmpty == true)
+              e.key: e.value.customerName!,
+        });
+      } else {
+        if (full) _lastFullBoard = _now();
+        _newestClosed = rows.isEmpty ? null : rows.values.first.cursor;
+      }
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // Triggers
@@ -290,9 +456,8 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
         return;
       }
 
-      // A targeted fetch does NOT move the incremental cursor: it is not a page of
-      // the change feed and says nothing about what else may have changed.
-      state = state.copyWith(lastSyncedAt: _now(), clearError: true);
+      // One order is current. Only a full refresh can mark the branch current
+      // or clear a failure from an incomplete branch scan.
     } on PosSnapshotException catch (e) {
       if (_isStale(gen, scopeKey)) return;
       state = state.copyWith(error: _mapError(e));
@@ -406,8 +571,6 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
       state = state.copyWith(
         isLoadingMore: false,
         hasMoreHistory: page.hasMore,
-        lastSyncedAt: _now(),
-        clearError: true,
       );
     } on PosSnapshotException catch (e) {
       if (_isStale(gen, scopeKey)) return;
@@ -440,9 +603,10 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
     final scopeKey = scope.key;
     state = state.copyWith(isSyncing: true);
     try {
-      final page = await ref
-          .read(orderSnapshotRepositoryProvider)
-          .fetchWindow(limit: windowPageSize);
+      final repo = ref.read(orderSnapshotRepositoryProvider);
+      await _reconcileBoard(repo, gen, scopeKey, fullHistory: true);
+      if (_isStale(gen, scopeKey)) return;
+      final page = await repo.fetchWindow(limit: windowPageSize);
       if (_isStale(gen, scopeKey)) return;
 
       final ok = await ref
@@ -548,6 +712,9 @@ class PosOrderSyncController extends Notifier<PosSyncStatus> {
         return;
       }
 
+      await _reconcileBoard(repo, gen, scope.key, fullHistory: pushFirst);
+      if (_isStale(gen, scopeKey)) return;
+
       // INCREMENTAL. Changes since the cursor are normally a handful of rows, so this
       // drains to the end rather than gambling on a cap. The cap that remains is a
       // runaway guard, and if it is ever hit we say so instead of claiming success.
@@ -641,6 +808,25 @@ final posSyncClockProvider = Provider<DateTime Function()>(
 /// `outboxAutoSweepIntervalProvider`.
 final posSyncPollIntervalProvider = Provider<Duration?>((ref) => null);
 
+/// Other tills' customer names are available only in RAM in this staff session.
+class PosOpenOrderCustomerNames extends Notifier<Map<String, String>> {
+  @override
+  Map<String, String> build() {
+    ref.watch(posSyncScopeProvider);
+    ref.watch(posSyncSessionProvider.select((s) => s?.pinSessionId));
+    return const {};
+  }
+
+  void replace(Map<String, String> names) {
+    if (!mapEquals(state, names)) state = Map.unmodifiable(names);
+  }
+}
+
+final posOpenOrderCustomerNamesProvider =
+    NotifierProvider<PosOpenOrderCustomerNames, Map<String, String>>(
+      PosOpenOrderCustomerNames.new,
+    );
+
 /// The snapshot seam: DEMO in demo mode, the real RPC otherwise — the same
 /// `isDemoMode` switch every other POS repository uses.
 final orderSnapshotRepositoryProvider = Provider<OrderSnapshotRepository>((
@@ -652,6 +838,8 @@ final orderSnapshotRepositoryProvider = Provider<OrderSnapshotRepository>((
     // whole point of a branch view. Seeded from the injected clock, never
     // DateTime.now(): a demo that drifts with the wall clock cannot be tested.
     final now = ref.watch(posSyncClockProvider)();
+    // The demo feed only knows its sample rows. Local demo submissions live
+    // in the till; the feed cannot establish branch-wide absence.
     return DemoOrderSnapshotRepository(seed: demoBranchSnapshots(now))
       ..clock = now;
   }

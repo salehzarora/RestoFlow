@@ -28,6 +28,7 @@ class _RecordingDiscountRepo implements DiscountRepository {
 
   final DiscountException? throws;
   int calls = 0;
+  String? recordedReason;
 
   @override
   Future<OrderDiscount> applyOrderDiscount({
@@ -40,6 +41,7 @@ class _RecordingDiscountRepo implements DiscountRepository {
     int? expectedRevision,
   }) async {
     calls++;
+    recordedReason = reason;
     final t = throws;
     if (t != null) throw t;
     final raw = type == DiscountType.fixed
@@ -106,16 +108,19 @@ Future<void> _enterDiscount(
   WidgetTester tester, {
   required String value,
   bool percentage = false,
+  String? note,
 }) async {
   if (percentage) {
     await tester.tap(find.byKey(const Key('discount-type-percentage')));
     await tester.pumpAndSettle();
   }
   await tester.enterText(find.byKey(const Key('discount-value-field')), value);
-  await tester.enterText(
-    find.byKey(const Key('discount-reason-field')),
-    'on the house',
-  );
+  if (note != null) {
+    await tester.enterText(
+      find.byKey(const Key('discount-reason-field')),
+      note,
+    );
+  }
   await tester.tap(find.byKey(const Key('discount-apply-button')));
   await tester.pumpAndSettle();
 }
@@ -138,6 +143,7 @@ void main() {
       await _enterDiscount(tester, value: '10'); // ₪10 off ₪42 -> ₪32 left
 
       expect(repo.calls, 1, reason: 'the discount was sent to the server');
+      expect(repo.recordedReason, l10n.posReasonNotProvided);
       expect(
         find.text(l10n.posDiscountFullCompDenied),
         findsNothing,
@@ -213,6 +219,7 @@ void main() {
 
       expect(find.text(l10n.posDiscountFullCompDenied), findsNothing);
       expect(repo.calls, 1);
+      expect(repo.recordedReason, l10n.posReasonNotProvided);
       expect(find.byKey(const Key('confirmation-discount')), findsOneWidget);
     });
 
@@ -233,9 +240,10 @@ void main() {
         ],
       );
       await _openDiscount(tester, l10n);
-      await _enterDiscount(tester, value: '42');
+      await _enterDiscount(tester, value: '42', note: '  on the house  ');
 
       expect(repo.calls, 1);
+      expect(repo.recordedReason, 'on the house');
       expect(find.byKey(const Key('confirmation-discount')), findsOneWidget);
     });
   });

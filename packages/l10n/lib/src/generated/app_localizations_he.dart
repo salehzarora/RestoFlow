@@ -4903,7 +4903,13 @@ class AppLocalizationsHe extends AppLocalizations {
   String get posDiscountValueLabel => 'ערך ההנחה';
 
   @override
-  String get posDiscountReasonLabel => 'סיבה';
+  String get posDiscountReasonLabel => 'סיבת ההנחה (רשות)';
+
+  @override
+  String get posReasonNotProvided => 'לא צוינה סיבה';
+
+  @override
+  String get posOrdersClosedWindow => 'נסגרו בחמשת הימים האחרונים';
 
   @override
   String get posCancelOrderAction => 'ביטול הזמנה';
@@ -4912,7 +4918,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get posCancelOrderConfirm => 'אישור ביטול';
 
   @override
-  String get posCancellationReasonLabel => 'סיבת ביטול';
+  String get posCancellationReasonLabel => 'סיבת הביטול (רשות)';
 
   @override
   String get posCancellationReasonRequired => 'נדרשת סיבת ביטול';
@@ -5807,6 +5813,13 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get posOrdersSearchEmpty => 'אין הזמנה שתואמת לחיפוש';
+
+  @override
+  String get posOrdersBranchOpenScope => 'כל ההזמנות הפתוחות בסניף הזה';
+
+  @override
+  String get posOrdersRefreshIncomplete =>
+      'רענון ההזמנות לא הושלם. אפשר לנסות שוב בלחיצה על כפתור הרענון.';
 
   @override
   String get posOrdersEmptyOpen => 'אין כרגע הזמנות פתוחות';

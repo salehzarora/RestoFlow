@@ -31,17 +31,10 @@ import 'order_status_pills.dart';
 ///    changes arrive event-driven through the branch-hint bridge
 ///    (pos_orders_realtime_bridge.dart: RF-058 private broadcast hint →
 ///    targeted authoritative refresh — never raw rows), which feeds the same
-///    collection this strip watches. The EXISTING resilience pull stays the
-///    fallback floor, DEMAND-DRIVEN: the strip counts as a visible orders
-///    surface only while it is showing open orders AND the app is resumed
-///    (see [_OpenOrdersStripState._applyRegistration]). NOTE: the device
-///    RECEIVE policy (pos_realtime_device_hints_013 migration) is LOCAL-ONLY
-///    until the owner approves the hosted apply — until then the hosted
-///    subscription authorizes nothing and polling remains the healer there.
+///    collection this strip watches. While the menu is in the foreground,
+///    the periodic pull also discovers the first order after a missed hint.
 ///
-/// The strip hides COMPLETELY when no order is open (no empty-state band) and
-/// inherits the collection's operational window (today + yesterday) — the
-/// same honest horizon every order surface shows.
+/// The strip hides completely when no order is open.
 class OpenOrdersStrip extends ConsumerStatefulWidget {
   const OpenOrdersStrip({super.key, this.compact = false});
 
@@ -64,36 +57,20 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
     with WidgetsBindingObserver {
   Timer? _elapsedTick;
 
-  /// DEMAND-DRIVEN visible-consumer registration (011 audit finding).
-  ///
-  /// The strip is NOT the modal the visible-consumer protocol was designed
-  /// for — it lives as long as the menu screen. Registering unconditionally
-  /// would arm the 30s heal pull for the whole session, backgrounded
-  /// included, violating the controller's own invariant ("a POS in a drawer
-  /// must not sit there hitting the server all night"). So the strip counts
-  /// as a visible orders surface ONLY while BOTH hold:
-  ///  * it is actually SHOWING open orders (an empty strip renders nothing
-  ///    and has nothing to heal), and
-  ///  * the app is RESUMED (same rule the ready poller / readiness heartbeat
-  ///    / reconnect probe already follow on background).
-  /// Registration never fires the immediate push-sweep+pull
-  /// (syncImmediately: false): startup/resume sync stays PosSyncLifecycle's
-  /// job; the sheet's own open-time sync is unchanged.
-  bool _registered = false;
-  bool _resumed = true;
-  bool _hasOpenOrders = false;
-
-  /// Captured at registration time — `ref` is not usable inside [dispose],
-  /// so the release path holds the notifier the way the Orders sheet does.
+  /// Holds one registration for the foreground menu, even with zero orders.
   PosOrderSyncController? _sync;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _resumed =
-        WidgetsBinding.instance.lifecycleState == null ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      _setForeground(
+        lifecycle == null || lifecycle == AppLifecycleState.resumed,
+      );
+    });
     final tick = ref.read(posOpenOrdersElapsedTickProvider);
     if (tick != null) {
       _elapsedTick = Timer.periodic(tick, (_) {
@@ -104,36 +81,27 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _resumed = state == AppLifecycleState.resumed;
-    _applyRegistration();
+    _setForeground(state == AppLifecycleState.resumed);
   }
 
-  /// Reconciles the actual consumer registration with the wanted state.
-  /// Never called during build — build schedules it post-frame.
-  void _applyRegistration() {
-    if (!mounted) {
-      return;
-    }
-    final want = _resumed && _hasOpenOrders;
-    if (want == _registered) return;
-    final sync = ref.read(posOrderSyncControllerProvider.notifier);
-    if (want) {
+  void _setForeground(bool foreground) {
+    if (foreground == (_sync != null)) return;
+    if (foreground) {
+      // The lifecycle owner does the immediate pull on startup and resume.
+      final sync = ref.read(posOrderSyncControllerProvider.notifier);
       sync.addVisibleConsumer(syncImmediately: false);
       _sync = sync;
     } else {
-      sync.removeVisibleConsumer();
+      _sync?.removeVisibleConsumer();
+      _sync = null;
     }
-    _registered = want;
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _elapsedTick?.cancel();
-    if (_registered) {
-      _sync?.removeVisibleConsumer();
-      _registered = false;
-    }
+    _sync?.removeVisibleConsumer();
     super.dispose();
   }
 
@@ -147,22 +115,13 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
       for (final o in orders)
         if (sectionContains(PosOrderSection.open, o)) o,
     ];
-    // Registration follows CONTENT: the heal pull is armed only while the
-    // strip is showing something to heal (applied post-frame — provider
-    // mutation is illegal during build).
-    if (_hasOpenOrders != open.isNotEmpty) {
-      _hasOpenOrders = open.isNotEmpty;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _applyRegistration());
-    }
     if (open.isEmpty) return const SizedBox.shrink();
 
+    final names = ref.watch(posOpenOrderCustomerNamesProvider);
     final assembly = PosOrderActionsAssembly.watch(ref, orders);
     final now = ref.watch(posSyncClockProvider)();
-    // Accessibility scale: the band grows (bounded) with the text setting so
-    // the number + status rows always FIT — the metadata line is shed first
-    // (see the card), and beyond 1.5x the band stops growing.
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final height = (widget.compact ? 74.0 : 90.0) * textScale.clamp(1.0, 1.5);
+    final height = (widget.compact ? 74.0 : 90.0) * textScale.clamp(1.0, 2.5);
 
     return SizedBox(
       key: const Key('open-orders-strip'),
@@ -181,6 +140,8 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
           final order = open[i];
           return _OpenOrderCard(
             order: order,
+            customerName: (names[order.orderId] ?? order.order?.customerName)
+                ?.trim(),
             l10n: l10n,
             now: now,
             compact: widget.compact,
@@ -241,6 +202,7 @@ String posOpenOrderElapsedLabel(
 class _OpenOrderCard extends StatelessWidget {
   const _OpenOrderCard({
     required this.order,
+    required this.customerName,
     required this.l10n,
     required this.now,
     required this.compact,
@@ -248,31 +210,11 @@ class _OpenOrderCard extends StatelessWidget {
   });
 
   final PosRecentOrder order;
+  final String? customerName;
   final AppLocalizations l10n;
   final DateTime now;
   final bool compact;
   final VoidCallback onTap;
-
-  /// customer · table, table only, customer only — or the order-type label
-  /// when neither is known. Customer is the DEVICE-OWNED order-time name; a
-  /// branch-discovered order simply has none here (the preview's
-  /// authoritative fetch shows it) — we show what we have and invent nothing.
-  String _meta() {
-    final parts = <String>[
-      if (order.order?.customerName case final c? when c.trim().isNotEmpty)
-        c.trim(),
-      if (order.tableLabel case final t? when t.trim().isNotEmpty)
-        '${l10n.posTableLabel} ${t.trim()}',
-    ];
-    if (parts.isNotEmpty) return parts.join(' · ');
-    return switch (order.orderType) {
-      OrderType.dineIn => l10n.posOrderTypeDineIn,
-      OrderType.takeaway => l10n.posOrderTypeTakeaway,
-      // A discovered row whose snapshot carried no type: no metadata rather
-      // than an invented one.
-      null => '',
-    };
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -296,15 +238,34 @@ class _OpenOrderCard extends StatelessWidget {
         ? Icons.sync
         : orderStatusIcon(status, hasActiveRound: activeRound);
     final elapsed = posOpenOrderElapsedLabel(l10n, now, order.sortAt);
-    // 2x text scale: the metadata line is the first thing shed — the order
-    // number and the status always survive inside the fixed band.
     final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final showMeta = !compact || textScale <= 1.3;
-    final meta = _meta();
+    final tableLabel = order.tableLabel?.trim();
+    final table = tableLabel == null || tableLabel.isEmpty
+        ? null
+        : '${l10n.posTableLabel} $tableLabel';
+    final hasName = customerName?.isNotEmpty == true;
+    final primary = hasName
+        ? customerName!
+        : table ??
+              switch (order.orderType) {
+                OrderType.dineIn => l10n.posOrderTypeDineIn,
+                OrderType.takeaway => l10n.posOrderTypeTakeaway,
+                null => '',
+              };
+    final metaStyle = theme.textTheme.bodySmall?.copyWith(
+      fontSize: compact ? 12 : 13,
+      color: kRestoflowInk2,
+    );
 
     return Semantics(
       button: true,
-      label: [order.orderNumber, meta, statusLabel, elapsed].join(', '),
+      label: [
+        order.orderNumber,
+        if (primary.isNotEmpty) primary,
+        if (hasName && table != null) table,
+        statusLabel,
+        elapsed,
+      ].join(', '),
       child: Material(
         color: tone.container,
         borderRadius: BorderRadius.circular(12),
@@ -313,7 +274,7 @@ class _OpenOrderCard extends StatelessWidget {
           onTap: onTap,
           borderRadius: BorderRadius.circular(12),
           child: Container(
-            width: compact ? 164 : 184,
+            width: (compact ? 164.0 : 184.0) * textScale.clamp(1.0, 1.5),
             padding: EdgeInsetsDirectional.fromSTEB(
               RestoflowSpacing.md,
               compact ? 6 : 8,
@@ -363,15 +324,36 @@ class _OpenOrderCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                if (showMeta && textScale <= 1.6 && meta.isNotEmpty)
-                  Text(
-                    meta,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: compact ? 11 : 12,
-                      color: kRestoflowInk2,
-                    ),
+                if (primary.isNotEmpty)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          primary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: hasName
+                              ? metaStyle?.copyWith(fontWeight: FontWeight.w600)
+                              : metaStyle,
+                        ),
+                      ),
+                      if (hasName && table != null) ...[
+                        const SizedBox(width: 4),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth:
+                                (compact ? 60.0 : 72.0) *
+                                textScale.clamp(1.0, 1.5),
+                          ),
+                          child: Text(
+                            table,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: metaStyle,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 Row(
                   mainAxisSize: MainAxisSize.min,

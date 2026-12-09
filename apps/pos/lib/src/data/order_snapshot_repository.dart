@@ -33,6 +33,31 @@ class PosSnapshotPage {
   final PosSyncCursor? nextCursor;
 }
 
+enum PosOrderBoardSection { open, closed }
+
+class PosOrderBoardRow {
+  const PosOrderBoardRow(this.cursor, this.revision, {this.customerName});
+  final PosSyncCursor cursor;
+  final int revision;
+  final String? customerName;
+}
+
+class PosOrderBoardPage {
+  const PosOrderBoardPage(this.rows, {required this.hasMore});
+
+  final List<PosOrderBoardRow> rows;
+  final bool hasMore;
+}
+
+abstract interface class PosOrderBoardRepository
+    implements OrderSnapshotRepository {
+  Future<PosOrderBoardPage> fetchBoardPage(
+    PosOrderBoardSection section, {
+    PosSyncCursor? before,
+    int limit = 100,
+  });
+}
+
 /// Why a pull failed. The distinction is load-bearing: a TRANSPORT failure is
 /// retryable and must NOT clear the rows already on screen; a REFUSED session is
 /// not retryable by the same means; a MALFORMED page must never advance the cursor.
@@ -97,11 +122,75 @@ abstract class OrderSnapshotRepository {
 /// page. An empty page means "the server says nothing changed"; silence from a
 /// missing session means "we have no idea" — and reconciling against "no idea" as
 /// though it were "nothing changed" is precisely how stale data gets blessed.
-class RealOrderSnapshotRepository implements OrderSnapshotRepository {
+class RealOrderSnapshotRepository implements PosOrderBoardRepository {
   const RealOrderSnapshotRepository(this._transport, this._session);
 
   final SyncRpcTransport? _transport;
   final SyncSession? _session;
+
+  @override
+  Future<PosOrderBoardPage> fetchBoardPage(
+    PosOrderBoardSection section, {
+    PosSyncCursor? before,
+    int limit = 100,
+  }) async {
+    final raw = await _read('pos_order_board_page', {
+      'p_section': section.name,
+      'p_before_at': before?.at.toUtc().toIso8601String(),
+      'p_before_id': before?.id,
+      'p_limit': limit,
+    });
+    final items = raw['orders'];
+    final hasMore = raw['has_more'];
+    const malformed = PosSnapshotException(PosSnapshotFailure.malformed);
+    if (items is! List || hasMore is! bool || items.length > limit) {
+      throw malformed;
+    }
+    final rows = <PosOrderBoardRow>[];
+    for (final item in items) {
+      if (item is! Map) throw malformed;
+      final id = item['order_id'];
+      final time = item['sort_at'];
+      final revision = item['revision'];
+      final name = item['customer_name'];
+      final at = time is String ? DateTime.tryParse(time) : null;
+      if (id is! String ||
+          !_uuid.hasMatch(id) ||
+          at == null ||
+          !at.isUtc ||
+          revision is! int ||
+          revision < 0 ||
+          (name != null && name is! String)) {
+        throw malformed;
+      }
+      rows.add(
+        PosOrderBoardRow(
+          PosSyncCursor(at: at, id: id),
+          revision,
+          customerName: section == PosOrderBoardSection.open
+              ? (name as String?)?.trim()
+              : null,
+        ),
+      );
+    }
+    final nextAt = raw['next_before_at'];
+    final nextId = raw['next_before_id'];
+    if (!raw.containsKey('next_before_at') ||
+        !raw.containsKey('next_before_id') ||
+        (hasMore &&
+            (rows.isEmpty ||
+                nextId != rows.last.cursor.id ||
+                nextAt is! String ||
+                DateTime.tryParse(nextAt) != rows.last.cursor.at)) ||
+        (!hasMore && (nextId != null || nextAt != null))) {
+      throw malformed;
+    }
+    return PosOrderBoardPage(rows, hasMore: hasMore);
+  }
+
+  static final _uuid = RegExp(
+    r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+  );
 
   @override
   Future<PosSnapshotPage> fetchChanges({
@@ -138,7 +227,10 @@ class RealOrderSnapshotRepository implements OrderSnapshotRepository {
     });
   }
 
-  Future<PosSnapshotPage> _invoke(Map<String, dynamic> extra) async {
+  Future<Map<dynamic, dynamic>> _read(
+    String rpc,
+    Map<String, dynamic> extra,
+  ) async {
     final transport = _transport;
     final session = _session;
     if (transport == null || session == null) {
@@ -150,7 +242,7 @@ class RealOrderSnapshotRepository implements OrderSnapshotRepository {
 
     final Object? raw;
     try {
-      raw = await transport.invoke('pos_order_snapshots', <String, dynamic>{
+      raw = await transport.invoke(rpc, <String, dynamic>{
         'p_pin_session_id': session.pinSessionId,
         'p_device_id': session.deviceId,
         ...extra,
@@ -174,8 +266,13 @@ class RealOrderSnapshotRepository implements OrderSnapshotRepository {
       );
     }
 
+    return raw;
+  }
+
+  Future<PosSnapshotPage> _invoke(Map<String, dynamic> extra) async {
+    final raw = await _read('pos_order_snapshots', extra);
     final list = raw['orders'];
-    if (list is! List) {
+    if (list is! List || raw['has_more'] is! bool) {
       throw const PosSnapshotException(PosSnapshotFailure.malformed);
     }
 

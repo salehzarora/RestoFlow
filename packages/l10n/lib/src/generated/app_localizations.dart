@@ -8938,11 +8938,23 @@ abstract class AppLocalizations {
   /// **'Discount value'**
   String get posDiscountValueLabel;
 
-  /// POS label for the required discount reason input.
+  /// Label for the optional discount note.
   ///
   /// In en, this message translates to:
-  /// **'Reason'**
+  /// **'Discount reason (optional)'**
   String get posDiscountReasonLabel;
+
+  /// Audit text when the operator leaves the reason blank.
+  ///
+  /// In en, this message translates to:
+  /// **'No reason provided'**
+  String get posReasonNotProvided;
+
+  /// Range of the closed orders list, measured from closure.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed within the last 5 days'**
+  String get posOrdersClosedWindow;
 
   /// POS recent-orders: destructive Cancel action on an unpaid order + the cancel-sheet title.
   ///
@@ -8959,7 +8971,7 @@ abstract class AppLocalizations {
   /// POS cancel sheet: the reason text field label.
   ///
   /// In en, this message translates to:
-  /// **'Cancellation reason'**
+  /// **'Cancellation reason (optional)'**
   String get posCancellationReasonLabel;
 
   /// POS cancel sheet: inline error when the reason is empty.
@@ -10599,6 +10611,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No order matches this search'**
   String get posOrdersSearchEmpty;
+
+  /// No description provided for @posOrdersBranchOpenScope.
+  ///
+  /// In en, this message translates to:
+  /// **'All open orders in this branch'**
+  String get posOrdersBranchOpenScope;
+
+  /// No description provided for @posOrdersRefreshIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Order refresh incomplete. Tap Refresh to try again.'**
+  String get posOrdersRefreshIncomplete;
 
   /// POS orders centre: empty Open section.
   ///

@@ -202,6 +202,8 @@ export const excludedSuccessors = Object.freeze([
   Object.freeze({ label: 'ZC 001F LIVE attempt cap', name: '20261205140000_bizbot_zcredit_001f_live_attempt_cap_001.sql',
     sha256: 'a5f05f345d95dc135f8e849913df73c23dc56ce4fe36c268d7ef63a1c2feaf57' }),
   Object.freeze({ label: 'POS customer directory', name: '20261207144230_pos_customer_directory_001.sql', sha256: '36399f00436cfde02a0eed97a8fc105ef92aa912f29c1e7b511f3371ab90a572' }),
+  Object.freeze({ label: 'POS branch open order IDs', name: '20261208224844_bizbot_pos_open_sync_001_branch_open_order_ids.sql', sha256: '6f107d6bbd3492203e4681f1d3609cccac7a34a5aea4adfb981b4d35985d5404' }),
+  Object.freeze({ label: 'POS order board page', name: '20261208232003_bizbot_pos_order_usability_002_board_page.sql', sha256: 'c4a7f2b599185e32f3dc5bf827391e5c99ebba39ff5748a5c70d707f99187fe5' }),
 ]);
 
 export const targetFunctions = [

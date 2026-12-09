@@ -3311,7 +3311,9 @@
   "@posDiscountPercentLabel": {"description": "POS discount-type option: a percentage off the order."},
   "posDiscountValueLabel": "Discount value",
   "@posDiscountValueLabel": {"description": "POS label for the discount value input (money amount for fixed, or percent for percentage)."},
-  "posDiscountReasonLabel": "Reason",
+  "posDiscountReasonLabel": "Discount reason (optional)",
+  "posReasonNotProvided": "No reason provided",
+  "posOrdersClosedWindow": "Closed within the last 5 days",
   "posCancelOrderAction": "Cancel order",
   "@posCancelOrderAction": {
     "description": "POS recent-orders: destructive Cancel action on an unpaid order + the cancel-sheet title."
@@ -3320,7 +3322,7 @@
   "@posCancelOrderConfirm": {
     "description": "POS cancel sheet: the confirm button."
   },
-  "posCancellationReasonLabel": "Cancellation reason",
+  "posCancellationReasonLabel": "Cancellation reason (optional)",
   "@posCancellationReasonLabel": {
     "description": "POS cancel sheet: the reason text field label."
   },
@@ -3356,7 +3358,9 @@
   "@posCancelDemoNote": {
     "description": "POS cancel sheet: demo-mode notice banner."
   },
-  "@posDiscountReasonLabel": {"description": "POS label for the required discount reason input."},
+  "@posDiscountReasonLabel": {"description": "Label for the optional discount note."},
+  "@posReasonNotProvided": {"description": "Audit text when the operator leaves the reason blank."},
+  "@posOrdersClosedWindow": {"description": "Range of the closed orders list, measured from closure."},
   "posDiscountValueInvalid": "Enter a valid discount",
   "@posDiscountValueInvalid": {"description": "POS validation message when the typed discount value is empty or malformed."},
   "posDiscountReasonRequired": "A reason is required",
@@ -3889,6 +3893,8 @@
   "@posOrdersSearchClear": {"description": "POS orders centre: clear the search field."},
   "posOrdersSearchEmpty": "No order matches this search",
   "@posOrdersSearchEmpty": {"description": "POS orders centre: empty search result."},
+  "posOrdersBranchOpenScope": "All open orders in this branch",
+  "posOrdersRefreshIncomplete": "Order refresh incomplete. Tap Refresh to try again.",
   "posOrdersEmptyOpen": "No open orders right now",
   "@posOrdersEmptyOpen": {"description": "POS orders centre: empty Open section."},
   "posOrdersEmptyNeedsPayment": "No orders currently need payment",
