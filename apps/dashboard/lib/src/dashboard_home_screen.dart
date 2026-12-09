@@ -1,4 +1,5 @@
 import 'dart:async' show unawaited;
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
@@ -11,6 +12,7 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'analytics/analytics_labels.dart';
+import 'analytics/analytics_range.dart';
 import 'analytics/analytics_comparison_labels.dart';
 import 'analytics/analytics_window.dart';
 import 'analytics/comparison_delta.dart';
@@ -51,6 +53,8 @@ import 'overview/overview_alert_strip.dart';
 import 'overview/order_edits_card.dart';
 import 'support/support_mode_scope.dart';
 
+part 'overview/overview_insights.dart';
+
 /// The RF-104/RF-119 owner/manager reports dashboard, redesigned under RF-127
 /// into a calm, data-forward Overview: calm page chrome (title + period + range
 /// + refresh) over the RF-125 shell, the real readiness/setup content high up
@@ -68,18 +72,16 @@ import 'support/support_mode_scope.dart';
 class DashboardHomeScreen extends ConsumerWidget {
   const DashboardHomeScreen({
     this.setupPanel,
+    this.openOrdersStatus,
     this.deviceSummary,
     this.onNavigate,
     this.scopeInHeader = false,
     super.key,
   });
 
-  /// RF-127 presentation-only composition slot: the shell passes the existing
-  /// [DashboardSetupCenter] widget here so the readiness/setup content sits
-  /// immediately after the page chrome (high priority) without moving any
-  /// repository ownership, provider override, or callback. Null (demo mode /
-  /// tests / no real repos) => no readiness panel, exactly as before.
+  /// Branch readiness and an independently refreshed open-order count.
   final Widget? setupPanel;
+  final Widget? openOrdersStatus;
 
   /// Dashboard V2 presentation-only slot: the shell passes an honest device
   /// readiness card (active-of-configured counts from the SAME real devices
@@ -177,7 +179,28 @@ class DashboardHomeScreen extends ConsumerWidget {
         (orderEditsAsync.hasError ||
             (orderEditsAsync.valueOrNull?.visibleOnOverview ?? false));
 
-    final panel = setupPanel;
+    final pending = breakdown?.asData?.value.pendingWeb;
+    final operations = setupPanel == null && pending == null
+        ? null
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (pending != null) PendingWebRequestsCard(requests: pending),
+              if (pending != null && setupPanel != null)
+                const SizedBox(height: RestoflowSpacing.md),
+              ?setupPanel,
+            ],
+          );
+    Widget reportState(Widget state) => Column(
+      children: [
+        state,
+        if (operations != null)
+          Padding(
+            padding: const EdgeInsets.all(RestoflowSpacing.lg),
+            child: operations,
+          ),
+      ],
+    );
     final nav = onNavigate;
     return OverviewVisualScope(
       child: Builder(
@@ -196,29 +219,12 @@ class DashboardHomeScreen extends ConsumerWidget {
                     _OverviewChrome(
                       onRefresh: refresh,
                       scopeInHeader: scopeInHeader,
+                      openOrdersStatus: openOrdersStatus,
                     ),
-                    if (panel != null)
-                      Padding(
-                        padding: EdgeInsetsDirectional.fromSTEB(
-                          RestoflowSpacing.lg,
-                          OverviewVisuals.isPhone(context)
-                              ? 8
-                              : RestoflowSpacing.md,
-                          RestoflowSpacing.lg,
-                          0,
-                        ),
-                        child: panel,
-                      ),
-                    if (breakdown?.asData?.value.pendingWeb case final pending?)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: RestoflowSpacing.lg,
-                        ),
-                        child: PendingWebRequestsCard(requests: pending),
-                      ),
                     reportAsync.when(
                       data: (report) => _ReportContent(
                         report: report,
+                        operationsPanel: operations,
                         // OPS-043 Phase 2B: the currency gate, resolved once per
                         // window. `unknown` while it is still loading, so money can
                         // never flash on screen before it is known to be addable.
@@ -260,8 +266,9 @@ class DashboardHomeScreen extends ConsumerWidget {
                                 navigate: nav,
                               ),
                       ),
-                      loading: () => const _LoadingState(),
-                      error: (_, _) => _ErrorState(onRetry: refresh),
+                      loading: () => reportState(const _LoadingState()),
+                      error: (_, _) =>
+                          reportState(_ErrorState(onRetry: refresh)),
                     ),
                   ],
                 ),
@@ -274,18 +281,17 @@ class DashboardHomeScreen extends ConsumerWidget {
   }
 }
 
-/// RF-127/RF-132 — the compact Overview page chrome: the shared
-/// [RestoflowPageHeader] (localized "Overview" title + the reporting-period
-/// subtitle + the refresh action, no icon badge — the reference keeps the
-/// first row tight) with the cohesive reporting-range control beneath it.
-/// Persistent above the report states so the range is switchable at any time.
-/// The demo/live data source stays honest via the shell's mode pill + the
-/// report banner, so no duplicate mode pill is shown here.
+/// Keeps the report period, refresh action and current open orders available
+/// across report states. Standalone pages also own the branch and range inputs.
 class _OverviewChrome extends ConsumerWidget {
-  const _OverviewChrome({required this.onRefresh, required this.scopeInHeader});
-
+  const _OverviewChrome({
+    required this.onRefresh,
+    required this.scopeInHeader,
+    this.openOrdersStatus,
+  });
   final VoidCallback onRefresh;
   final bool scopeInHeader;
+  final Widget? openOrdersStatus;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -301,101 +307,120 @@ class _OverviewChrome extends ConsumerWidget {
         !scopeInHeader && ref.watch(dashboardCoveredScopeProvider) != null;
     final theme = Theme.of(context);
     final phone = OverviewVisuals.isPhone(context);
-    final heading = Row(
-      key: const Key('reports-heading'),
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  l10n.dashboardNavOverview,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontSize: 25,
-                    letterSpacing: -0.5,
-                    fontWeight: FontWeight.w800,
-                    color: OverviewVisuals.ink,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                selected is CustomAnalyticsWindow
-                    ? l10n.dashboardRangeCustomSelected(
-                        MaterialLocalizations.of(
-                          context,
-                        ).formatShortDate(selected.startDay),
-                        MaterialLocalizations.of(
-                          context,
-                        ).formatShortDate(selected.endDay),
-                      )
-                    : allBranches
-                    ? l10n.overviewLabelValue(
-                        _rangeLabel(l10n, range),
-                        l10n.overviewBranchLocalTime,
-                      )
-                    : _subtitleFor(l10n, range, report),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              if (readAt != null)
-                Text(
-                  l10n.ordersActiveLastUpdated(
-                    l10n.overviewLabelValue(
-                      material.formatShortDate(readAt),
-                      material.formatTimeOfDay(TimeOfDay.fromDateTime(readAt)),
-                    ),
-                  ),
-                  style: theme.textTheme.bodySmall,
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        IconButton(
-          key: const Key('reports-refresh-button'),
-          onPressed: onRefresh,
-          icon: const Icon(Icons.refresh),
-          tooltip: l10n.dashboardRefresh,
-          style: IconButton.styleFrom(
-            backgroundColor: Colors.white.withValues(alpha: 0.85),
-            foregroundColor: OverviewVisuals.deep,
-            side: const BorderSide(color: OverviewVisuals.border),
-          ),
-        ),
-      ],
-    );
+    final String period;
+    if (selected is CustomAnalyticsWindow) {
+      period = l10n.dashboardRangeCustomSelected(
+        material.formatShortDate(selected.startDay),
+        material.formatShortDate(selected.endDay),
+      );
+    } else if (allBranches) {
+      period = l10n.overviewLabelValue(
+        _rangeLabel(l10n, range),
+        l10n.overviewBranchLocalTime,
+      );
+    } else {
+      period = _subtitleFor(l10n, range, report);
+    }
+    final stamp = readAt == null
+        ? null
+        : l10n.ordersActiveLastUpdated(
+            l10n.overviewLabelValue(
+              material.formatShortDate(readAt),
+              material.formatTimeOfDay(TimeOfDay.fromDateTime(readAt)),
+            ),
+          );
     if (scopeInHeader) {
+      final title = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(period, style: theme.textTheme.bodySmall),
+          Semantics(
+            header: true,
+            child: Text(
+              l10n.dashboardNavOverview,
+              style: theme.textTheme.headlineMedium?.copyWith(
+                color: OverviewVisuals.ink,
+                fontSize: phone ? 30 : 36,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      );
+      final refresh = IconButton(
+        key: const Key('reports-refresh-button'),
+        onPressed: onRefresh,
+        tooltip: stamp == null
+            ? l10n.dashboardRefresh
+            : l10n.overviewLabelValue(l10n.dashboardRefresh, stamp),
+        icon: const Icon(Icons.refresh, size: 19),
+      );
       return Padding(
-        padding: EdgeInsets.fromLTRB(16, phone ? 6 : 16, 16, 0),
+        key: const Key('reports-heading'),
+        padding: EdgeInsets.fromLTRB(16, phone ? 8 : 16, 16, 4),
         child: LayoutBuilder(
           builder: (context, constraints) {
             final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-            if (constraints.maxWidth >= 1080 * scale) {
-              return Row(
+            if (openOrdersStatus != null &&
+                constraints.maxWidth < 300 * scale) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SizedBox(width: 300, child: heading),
-                  const SizedBox(width: 16),
-                  const Expanded(child: _RangeFilterBar(embedded: true)),
+                  Row(
+                    children: [
+                      Expanded(child: title),
+                      refresh,
+                    ],
+                  ),
+                  openOrdersStatus!,
                 ],
               );
             }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+            return Row(
               children: [
-                heading,
-                SizedBox(height: phone ? 4 : 10),
-                const _RangeFilterBar(embedded: true),
+                Expanded(child: title),
+                if (openOrdersStatus != null)
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: (constraints.maxWidth - 48) / 2,
+                    ),
+                    child: openOrdersStatus!,
+                  ),
+                refresh,
               ],
             );
           },
         ),
       );
     }
+    final heading = Row(
+      key: const Key('reports-heading'),
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  l10n.dashboardNavOverview,
+                  style: theme.textTheme.headlineSmall,
+                ),
+              ),
+              Text(period, style: theme.textTheme.bodySmall),
+              if (stamp != null) Text(stamp, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+        IconButton(
+          key: const Key('reports-refresh-button'),
+          onPressed: onRefresh,
+          tooltip: l10n.dashboardRefresh,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -628,8 +653,7 @@ class DashboardOverviewScopeSelector extends ConsumerWidget {
 /// On narrow widths the segments flex to the full width; on wide layouts the
 /// control sits at the reading end (reference composition).
 class _RangeFilterBar extends ConsumerWidget {
-  const _RangeFilterBar({this.embedded = false});
-  final bool embedded;
+  const _RangeFilterBar();
 
   /// Wide groups align to the reading end; all seven choices still wrap.
   static const double _wideBreakpoint = 900;
@@ -647,24 +671,22 @@ class _RangeFilterBar extends ConsumerWidget {
     };
 
     return Padding(
-      padding: embedded
-          ? EdgeInsets.zero
-          : const EdgeInsets.fromLTRB(
-              RestoflowSpacing.lg,
-              8,
-              RestoflowSpacing.lg,
-              0,
-            ),
+      padding: const EdgeInsets.fromLTRB(
+        RestoflowSpacing.lg,
+        8,
+        RestoflowSpacing.lg,
+        0,
+      ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final wide = embedded || constraints.maxWidth >= _wideBreakpoint;
+          final wide = constraints.maxWidth >= _wideBreakpoint;
           final chips = [
             for (final choice in kOverviewRangeChoices)
               _RangeChip(
                 key: Key('range-chip-${choice.id}'),
                 label: _choiceLabel(l10n, choice),
                 selected: choice == selected,
-                onTap: () => _select(context, ref, choice),
+                onTap: () => _selectOverviewRange(context, ref, choice),
               ),
           ];
 
@@ -705,20 +727,74 @@ class _RangeFilterBar extends ConsumerWidget {
       ),
     );
   }
+}
 
-  void _select(
-    BuildContext context,
-    WidgetRef ref,
-    OverviewRangeChoice choice,
-  ) {
-    switch (choice) {
-      case PresetRangeChoice(:final range):
-        commitAnalyticsPreset(ref, range);
-      case CustomRangeChoice():
-        // Selecting Custom OPENS the sheet; it does not commit anything. The
-        // committed window only changes when Apply is pressed.
-        unawaited(showCustomRangeSheet(context, ref));
-    }
+void _selectOverviewRange(
+  BuildContext context,
+  WidgetRef ref,
+  OverviewRangeChoice choice,
+) {
+  switch (choice) {
+    case PresetRangeChoice(:final range):
+      commitAnalyticsPreset(ref, range);
+    case CustomRangeChoice():
+      unawaited(showCustomRangeSheet(context, ref));
+  }
+}
+
+/// The shell's compact version of the standalone range bar.
+class DashboardOverviewRangeSelector extends ConsumerWidget {
+  const DashboardOverviewRangeSelector({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final window = ref.watch(analyticsWindowProvider);
+    final selected = switch (window) {
+      PresetAnalyticsWindow(:final range) => OverviewRangeChoice.preset(
+        range.asReportRange,
+      ),
+      CustomAnalyticsWindow() => const OverviewRangeChoice.custom(),
+    };
+    return PopupMenuButton<OverviewRangeChoice>(
+      key: const Key('reports-range-filter'),
+      tooltip: _choiceLabel(l10n, selected),
+      initialValue: selected,
+      position: PopupMenuPosition.under,
+      onSelected: (choice) => _selectOverviewRange(context, ref, choice),
+      itemBuilder: (_) => [
+        for (final choice in kOverviewRangeChoices)
+          CheckedPopupMenuItem<OverviewRangeChoice>(
+            key: Key('range-chip-${choice.id}'),
+            value: choice,
+            checked: selected == choice,
+            child: Text(_choiceLabel(l10n, choice)),
+          ),
+      ],
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 48),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          border: Border.all(color: OverviewVisuals.border),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        child: Row(
+          children: [
+            const Icon(Icons.calendar_today_outlined, size: 16),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                _choiceLabel(l10n, selected),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const Icon(Icons.arrow_drop_down, size: 18),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -1116,7 +1192,7 @@ class _OverviewRankRow extends RestoflowRankRow {
 /// own keyed entry asking for the newest eight rows of the current window. An
 /// empty window is an empty STATE here, never an error: "no orders in these
 /// dates" is a fact about the business, not a failure of the dashboard.
-class _RecentOrdersCard extends ConsumerWidget {
+class _RecentOrdersCard extends ConsumerStatefulWidget {
   const _RecentOrdersCard({this.onViewAll});
 
   /// V2.2 — opens the full order history. Null (tests / demo harnesses that
@@ -1125,21 +1201,26 @@ class _RecentOrdersCard extends ConsumerWidget {
   final VoidCallback? onViewAll;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_RecentOrdersCard> createState() => _RecentOrdersCardState();
+}
+
+class _RecentOrdersCardState extends ConsumerState<_RecentOrdersCard> {
+  bool payments = false;
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final async = ref.watch(
-      overviewRecentOrdersForKeyProvider(
-        ref.watch(currentOverviewRecentOrdersKeyProvider),
-      ),
-    );
-    final viewAll = onViewAll;
+    final viewAll = widget.onViewAll;
     final showBranch =
         ref.watch(currentOwnerReportKeyProvider).branchId == null;
     final canOpen = !SupportModeScope.of(context);
     return OverviewSectionCard(
       key: const Key('recent-orders-card'),
       icon: Icons.receipt_long_outlined,
-      title: l10n.dashboardRecentOrders,
+      title: l10n.overviewRecordsTitle,
+      subtitle: payments
+          ? l10n.dashboardByPaymentDate
+          : l10n.dashboardByOrderDate,
       // The card shows the newest eight; this is where the other ones are.
       // It travels through the SAME typed drill-down the KPI cards use, whose
       // `applyFilters` already carries the committed analytics window — so the
@@ -1147,12 +1228,15 @@ class _RecentOrdersCard extends ConsumerWidget {
       // two can never disagree about which dates are on screen.
       action: viewAll == null
           ? null
-          // UI-ORANGE-BALANCE-POLISH-001: the ONE action on this card gets a
-          // small orange chevron and an orange label.
-          //
           : TextButton.icon(
               key: const Key('recent-orders-view-all'),
-              onPressed: viewAll,
+              onPressed: !payments
+                  ? viewAll
+                  : () => showOverviewContributors(
+                      context,
+                      metric: 'collected',
+                      title: l10n.overviewPayments,
+                    ),
               style: TextButton.styleFrom(
                 foregroundColor: RestoflowBrandPalette.of(
                   Brightness.light,
@@ -1164,51 +1248,98 @@ class _RecentOrdersCard extends ConsumerWidget {
             ),
       children: [
         const SizedBox(height: RestoflowSpacing.sm),
-        async.when(
-          loading: () => const Padding(
-            key: Key('recent-orders-loading'),
-            padding: EdgeInsets.symmetric(vertical: RestoflowSpacing.sm),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                RestoflowSkeleton(height: 18),
-                SizedBox(height: RestoflowSpacing.sm),
-                RestoflowSkeleton(height: 18),
-                SizedBox(height: RestoflowSpacing.sm),
-                RestoflowSkeleton(height: 18),
-              ],
-            ),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: false, label: Text(l10n.dashboardOrders)),
+              ButtonSegment(value: true, label: Text(l10n.overviewPayments)),
+            ],
+            selected: {payments},
+            onSelectionChanged: (value) =>
+                setState(() => payments = value.single),
           ),
-          error: (_, _) => RestoflowStateView(
-            key: const Key('recent-orders-error'),
-            icon: Icons.error_outline,
-            tone: RestoflowTone.danger,
-            message: l10n.dashboardReportsError,
-          ),
-          data: (page) => page.rows.isEmpty
-              ? RestoflowStateView(
-                  key: const Key('recent-orders-empty'),
-                  icon: Icons.inbox_outlined,
-                  message: l10n.dashboardNoDataForRange,
-                )
-              : Column(
-                  key: const Key('recent-orders-list'),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final row in page.rows)
-                      InkWell(
-                        key: ValueKey('recent-order-${row.orderId}'),
-                        onTap: canOpen
-                            ? () => showOrderDetailSheet(context, ref, row)
-                            : null,
-                        child: RecentOrderTile(
-                          row: RecentOrderRow.fromHistory(row),
-                          showBranch: showBranch,
-                        ),
-                      ),
-                  ],
-                ),
         ),
+        if (payments)
+          ref
+              .watch(overviewPaymentsPreviewProvider)
+              .when(
+                skipLoadingOnReload: false,
+                skipLoadingOnRefresh: false,
+                loading: () => const LinearProgressIndicator(),
+                error: (_, _) => TextButton(
+                  onPressed: () =>
+                      ref.invalidate(overviewPaymentsPreviewProvider),
+                  child: Text(l10n.dashboardRetry),
+                ),
+                data: (page) => page == null
+                    ? Text(l10n.dashboardRangeUnavailable)
+                    : page.rows.isEmpty
+                    ? Text(l10n.dashboardNoDataForRange)
+                    : Column(
+                        children: [
+                          for (final row in page.rows.take(8))
+                            OverviewContributorTile(row: row),
+                        ],
+                      ),
+              )
+        else
+          ref
+              .watch(
+                overviewRecentOrdersForKeyProvider(
+                  ref.watch(currentOverviewRecentOrdersKeyProvider),
+                ),
+              )
+              .when(
+                skipLoadingOnReload: false,
+                skipLoadingOnRefresh: false,
+                loading: () => const Padding(
+                  key: Key('recent-orders-loading'),
+                  padding: EdgeInsets.symmetric(vertical: RestoflowSpacing.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      RestoflowSkeleton(height: 18),
+                      SizedBox(height: RestoflowSpacing.sm),
+                      RestoflowSkeleton(height: 18),
+                      SizedBox(height: RestoflowSpacing.sm),
+                      RestoflowSkeleton(height: 18),
+                    ],
+                  ),
+                ),
+                error: (_, _) => RestoflowStateView(
+                  key: const Key('recent-orders-error'),
+                  icon: Icons.error_outline,
+                  tone: RestoflowTone.danger,
+                  message: l10n.dashboardReportsError,
+                ),
+                data: (page) => page.rows.isEmpty
+                    ? RestoflowStateView(
+                        key: const Key('recent-orders-empty'),
+                        icon: Icons.inbox_outlined,
+                        message: l10n.dashboardNoDataForRange,
+                      )
+                    : Column(
+                        key: const Key('recent-orders-list'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          RecentOrdersTableHeader(showBranch: showBranch),
+                          for (final row in page.rows)
+                            InkWell(
+                              key: ValueKey('recent-order-${row.orderId}'),
+                              onTap: canOpen
+                                  ? () =>
+                                        showOrderDetailSheet(context, ref, row)
+                                  : null,
+                              child: RecentOrderTile(
+                                row: RecentOrderRow.fromHistory(row),
+                                showBranch: showBranch,
+                              ),
+                            ),
+                        ],
+                      ),
+              ),
       ],
     );
   }
@@ -1259,6 +1390,7 @@ class _ReportContent extends StatelessWidget {
     required this.isDemo,
     this.breakdown,
     this.deviceSummary,
+    this.operationsPanel,
     this.salesByDay,
     this.salesSeriesKey,
     this.orderEdits,
@@ -1294,6 +1426,7 @@ class _ReportContent extends StatelessWidget {
   /// The shell-provided device readiness card for the operational row
   /// (Dashboard V2); null hides it (demo mode / no real repositories).
   final Widget? deviceSummary;
+  final Widget? operationsPanel;
 
   /// CLIENT-A: the daily sales-trend card, for the multi-day ranges. Null for
   /// `today`/`yesterday`, which keep the sales-by-hour curve — so this slot and
@@ -1428,6 +1561,7 @@ class _ReportContent extends StatelessWidget {
           banner,
           const SizedBox(height: RestoflowSpacing.xl),
           const _RangeUnavailable(),
+          if (operationsPanel != null) operationsPanel!,
         ],
       );
     }
@@ -1435,6 +1569,7 @@ class _ReportContent extends StatelessWidget {
     List<Widget> groupCards(
       OwnerOverviewBreakdown data, {
       bool includeOrderTypes = false,
+      bool includeBranches = true,
     }) {
       Widget card(String metric, String title, List<OverviewSalesGroup> rows) =>
           OverviewSectionCard(
@@ -1482,7 +1617,7 @@ class _ReportContent extends StatelessWidget {
             ],
           );
       return [
-        if (data.branches.isNotEmpty)
+        if (includeBranches && data.branches.isNotEmpty)
           card('branch', l10n.dashboardSalesByBranch, data.branches),
         card('channel', l10n.overviewChannels, data.channels),
         if (includeOrderTypes || salesSeriesKey == null)
@@ -1536,6 +1671,7 @@ class _ReportContent extends StatelessWidget {
               report: report,
               canInspect: canInspect,
             ),
+          if (operationsPanel != null) operationsPanel!,
           if (editHistory != null) editHistory,
           if (shiftCashCard != null) shiftCashCard,
           if (currencyGuard.mode == ReportMoneyMode.mixed && groups != null)
@@ -1551,6 +1687,7 @@ class _ReportContent extends StatelessWidget {
           banner,
           const SizedBox(height: RestoflowSpacing.xl),
           const _EmptyState(),
+          if (operationsPanel != null) operationsPanel!,
           if (editHistory != null) editHistory,
           if (groups?.sameTime case final sameTime?)
             SameTimeComparisonCard(
@@ -1561,79 +1698,75 @@ class _ReportContent extends StatelessWidget {
       );
     }
 
-    // --- Primary KPIs (RF-127, restyled to the approved reference under
-    // RF-132): the four headline figures as white KPI tiles with tinted icon
-    // tiles, prominent dark values, and one consistent card height. ---
+    final recordedPayments = report.paymentMethods.fold<int>(
+      0,
+      (sum, method) => sum + method.count,
+    );
+    final paymentCaption = recordedPayments > 0
+        ? l10n.overviewLabelValue(
+            l10n.overviewAllPaymentMethods,
+            l10n.dashboardRecordedPaymentsCount(recordedPayments),
+          )
+        : l10n.overviewAllPaymentMethods;
     final primaryKpis = <Widget>[
-      OverviewMetricCard(
-        key: const Key('kpi-gross-sales'),
-        onTap: contributors('gross', l10n.dashboardGrossSales),
-        style: RestoflowMetricCardStyle.kpi,
-        label: l10n.dashboardGrossSales,
-        value: money(report.grossSalesMinor),
-        icon: Icons.point_of_sale_outlined,
-        delta: moneyDelta(report.grossSalesMinor, comparison?.grossSalesMinor),
-      ),
-      OverviewMetricCard(
+      OverviewHeadlineCard(
         key: const Key('kpi-net-sales'),
-        onTap: contributors('net', l10n.dashboardNetSales),
-        style: RestoflowMetricCardStyle.kpi,
-        tone: RestoflowTone.success,
-        // "Today's sales" only reads right for today; other ranges use the
-        // range-neutral "Net sales".
+        featured: true,
         label: window.presetRange?.wire == 'today'
             ? l10n.overviewTodayNet
             : l10n.overviewNet,
         value: money(report.netSalesMinor),
-        icon: Icons.payments_outlined,
+        icon: Icons.show_chart,
+        onTap: contributors('net', l10n.dashboardNetSales),
         delta: moneyDelta(report.netSalesMinor, comparison?.netSalesMinor),
+        related: OverviewRelatedMetric(
+          key: const Key('kpi-gross-sales'),
+          label: l10n.dashboardGrossSales,
+          value: money(report.grossSalesMinor),
+          onTap: contributors('gross', l10n.dashboardGrossSales),
+          delta: moneyDelta(
+            report.grossSalesMinor,
+            comparison?.grossSalesMinor,
+          ),
+        ),
       ),
-      OverviewMetricCard(
-        key: const Key('kpi-orders'),
-        onTap: contributors('orders', l10n.dashboardOrders),
-        style: RestoflowMetricCardStyle.kpi,
-        tone: RestoflowTone.info,
-        label: l10n.dashboardOrders,
-        value: report.orderCount.toString(),
-        icon: Icons.receipt_long_outlined,
-        delta: deltaOf(report.orderCount, comparison?.orderCount),
-      ),
-      OverviewMetricCard(
-        key: const Key('kpi-avg-ticket'),
-        onTap: contributors('average', l10n.dashboardAvgOrderValue),
-        style: RestoflowMetricCardStyle.kpi,
-        tone: RestoflowTone.success,
-        label: l10n.dashboardAvgOrderValue,
-        value: money(report.avgOrderValueMinor),
-        icon: Icons.trending_up,
-        // CLIENT-B: the card had a value but no comparison. Both sides are
-        // integer minor units derived the same way (net ~/ orders), so the
-        // delta is a like-for-like figure rather than a ratio of ratios.
-        delta: report.orderCount == 0
-            ? null
-            : moneyDelta(report.avgOrderValueMinor, priorAvgOrderValueMinor),
-      ),
-    ];
-
-    // --- Secondary operational summary (RF-127): compact, not a wall of equal
-    // cards. Every previously-shown figure is preserved (none removed). ---
-    final secondaryKpis = <Widget>[
-      OverviewMetricCard(
+      OverviewHeadlineCard(
         key: const Key('kpi-collected'),
         label: l10n.dashboardShiftCollected,
         value: money(report.collectedMinor),
-        icon: Icons.savings_outlined,
+        icon: Icons.account_balance_wallet_outlined,
         onTap: contributors('collected', l10n.dashboardShiftCollected),
+        caption: paymentCaption,
       ),
-      OverviewMetricCard(
+      OverviewHeadlineCard(
         key: const Key('kpi-cash-sales'),
-        style: RestoflowMetricCardStyle.kpi,
         label: l10n.dashboardCashSales,
         value: money(report.cashSalesMinor),
+        icon: Icons.payments_outlined,
         onTap: contributors('cash', l10n.dashboardCashSales),
-        icon: Icons.account_balance_wallet_outlined,
+        caption: l10n.overviewCashWithinCollected,
         delta: moneyDelta(report.cashSalesMinor, comparison?.cashSalesMinor),
       ),
+      OverviewHeadlineCard(
+        key: const Key('kpi-orders'),
+        label: l10n.dashboardOrders,
+        value: report.orderCount.toString(),
+        icon: Icons.receipt_long_outlined,
+        onTap: contributors('orders', l10n.dashboardOrders),
+        delta: deltaOf(report.orderCount, comparison?.orderCount),
+        related: OverviewRelatedMetric(
+          key: const Key('kpi-avg-ticket'),
+          label: l10n.dashboardAvgOrderValue,
+          value: money(report.avgOrderValueMinor),
+          onTap: contributors('average', l10n.dashboardAvgOrderValue),
+          delta: report.orderCount == 0
+              ? null
+              : moneyDelta(report.avgOrderValueMinor, priorAvgOrderValueMinor),
+        ),
+      ),
+    ];
+
+    final secondaryKpis = <Widget>[
       OverviewMetricCard(
         key: const Key('kpi-completed'),
         onTap: contributors('completed', l10n.dashboardCompletedOrders),
@@ -1787,30 +1920,34 @@ class _ReportContent extends StatelessWidget {
       ],
     );
 
-    final branches = OverviewSectionCard(
-      key: const Key('sales-by-branch-card'),
-      title: l10n.dashboardSalesByBranch,
-      children: [
-        for (final branch in report.branches)
-          _MaybeTappableRow(
-            onTap: !isDemo || window.wire != 'today'
-                ? null
-                : contributors(
-                    'branch',
-                    branch.branchName,
-                    filter: branch.branchName,
-                  ),
-            child: SectionRow(
-              label: branch.branchName,
-              secondary: '${branch.orderCount} · ${l10n.dashboardOrders}',
-              trailingValue: MoneyFormatter.formatMinor(
-                branch.netSalesMinor,
-                branch.currencyCode,
-              ),
+    final branchGroups =
+        groups?.branches ??
+        [
+          for (final row in report.branches)
+            OverviewSalesGroup(
+              row.branchName,
+              row.branchName,
+              row.currencyCode,
+              row.orderCount,
+              row.netSalesMinor,
             ),
-          ),
-      ],
-    );
+        ];
+    final branches = branchGroups.isEmpty
+        ? null
+        : _OverviewBranchBars(
+            rows: branchGroups,
+            onSelected:
+                !canInspect ||
+                    (groups == null && (!isDemo || window.wire != 'today'))
+                ? null
+                : (row) => showOverviewContributors(
+                    context,
+                    metric: 'branch',
+                    filter: row.id,
+                    currencyCode: row.currency,
+                    title: row.label,
+                  ),
+          );
 
     // F3 — both cards now own their own request, keyed on the committed window.
     // They used to be projections of DashboardReport, which meant they were
@@ -1920,31 +2057,31 @@ class _ReportContent extends StatelessWidget {
     // divisor under which the methods describe one whole — billed sales would
     // shrink every share whenever an order went unpaid, for a reason that has
     // nothing to do with tenders.
-    final Widget? paymentMix = report.paymentMethods.isEmpty
-        ? null
-        : _PaymentMixCard(
-            analytics: PaymentMethodAnalytics.forLines(
-              report.paymentMethods,
-              totalCollectedMinor: report.collectedMinor,
+    final paymentMix = _PaymentMixCard(
+      totalCollectedMinor: report.collectedMinor,
+      onTapTotal: contributors('collected', l10n.dashboardShiftCollected),
+      analytics: PaymentMethodAnalytics.forLines(
+        report.paymentMethods,
+        totalCollectedMinor: report.collectedMinor,
+      ),
+      currencyCode: windowCurrency,
+      onTapMethod: !canInspect
+          ? null
+          : (method) => showOverviewContributors(
+              context,
+              metric: 'tender',
+              title: paymentMethodLabel(l10n, method),
+              filter: method,
             ),
-            currencyCode: windowCurrency,
-            onTapMethod: !canInspect
-                ? null
-                : (method) => showOverviewContributors(
-                    context,
-                    metric: 'tender',
-                    title: paymentMethodLabel(l10n, method),
-                    filter: method,
-                  ),
-            trend: salesSeriesKey == null
-                ? null
-                : _MethodTrendStrip(
-                    queryKey: salesSeriesKey!,
-                    method: _trendMethodFor(report.paymentMethods),
-                    canInspect: canInspect && !isDemo,
-                    currencyCode: windowCurrency,
-                  ),
-          );
+      trend: salesSeriesKey == null || report.paymentMethods.isEmpty
+          ? null
+          : _MethodTrendStrip(
+              queryKey: salesSeriesKey!,
+              method: _trendMethodFor(report.paymentMethods),
+              canInspect: canInspect && !isDemo,
+              currencyCode: windowCurrency,
+            ),
+    );
 
     // LIVE-UX-001 / RF-132: when the report is live-but-limited (real mode with
     // none of the richer analytics sourced yet), an honest "more analytics
@@ -1985,17 +2122,6 @@ class _ReportContent extends StatelessWidget {
       ],
     );
 
-    // RF-127 hierarchy: top sellers + recent orders form the strong secondary
-    // row; daily/payment/branch/shift summaries remain accessible below in a
-    // balanced two-column grid rather than a wall of equal cards. RF-132: in
-    // the live-limited state the honest limited-analytics panel HOLDS the
-    // chart's slot in the analytics row (beside the real payment mix when that
-    // exists), so the legacy tables never climb into the first viewport.
-    // ALWAYS present. Dropping a card when its list was empty made "this window
-    // sold nothing" indistinguishable from "this never loaded", and it made the
-    // pair's position in the page depend on the data. Each card now answers for
-    // itself.
-    final strongPair = <Widget>[topItems, recentOrders];
     // CLIENT-D: the dine-in / takeaway split joins the secondary grid beside
     // "Sales by branch", its closest sibling — a compact breakdown of the same
     // window, not a second analytics page. Present only for the multi-day
@@ -2021,13 +2147,12 @@ class _ReportContent extends StatelessWidget {
       payment,
       if (orderEdits != null) orderEdits!,
       if (groups != null)
-        ...groupCards(groups)
+        ...groupCards(groups, includeBranches: false)
       else if (breakdown?.hasError == true)
         OverviewSectionCard(
           title: l10n.overviewChannels,
           children: [Text(l10n.dashboardReportsError)],
         ),
-      if (report.branches.isNotEmpty && groups == null) branches,
       if (orderTypeCard != null) orderTypeCard,
     ];
 
@@ -2085,69 +2210,57 @@ class _ReportContent extends StatelessWidget {
           )
         : null;
 
-    // RF-132 (Codex review): the reference order is primary KPIs → the
-    // dominant analytics row → the compact secondary operational cards →
-    // top sellers / recent orders → the detailed summaries. The secondary
-    // grid therefore renders AFTER the analytics row (or the honest limited
-    // panel holding its slot), never between the KPIs and the chart.
-    // CLIENT-A: the multi-day ranges fill the analytics slot with the daily
-    // trend. It takes precedence over the limited-analytics placeholder for the
-    // obvious reason — the placeholder exists to say "there is no chart yet",
-    // and now there is one.
+    // The distribution tab uses hourly data for a day and a daily series for longer windows.
     final analyticsStart =
         salesByHour ?? salesByDay ?? (showLimitedNote ? limitedNote : null);
 
-    // V2.2 — THE PAGE IS A SEQUENCE OF ZONES, NOT A STACK OF CARDS.
-    //
-    // Every block used to be separated by the same gap, so eleven cards of
-    // differing importance arrived as one undifferentiated column: the eye had
-    // to read each title to work out where one idea ended and the next began.
-    // Grouping them and giving the BOUNDARIES more air than the gaps inside a
-    // group is the whole change — no card is added, removed, resized or
-    // restyled by it.
-    //
-    // The one ORDER change is the comparison strip, which used to sit between
-    // the KPIs and the chart. That put the supporting figure above the thing it
-    // supports, and pushed the page's dominant visualization down out of the
-    // first viewport. It now reads directly under the trend it belongs to,
-    // which is also what makes them one zone rather than two neighbours.
+    final previous = previousOverviewWindow(window, report);
+    final gauge = _SalesGaugeCard(
+      currentMinor: report.netSalesMinor,
+      priorMinor: comparable ? comparison?.netSalesMinor : null,
+      noPreviousSales:
+          comparison?.netSalesMinor == 0 &&
+          groups?.priorCurrencies.isEmpty == true,
+      currencyCode: windowCurrency,
+      window: window,
+      onCurrent: contributors('net', l10n.overviewNet),
+      onPrevious: !comparable || !canInspect || isDemo || previous == null
+          ? null
+          : () => showOverviewContributors(
+              context,
+              metric: 'net',
+              title: l10n.overviewNet,
+              currencyCode: windowCurrency,
+              windowOverride: previous,
+            ),
+    );
     final zones = <List<Widget>>[
-      // ZONE 1 — what this page is describing.
-      [banner],
-      // ZONE 2 — the headline figures.
+      [_KpiGrid(cards: primaryKpis)],
       [
-        _KpiGrid(
-          cards: [...primaryKpis, ...secondaryKpis.take(2)],
-          wideColumns: 6,
+        _OverviewInsights(
+          gauge: gauge,
+          payments: paymentMix,
+          branches: branches,
+          time: analyticsStart,
+          preferTime: salesByDay != null,
         ),
       ],
-      // ZONE 3 — the trend, then the comparison that reads it.
+      [if (!SupportModeScope.of(context)) recentOrders],
       [
-        if (analyticsStart != null ||
-            paymentMix != null ||
-            shiftCashCard != null)
-          _AnalyticsRow(
-            hourly: analyticsStart,
-            mix: paymentMix,
-            cash: shiftCashCard,
-          ),
+        if (operationsPanel != null) operationsPanel!,
+        _KpiGrid(cards: secondaryKpis, wideColumns: secondaryKpis.length),
+        _PairRow(
+          sections: [topItems, if (shiftCashCard != null) shiftCashCard],
+        ),
+      ],
+      [
         if (comparisonStrip != null) comparisonStrip,
         if (groups?.sameTime case final sameTime?)
           SameTimeComparisonCard(comparison: sameTime, canInspect: canInspect),
+        banner,
       ],
-      // ZONE 4 — live operational state.
-      [
-        _KpiGrid(
-          cards: secondaryKpis.skip(2).toList(),
-          wideColumns: secondaryKpis.length - 2,
-        ),
-      ],
-      // ZONE 5 — what sold, and what just happened.
-      [if (strongPair.isNotEmpty) _PairRow(sections: strongPair)],
-      // ZONE 6 — the supporting detail an owner goes looking for.
-      [if (remaining.isNotEmpty) _TwoColumn(sections: remaining)],
+      if (remaining.isNotEmpty) [_TwoColumn(sections: remaining)],
     ];
-
     return _OverviewSections(
       padding: OverviewVisuals.isPhone(context)
           ? const EdgeInsets.fromLTRB(12, 8, 12, 12)
@@ -2640,59 +2753,60 @@ class _ChartPeakValue extends StatelessWidget {
   );
 }
 
-/// RF-127 — the primary analytics row: the dominant sales-by-hour chart beside
-/// the payment-mix donut at wide widths (the chart gets the larger share), or
-/// stacked (chart first) on narrow widths. Renders whichever pieces exist.
-class _AnalyticsRow extends StatelessWidget {
-  const _AnalyticsRow({this.hourly, this.mix, this.cash});
-
-  final Widget? hourly;
-  final Widget? mix;
-  final Widget? cash;
+/// The exact same scoped branch rows supply both the amounts and their bars.
+class _OverviewBranchBars extends StatelessWidget {
+  const _OverviewBranchBars({required this.rows, required this.onSelected});
+  final List<OverviewSalesGroup> rows;
+  final ValueChanged<OverviewSalesGroup>? onSelected;
 
   @override
   Widget build(BuildContext context) {
-    final h = hourly;
-    final m = mix;
-    final c = cash;
-    final secondary = [if (m != null) m, if (c != null) c];
-    if (h == null) return _PairRow(sections: secondary);
-    if (secondary.isEmpty) return h;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-        if (constraints.maxWidth >= 1120 * scale) {
-          final rtl = Directionality.of(context) == TextDirection.rtl;
-          return _AnalyticsColumns(
-            direction: Directionality.of(context),
-            flexes: [
-              if ((rtl ? c : m) != null) 1,
-              2,
-              if ((rtl ? m : c) != null) 1,
-            ],
-            children: [
-              if ((rtl ? c : m) case final first?) first,
-              h,
-              if ((rtl ? m : c) case final last?) last,
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            h,
-            const SizedBox(height: RestoflowSpacing.lg),
-            _PairRow(sections: secondary),
-          ],
-        );
-      },
+    final l10n = AppLocalizations.of(context);
+    final total = rows.fold<int>(0, (sum, row) => sum + row.netMinor);
+    return Column(
+      key: const Key('sales-by-branch-card'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final row in rows)
+          InkWell(
+            onTap: onSelected == null ? null : () => onSelected!(row),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                children: [
+                  SectionRow(
+                    label: row.label,
+                    secondary: l10n.overviewLabelCount(
+                      l10n.dashboardOrders,
+                      row.count,
+                    ),
+                    trailingValue: MoneyFormatter.formatMinor(
+                      row.netMinor,
+                      row.currency,
+                    ),
+                  ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: ExcludeSemantics(
+                      child: LinearProgressIndicator(
+                        value: total <= 0
+                            ? 0
+                            : (row.netMinor / total).clamp(0.0, 1.0),
+                        minHeight: 7,
+                        backgroundColor: const Color(0xffe8eeea),
+                        color: OverviewVisuals.deep,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
 
-/// Measures real card content before equalizing the desktop row. Unlike a fixed
-/// height or IntrinsicHeight, this supports chart/heading LayoutBuilders and
-/// lets translated text, tender metadata and shift history increase the row.
 class _AnalyticsColumns extends MultiChildRenderObjectWidget {
   const _AnalyticsColumns({
     required this.flexes,
@@ -3586,183 +3700,126 @@ class _PaymentMixCard extends StatelessWidget {
   const _PaymentMixCard({
     required this.analytics,
     required this.currencyCode,
+    required this.totalCollectedMinor,
     this.onTapMethod,
+    this.onTapTotal,
     this.trend,
   });
 
   final List<PaymentMethodAnalytics> analytics;
   final String currencyCode;
-
-  /// Opens the order list for one tender method. Null keeps EVERY row
-  /// display-only, exactly as before.
+  final int totalCollectedMinor;
   final void Function(String method)? onTapMethod;
-
-  /// The compact per-method daily trend, for the multi-day ranges. Null on
-  /// today / yesterday, which keep the current-window mix only.
+  final VoidCallback? onTapTotal;
   final Widget? trend;
-
-  bool _isTappable(String method) => onTapMethod != null && method.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    // V2 — the deferred categorical tender mapping, owned by
-    // `paymentTenderColor` beside the shared label mapper. ONE closure still
-    // feeds both the donut segment and the legend swatch, so the two can never
-    // drift (the F0.5 defect); the mapping itself is now a pure function so
-    // every wire token can be asserted, including the ones no demo fixture
-    // produces — which is exactly where the old semantic-tone leak hid.
-    Color colorFor(String m) => paymentTenderColorOf(context, m);
-    // F0.5: the donut legend had its own cash-only mapper, so a card / bit /
-    // external slice was labelled with its raw wire token right next to a
-    // correctly-labelled cash slice. One shared mapper now serves the legend,
-    // the payment summary and the order sheet alike.
-    String label(String m) => paymentMethodLabel(l10n, m);
+    final methods = [...analytics]
+      ..sort((a, b) => b.amountMinor.compareTo(a.amountMinor));
     String money(int amountMinor) =>
         MoneyFormatter.formatMinor(amountMinor, currencyCode);
-
-    final top = analytics.reduce(
-      (a, b) => a.amountMinor >= b.amountMinor ? a : b,
+    final segments = [
+      for (final m in methods)
+        RestoflowDonutSegment(
+          value: m.amountMinor,
+          color: paymentTenderColorOf(context, m.method),
+          label: paymentMethodLabel(l10n, m.method),
+        ),
+    ];
+    final donut = _InteractivePaymentRing(
+      methods: methods,
+      segments: segments,
+      totalLabel: money(totalCollectedMinor),
+      summaryLabel: l10n.dashboardShiftCollected,
+      onMethod: onTapMethod,
+      onTotal: onTapTotal,
     );
-    // Integer basis points, then a half-up whole percent — the same number the
-    // previous `(amount * 100 / total).round()` produced, without ever creating
-    // a double to round.
-    final topBps = top.shareBps;
-
-    final donut = RestoflowDonutChart(
-      size: 120,
-      ringWidth: 14,
-      segments: [
-        for (final m in analytics)
-          RestoflowDonutSegment(
-            value: m.amountMinor,
-            color: colorFor(m.method),
-            label: label(m.method),
-          ),
-      ],
-      centerLabel: '${topBps == null ? 0 : roundedPercentFromBps(topBps)}%',
-      centerSub: label(top.method),
-    );
-
     final legend = Column(
-      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (i, m) in analytics.indexed)
-          Padding(
-            // V2.2: the gap goes BETWEEN legend rows, not after the last one.
-            // A trailing 8px left the legend floating above the tender trend
-            // and the recorded-tenders note, so the card's internal rhythm
-            // disagreed with every other card on the page.
-            padding: EdgeInsetsDirectional.only(
-              bottom: i == analytics.length - 1 ? 0 : RestoflowSpacing.sm,
-            ),
-            child: _MaybeTappableRow(
-              key: Key('payment-mix-row-${m.method}'),
-              onTap: _isTappable(m.method)
-                  ? () => onTapMethod!(m.method)
-                  : null,
-              child: Container(
-                padding: const EdgeInsetsDirectional.symmetric(
-                  horizontal: 4,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: colorFor(m.method),
-                            shape: BoxShape.circle,
+        if (methods.isEmpty) Text(l10n.dashboardNoDataForRange),
+        for (final (i, m) in methods.indexed) ...[
+          if (i > 0) const Divider(height: 6),
+          _MaybeTappableRow(
+            key: Key('payment-mix-row-${m.method}'),
+            onTap: onTapMethod == null || m.method.isEmpty
+                ? null
+                : () => onTapMethod!(m.method),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: paymentTenderColorOf(context, m.method),
+                        ),
+                      ),
+                      const SizedBox(width: 7),
+                      Expanded(
+                        child: Text(
+                          paymentMethodLabel(l10n, m.method),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                        const SizedBox(width: RestoflowSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            label(m.method),
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: OverviewVisuals.ink,
-                            ),
+                      ),
+                    ],
+                  ),
+                  Text(
+                    money(m.amountMinor),
+                    key: Key('payment-amount-${m.method}'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  Text(
+                    [
+                      l10n.dashboardRecordedPaymentsCount(m.count),
+                      if (m.shareBps != null && totalCollectedMinor > 0)
+                        l10n.dashboardShareOfCollected(
+                          formatShareBps(
+                            ((m.amountMinor * 1000 +
+                                        totalCollectedMinor ~/ 2) ~/
+                                    totalCollectedMinor) *
+                                10,
                           ),
                         ),
-                      ],
+                      if (m.averageMinor case final avg?)
+                        l10n.dashboardAvgRecordedPayment(money(avg)),
+                    ].join(' · '),
+                    key: Key('payment-meta-${m.method}'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      key: Key('payment-amount-${m.method}'),
-                      money(m.amountMinor),
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      textAlign: TextAlign.end,
-                    ),
-                    const SizedBox(height: 2),
-                    // Count, share and average. Each is OMITTED rather than
-                    // faked when its basis is missing: a window that collected
-                    // nothing has no share to take, and a method with no
-                    // payments has nothing to average.
-                    Text(
-                      key: Key('payment-meta-${m.method}'),
-                      [
-                        l10n.dashboardRecordedPaymentsCount(m.count),
-                        if (m.shareBps case final bps?)
-                          l10n.dashboardShareOfCollected(formatShareBps(bps)),
-                        if (m.averageMinor case final avg?)
-                          l10n.dashboardAvgRecordedPayment(money(avg)),
-                      ].join(' · '),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
+        ],
       ],
     );
-
-    final t = trend;
     return OverviewSectionCard(
       key: const Key('payment-mix-card'),
-      icon: Icons.donut_small_rounded,
-      surface: OverviewSurface.payments,
       title: l10n.dashboardPaymentMix,
       children: [
-        const SizedBox(height: 10),
         LayoutBuilder(
           builder: (context, constraints) {
-            // Donut beside the legend when the card is wide enough (the
-            // reference's side-by-side card); stacked and centred when narrow.
             if (constraints.maxWidth >=
-                250 * (MediaQuery.textScalerOf(context).scale(14) / 14)) {
+                250 * MediaQuery.textScalerOf(context).scale(14) / 14) {
               return Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  DecoratedBox(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFFE5F3EE),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: donut,
-                    ),
-                  ),
-                  const SizedBox(width: RestoflowSpacing.lg),
+                  donut,
+                  const SizedBox(width: 12),
                   Expanded(child: legend),
                 ],
               );
@@ -3770,38 +3827,20 @@ class _PaymentMixCard extends StatelessWidget {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: DecoratedBox(
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Color(0xFFE5F3EE),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(6),
-                      child: donut,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
+                Center(child: donut),
+                const SizedBox(height: 8),
                 legend,
               ],
             );
           },
         ),
-        if (t != null) ...[const SizedBox(height: 10), t],
-        const SizedBox(height: RestoflowSpacing.xs),
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFE6F3ED),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            key: const Key('payment-recorded-tenders-note'),
-            l10n.dashboardRecordedTendersNote,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+        if (trend case final t?) ...[const SizedBox(height: 10), t],
+        const Divider(height: 16),
+        Text(
+          l10n.dashboardRecordedTendersNote,
+          key: const Key('payment-recorded-tenders-note'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
           ),
         ),
       ],
@@ -4020,8 +4059,8 @@ class _MethodTrendStrip extends ConsumerWidget {
 }
 
 /// Lays the KPI metric cards out in a responsive grid. [wideColumns] columns at
-/// the wide breakpoint (six headline metrics), three on landscape tablets,
-/// two on portrait tablets, and one or two on phones when values fit.
+/// the wide breakpoint and a pair of headline cards on smaller screens when
+/// their values fit. Large amounts or increased text size use more space.
 class _KpiGrid extends StatelessWidget {
   const _KpiGrid({required this.cards, this.wideColumns = 4});
 
@@ -4035,36 +4074,36 @@ class _KpiGrid extends StatelessWidget {
         final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
         final width = constraints.maxWidth;
         final gap = OverviewVisuals.isPhone(context) ? 8.0 : 12.0;
-        final available = width >= 1120 * scale
-            ? 6
-            : width >= 800 * scale
-            ? 3
-            : width >= 340 * scale
+        final headline = cards.first is OverviewHeadlineCard;
+        final available = width >= 780 * scale
+            ? wideColumns
+            : width >= 260 * scale
             ? 2
             : 1;
         var columns = available.clamp(1, wideColumns);
-        // Two compact cards are useful only when their actual values fit.
-        // Measure the same text style used by OverviewMetricCard; never shrink
-        // or ellipsize a financial value to force a column count.
+        // Keep currency + amount together. Honour larger accessibility fonts or
+        // long amounts by widening the cards before ever breaking a value.
         for (final card in cards.whereType<OverviewMetricCard>()) {
           if (columns == 1) break;
+          final valueStyle = headline
+              ? OverviewHeadlineCard.valueStyle(context)
+              : Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontSize: 26,
+                  fontWeight: FontWeight.w800,
+                );
           final painter = TextPainter(
-            text: TextSpan(
-              text: card.value,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontSize: 26,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+            text: TextSpan(text: card.value, style: valueStyle),
             textDirection: Directionality.of(context),
             textScaler: MediaQuery.textScalerOf(context),
           )..layout();
-          final minimumWidth =
-              painter.width + 2 * OverviewVisuals.metricContentPadding(context);
+          final inset = headline
+              ? OverviewHeadlineCard.inset(context)
+              : OverviewVisuals.metricContentPadding(context);
+          final minimumWidth = painter.width + inset * 2 + 2;
           painter.dispose();
           while (columns > 1 &&
               (width - (columns - 1) * gap) / columns < minimumWidth) {
-            columns = columns > 3 ? 3 : columns - 1;
+            columns = headline && columns > 2 ? 2 : columns - 1;
           }
         }
         return Column(

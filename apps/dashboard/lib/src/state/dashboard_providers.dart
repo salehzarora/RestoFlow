@@ -3,6 +3,7 @@ import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 
+import '../overview/overview_contributor_data.dart';
 import '../analytics/analytics_range.dart';
 import '../analytics/dashboard_analytics_scope.dart';
 import '../analytics/owner_report_query_key.dart';
@@ -730,6 +731,36 @@ final ownerOrderEditsForKeyProvider =
           );
     }, dependencies: [ownerOrderEditsRepositoryProvider]);
 
+/// Read only while the owner inspects the payments tab. Scope and window change
+/// together; the detail sheet pages through the same payment-date query.
+final overviewPaymentsPreviewProvider =
+    FutureProvider.autoDispose<ContributorPage?>(
+      (ref) {
+        final isDemo = ref.watch(runtimeConfigProvider).isDemoMode;
+        return loadOverviewPage(
+          isDemo: isDemo,
+          demoRepository: isDemo
+              ? ref.watch(ownerReportsRepositoryProvider)
+              : null,
+          transport: isDemo ? null : ref.watch(dashboardAuthTransportProvider),
+          scope: ref.watch(dashboardAnalyticsScopeProvider),
+          membershipOrganizationId: ref
+              .watch(dashboardMembershipIdentityProvider)
+              ?.organizationId,
+          window: ref.watch(analyticsWindowProvider),
+          metric: 'collected',
+        );
+      },
+      dependencies: [
+        runtimeConfigProvider,
+        ownerReportsRepositoryProvider,
+        dashboardAuthTransportProvider,
+        dashboardAnalyticsScopeProvider,
+        dashboardMembershipIdentityProvider,
+        analyticsWindowProvider,
+      ],
+    );
+
 /// F3 — the identity of the Overview's Recent Orders request.
 ///
 /// Built from the SAME committed window and analytics scope as everything else
@@ -890,6 +921,7 @@ class DashboardRefreshController extends StateNotifier<bool> {
         _ref.read(currentOwnerOrderEditsKeyProvider),
       ),
     );
+    _ref.invalidate(overviewPaymentsPreviewProvider);
     _ref.invalidate(
       overviewRecentOrdersForKeyProvider(
         _ref.read(currentOverviewRecentOrdersKeyProvider),
@@ -924,6 +956,7 @@ final dashboardRefreshControllerProvider =
         ownerOrderEditsForKeyProvider,
         currentOverviewRecentOrdersKeyProvider,
         overviewRecentOrdersForKeyProvider,
+        overviewPaymentsPreviewProvider,
         currentSetupScopeKeyProvider,
         setupDevicesProvider,
         setupPrintersProvider,

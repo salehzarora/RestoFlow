@@ -438,8 +438,8 @@ void main() {
       // fields legitimately render zeros elsewhere on the page.)
       expect(find.byKey(const Key('order-type-row-dine_in')), findsNothing);
       expect(find.byKey(const Key('order-type-row-takeaway')), findsNothing);
-      expect(find.text('Dine-in'), findsNothing);
-      expect(find.text('Takeaway'), findsNothing);
+      // Other surfaces, including the recent-order ledger, may still show a
+      // real order's type when this independent analytics read is unavailable.
 
       // The payment analytics and the KPIs come from a different call and stay.
       expect(find.byKey(const Key('payment-mix-card')), findsOneWidget);

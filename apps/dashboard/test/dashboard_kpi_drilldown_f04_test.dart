@@ -117,6 +117,46 @@ void main() {
     }
   });
 
+  testWidgets('headline amounts and their subvalues open the named ledger', (
+    tester,
+  ) async {
+    await pumpOverview(tester, onNavigate: (_) {});
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(DashboardHomeScreen)),
+    );
+    final sheet = find.byKey(const Key('overview-contributors'));
+    final cases = {
+      'kpi-net-sales': l10n.dashboardNetSales,
+      'kpi-gross-sales': l10n.dashboardGrossSales,
+      'kpi-collected': l10n.dashboardShiftCollected,
+      'kpi-cash-sales': l10n.dashboardCashSales,
+      'kpi-orders': l10n.dashboardOrders,
+      'kpi-avg-ticket': l10n.dashboardAvgOrderValue,
+    };
+    for (final entry in cases.entries) {
+      final card = find.byKey(Key(entry.key));
+      // The gross/average subvalue is independently actionable inside its
+      // parent. Tapping the displayed value removes any geometric ambiguity.
+      final value = tester.widget<RestoflowMetricCard>(card).value;
+      await tester.tap(
+        find.descendant(of: card, matching: find.text(value)).first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: sheet, matching: find.text(entry.value)),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.byType(ListTile)),
+        findsWidgets,
+      );
+      await tester.tap(
+        find.descendant(of: sheet, matching: find.byIcon(Icons.close)),
+      );
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('tapping a KPI does not disturb the OTHER surface providers', (
     tester,
   ) async {

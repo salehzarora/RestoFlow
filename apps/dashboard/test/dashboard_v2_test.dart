@@ -104,6 +104,10 @@ void main() {
     await tester.pumpWidget(_wrap());
     await tester.pumpAndSettle();
 
+    final time = find.byKey(const Key('overview-by-time'));
+    await tester.ensureVisible(time);
+    await tester.tap(time);
+    await tester.pumpAndSettle();
     final chart = find.byKey(const Key('sales-by-hour-chart'));
     expect(chart, findsOneWidget);
     expect(find.textContaining(':00\n'), findsNothing);
@@ -142,7 +146,7 @@ void main() {
         .getTopLeft(find.byKey(const Key('kpi-devices-summary')))
         .dy;
     final chartY = tester
-        .getTopLeft(find.byKey(const Key('sales-by-hour-card')))
+        .getTopLeft(find.byKey(const Key('overview-sales-distribution')))
         .dy;
     final unpaidY = tester.getTopLeft(find.byKey(const Key('kpi-unpaid'))).dy;
     final topItemsY = tester

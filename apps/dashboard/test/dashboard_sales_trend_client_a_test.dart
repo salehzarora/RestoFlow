@@ -96,9 +96,20 @@ void _size(WidgetTester tester, [Size size = const Size(1320, 3000)]) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-Future<void> _selectRange(WidgetTester tester, String wire) async {
-  await tester.tap(find.byKey(Key('range-chip-$wire')));
+Future<void> _selectTime(WidgetTester tester) async {
+  final tab = find.byKey(const Key('overview-by-time'));
+  if (tab.evaluate().isEmpty) return; // Time is the only view for some windows.
+  await tester.ensureVisible(tab);
+  await tester.tap(tab);
   await tester.pumpAndSettle();
+}
+
+Future<void> _selectRange(WidgetTester tester, String wire) async {
+  final range = find.byKey(Key('range-chip-$wire'));
+  await tester.ensureVisible(range);
+  await tester.tap(range);
+  await tester.pumpAndSettle();
+  await _selectTime(tester);
 }
 
 void main() {
@@ -139,7 +150,8 @@ void main() {
     await tester.pumpWidget(_wrap(repo));
     await tester.pumpAndSettle();
 
-    // today is the default range — nothing to select.
+    // Today is the default range. Select the time distribution.
+    await _selectTime(tester);
     expect(find.byKey(const Key('sales-by-hour-card')), findsOneWidget);
     expect(find.byKey(const Key('sales-by-day-card')), findsNothing);
     expect(repo.calls, isEmpty);

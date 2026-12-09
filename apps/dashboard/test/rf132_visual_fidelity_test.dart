@@ -191,6 +191,8 @@ void main() {
     expect(find.byKey(const Key('sales-by-hour-card')), findsNothing);
     await tester.tap(find.byKey(const Key('range-chip-today')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('overview-by-time')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('sales-by-hour-card')), findsOneWidget);
   });
 
@@ -236,10 +238,10 @@ void main() {
     await tester.pumpAndSettle();
 
     const primary = [
-      'kpi-gross-sales',
       'kpi-net-sales',
+      'kpi-collected',
+      'kpi-cash-sales',
       'kpi-orders',
-      'kpi-avg-ticket',
     ];
     final heights = <double>[];
     for (final key in primary) {
@@ -266,28 +268,31 @@ void main() {
     }
   });
 
-  testWidgets('data-rich wide order: primary KPIs above analytics, analytics '
-      'above secondary cards, secondary cards above the detail sections', (
-    tester,
-  ) async {
+  testWidgets('wide overview prioritizes KPIs, insights and their ledger '
+      'before operational details', (tester) async {
     _size(tester, const Size(1320, 3200));
     await tester.pumpWidget(_wrap());
     await tester.pumpAndSettle();
 
     double topOf(String key) => tester.getTopLeft(find.byKey(Key(key))).dy;
-
-    // Primary KPIs sit above the dominant analytics row.
-    expect(topOf('kpi-gross-sales'), lessThan(topOf('sales-by-hour-card')));
-    // The analytics row sits above the secondary operational cards.
-    expect(topOf('sales-by-hour-card'), lessThan(topOf('kpi-unpaid')));
-    expect(topOf('payment-mix-card'), lessThan(topOf('kpi-unpaid')));
-    // The secondary cards sit above the lower detail sections.
+    for (final kpi in [
+      'kpi-net-sales',
+      'kpi-collected',
+      'kpi-cash-sales',
+      'kpi-orders',
+    ]) {
+      expect(topOf(kpi), lessThan(topOf('overview-sales-gauge')));
+    }
+    for (final insight in [
+      'overview-sales-gauge',
+      'payment-mix-card',
+      'overview-sales-distribution',
+    ]) {
+      expect(topOf(insight), lessThan(topOf('recent-orders-card')));
+    }
+    expect(topOf('recent-orders-card'), lessThan(topOf('kpi-unpaid')));
     expect(topOf('kpi-unpaid'), lessThan(topOf('top-items-card')));
-    expect(topOf('kpi-unpaid'), lessThan(topOf('recent-orders-card')));
     expect(topOf('kpi-unpaid'), lessThan(topOf('payment-summary-card')));
-    expect(topOf('kpi-cash-sales'), lessThan(topOf('sales-by-hour-card')));
-    expect(topOf('kpi-collected'), lessThan(topOf('sales-by-hour-card')));
-    expect(topOf('kpi-completed'), greaterThan(topOf('sales-by-hour-card')));
     // Values/captions preserved through the move.
     expect(
       tester

@@ -72,18 +72,20 @@ void main() {
       );
       addTearDown(container.dispose);
       var opened = false;
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: MaterialApp(
-            localizationsDelegates: restoflowLocalizationsDelegates,
-            supportedLocales: kSupportedLocales,
-            home: Scaffold(
-              body: OperationalOpenOrdersCard(onOpen: () => opened = true),
+      Widget overview({bool compact = false}) => UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          localizationsDelegates: restoflowLocalizationsDelegates,
+          supportedLocales: kSupportedLocales,
+          home: Scaffold(
+            body: OperationalOpenOrdersCard(
+              compact: compact,
+              onOpen: () => opened = true,
             ),
           ),
         ),
       );
+      await tester.pumpWidget(overview());
       await tester.pumpAndSettle();
       expect(reads.queries.single.queue, ActiveOrderQueue.allActive);
       expect(reads.queries.single.sort, ActiveOrdersSort.oldest);
@@ -120,7 +122,17 @@ void main() {
       );
       container.read(ordersInitialTabProvider.notifier).state =
           OrdersTab.history;
-      await tester.tap(find.text('Open orders now'));
+      await tester.pumpWidget(overview(compact: true));
+      await tester.pumpAndSettle();
+      final button = find.byKey(const Key('overview-open-now'));
+      final labels = AppLocalizations.of(tester.element(button));
+      expect(
+        find.text(labels.overviewLabelCount(labels.overviewOpenNow, 0)),
+        findsOneWidget,
+      );
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+      expect(find.byTooltip(RegExp('out of date')), findsOneWidget);
+      await tester.tap(button);
       await tester.pump();
       expect(opened, isTrue);
       expect(container.read(ordersInitialTabProvider), OrdersTab.active);

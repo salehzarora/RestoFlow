@@ -18975,6 +18975,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{period} · {branch}\n{basis}'**
   String overviewPeriodBranchBasis(String period, String branch, String basis);
+
+  /// No description provided for @overviewAllPaymentMethods.
+  ///
+  /// In en, this message translates to:
+  /// **'All payment methods'**
+  String get overviewAllPaymentMethods;
+
+  /// No description provided for @overviewCashWithinCollected.
+  ///
+  /// In en, this message translates to:
+  /// **'Included in total collected'**
+  String get overviewCashWithinCollected;
+
+  /// No description provided for @overviewNetComparisonTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Net sales comparison'**
+  String get overviewNetComparisonTitle;
+
+  /// No description provided for @overviewPreviousNetShare.
+  ///
+  /// In en, this message translates to:
+  /// **'of previous net sales'**
+  String get overviewPreviousNetShare;
+
+  /// No description provided for @overviewNoPreviousNet.
+  ///
+  /// In en, this message translates to:
+  /// **'No sales in the previous period'**
+  String get overviewNoPreviousNet;
+
+  /// No description provided for @overviewComparisonUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Comparison unavailable'**
+  String get overviewComparisonUnavailable;
+
+  /// No description provided for @overviewDistributionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales distribution'**
+  String get overviewDistributionTitle;
+
+  /// No description provided for @overviewByBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'By branch'**
+  String get overviewByBranch;
+
+  /// No description provided for @overviewByTime.
+  ///
+  /// In en, this message translates to:
+  /// **'By time'**
+  String get overviewByTime;
+
+  /// No description provided for @overviewRecordsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Orders and payments'**
+  String get overviewRecordsTitle;
+
+  /// No description provided for @overviewPayments.
+  ///
+  /// In en, this message translates to:
+  /// **'Payments'**
+  String get overviewPayments;
 }
 
 class _AppLocalizationsDelegate

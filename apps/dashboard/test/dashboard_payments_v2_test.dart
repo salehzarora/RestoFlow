@@ -142,9 +142,13 @@ DashboardReport _report({
   List<PaymentMethodLine> methods = _fourMethods,
   int collectedMinor = 20000,
   ReportRange range = ReportRange.today,
+  String? rangeStart,
+  String? rangeEnd,
 }) => DashboardReport(
   currencyCode: 'ILS',
   businessDateLabel: '2026-08-08',
+  rangeStartLabel: rangeStart,
+  rangeEndLabel: rangeEnd,
   grossSalesMinor: 24000,
   // Billed net deliberately differs from collected: the share denominator must
   // not follow it.
@@ -220,6 +224,102 @@ Future<void> _selectRange(WidgetTester tester, String wire) async {
 }
 
 void main() {
+  test(
+    'prior windows retain per-branch calendars and the full selected span',
+    () {
+      final wide = _report(rangeStart: '2026-08-01', rangeEnd: '2026-08-08');
+      const today = AnalyticsWindow.preset(AnalyticsRange.today);
+      const yesterday = AnalyticsWindow.preset(AnalyticsRange.yesterday);
+      const week = AnalyticsWindow.preset(AnalyticsRange.last7);
+      expect(previousOverviewWindow(today, wide), yesterday);
+      expect(previousOverviewWindow(week, wide), isNull);
+      final exact = _report(rangeStart: '2026-08-02', rangeEnd: '2026-08-08');
+      expect(
+        previousOverviewWindow(week, exact),
+        CustomAnalyticsWindow(
+          DateTime.utc(2026, 7, 26),
+          DateTime.utc(2026, 8, 1),
+        ),
+      );
+      expect(
+        previousOverviewWindow(
+          CustomAnalyticsWindow(
+            DateTime.utc(2026, 3, 1),
+            DateTime.utc(2026, 3, 3),
+          ),
+          wide,
+        ),
+        CustomAnalyticsWindow(
+          DateTime.utc(2026, 2, 26),
+          DateTime.utc(2026, 2, 28),
+        ),
+      );
+    },
+  );
+  testWidgets(
+    'dial compares net, not collection; its face opens order contributors',
+    (tester) async {
+      _size(tester);
+      await tester.pumpWidget(_wrap(_report()));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('overview-gauge-value'))).data,
+        '132.4%',
+      );
+      final dial = find.byKey(const Key('overview-gauge-dial'));
+      await tester.ensureVisible(dial);
+      await tester.tap(dial);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('overview-contributors')), findsOneWidget);
+    },
+  );
+  testWidgets('a zero prior produces no invented percentage', (tester) async {
+    _size(tester);
+    await tester.pumpWidget(
+      _wrap(
+        _report(
+          comparison: const ReportComparison(
+            grossSalesMinor: 0,
+            netSalesMinor: 0,
+            orderCount: 0,
+            cashSalesMinor: 0,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const Key('overview-gauge-value'))).data,
+      '—',
+    );
+    expect(find.text('No sales in the previous period'), findsOneWidget);
+  });
+  testWidgets('ring selects the touched tender and center opens all payments', (
+    tester,
+  ) async {
+    _size(tester);
+    await tester.pumpWidget(_wrap(_report()));
+    await tester.pumpAndSettle();
+    final ring = find.byKey(const Key('overview-payment-ring'));
+    await tester.ensureVisible(ring);
+    final center = tester.getCenter(ring);
+    final labels = AppLocalizations.of(tester.element(ring));
+    for (final (offset, title) in [
+      (const Offset(54, 0), labels.posPaymentMethodCash),
+      (const Offset(-54, 0), labels.posPaymentMethodCard),
+      (Offset.zero, labels.dashboardShiftCollected),
+    ]) {
+      await tester.tapAt(center + offset);
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const Key('overview-contributors'));
+      expect(
+        find.descendant(of: sheet, matching: find.text(title)),
+        findsWidgets,
+      );
+      Navigator.of(tester.element(sheet)).pop();
+      await tester.pumpAndSettle();
+    }
+  });
   group('per-method metrics', () {
     testWidgets('every method shows amount, count, share and average', (
       tester,

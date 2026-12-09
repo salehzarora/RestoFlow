@@ -3184,5 +3184,16 @@
   "overviewShiftClosedAt": "أُغلقت",
   "overviewLabelValue": "{label} · {value}",
   "overviewLabelCount": "{label} · {count}",
-  "overviewPeriodBranchBasis": "{period} · {branch}\n{basis}"
+  "overviewPeriodBranchBasis": "{period} · {branch}\n{basis}",
+  "overviewAllPaymentMethods": "كل وسائل الدفع",
+  "overviewCashWithinCollected": "ضمن إجمالي المحصّل",
+  "overviewNetComparisonTitle": "مقارنة صافي المبيعات",
+  "overviewPreviousNetShare": "من صافي الفترة السابقة",
+  "overviewNoPreviousNet": "لا مبيعات في الفترة السابقة",
+  "overviewComparisonUnavailable": "المقارنة غير متاحة",
+  "overviewDistributionTitle": "توزيع المبيعات",
+  "overviewByBranch": "حسب الفرع",
+  "overviewByTime": "حسب الوقت",
+  "overviewRecordsTitle": "الطلبات والدفعات",
+  "overviewPayments": "الدفعات"
 }
