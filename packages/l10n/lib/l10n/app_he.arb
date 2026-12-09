@@ -3181,5 +3181,8 @@
   "overviewClosedShifts": "משמרות סגורות",
   "overviewOpenShifts": "משמרות פתוחות כעת",
   "overviewShiftOpenedAt": "נפתחה",
-  "overviewShiftClosedAt": "נסגרה"
+  "overviewShiftClosedAt": "נסגרה",
+  "overviewLabelValue": "{label} · {value}",
+  "overviewLabelCount": "{label} · {count}",
+  "overviewPeriodBranchBasis": "{period} · {branch}\n{basis}"
 }

@@ -189,13 +189,17 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
     if (widget.metric.startsWith('prior_')) {
       if (window.isCustom) {
         final duration = Duration(days: window.inclusiveDayCount);
-        period =
-            '${material.formatCompactDate(window.startDay!.subtract(duration))} – ${material.formatCompactDate(window.endDay!.subtract(duration))}';
+        period = l10n.dashboardRangeCustomSelected(
+          material.formatCompactDate(window.startDay!.subtract(duration)),
+          material.formatCompactDate(window.endDay!.subtract(duration)),
+        );
       } else if (displayedRange == AnalyticsRange.today) {
         period = l10n.dashboardRangeYesterday;
       } else {
-        period =
-            '${l10n.overviewPreviousPeriod} · ${l10n.dashboardRangeCustomDays(window.inclusiveDayCount)}';
+        period = l10n.overviewLabelValue(
+          l10n.overviewPreviousPeriod,
+          l10n.dashboardRangeCustomDays(window.inclusiveDayCount),
+        );
       }
     }
     final basis = widget.metric == 'average'
@@ -250,7 +254,9 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
             if (sameScope)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text('$period · $branch\n$basis'),
+                child: Text(
+                  l10n.overviewPeriodBranchBasis(period, branch, basis),
+                ),
               ),
             if (reconciled != null)
               Padding(
@@ -385,7 +391,10 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
       'order_type',
       'voids',
     }.contains(widget.metric)) {
-      return '${l10n.dashboardOrders} · ${rows.length} · $money';
+      return l10n.overviewLabelValue(
+        l10n.overviewLabelCount(l10n.dashboardOrders, rows.length),
+        money,
+      );
     }
     return money;
   }

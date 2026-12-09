@@ -6577,5 +6577,45 @@
   "overviewClosedShifts": "Closed shifts",
   "overviewOpenShifts": "Currently open shifts",
   "overviewShiftOpenedAt": "Opened",
-  "overviewShiftClosedAt": "Closed"
+  "overviewShiftClosedAt": "Closed",
+  "overviewLabelValue": "{label} · {value}",
+  "@overviewLabelValue": {
+    "description": "An Overview label and its preformatted value or contextual qualifier.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "overviewLabelCount": "{label} · {count}",
+  "@overviewLabelCount": {
+    "description": "An Overview label and the corresponding count in the active locale.",
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int",
+        "format": "decimalPattern"
+      }
+    }
+  },
+  "overviewPeriodBranchBasis": "{period} · {branch}\n{basis}",
+  "@overviewPeriodBranchBasis": {
+    "description": "Period and branch with an explanation of which records the figure includes, on the following line.",
+    "placeholders": {
+      "period": {
+        "type": "String"
+      },
+      "branch": {
+        "type": "String"
+      },
+      "basis": {
+        "type": "String"
+      }
+    }
+  }
 }

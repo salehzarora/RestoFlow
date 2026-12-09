@@ -3181,5 +3181,8 @@
   "overviewClosedShifts": "الورديات المغلقة",
   "overviewOpenShifts": "الورديات المفتوحة الآن",
   "overviewShiftOpenedAt": "فُتحت",
-  "overviewShiftClosedAt": "أُغلقت"
+  "overviewShiftClosedAt": "أُغلقت",
+  "overviewLabelValue": "{label} · {value}",
+  "overviewLabelCount": "{label} · {count}",
+  "overviewPeriodBranchBasis": "{period} · {branch}\n{basis}"
 }

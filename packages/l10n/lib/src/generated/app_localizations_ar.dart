@@ -10625,4 +10625,23 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get overviewShiftClosedAt => 'أُغلقت';
+
+  @override
+  String overviewLabelValue(String label, String value) {
+    return '$label · $value';
+  }
+
+  @override
+  String overviewLabelCount(String label, int count) {
+    final intl.NumberFormat countNumberFormat =
+        intl.NumberFormat.decimalPattern(localeName);
+    final String countString = countNumberFormat.format(count);
+
+    return '$label · $countString';
+  }
+
+  @override
+  String overviewPeriodBranchBasis(String period, String branch, String basis) {
+    return '$period · $branch\n$basis';
+  }
 }

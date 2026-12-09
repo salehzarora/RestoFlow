@@ -18957,6 +18957,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Closed'**
   String get overviewShiftClosedAt;
+
+  /// An Overview label and its preformatted value or contextual qualifier.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} · {value}'**
+  String overviewLabelValue(String label, String value);
+
+  /// An Overview label and the corresponding count in the active locale.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} · {count}'**
+  String overviewLabelCount(String label, int count);
+
+  /// Period and branch with an explanation of which records the figure includes, on the following line.
+  ///
+  /// In en, this message translates to:
+  /// **'{period} · {branch}\n{basis}'**
+  String overviewPeriodBranchBasis(String period, String branch, String basis);
 }
 
 class _AppLocalizationsDelegate

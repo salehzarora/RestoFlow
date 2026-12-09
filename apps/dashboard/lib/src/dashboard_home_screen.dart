@@ -333,7 +333,10 @@ class _OverviewChrome extends ConsumerWidget {
                         ).formatShortDate(selected.endDay),
                       )
                     : allBranches
-                    ? '${_rangeLabel(l10n, range)} · ${l10n.overviewBranchLocalTime}'
+                    ? l10n.overviewLabelValue(
+                        _rangeLabel(l10n, range),
+                        l10n.overviewBranchLocalTime,
+                      )
                     : _subtitleFor(l10n, range, report),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
@@ -342,7 +345,10 @@ class _OverviewChrome extends ConsumerWidget {
               if (readAt != null)
                 Text(
                   l10n.ordersActiveLastUpdated(
-                    '${material.formatShortDate(readAt)} · ${material.formatTimeOfDay(TimeOfDay.fromDateTime(readAt))}',
+                    l10n.overviewLabelValue(
+                      material.formatShortDate(readAt),
+                      material.formatTimeOfDay(TimeOfDay.fromDateTime(readAt)),
+                    ),
                   ),
                   style: theme.textTheme.bodySmall,
                 ),
@@ -1461,7 +1467,10 @@ class _ReportContent extends StatelessWidget {
                             ),
                       child: SectionRow(
                         label: name,
-                        secondary: '${l10n.dashboardOrders} · ${row.count}',
+                        secondary: l10n.overviewLabelCount(
+                          l10n.dashboardOrders,
+                          row.count,
+                        ),
                         trailingValue: MoneyFormatter.formatMinor(
                           row.netMinor,
                           row.currency,
@@ -1855,12 +1864,16 @@ class _ReportContent extends StatelessWidget {
             _ChartOrdersMenu<HourlyNetSales>(
               label: l10n.dashboardOrders,
               entries: hourly,
-              entryLabel: (h) => '${h.hourLabel} · ${money(h.netSalesMinor)}',
+              entryLabel: (h) =>
+                  l10n.overviewLabelValue(h.hourLabel, money(h.netSalesMinor)),
               onSelected: (h) => showOverviewContributors(
                 context,
                 metric: 'hour',
                 filter: int.parse(h.hourLabel.split(':').first).toString(),
-                title: '${l10n.dashboardNetSales} · ${h.hourLabel}',
+                title: l10n.overviewLabelValue(
+                  l10n.dashboardNetSales,
+                  h.hourLabel,
+                ),
                 currencyCode: windowCurrency,
               ),
             ),
@@ -2315,14 +2328,20 @@ class _ComparisonRow extends StatelessWidget {
         PopupMenuItem(
           value: false,
           child: Text(
-            '${l10n.overviewSelectedPeriod} · ${data.format(delta.current)}',
+            l10n.overviewLabelValue(
+              l10n.overviewSelectedPeriod,
+              data.format(delta.current),
+            ),
           ),
         ),
         if (delta.prior case final value?)
           PopupMenuItem(
             value: true,
             child: Text(
-              '${l10n.overviewPreviousPeriod} · ${data.format(value)}',
+              l10n.overviewLabelValue(
+                l10n.overviewPreviousPeriod,
+                data.format(value),
+              ),
             ),
           ),
       ],
@@ -2462,7 +2481,8 @@ class _SalesByDayCard extends ConsumerWidget {
           _ChartOrdersMenu<OwnerSalesSeriesBucket>(
             label: l10n.dashboardOrders,
             entries: series.buckets,
-            entryLabel: (b) => '${b.day.label} · ${money(b.netMinor)}',
+            entryLabel: (b) =>
+                l10n.overviewLabelValue(b.day.label, money(b.netMinor)),
             onSelected: (b) {
               final day = DateTime.utc(
                 b.day.year,
@@ -3199,8 +3219,14 @@ class _ShiftDetailChips extends StatelessWidget {
     final scheme = theme.colorScheme;
     String money(int m) => MoneyFormatter.formatMinor(m, currencyCode);
     final pieces = <String>[
-      '${l10n.dashboardShiftExpectedCash} · ${money(shift.expectedCashMinor)}',
-      '${l10n.dashboardCountedCash} · ${money(shift.countedCashMinor)}',
+      l10n.overviewLabelValue(
+        l10n.dashboardShiftExpectedCash,
+        money(shift.expectedCashMinor),
+      ),
+      l10n.overviewLabelValue(
+        l10n.dashboardCountedCash,
+        money(shift.countedCashMinor),
+      ),
       if (shift.orderCount != null)
         '${l10n.dashboardOrders}: ${shift.orderCount}',
       if (shift.collectedMinor != null)
@@ -3940,8 +3966,10 @@ class _MethodTrendStrip extends ConsumerWidget {
           _ChartOrdersMenu<OwnerSalesSeriesBucket>(
             label: l10n.ordersDetailPayment,
             entries: series.buckets,
-            entryLabel: (b) =>
-                '${b.day.label} · ${MoneyFormatter.formatMinor(_amountFor(b), currencyCode)}',
+            entryLabel: (b) => l10n.overviewLabelValue(
+              b.day.label,
+              MoneyFormatter.formatMinor(_amountFor(b), currencyCode),
+            ),
             onSelected: (b) {
               final day = DateTime.utc(
                 b.day.year,

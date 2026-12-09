@@ -47,10 +47,18 @@ class SameTimeComparisonCard extends StatelessWidget {
             subtitle: Wrap(
               spacing: 16,
               children: [
-                Text('${labels.dashboardOrders} · ${period.count}'),
+                Text(
+                  labels.overviewLabelCount(
+                    labels.dashboardOrders,
+                    period.count,
+                  ),
+                ),
                 if (currency != null && period.net != null)
                   Text(
-                    '${labels.dashboardNetSales} · ${MoneyFormatter.formatMinor(period.net!, currency)}',
+                    labels.overviewLabelValue(
+                      labels.dashboardNetSales,
+                      MoneyFormatter.formatMinor(period.net!, currency),
+                    ),
                   ),
               ],
             ),
@@ -60,7 +68,10 @@ class SameTimeComparisonCard extends StatelessWidget {
                 : () => showOverviewContributors(
                     context,
                     metric: period.metric,
-                    title: '${labels.dashboardSameTimeTitle} · ${period.title}',
+                    title: labels.overviewLabelValue(
+                      labels.dashboardSameTimeTitle,
+                      period.title,
+                    ),
                     filter: comparison.asOf,
                   ),
           ),

@@ -16,7 +16,9 @@ class PendingWebRequestsCard extends StatelessWidget {
     return Card(
       child: ExpansionTile(
         leading: const Icon(Icons.shopping_bag_outlined),
-        title: Text('${l10n.overviewWebWaiting} · ${requests.length}'),
+        title: Text(
+          l10n.overviewLabelCount(l10n.overviewWebWaiting, requests.length),
+        ),
         subtitle: Text(l10n.overviewWebPendingBasis),
         children: [
           for (final request in requests)
