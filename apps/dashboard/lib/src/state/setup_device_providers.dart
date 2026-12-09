@@ -43,10 +43,7 @@ import 'dashboard_providers.dart';
 /// served the previous tenant's devices under the new tenant's scope. These
 /// four values are what actually decide the answer.
 ///
-/// The membership scope, not the analytics branch selector: the Setup Center
-/// asks "is THIS branch ready for service", and the repositories behind it are
-/// built from the membership. Keying on the analytics selection would make the
-/// checklist follow a reporting filter it has nothing to do with.
+/// Derived from the same authorized branch selection as the report.
 class SetupScopeKey {
   const SetupScopeKey({
     required this.organizationId,
@@ -87,12 +84,8 @@ class SetupScopeKey {
 // Repository seams — overridden by the shell with the instances it ALREADY owns
 // ---------------------------------------------------------------------------
 
-/// The real device repository, or null when it is not wired (demo/tests).
-///
-/// A seam rather than a constructor argument so the load can live in a provider
-/// that outlives the widget. The shell overrides it with the same instance the
-/// Devices tab uses; nothing here ever constructs a repository, because a second
-/// instance would mean a second cache and a second set of credentials.
+/// Membership-scoped repositories used by standalone setup surfaces and the
+/// management tabs. The shell supplies scoped readers for other selections.
 final setupDevicesRepositoryProvider = Provider<AdminRepository?>(
   (ref) => null,
 );
@@ -103,14 +96,23 @@ final setupPrintersRepositoryProvider = Provider<PrintersRepository?>(
 
 final setupStaffRepositoryProvider = Provider<StaffRepository?>((ref) => null);
 
-/// PRINTING-GOVERNANCE-UI-HONESTY-036 — the branch's kitchen workflow seam.
-///
-/// The Setup Center needs it to answer a question it previously did not ask:
-/// is a server printer record actually a PREREQUISITE for this branch? It is
-/// only under `printer_only`, where the POS prints kitchen tickets directly.
-/// Same seam instance the Settings section already uses; null in demo/tests.
+/// Read the branch setting that determines whether its kitchen needs a KDS.
 final setupKitchenWorkflowRepositoryProvider =
     Provider<BranchKitchenWorkflowRepository?>((ref) => null);
+
+/// For a selected branch the shell builds read repositories with that branch's
+/// exact IDs. Standalone setup surfaces can continue to inject their own scope.
+typedef SetupBranchReaders = ({
+  AdminRepository? devices,
+  StaffRepository? staff,
+  BranchKitchenWorkflowRepository? workflow,
+});
+final setupBranchReaderFactoryProvider =
+    Provider<SetupBranchReaders Function(SetupScopeKey)?>((ref) => null);
+final setupBranchReadersProvider =
+    Provider.family<SetupBranchReaders?, SetupScopeKey>((ref, key) {
+      return ref.watch(setupBranchReaderFactoryProvider)?.call(key);
+    }, dependencies: [setupBranchReaderFactoryProvider]);
 
 /// The real menu read seam and the scope to read it at. Both null => the menu
 /// card is omitted rather than shown with invented counts.
@@ -123,14 +125,14 @@ final setupMenuScopeProvider = Provider<MenuScope?>((ref) => null);
 
 /// The setup scope the Overview is currently showing.
 final currentSetupScopeKeyProvider = Provider<SetupScopeKey>((ref) {
-  final membership = ref.watch(dashboardMembershipIdentityProvider)?.membership;
+  final scope = ref.watch(analyticsTransportScopeProvider);
   return SetupScopeKey(
-    organizationId: membership?.organizationId,
-    restaurantId: membership?.restaurantId,
-    branchId: membership?.branchId,
+    organizationId: scope?.organizationId,
+    restaurantId: scope?.restaurantId,
+    branchId: scope?.branchId,
     isDemoMode: ref.watch(runtimeConfigProvider).isDemoMode,
   );
-}, dependencies: [dashboardMembershipIdentityProvider]);
+}, dependencies: [analyticsTransportScopeProvider]);
 
 // ---------------------------------------------------------------------------
 // The four sources
@@ -145,13 +147,25 @@ final currentSetupScopeKeyProvider = Provider<SetupScopeKey>((ref) {
 /// which both surfaces already render as an honest "unavailable" rather than a
 /// fake zero.
 final setupDevicesProvider =
-    FutureProvider.family<List<AdminDevice>?, SetupScopeKey>((ref, key) async {
-      final repository = ref.watch(setupDevicesRepositoryProvider);
-      if (repository == null) return null;
-      List<AdminDevice>? devices;
-      (await repository.loadDevices()).fold((value) => devices = value, (_) {});
-      return devices;
-    }, dependencies: [setupDevicesRepositoryProvider]);
+    FutureProvider.family<List<AdminDevice>?, SetupScopeKey>(
+      (ref, key) async {
+        final readers = ref.watch(setupBranchReadersProvider(key));
+        final repository = readers == null
+            ? ref.watch(setupDevicesRepositoryProvider)
+            : readers.devices;
+        if (repository == null) return null;
+        List<AdminDevice>? devices;
+        (await repository.loadDevices()).fold(
+          (value) => devices = value,
+          (_) {},
+        );
+        return devices;
+      },
+      dependencies: [
+        setupDevicesRepositoryProvider,
+        setupBranchReadersProvider,
+      ],
+    );
 
 final setupPrintersProvider =
     FutureProvider.family<PrintersSnapshot?, SetupScopeKey>((ref, key) async {
@@ -162,30 +176,37 @@ final setupPrintersProvider =
       return snapshot;
     }, dependencies: [setupPrintersRepositoryProvider]);
 
-/// PRINTING-GOVERNANCE-UI-HONESTY-036 — the branch's kitchen workflow mode.
-///
-/// Null means "not readable" (no repository wired, or the read failed) — NOT
-/// `kds`. The Setup Center treats an unreadable mode as "printing config is
-/// not a proven prerequisite", so a transport blip can never invent a failing
-/// readiness dimension for a branch that may not even use printer_only.
+/// An unreadable or unknown workflow leaves readiness unverified.
 final setupKitchenWorkflowProvider =
-    FutureProvider.family<KitchenWorkflowMode?, SetupScopeKey>((
-      ref,
-      key,
-    ) async {
-      final repository = ref.watch(setupKitchenWorkflowRepositoryProvider);
-      if (repository == null) return null;
-      return repository.read();
-    }, dependencies: [setupKitchenWorkflowRepositoryProvider]);
+    FutureProvider.family<KitchenWorkflowMode?, SetupScopeKey>(
+      (ref, key) async {
+        final readers = ref.watch(setupBranchReadersProvider(key));
+        final repository = readers == null
+            ? ref.watch(setupKitchenWorkflowRepositoryProvider)
+            : readers.workflow;
+        if (repository == null) return null;
+        return repository.read();
+      },
+      dependencies: [
+        setupKitchenWorkflowRepositoryProvider,
+        setupBranchReadersProvider,
+      ],
+    );
 
 final setupStaffProvider =
-    FutureProvider.family<List<StaffMember>?, SetupScopeKey>((ref, key) async {
-      final repository = ref.watch(setupStaffRepositoryProvider);
-      if (repository == null) return null;
-      List<StaffMember>? staff;
-      (await repository.load()).fold((value) => staff = value, (_) {});
-      return staff;
-    }, dependencies: [setupStaffRepositoryProvider]);
+    FutureProvider.family<List<StaffMember>?, SetupScopeKey>(
+      (ref, key) async {
+        final readers = ref.watch(setupBranchReadersProvider(key));
+        final repository = readers == null
+            ? ref.watch(setupStaffRepositoryProvider)
+            : readers.staff;
+        if (repository == null) return null;
+        List<StaffMember>? staff;
+        (await repository.load()).fold((value) => staff = value, (_) {});
+        return staff;
+      },
+      dependencies: [setupStaffRepositoryProvider, setupBranchReadersProvider],
+    );
 
 /// The live menu, when both menu seams are wired. A throw degrades to null for
 /// the same reason the others do: an unavailable count is honest, a zero is not.
@@ -195,9 +216,22 @@ final setupMenuProvider = FutureProvider.family<MenuSnapshot?, SetupScopeKey>((
 ) async {
   final source = ref.watch(setupMenuSourceProvider);
   final scope = ref.watch(setupMenuScopeProvider);
-  if (source == null || scope == null) return null;
+  if (source == null) return null;
+  final org = key.organizationId;
+  final restaurant = key.restaurantId;
+  final requested = org == null
+      ? scope
+      : restaurant == null
+      ? null
+      : MenuScope(
+          organizationId: org,
+          restaurantId: restaurant,
+          branchId: key.branchId,
+          currencyCode: scope?.currencyCode ?? '',
+        );
+  if (requested == null) return null;
   try {
-    return await source.load(scope);
+    return await source.load(requested);
   } catch (_) {
     return null;
   }

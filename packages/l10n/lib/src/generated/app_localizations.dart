@@ -4675,7 +4675,7 @@ abstract class AppLocalizations {
   /// Owner dashboard label for total completed cash sales.
   ///
   /// In en, this message translates to:
-  /// **'Cash sales'**
+  /// **'Cash collected'**
   String get dashboardCashSales;
 
   /// Owner dashboard KPI card label for the count of unpaid orders.
@@ -18735,6 +18735,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The review could not be saved. The notice remains unchanged.'**
   String get posOnlineInboxPrintHistoryReviewFailed;
+
+  /// No description provided for @overviewOpenNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Open orders now'**
+  String get overviewOpenNow;
+
+  /// No description provided for @overviewOldestOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Oldest open order · {age}'**
+  String overviewOldestOpen(String age);
+
+  /// No description provided for @overviewChooseReadinessBranch.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a branch to check its readiness'**
+  String get overviewChooseReadinessBranch;
+
+  /// No description provided for @overviewWorkflowUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not verify this branch’s kitchen mode'**
+  String get overviewWorkflowUnavailable;
+
+  /// No description provided for @dashboardByPaymentDate.
+  ///
+  /// In en, this message translates to:
+  /// **'By payment date'**
+  String get dashboardByPaymentDate;
+
+  /// No description provided for @dashboardByOrderDate.
+  ///
+  /// In en, this message translates to:
+  /// **'By order date'**
+  String get dashboardByOrderDate;
+
+  /// No description provided for @dashboardAverageBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Net sales divided by order count'**
+  String get dashboardAverageBasis;
+
+  /// No description provided for @overviewPeriodSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Period summary'**
+  String get overviewPeriodSummary;
+
+  /// No description provided for @overviewNoCash.
+  ///
+  /// In en, this message translates to:
+  /// **'No cash payments in this period'**
+  String get overviewNoCash;
+
+  /// No description provided for @overviewByQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'By quantity'**
+  String get overviewByQuantity;
+
+  /// No description provided for @overviewByRevenue.
+  ///
+  /// In en, this message translates to:
+  /// **'By revenue'**
+  String get overviewByRevenue;
+
+  /// No description provided for @overviewChannels.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales by order source'**
+  String get overviewChannels;
+
+  /// No description provided for @overviewPos.
+  ///
+  /// In en, this message translates to:
+  /// **'Cashier'**
+  String get overviewPos;
+
+  /// No description provided for @overviewWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Online menu'**
+  String get overviewWeb;
+
+  /// No description provided for @overviewKiosk.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-service kiosk'**
+  String get overviewKiosk;
+
+  /// No description provided for @overviewUnknownSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Unspecified source'**
+  String get overviewUnknownSource;
+
+  /// No description provided for @overviewTodayNet.
+  ///
+  /// In en, this message translates to:
+  /// **'Today’s net sales before tax'**
+  String get overviewTodayNet;
+
+  /// No description provided for @overviewNet.
+  ///
+  /// In en, this message translates to:
+  /// **'Net sales before tax'**
+  String get overviewNet;
+
+  /// No description provided for @overviewSalesBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Sales follow the order creation date. Collections follow the payment date.'**
+  String get overviewSalesBasis;
+
+  /// No description provided for @overviewOpenInPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Opened in this period and still open'**
+  String get overviewOpenInPeriod;
+
+  /// No description provided for @overviewMenuUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No menu items are available in this branch'**
+  String get overviewMenuUnavailable;
+
+  /// No description provided for @overviewEditsByExecution.
+  ///
+  /// In en, this message translates to:
+  /// **'Edits made during this period'**
+  String get overviewEditsByExecution;
+
+  /// No description provided for @overviewByEditDate.
+  ///
+  /// In en, this message translates to:
+  /// **'By edit date'**
+  String get overviewByEditDate;
+
+  /// No description provided for @overviewWebWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Online requests awaiting acceptance at last refresh'**
+  String get overviewWebWaiting;
+
+  /// No description provided for @overviewWebPendingBasis.
+  ///
+  /// In en, this message translates to:
+  /// **'Accepted requests appear in sales after an order is created.'**
+  String get overviewWebPendingBasis;
+
+  /// No description provided for @overviewNetByHour.
+  ///
+  /// In en, this message translates to:
+  /// **'Net sales by hour'**
+  String get overviewNetByHour;
+
+  /// No description provided for @overviewNetByDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Net sales by day'**
+  String get overviewNetByDay;
+
+  /// No description provided for @dashboardSameTimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Today and yesterday so far'**
+  String get dashboardSameTimeTitle;
+
+  /// No description provided for @dashboardSameTimeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'From local midnight to the same time in each branch'**
+  String get dashboardSameTimeSubtitle;
+
+  /// No description provided for @overviewSelectedPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected period'**
+  String get overviewSelectedPeriod;
+
+  /// No description provided for @overviewPreviousPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous period'**
+  String get overviewPreviousPeriod;
+
+  /// No description provided for @overviewBranchLocalTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Local time in each branch'**
+  String get overviewBranchLocalTime;
+
+  /// No description provided for @overviewShiftCurrencyUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawer currency could not be verified for these shifts.'**
+  String get overviewShiftCurrencyUnavailable;
+
+  /// No description provided for @overviewClosedShifts.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed shifts'**
+  String get overviewClosedShifts;
+
+  /// No description provided for @overviewOpenShifts.
+  ///
+  /// In en, this message translates to:
+  /// **'Currently open shifts'**
+  String get overviewOpenShifts;
+
+  /// No description provided for @overviewShiftOpenedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Opened'**
+  String get overviewShiftOpenedAt;
+
+  /// No description provided for @overviewShiftClosedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get overviewShiftClosedAt;
 }
 
 class _AppLocalizationsDelegate

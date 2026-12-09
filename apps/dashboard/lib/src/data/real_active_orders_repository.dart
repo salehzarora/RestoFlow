@@ -23,7 +23,21 @@ import 'order_history_models.dart';
 
 /// Reads the active board from the ACTIVE-ORDERS-001 RPC.
 class RealActiveOrdersRepository implements ActiveOrdersRepository {
-  const RealActiveOrdersRepository(this.config, {this.scope, this.transport});
+  const RealActiveOrdersRepository(
+    this.config, {
+    this.scope,
+    this.transport,
+    this.pageSize = 100,
+  });
+  final int pageSize;
+
+  /// The Overview needs one oldest row and the server's full scope counters.
+  RealActiveOrdersRepository get summaryOnly => RealActiveOrdersRepository(
+    config,
+    scope: scope,
+    transport: transport,
+    pageSize: 1,
+  );
 
   /// The validated client runtime config (anon key only). Null when real mode
   /// was selected but the Supabase config was missing/invalid (fail-closed
@@ -86,7 +100,7 @@ class RealActiveOrdersRepository implements ActiveOrdersRepository {
         'p_order_type': query.orderType.wire,
         'p_payment': query.payment.wire,
         'p_search': query.searchOrNull,
-        'p_limit': 100,
+        'p_limit': pageSize,
         // The QUEUE and the SORT are the SERVER's job (ACTIVE-ORDERS-002): the
         // page is capped, so re-sorting it here would silently omit every
         // matching row the server did not send.

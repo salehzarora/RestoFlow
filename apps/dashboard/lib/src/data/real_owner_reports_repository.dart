@@ -107,7 +107,7 @@ class RealOwnerReportsRepository implements OwnerReportsRepository {
       });
     } on SyncTransportException catch (e) {
       if (_isMissingRpc(e)) {
-        if (range == ReportRange.today) {
+        if (customWindow == null && range == ReportRange.today) {
           return _loadDailyReport(t, m, selected);
         }
         return DashboardReport.rangeUnavailable(range: range, currencyCode: '');
@@ -137,6 +137,7 @@ class RealOwnerReportsRepository implements OwnerReportsRepository {
     final start = (raw['range_start'] ?? '').toString();
     final end = (raw['range_end'] ?? '').toString();
     return DashboardReport(
+      readAt: DateTime.now().toUtc(),
       currencyCode: currency,
       businessDateLabel: end,
       grossSalesMinor: _int(cur['gross_minor']),
@@ -226,6 +227,7 @@ class RealOwnerReportsRepository implements OwnerReportsRepository {
         : const <String, dynamic>{};
 
     return DashboardReport(
+      readAt: DateTime.now().toUtc(),
       currencyCode: currency,
       businessDateLabel: (raw['business_date'] ?? '').toString(),
       // BILLED sales (orders + order_items) — split from collected payments.

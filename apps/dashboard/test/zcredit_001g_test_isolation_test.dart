@@ -459,6 +459,8 @@ const Set<String> _reportingRpcAllowlist = {
   'owner_report_currency_breakdown',
   'owner_sales_series',
   'owner_top_items',
+  'owner_overview_recent_orders',
+  'owner_overview_breakdown',
   'owner_order_edits',
   'owner_order_history',
   'owner_order_detail',
@@ -518,7 +520,9 @@ class _FakeServer implements SyncRpcTransport {
       'owner_sales_series' => _salesSeries(params['p_range']),
       'owner_top_items' => _topItems(params['p_range']),
       'owner_order_edits' => _orderEdits(params['p_range']),
-      'owner_order_history' => _history(params),
+      'owner_order_history' ||
+      'owner_overview_recent_orders' => _history(params),
+      'owner_overview_breakdown' => _overviewBreakdown(params['p_range']),
       'owner_order_detail' => _detail(params['p_order_id']),
       'owner_audit_events' => <String, Object?>{
         'ok': true,
@@ -593,6 +597,28 @@ Map<String, Object?> _closedShift(
   'collected_minor': collectedMinor,
   'cash_sales_minor': cashSalesMinor,
 };
+
+Map<String, Object?> _overviewBreakdown(Object? range) {
+  final current = _reportRange(range)['current']! as Map;
+  final singleBranch = {
+    'currency_code': 'ILS',
+    'order_count': current['order_count'],
+    'net_minor': current['net_minor'],
+  };
+  return {
+    'ok': true,
+    'current_currencies': ['ILS'],
+    'prior_currencies': ['ILS'],
+    'closed_shift_currency': 'ILS',
+    'branches': [
+      {...singleBranch, 'branch_id': _branch, 'branch_name': 'Main'},
+    ],
+    'channels': [
+      {...singleBranch, 'channel': 'pos'},
+    ],
+    'order_types': <Object?>[],
+  };
+}
 
 Map<String, Object?> _todayReport() {
   final morning = _closedShift(
@@ -1774,6 +1800,8 @@ void main() {
             containsAll(<String>[
               'owner_report_range',
               'owner_report_currency_breakdown',
+              'owner_overview_breakdown',
+              'owner_overview_recent_orders',
               'owner_sales_series',
             ]),
           );

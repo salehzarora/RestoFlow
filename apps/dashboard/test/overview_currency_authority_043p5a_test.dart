@@ -1,3 +1,4 @@
+import 'package:restoflow_dashboard/src/data/owner_overview_breakdown.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +41,26 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 const int kRepro = 47400;
 
 void main() {
+  testWidgets(
+    'a shift closed today keeps the currency evidenced by its lifetime payments',
+    (tester) async {
+      await _pump(
+        tester,
+        guard: const ReportCurrencyGuard.single('ILS'),
+        envelopeCurrency: 'ILS',
+        shiftCurrency: 'JOD',
+      );
+      final shift = find.byKey(const Key('shift-cash-card'));
+      expect(
+        find.descendant(of: shift, matching: find.textContaining('JOD')),
+        findsWidgets,
+      );
+      expect(
+        find.descendant(of: shift, matching: find.textContaining('₪')),
+        findsNothing,
+      );
+    },
+  );
   group('A. the window currency wins over a stale envelope', () {
     testWidgets('A1. with the guard on JOD and the envelope still on ILS, '
         'EVERY money surface renders JOD — no ₪474.00 anywhere', (
@@ -193,7 +214,8 @@ void main() {
       ]) {
         expect(find.byKey(Key(key)), findsNothing, reason: key);
       }
-      expect(find.byKey(const Key('shift-cash-card')), findsNothing);
+      expect(find.byKey(const Key('shift-cash-card')), findsOneWidget);
+      expect(find.byKey(const Key('shift-cash-variance')), findsNothing);
       expect(find.byKey(const Key('payment-mix-card')), findsNothing);
       expect(find.byKey(const Key('reports-currency-split')), findsOneWidget);
       expect(find.byKey(const Key('currency-split-ILS')), findsOneWidget);
@@ -209,7 +231,8 @@ void main() {
       );
 
       expect(find.byKey(const Key('kpi-gross-sales')), findsNothing);
-      expect(find.byKey(const Key('shift-cash-card')), findsNothing);
+      expect(find.byKey(const Key('shift-cash-card')), findsOneWidget);
+      expect(find.byKey(const Key('shift-cash-variance')), findsNothing);
       expect(find.byKey(const Key('payment-mix-card')), findsNothing);
       expect(
         find.byKey(const Key('reports-currency-unavailable')),
@@ -361,6 +384,7 @@ class _TopItemsRepo implements OwnerTopItemsRepository {
 Future<void> _pump(
   WidgetTester tester, {
   required ReportCurrencyGuard guard,
+  String? shiftCurrency,
   required String envelopeCurrency,
   String? topItemsCurrency,
   Locale locale = const Locale('en'),
@@ -382,6 +406,18 @@ Future<void> _pump(
           _TopItemsRepo(topItemsCurrency ?? envelopeCurrency),
         ),
         dashboardCurrencyGuardProvider.overrideWith((ref) async => guard),
+        ownerOverviewBreakdownProvider.overrideWith(
+          (ref, key) async => OwnerOverviewBreakdown.fromPayload({
+            'closed_shift_currency': shiftCurrency ?? guard.displayCurrency,
+            'current_currencies': [
+              if (guard.displayCurrency case final code?) code,
+            ],
+            'prior_currencies': <String>[],
+            'channels': [],
+            'order_types': [],
+            'branches': [],
+          }),
+        ),
       ],
       child: MaterialApp(
         locale: locale,

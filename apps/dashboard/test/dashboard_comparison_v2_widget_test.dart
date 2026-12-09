@@ -93,6 +93,7 @@ Widget _wrap(
   DashboardReport report, {
   Locale locale = const Locale('en'),
   ReportRange? selected,
+  bool inspect = false,
 }) => ProviderScope(
   overrides: [
     ownerReportsRepositoryProvider.overrideWithValue(_FixedRepository(report)),
@@ -103,7 +104,7 @@ Widget _wrap(
     localizationsDelegates: restoflowLocalizationsDelegates,
     supportedLocales: kSupportedLocales,
     theme: restoflowBaseTheme(),
-    home: const DashboardHomeScreen(),
+    home: DashboardHomeScreen(onNavigate: inspect ? (_) {} : null),
   ),
 );
 
@@ -121,6 +122,26 @@ RestoflowMetricDelta? _kpiDelta(WidgetTester tester, String key) =>
     tester.widget<RestoflowMetricCard>(find.byKey(Key(key))).delta;
 
 void main() {
+  testWidgets('the comparison offers separate current and prior contributors', (
+    tester,
+  ) async {
+    _size(tester);
+    await tester.pumpWidget(
+      _wrap(_report(comparison: _serverBComparison), inspect: true),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('comparison-completed-delta')));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected period · 6'), findsOneWidget);
+    await tester.tap(find.text('Previous period · 4'));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const Key('overview-contributors'));
+    expect(sheet, findsOneWidget);
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining('Yesterday')),
+      findsOneWidget,
+    );
+  });
   group('the deployment seam', () {
     testWidgets('a PRE-SERVER-B server shows NO comparison strip at all — the '
         'absent keys are not rendered as zero deltas', (tester) async {

@@ -5,11 +5,17 @@ import '../overview/overview_visuals.dart';
 /// One label/value row in the daily summary. Provide either a [value] string
 /// (e.g. formatted money) or a [trailing] widget (e.g. a status pill).
 class SummaryRow {
-  const SummaryRow({required this.label, this.value, this.trailing});
+  const SummaryRow({
+    required this.label,
+    this.value,
+    this.trailing,
+    this.onTap,
+  });
 
   final String label;
   final String? value;
   final Widget? trailing;
+  final VoidCallback? onTap;
 }
 
 /// The daily summary card: a heading plus a list of label/value rows
@@ -39,7 +45,7 @@ class _SummaryRowTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: OverviewValueRow(
         label: Text(
@@ -59,5 +65,8 @@ class _SummaryRowTile extends StatelessWidget {
             ),
       ),
     );
+    return row.onTap == null
+        ? content
+        : InkWell(onTap: row.onTap, child: content);
   }
 }

@@ -426,7 +426,7 @@ void main() {
                 'kpi-orders',
                 'kpi-avg-ticket',
                 'kpi-cash-sales',
-                'kpi-completed',
+                'kpi-collected',
               ]
               .map((key) => tester.getBottomLeft(find.byKey(Key(key))).dy)
               .reduce((a, b) => a > b ? a : b);

@@ -7,6 +7,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../state/setup_device_providers.dart';
 import '../overview/overview_metric_card.dart';
+import 'setup_read_list.dart';
 
 /// Dashboard V2 — the honest device readiness card for the Overview's lower
 /// operational row: `active/configured` counts read from the SAME real devices
@@ -104,7 +105,7 @@ class DashboardDeviceSummaryCard extends ConsumerWidget {
           value: '$active/$total',
           caption: l10n.dashboardDevicesActiveOfConfigured,
           icon: Icons.devices_outlined,
-          onTap: onOpenDevices,
+          onTap: onOpenDevices ?? () => showSetupDevices(context, live),
         );
       },
     );

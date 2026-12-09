@@ -191,9 +191,14 @@ class ActiveOrdersState {
 /// the query changes — which is exactly what RESETS pagination on a queue / sort /
 /// filter change.
 class ActiveOrdersController extends StateNotifier<ActiveOrdersState> {
-  ActiveOrdersController(this._repo, this._query, this._clock, this._interval)
-    : super(const ActiveOrdersState(loading: true)) {
-    _load(initial: true);
+  ActiveOrdersController(
+    this._repo,
+    this._query,
+    this._clock,
+    this._interval, {
+    bool loadInitially = true,
+  }) : super(const ActiveOrdersState(loading: true)) {
+    if (loadInitially) _load(initial: true);
   }
 
   final ActiveOrdersRepository _repo;
@@ -300,7 +305,7 @@ class ActiveOrdersController extends StateNotifier<ActiveOrdersState> {
     } catch (e) {
       if (!mounted) return;
       final existing = state.snapshot;
-      if (!initial && existing != null && existing.rows.isNotEmpty) {
+      if (!initial && existing != null) {
         // A background/manual refresh failed but the operator still has usable
         // rows: KEEP them and flag the failure beside them. Never blank the board
         // on a transient blip.

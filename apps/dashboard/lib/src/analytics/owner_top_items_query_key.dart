@@ -30,6 +30,7 @@ class OwnerTopItemsQueryKey {
     required this.range,
     required this.isDemoMode,
     this.customWindow,
+    this.byQuantity = false,
     this.limit = kOverviewTopItemsLimit,
   });
 
@@ -55,6 +56,7 @@ class OwnerTopItemsQueryKey {
   final int limit;
 
   final bool isDemoMode;
+  final bool byQuantity;
 
   /// This key's selection as the canonical domain type.
   AnalyticsWindow get window => customWindow ?? AnalyticsWindow.preset(range);
@@ -82,6 +84,7 @@ class OwnerTopItemsQueryKey {
           other.range == range &&
           other.customWindow == customWindow &&
           other.limit == limit &&
+          other.byQuantity == byQuantity &&
           other.isDemoMode == isDemoMode;
 
   @override
@@ -92,6 +95,7 @@ class OwnerTopItemsQueryKey {
     range,
     customWindow,
     limit,
+    byQuantity,
     isDemoMode,
   );
 

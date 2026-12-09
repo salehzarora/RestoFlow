@@ -18,6 +18,7 @@ import 'branding/receipt_logo_url_resolver.dart';
 import 'branding/restaurant_logo_repository.dart';
 import 'branding/restaurant_logo_storage.dart';
 import 'dashboard_home_screen.dart';
+import 'overview/operational_open_orders.dart';
 import 'devices/device_pairing_panel.dart';
 import 'activity/activity_log_screen.dart';
 import 'orders/orders_screen.dart';
@@ -318,6 +319,54 @@ class _DashboardShellState extends State<DashboardShell> {
     );
   }
 
+  final _observedSetupScopes = <SetupScopeKey>{};
+
+  SetupBranchReaders _setupReaders(SetupScopeKey key) {
+    _observedSetupScopes.add(key);
+    final org = key.organizationId;
+    if (org == null ||
+        (org == _adminScope.organizationId &&
+            key.restaurantId == _adminScope.restaurantId &&
+            key.branchId == _adminScope.branchId)) {
+      return (
+        devices: _realDeviceRepo,
+        staff: _staffRepo,
+        workflow: _kitchenWorkflowRepo,
+      );
+    }
+    final transport = widget.reportsTransport;
+    final restaurant = key.restaurantId;
+    final branch = key.branchId;
+    final scope = AdminScope(
+      organizationId: org,
+      restaurantId: restaurant,
+      branchId: branch,
+      organizationName: _adminScope.organizationName,
+      restaurantName: null,
+      branchName: null,
+      currencyCode: _adminScope.currencyCode,
+      actingRole: _adminScope.actingRole,
+    );
+    return (
+      devices: widget.deviceRepositoryFor?.call(scope),
+      staff: transport == null || restaurant == null || branch == null
+          ? null
+          : SupabaseStaffRepository(
+              transport: transport,
+              scope: scope,
+              currentUserId: () => null,
+            ),
+      workflow: transport == null || restaurant == null || branch == null
+          ? null
+          : SupabaseBranchKitchenWorkflowRepository(
+              transport: transport,
+              organizationId: org,
+              restaurantId: restaurant,
+              branchId: branch,
+            ),
+    );
+  }
+
   /// ORDER-EDIT-001G: the per-branch order-editing switches seam, built once on
   /// the same preconditions as the kitchen-workflow seam. Otherwise null and
   /// the Settings section is omitted; it is also withheld from Settings in
@@ -614,7 +663,7 @@ class _DashboardShellState extends State<DashboardShell> {
   /// looking authoritative and be wrong. This is the smallest truthful
   /// correction: not a global wipe, not a reload on every navigation, and not a
   /// reload for destinations that cannot write setup data at all (Overview,
-  /// Orders, Activity, Users, Tables, Settings all leave the counts untouched).
+  /// Orders, Activity, Users and Tables all leave the counts untouched).
   ///
   /// It is coarser than invalidating at each mutation call site, which lives in
   /// the shared admin package. The trade is deliberate: at most one reload per
@@ -640,18 +689,27 @@ class _DashboardShellState extends State<DashboardShell> {
   /// reach the one that already exists rather than to make another.
   void _invalidateSetupSourcesFor(int leavingIndex, WidgetRef ref) {
     widget.debugOnSetupInvalidation?.call(ref);
-    final key = ref.read(currentSetupScopeKeyProvider);
-    switch (DashboardDestination.fromIndex(leavingIndex)) {
-      case DashboardDestination.devices:
-        ref.invalidate(setupDevicesProvider(key));
-      case DashboardDestination.printers:
-        ref.invalidate(setupPrintersProvider(key));
-      case DashboardDestination.staff:
-        ref.invalidate(setupStaffProvider(key));
-      case DashboardDestination.menu:
-        ref.invalidate(setupMenuProvider(key));
-      default:
-        break;
+    // Administration uses its own branch; the Overview can show that branch,
+    // another branch that shares its menu, or their aggregate. Expire the
+    // affected source for every visited selection in this session.
+    for (final key in {
+      ..._observedSetupScopes,
+      ref.read(currentSetupScopeKeyProvider),
+    }) {
+      switch (DashboardDestination.fromIndex(leavingIndex)) {
+        case DashboardDestination.devices:
+          ref.invalidate(setupDevicesProvider(key));
+        case DashboardDestination.printers:
+          ref.invalidate(setupPrintersProvider(key));
+        case DashboardDestination.staff:
+          ref.invalidate(setupStaffProvider(key));
+        case DashboardDestination.menu:
+          ref.invalidate(setupMenuProvider(key));
+        case DashboardDestination.settings:
+          ref.invalidate(setupKitchenWorkflowProvider(key));
+        default:
+          break;
+      }
     }
   }
 
@@ -690,11 +748,11 @@ class _DashboardShellState extends State<DashboardShell> {
         // above the KeyedSubtree, so the loads survive the destination
         // teardown. These are the SAME instances the Devices / Printers /
         // Staff tabs use; nothing is constructed twice.
+        setupBranchReaderFactoryProvider.overrideWithValue(_setupReaders),
         setupDevicesRepositoryProvider.overrideWithValue(_realDeviceRepo),
         setupPrintersRepositoryProvider.overrideWithValue(_printersRepo),
         setupStaffRepositoryProvider.overrideWithValue(_staffRepo),
-        // 036: the SAME seam the Settings section uses, so the Overview can
-        // tell whether a printer record is a real prerequisite for this branch.
+        // The branch's configured kitchen workflow also drives its readiness.
         setupKitchenWorkflowRepositoryProvider.overrideWithValue(
           _kitchenWorkflowRepo,
         ),
@@ -812,7 +870,27 @@ class _DashboardShellState extends State<DashboardShell> {
     // so the side rail runs the full viewport height (reference composition).
     // Context, mode, language and sign-out stay visible on every destination.
     // Overview alone embeds its existing report-scope selector in this bar.
+    final reportScope = _index == 0
+        ? ref.watch(dashboardAnalyticsScopeProvider)
+        : null;
+    final reportBranch = reportScope == null
+        ? null
+        : reportScope.isAllPermitted
+        ? l10n.activityLogBranchAll
+        : reportScope.branchLabel;
+    final member = widget.membership;
+    final reportTenant = reportScope == null || member == null
+        ? null
+        : <String>{
+            member.organizationName,
+            if (reportScope.restaurantId != null &&
+                member.restaurantId == reportScope.restaurantId &&
+                member.restaurantName != null &&
+                member.restaurantName!.isNotEmpty)
+              member.restaurantName!,
+          }.join(' · ');
     final header = _ShellHeaderBar(
+      reportTenant: reportTenant,
       membership: widget.membership,
       onSignOut: widget.onSignOut,
       showOverviewScope: _index == 0,
@@ -832,6 +910,7 @@ class _DashboardShellState extends State<DashboardShell> {
               children: [
                 _SideNav(
                   destinations: _destinations(l10n),
+                  reportBranch: reportBranch,
                   selectedIndex: _index,
                   onSelected: (value) => _select(value, ref),
                   membership: widget.membership,
@@ -922,22 +1001,32 @@ class _DashboardShellState extends State<DashboardShell> {
   Widget _overview(WidgetRef ref, {bool supportMode = false}) {
     final devices = _realDeviceRepo;
     // The direct null-check promotes `devices` to non-null inside the branch.
+    final key = ref.watch(currentSetupScopeKeyProvider);
+    final managesThisScope =
+        key.organizationId == null ||
+        (key.restaurantId == _adminScope.restaurantId &&
+            key.branchId == _adminScope.branchId);
     final Widget? setupPanel;
     // ADMIN-126B: the setup centre is a WRITE affordance (finish your menu,
     // pair a device, add staff) whose readiness it computes from reads a
     // support session is refused. It is omitted rather than shown broken.
-    if (!supportMode &&
-        devices != null &&
-        widget.printersRepository != null &&
-        widget.staffRepository != null) {
+    if (!supportMode && devices != null && widget.staffRepository != null) {
       setupPanel = DashboardSetupCenter(
         // V2.1 — no repositories here any more: the panel reads the four
         // provider entries keyed by the current setup scope, so returning to
         // Overview costs nothing.
-        onOpenMenu: () => _goTo(DashboardDestination.menu, ref),
-        onOpenDevices: () => _goTo(DashboardDestination.devices, ref),
-        onOpenPrinters: () => _goTo(DashboardDestination.printers, ref),
-        onOpenStaff: () => _goTo(DashboardDestination.staff, ref),
+        onOpenMenu: managesThisScope
+            ? () => _goTo(DashboardDestination.menu, ref)
+            : null,
+        onOpenDevices: managesThisScope
+            ? () => _goTo(DashboardDestination.devices, ref)
+            : null,
+        onOpenPrinters: managesThisScope
+            ? () => _goTo(DashboardDestination.printers, ref)
+            : null,
+        onOpenStaff: managesThisScope
+            ? () => _goTo(DashboardDestination.staff, ref)
+            : null,
       );
     } else {
       setupPanel = null;
@@ -945,10 +1034,12 @@ class _DashboardShellState extends State<DashboardShell> {
     // Dashboard V2: the honest device readiness card for the operational row
     // — real devices repository only (same source as the Devices tab), with
     // the existing tab-navigation callback. Demo mode / tests: no card.
-    final Widget? deviceSummary = devices == null
+    final Widget? deviceSummary = devices == null || supportMode
         ? null
         : DashboardDeviceSummaryCard(
-            onOpenDevices: () => _goTo(DashboardDestination.devices, ref),
+            onOpenDevices: managesThisScope
+                ? () => _goTo(DashboardDestination.devices, ref)
+                : null,
           );
     // Scope the report seam to the active membership + the session-carrying
     // transport (real mode). Demo mode keeps the defaults (demo repository).
@@ -957,7 +1048,20 @@ class _DashboardShellState extends State<DashboardShell> {
     // KeyedSubtree. This scope was recreated on every return to Overview,
     // which destroyed the report container and forced a refetch.
     return DashboardHomeScreen(
-      setupPanel: setupPanel,
+      setupPanel: supportMode
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OperationalOpenOrdersCard(
+                  onOpen: () => _goTo(DashboardDestination.orders, ref),
+                ),
+                if (setupPanel != null) ...[
+                  const SizedBox(height: RestoflowSpacing.md),
+                  setupPanel,
+                ],
+              ],
+            ),
       deviceSummary: deviceSummary,
       scopeInHeader: true,
       // F0.4: the shell owns tab state, so it supplies the NAMED navigation
@@ -1330,11 +1434,13 @@ const _shellMint = Color(0xFFA7F3D0);
 class _ShellHeaderBar extends StatelessWidget {
   const _ShellHeaderBar({
     required this.membership,
+    required this.reportTenant,
     required this.onSignOut,
     required this.showOverviewScope,
   });
 
   final MembershipContext? membership;
+  final String? reportTenant;
   final Future<void> Function()? onSignOut;
   final bool showOverviewScope;
 
@@ -1349,7 +1455,11 @@ class _ShellHeaderBar extends StatelessWidget {
     final isReal = m != null;
     final contextLabel = m == null
         ? l10n.dashboardAppTitle
-        : '${m.organizationName} · ${m.branchName ?? m.restaurantName ?? m.organizationName}';
+        : reportTenant ??
+              <String>{
+                m.organizationName,
+                if (m.branchName ?? m.restaurantName case final name?) name,
+              }.join(' · ');
     final hasScope = isReal && showOverviewScope;
     final source = RestoflowStatusPill(
       label: isReal ? l10n.dashboardModeLiveData : l10n.dashboardModeDemoData,
@@ -1649,6 +1759,7 @@ class _SideNav extends StatelessWidget {
   const _SideNav({
     required this.destinations,
     required this.selectedIndex,
+    required this.reportBranch,
     required this.onSelected,
     required this.membership,
     required this.width,
@@ -1658,6 +1769,7 @@ class _SideNav extends StatelessWidget {
 
   final List<_NavItem> destinations;
   final int selectedIndex;
+  final String? reportBranch;
   final ValueChanged<int> onSelected;
   final MembershipContext? membership;
   final double width;
@@ -1823,7 +1935,13 @@ class _SideNav extends StatelessWidget {
                 ),
               ),
               if (member != null)
-                _RailFooter(membership: member, compact: compact),
+                _RailFooter(
+                  membership: member,
+                  compact: compact,
+                  branchLabel: selectedIndex == 0
+                      ? reportBranch
+                      : member.branchName ?? member.restaurantName,
+                ),
             ],
           ),
         ],
@@ -2032,7 +2150,12 @@ class _SideNavTileState extends State<_SideNavTile> {
 /// available in [MembershipContext], so it honestly shows the workspace + role,
 /// never a fabricated person. Collapses to the avatar alone when [compact].
 class _RailFooter extends StatelessWidget {
-  const _RailFooter({required this.membership, required this.compact});
+  const _RailFooter({
+    required this.membership,
+    required this.compact,
+    required this.branchLabel,
+  });
+  final String? branchLabel;
 
   final MembershipContext membership;
   final bool compact;
@@ -2042,7 +2165,7 @@ class _RailFooter extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final org = membership.organizationName;
-    final branch = membership.branchName ?? membership.restaurantName;
+    final branch = branchLabel;
     final initial = org.isNotEmpty ? org.substring(0, 1).toUpperCase() : '?';
     final avatar = Container(
       width: 40,

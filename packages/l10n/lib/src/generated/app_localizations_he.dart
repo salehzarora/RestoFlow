@@ -2544,7 +2544,7 @@ class AppLocalizationsHe extends AppLocalizations {
   String get dashboardGrossSales => 'מכירות ברוטו';
 
   @override
-  String get dashboardCashSales => 'מכירות במזומן';
+  String get dashboardCashSales => 'תקבולים במזומן';
 
   @override
   String get dashboardUnpaidOrders => 'הזמנות שלא שולמו';
@@ -10428,4 +10428,121 @@ class AppLocalizationsHe extends AppLocalizations {
   @override
   String get posOnlineInboxPrintHistoryReviewFailed =>
       'לא ניתן לשמור את הבדיקה. ההודעה נשארת ללא שינוי.';
+
+  @override
+  String get overviewOpenNow => 'הזמנות פתוחות כעת';
+
+  @override
+  String overviewOldestOpen(String age) {
+    return 'ההזמנה הפתוחה הוותיקה ביותר · $age';
+  }
+
+  @override
+  String get overviewChooseReadinessBranch => 'בחרו סניף לבדיקת המוכנות שלו';
+
+  @override
+  String get overviewWorkflowUnavailable =>
+      'לא ניתן היה לאמת את מצב המטבח של הסניף';
+
+  @override
+  String get dashboardByPaymentDate => 'לפי מועד התשלום';
+
+  @override
+  String get dashboardByOrderDate => 'לפי מועד יצירת ההזמנה';
+
+  @override
+  String get dashboardAverageBasis => 'מכירות נטו חלקי מספר ההזמנות';
+
+  @override
+  String get overviewPeriodSummary => 'סיכום התקופה';
+
+  @override
+  String get overviewNoCash => 'אין תשלומים במזומן בתקופה זו';
+
+  @override
+  String get overviewByQuantity => 'לפי כמות';
+
+  @override
+  String get overviewByRevenue => 'לפי הכנסות';
+
+  @override
+  String get overviewChannels => 'מכירות לפי מקור ההזמנה';
+
+  @override
+  String get overviewPos => 'קופה';
+
+  @override
+  String get overviewWeb => 'תפריט מקוון';
+
+  @override
+  String get overviewKiosk => 'קיוסק בשירות עצמי';
+
+  @override
+  String get overviewUnknownSource => 'מקור לא ידוע';
+
+  @override
+  String get overviewTodayNet => 'מכירות נטו היום לפני מס';
+
+  @override
+  String get overviewNet => 'מכירות נטו לפני מס';
+
+  @override
+  String get overviewSalesBasis =>
+      'המכירות לפי מועד יצירת ההזמנה והתקבולים לפי מועד התשלום.';
+
+  @override
+  String get overviewOpenInPeriod => 'הזמנות שנפתחו בתקופה ועדיין פתוחות';
+
+  @override
+  String get overviewMenuUnavailable => 'אין פריטים זמינים למכירה בסניף הזה';
+
+  @override
+  String get overviewEditsByExecution => 'שינויים שבוצעו בתקופה זו';
+
+  @override
+  String get overviewByEditDate => 'לפי מועד השינוי';
+
+  @override
+  String get overviewWebWaiting => 'בקשות מהאתר הממתינות לאישור בעת העדכון';
+
+  @override
+  String get overviewWebPendingBasis =>
+      'בקשות שאושרו ייכללו במכירות לאחר יצירת ההזמנה.';
+
+  @override
+  String get overviewNetByHour => 'מכירות נטו לפי שעה';
+
+  @override
+  String get overviewNetByDay => 'מכירות נטו לפי יום';
+
+  @override
+  String get dashboardSameTimeTitle => 'היום ואתמול עד עכשיו';
+
+  @override
+  String get dashboardSameTimeSubtitle => 'מחצות ועד אותה שעה מקומית בכל סניף';
+
+  @override
+  String get overviewSelectedPeriod => 'התקופה שנבחרה';
+
+  @override
+  String get overviewPreviousPeriod => 'התקופה הקודמת';
+
+  @override
+  String get overviewBranchLocalTime => 'לפי השעה המקומית בכל סניף';
+
+  @override
+  String get overviewShiftCurrencyUnavailable =>
+      'לא ניתן לאמת את מטבע הקופה עבור המשמרות האלה.';
+
+  @override
+  String get overviewClosedShifts => 'משמרות סגורות';
+
+  @override
+  String get overviewOpenShifts => 'משמרות פתוחות כעת';
+
+  @override
+  String get overviewShiftOpenedAt => 'נפתחה';
+
+  @override
+  String get overviewShiftClosedAt => 'נסגרה';
 }

@@ -2586,7 +2586,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dashboardGrossSales => 'Gross sales';
 
   @override
-  String get dashboardCashSales => 'Cash sales';
+  String get dashboardCashSales => 'Cash collected';
 
   @override
   String get dashboardUnpaidOrders => 'Unpaid orders';
@@ -10594,4 +10594,125 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get posOnlineInboxPrintHistoryReviewFailed =>
       'The review could not be saved. The notice remains unchanged.';
+
+  @override
+  String get overviewOpenNow => 'Open orders now';
+
+  @override
+  String overviewOldestOpen(String age) {
+    return 'Oldest open order · $age';
+  }
+
+  @override
+  String get overviewChooseReadinessBranch =>
+      'Select a branch to check its readiness';
+
+  @override
+  String get overviewWorkflowUnavailable =>
+      'Could not verify this branch’s kitchen mode';
+
+  @override
+  String get dashboardByPaymentDate => 'By payment date';
+
+  @override
+  String get dashboardByOrderDate => 'By order date';
+
+  @override
+  String get dashboardAverageBasis => 'Net sales divided by order count';
+
+  @override
+  String get overviewPeriodSummary => 'Period summary';
+
+  @override
+  String get overviewNoCash => 'No cash payments in this period';
+
+  @override
+  String get overviewByQuantity => 'By quantity';
+
+  @override
+  String get overviewByRevenue => 'By revenue';
+
+  @override
+  String get overviewChannels => 'Sales by order source';
+
+  @override
+  String get overviewPos => 'Cashier';
+
+  @override
+  String get overviewWeb => 'Online menu';
+
+  @override
+  String get overviewKiosk => 'Self-service kiosk';
+
+  @override
+  String get overviewUnknownSource => 'Unspecified source';
+
+  @override
+  String get overviewTodayNet => 'Today’s net sales before tax';
+
+  @override
+  String get overviewNet => 'Net sales before tax';
+
+  @override
+  String get overviewSalesBasis =>
+      'Sales follow the order creation date. Collections follow the payment date.';
+
+  @override
+  String get overviewOpenInPeriod => 'Opened in this period and still open';
+
+  @override
+  String get overviewMenuUnavailable =>
+      'No menu items are available in this branch';
+
+  @override
+  String get overviewEditsByExecution => 'Edits made during this period';
+
+  @override
+  String get overviewByEditDate => 'By edit date';
+
+  @override
+  String get overviewWebWaiting =>
+      'Online requests awaiting acceptance at last refresh';
+
+  @override
+  String get overviewWebPendingBasis =>
+      'Accepted requests appear in sales after an order is created.';
+
+  @override
+  String get overviewNetByHour => 'Net sales by hour';
+
+  @override
+  String get overviewNetByDay => 'Net sales by day';
+
+  @override
+  String get dashboardSameTimeTitle => 'Today and yesterday so far';
+
+  @override
+  String get dashboardSameTimeSubtitle =>
+      'From local midnight to the same time in each branch';
+
+  @override
+  String get overviewSelectedPeriod => 'Selected period';
+
+  @override
+  String get overviewPreviousPeriod => 'Previous period';
+
+  @override
+  String get overviewBranchLocalTime => 'Local time in each branch';
+
+  @override
+  String get overviewShiftCurrencyUnavailable =>
+      'Drawer currency could not be verified for these shifts.';
+
+  @override
+  String get overviewClosedShifts => 'Closed shifts';
+
+  @override
+  String get overviewOpenShifts => 'Currently open shifts';
+
+  @override
+  String get overviewShiftOpenedAt => 'Opened';
+
+  @override
+  String get overviewShiftClosedAt => 'Closed';
 }

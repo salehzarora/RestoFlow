@@ -60,13 +60,18 @@ class OwnerTopItemsException implements Exception {
 /// stay coherent with the net-sales figure above them. Integer arithmetic
 /// throughout (D-007) — no floating point touches money.
 class DemoOwnerTopItemsRepository implements OwnerTopItemsRepository {
-  const DemoOwnerTopItemsRepository({this.clock, this.failureMessage});
+  const DemoOwnerTopItemsRepository({
+    this.clock,
+    this.failureMessage,
+    this.byQuantity = false,
+  });
 
   /// Supplies "today" for a CUSTOM window, which is the one selection expressed
   /// in absolute dates while the demo fixtures are expressed as day offsets.
   /// Injected so demo custom windows are deterministic in tests instead of
   /// rotting the moment a suite runs across midnight.
   final DateTime Function()? clock;
+  final bool byQuantity;
 
   /// When non-null, [loadTopItems] throws (drives the error state in tests).
   final String? failureMessage;
@@ -115,6 +120,8 @@ class DemoOwnerTopItemsRepository implements OwnerTopItemsRepository {
     // The SERVER's total tie-break, so demo and real rank identically:
     // revenue desc, quantity desc, name asc, id asc.
     scaled.sort((a, b) {
+      if (byQuantity && a.quantity != b.quantity)
+        return b.quantity.compareTo(a.quantity);
       final byRevenue = b.lineRevenueMinor.compareTo(a.lineRevenueMinor);
       if (byRevenue != 0) return byRevenue;
       final byQty = b.quantity.compareTo(a.quantity);

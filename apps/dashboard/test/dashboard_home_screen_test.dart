@@ -1,3 +1,4 @@
+import 'package:restoflow_dashboard/src/data/owner_overview_breakdown.dart';
 import 'package:restoflow_dashboard/src/analytics/dashboard_analytics_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -189,6 +190,16 @@ Widget _wrapShift(ShiftCash? shiftCash, {bool zeroSales = false}) =>
         // the real figures render.
         dashboardCurrencyGuardProvider.overrideWith(
           (ref) async => const ReportCurrencyGuard.single('ILS'),
+        ),
+        ownerOverviewBreakdownProvider.overrideWith(
+          (ref, key) async => OwnerOverviewBreakdown.fromPayload({
+            'closed_shift_currency': 'ILS',
+            'current_currencies': ['ILS'],
+            'prior_currencies': ['ILS'],
+            'channels': [],
+            'order_types': [],
+            'branches': [],
+          }),
         ),
         ownerReportsRepositoryProvider.overrideWithValue(
           _ShiftRepo(shiftCash, zeroSales: zeroSales),
@@ -392,7 +403,7 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('real mode shows the live·limited notice, not the demo banner', (
+  testWidgets('real mode explains the order-date and payment-date basis', (
     tester,
   ) async {
     _useWideSurface(tester);
@@ -405,8 +416,7 @@ void main() {
     expect(find.byKey(const Key('reports-demo-banner')), findsNothing);
     expect(
       find.text(
-        "Live reports — read-only and limited. Some figures aren't "
-        'available here yet.',
+        'Sales follow the order creation date. Collections follow the payment date.',
       ),
       findsOneWidget,
     );
@@ -585,7 +595,16 @@ void main() {
       // CLIENT-B: the wording is now "vs ALL of yesterday". The server compares
       // a partial today against a COMPLETE yesterday, and the old phrasing let
       // an owner read it as an elapsed-time match that no backend computes.
-      expect(find.textContaining('50% vs all of yesterday'), findsWidgets);
+      expect(
+        find.textContaining('50% vs all of yesterday'),
+        findsNothing,
+        reason: 'Prior currency was not verified',
+      );
+      expect(
+        find.textContaining('25% vs all of yesterday'),
+        findsWidgets,
+        reason: 'Order counts are currency-independent',
+      );
       expect(
         find.textContaining('50% vs yesterday'),
         findsNothing,

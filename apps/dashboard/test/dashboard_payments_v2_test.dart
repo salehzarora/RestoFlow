@@ -322,65 +322,60 @@ void main() {
       expect(_meta(tester, 'cash'), contains('0.0% of collected'));
     });
 
-    testWidgets('an UNKNOWN method keeps its figures and stays display-only', (
-      tester,
-    ) async {
-      _size(tester);
-      await tester.pumpWidget(
-        _wrap(
-          _report(
-            collectedMinor: 20000,
-            methods: const [
-              PaymentMethodLine(
-                method: 'cash',
-                count: 5,
-                totalMinor: 15000,
-                currencyCode: 'ILS',
-              ),
-              PaymentMethodLine(
-                method: 'crypto',
-                count: 2,
-                totalMinor: 5000,
-                currencyCode: 'ILS',
-              ),
-            ],
+    testWidgets(
+      'additional tender methods keep their figures and contributor action',
+      (tester) async {
+        _size(tester);
+        await tester.pumpWidget(
+          _wrap(
+            _report(
+              collectedMinor: 20000,
+              methods: const [
+                PaymentMethodLine(
+                  method: 'cash',
+                  count: 5,
+                  totalMinor: 15000,
+                  currencyCode: 'ILS',
+                ),
+                PaymentMethodLine(
+                  method: 'crypto',
+                  count: 2,
+                  totalMinor: 5000,
+                  currencyCode: 'ILS',
+                ),
+              ],
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      expect(_amount(tester, 'crypto'), '₪50.00');
-      expect(_meta(tester, 'crypto'), contains('25.0% of collected'));
-      expect(
-        _isRowTappable(tester, 'crypto'),
-        isFalse,
-        reason: 'there is no history filter token for an unknown method',
-      );
-      // ...even though the SERVER-B capability is present in this report.
-      expect(_isRowTappable(tester, 'cash'), isTrue);
-    });
+        expect(_amount(tester, 'crypto'), '₪50.00');
+        expect(_meta(tester, 'crypto'), contains('25.0% of collected'));
+        expect(_isRowTappable(tester, 'crypto'), isTrue);
+        // ...even though the SERVER-B capability is present in this report.
+        expect(_isRowTappable(tester, 'cash'), isTrue);
+      },
+    );
   });
 
-  group('the SERVER-B capability gate', () {
-    testWidgets('WITHOUT the capability, only cash is tappable — the analytics '
-        'still render in full', (tester) async {
-      _size(tester);
-      await tester.pumpWidget(_wrap(_report(comparison: _legacyComparison)));
-      await tester.pumpAndSettle();
+  group('payment contribution links', () {
+    testWidgets(
+      'WITHOUT the history capability, all completed tenders are tappable and '
+      'still render in full',
+      (tester) async {
+        _size(tester);
+        await tester.pumpWidget(_wrap(_report(comparison: _legacyComparison)));
+        await tester.pumpAndSettle();
 
-      expect(_isRowTappable(tester, 'cash'), isTrue);
-      for (final method in const ['card', 'bit', 'external']) {
-        expect(
-          _isRowTappable(tester, method),
-          isFalse,
-          reason:
-              '$method must not navigate to a list the server cannot filter',
-        );
-      }
-      // The numbers are unaffected by the gate — only the interaction is.
-      expect(_amount(tester, 'card'), '₪50.00');
-      expect(_meta(tester, 'card'), contains('25.0% of collected'));
-    });
+        expect(_isRowTappable(tester, 'cash'), isTrue);
+        for (final method in const ['card', 'bit', 'external']) {
+          expect(_isRowTappable(tester, method), isTrue, reason: method);
+        }
+        // The numbers are unaffected by the gate — only the interaction is.
+        expect(_amount(tester, 'card'), '₪50.00');
+        expect(_meta(tester, 'card'), contains('25.0% of collected'));
+      },
+    );
 
     testWidgets('WITH the capability, all four known methods are tappable', (
       tester,
@@ -423,64 +418,57 @@ void main() {
   });
 
   group('drill-down', () {
-    for (final (method, filter) in const [
-      ('cash', PaymentFilter.cash),
-      ('card', PaymentFilter.card),
-      ('bit', PaymentFilter.bit),
-      ('external', PaymentFilter.external),
-    ]) {
-      testWidgets('tapping $method opens Orders history filtered to $method', (
-        tester,
-      ) async {
-        _size(tester);
-        DashboardDestination? landed;
-        late ProviderContainer container;
+    for (final method in const ['cash', 'card', 'bit', 'external']) {
+      testWidgets(
+        'tapping $method opens contributions without disturbing history filters',
+        (tester) async {
+          _size(tester);
+          DashboardDestination? landed;
+          late ProviderContainer container;
 
-        await tester.pumpWidget(
-          ProviderScope(
-            overrides: [
-              ownerReportsRepositoryProvider.overrideWithValue(
-                _FixedRepository(_report()),
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                ownerReportsRepositoryProvider.overrideWithValue(
+                  _FixedRepository(_report()),
+                ),
+              ],
+              child: Consumer(
+                builder: (context, ref, _) {
+                  container = ProviderScope.containerOf(context);
+                  return MaterialApp(
+                    locale: const Locale('en'),
+                    localizationsDelegates: restoflowLocalizationsDelegates,
+                    supportedLocales: kSupportedLocales,
+                    theme: restoflowBaseTheme(),
+                    home: DashboardHomeScreen(onNavigate: (d) => landed = d),
+                  );
+                },
               ),
-            ],
-            child: Consumer(
-              builder: (context, ref, _) {
-                container = ProviderScope.containerOf(context);
-                return MaterialApp(
-                  locale: const Locale('en'),
-                  localizationsDelegates: restoflowLocalizationsDelegates,
-                  supportedLocales: kSupportedLocales,
-                  theme: restoflowBaseTheme(),
-                  home: DashboardHomeScreen(onNavigate: (d) => landed = d),
-                );
-              },
             ),
-          ),
-        );
-        await tester.pumpAndSettle();
+          );
+          await tester.pumpAndSettle();
 
-        // A stale, conflicting filter set the drill-down must clear.
-        container
-            .read(orderHistoryQueryProvider.notifier)
-            .state = const OrderHistoryQuery(
-          status: OrderStatusFilter.voided,
-          search: 'leftover',
-          payment: PaymentFilter.paid,
-        );
+          // A stale, conflicting filter set the drill-down must clear.
+          container
+              .read(orderHistoryQueryProvider.notifier)
+              .state = const OrderHistoryQuery(
+            status: OrderStatusFilter.voided,
+            search: 'leftover',
+            payment: PaymentFilter.paid,
+          );
 
-        await tester.tap(find.byKey(Key('payment-mix-row-$method')));
-        await tester.pumpAndSettle();
+          await tester.tap(find.byKey(Key('payment-mix-row-$method')));
+          await tester.pumpAndSettle();
 
-        expect(landed, DashboardDestination.orders);
-        expect(container.read(ordersInitialTabProvider), OrdersTab.history);
-
-        final query = container.read(orderHistoryQueryProvider);
-        expect(query.payment, filter);
-        expect(query.payment.wire, method);
-        // A FRESH query: the leftovers are gone, not merged.
-        expect(query.status, OrderStatusFilter.all);
-        expect(query.searchOrNull, isNull);
-      });
+          expect(landed, isNull);
+          expect(
+            find.byKey(const Key('overview-contributors')),
+            findsOneWidget,
+          );
+          expect(container.read(orderHistoryQueryProvider).search, 'leftover');
+        },
+      );
     }
 
     test('the typed drill-downs carry business filters only — no scope', () {

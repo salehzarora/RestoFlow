@@ -138,7 +138,7 @@ Future<void> _pump(
   PrintersSnapshot? printers,
   void Function(String)? onOpen,
   Locale? locale,
-  KitchenWorkflowMode? kitchenWorkflowMode,
+  KitchenWorkflowMode? kitchenWorkflowMode = KitchenWorkflowMode.kds,
   _DevicesStub? deviceRepo,
 }) async {
   tester.view.physicalSize = const Size(1400, 2200);
@@ -338,6 +338,73 @@ void main() {
     expect(find.textContaining('No POS device yet'), findsNothing);
   });
 
+  testWidgets('printer-only branches are ready with a paired POS and no KDS', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      devices: [_activeDevice],
+      staff: [_staffWithPin],
+      menuItems: [_menuItem(isActive: true)],
+      kitchenWorkflowMode: KitchenWorkflowMode.printerOnly,
+    );
+    expect(find.text('Branch ready for service'), findsOneWidget);
+    expect(find.textContaining('No kitchen display yet'), findsNothing);
+  });
+
+  testWidgets(
+    'KDS mode requires the kitchen display to be paired even with a paired POS',
+    (tester) async {
+      await _pump(
+        tester,
+        devices: [
+          _activeDevice,
+          _activeKds.copyWith(status: DeviceLifecycleStatus.codeIssued),
+        ],
+        staff: [_staffWithPin],
+        menuItems: [_menuItem(isActive: true)],
+      );
+      expect(find.text('Branch ready for service'), findsNothing);
+      expect(
+        find.textContaining('enter the pairing code from the Devices tab'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets('unknown kitchen mode never asserts readiness or missing KDS', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      devices: [_activeDevice],
+      staff: [_staffWithPin],
+      menuItems: [_menuItem(isActive: true)],
+      kitchenWorkflowMode: null,
+    );
+    expect(find.text('Branch ready for service'), findsNothing);
+    expect(find.textContaining('No kitchen display yet'), findsNothing);
+    expect(find.textContaining('Could not verify'), findsOneWidget);
+  });
+
+  testWidgets('a menu paused in this branch cannot satisfy service readiness', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      devices: [_activeDevice, _activeKds],
+      staff: [_staffWithPin],
+      menuItems: [
+        _menuItem(isActive: true).withAvailability('unavailable', null),
+      ],
+    );
+    expect(find.text('Branch ready for service'), findsNothing);
+    expect(
+      find.textContaining('No menu items are available in this branch'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('readiness stat chips navigate to their tabs (menu included)', (
     tester,
   ) async {
@@ -386,7 +453,10 @@ void main() {
       printers: _onePrinter,
     );
     expect(find.textContaining('0/1'), findsOneWidget); // active / total
-    expect(find.textContaining('No menu items yet'), findsOneWidget);
+    expect(
+      find.textContaining('No menu items are available in this branch'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('no staff with a PIN blocks the order loop (warning + action)', (
@@ -492,7 +562,10 @@ void main() {
       menuItems: [_menuItem(isActive: false)],
       printers: _onePrinter,
     );
-    expect(find.textContaining('No menu items yet'), findsOneWidget);
+    expect(
+      find.textContaining('No menu items are available in this branch'),
+      findsOneWidget,
+    );
     expect(find.byKey(const Key('setup-more-steps')), findsNothing);
   });
 

@@ -145,7 +145,7 @@ class RealOwnerOrderEditsRepository implements OwnerOrderEditsRepository {
           orderStatus: (e['order_status'] ?? '').toString(),
           orderType: (e['order_type'] ?? '').toString(),
           createdAtLabel: (e['created_at'] ?? '').toString(),
-          currencyCode: (e['currency_code'] ?? currency).toString(),
+          currencyCode: (e['currency_code'] ?? '').toString(),
           figures: _figures(e),
           branchName: _strOrNull(e['branch_name']),
           staffName: staffVisible ? _strOrNull(e['staff_name']) : null,

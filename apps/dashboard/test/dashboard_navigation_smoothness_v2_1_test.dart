@@ -551,12 +551,17 @@ void main() {
 
       await tester.pumpWidget(app(member(), built, devices));
       await tester.pumpAndSettle();
-      expect(built, hasLength(1), reason: 'the owner scope was built once');
+      expect(
+        built.map((scope) => scope.branchId),
+        ['branch-1', null],
+        reason:
+            'management uses its branch and Overview reads the authorized organization',
+      );
 
       // A rebuild with the SAME membership must not churn.
       await tester.pumpWidget(app(member(), built, devices));
       await tester.pumpAndSettle();
-      expect(built, hasLength(1), reason: 'no needless repository rebuild');
+      expect(built, hasLength(2), reason: 'no needless repository rebuild');
 
       // Downgrade the role: the repository was constructed for the OLD
       // authority, so the State must be disposed and it must be rebuilt.
@@ -566,7 +571,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         built,
-        hasLength(2),
+        hasLength(3),
         reason: 'a weaker membership must not keep owner-scoped repositories',
       );
     });
@@ -587,7 +592,12 @@ void main() {
       await tester.pumpWidget(app(member(org: 'org-2'), built, devices));
       await tester.pumpAndSettle();
 
-      expect(built, hasLength(2));
+      expect(built.map((scope) => (scope.organizationId, scope.branchId)), [
+        ('org-1', 'branch-1'),
+        ('org-1', null),
+        ('org-2', 'branch-1'),
+        ('org-2', null),
+      ]);
       expect(
         built.last.organizationId,
         'org-2',
@@ -958,7 +968,7 @@ Future<void> _pumpShell(
             restaurantName: 'Rest',
             branchId: 'branch-1',
             branchName: 'Main',
-            role: MembershipRole.orgOwner,
+            role: MembershipRole.manager,
             status: 'active',
           ),
           deviceRepositoryFor: (_) => devices,

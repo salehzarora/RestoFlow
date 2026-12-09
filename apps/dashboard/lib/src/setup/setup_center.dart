@@ -6,16 +6,12 @@ import 'package:restoflow_feature_admin/restoflow_feature_admin.dart'
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../state/setup_device_providers.dart';
+import '../admin/branch_kitchen_workflow_repository.dart';
 import '../overview/overview_readiness_card.dart';
 import '../overview/overview_alert_strip.dart';
+import 'setup_read_list.dart';
 
-/// A guided "is this branch ready for service?" checklist at the top of the
-/// real-mode Overview: live menu / device / printer / staff-PIN counts
-/// (tappable, they jump to the owning tab) + the concrete next step as honest
-/// banners, each with a button that opens the tab that fixes it.
-///
-/// Data comes from the SAME real repositories the tabs use — never invented.
-/// A failed load shows a neutral unavailable value (no fake zeroes-as-success).
+/// Counts for the selected branch's menu, paired devices and staff PINs.
 class _Counts {
   const _Counts({
     this.devicesTotal,
@@ -48,10 +44,10 @@ class DashboardSetupCenter extends ConsumerWidget {
     super.key,
   });
 
-  final VoidCallback onOpenMenu;
-  final VoidCallback onOpenDevices;
-  final VoidCallback onOpenPrinters;
-  final VoidCallback onOpenStaff;
+  final VoidCallback? onOpenMenu;
+  final VoidCallback? onOpenDevices;
+  final VoidCallback? onOpenPrinters;
+  final VoidCallback? onOpenStaff;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -63,12 +59,23 @@ class DashboardSetupCenter extends ConsumerWidget {
     // list is shared, with the summary card below, because that pair really was
     // asking the same repository the same question twice.
     final key = ref.watch(currentSetupScopeKeyProvider);
+    if (key.organizationId != null && key.branchId == null) {
+      return Card(
+        key: const Key('overview-readiness-card'),
+        child: ListTile(
+          leading: const Icon(Icons.storefront_outlined),
+          title: Text(l10n.overviewChooseReadinessBranch),
+        ),
+      );
+    }
+    final workflow = ref.watch(setupKitchenWorkflowProvider(key));
+    final mode = workflow.valueOrNull;
     final devicesAsync = ref.watch(setupDevicesProvider(key));
     final staffAsync = ref.watch(setupStaffProvider(key));
     final menuAsync = ref.watch(setupMenuProvider(key));
     final menuCountable =
         ref.watch(setupMenuSourceProvider) != null &&
-        ref.watch(setupMenuScopeProvider) != null;
+        (ref.watch(setupMenuScopeProvider) != null || key.restaurantId != null);
 
     final devices = devicesAsync.valueOrNull;
     final staff = staffAsync.valueOrNull;
@@ -76,17 +83,36 @@ class DashboardSetupCenter extends ConsumerWidget {
     // Loading until every source the panel actually shows has answered, which
     // is what the single Future used to mean.
     final loading =
+        workflow.isLoading ||
         devicesAsync.isLoading ||
         staffAsync.isLoading ||
         (menuCountable && menuAsync.isLoading);
 
+    final hiddenCategories = {
+      if (menu != null)
+        for (final category in menu.categories)
+          if (!category.isActive || category.isDeleted) category.id,
+    };
     final liveItems = menu?.items.where((i) => !i.isDeleted);
+    final availableIds = {
+      if (liveItems != null)
+        for (final item in liveItems)
+          if (item.isActive &&
+              !item.isUnavailableInBranch &&
+              !hiddenCategories.contains(item.menuCategoryId))
+            item.id,
+    };
     // LIVE-UX-001: a REVOKED device is not part of the working setup (it cannot
     // pair or run), so it must NOT satisfy "a POS/KDS exists" nor inflate the
     // device total.
     final liveDevices = devices
         ?.where((d) => d.status != DeviceLifecycleStatus.revoked)
         .toList();
+    final paired = liveDevices?.where(
+      (d) => d.status == DeviceLifecycleStatus.active && !d.isSessionExpired,
+    );
+    final kdsCount = paired?.where((d) => d.deviceType == 'kds').length;
+    final posCount = paired?.where((d) => d.deviceType == 'pos').length;
     final counts = _Counts(
       devicesTotal: liveDevices?.length,
       devicesActive: liveDevices
@@ -97,7 +123,7 @@ class DashboardSetupCenter extends ConsumerWidget {
       staffTotal: staff?.length,
       staffWithPin: staff?.where((s) => s.isActive && s.hasPin).length,
       menuTotal: liveItems?.length,
-      menuActive: liveItems?.where((i) => i.isActive).length,
+      menuActive: liveItems == null ? null : availableIds.length,
     );
 
     return Builder(
@@ -111,10 +137,14 @@ class DashboardSetupCenter extends ConsumerWidget {
             countable: menuCountable,
             done: ready(counts.menuActive, counts.menuTotal),
           ),
-          (
-            countable: true,
-            done: ready(counts.devicesActive, counts.devicesTotal),
-          ),
+          (countable: true, done: ready(posCount, counts.posDevices)),
+          if (mode != KitchenWorkflowMode.printerOnly)
+            (
+              countable: true,
+              done:
+                  mode == KitchenWorkflowMode.kds &&
+                  ready(kdsCount, counts.kdsDevices),
+            ),
           (
             countable: true,
             done: ready(counts.staffWithPin, counts.staffTotal),
@@ -136,7 +166,22 @@ class DashboardSetupCenter extends ConsumerWidget {
               label: l10n.dashboardNavMenu,
               done: counts.menuActive ?? 0,
               total: counts.menuTotal!,
-              onTap: onOpenMenu,
+              onTap:
+                  onOpenMenu ??
+                  () => showSetupReadList(
+                    context,
+                    title: l10n.dashboardNavMenu,
+                    emptyMessage: l10n.setupNoMenu,
+                    rows: liveItems!.toList(),
+                    item: (i) => ListTile(
+                      title: Text(i.name),
+                      subtitle: Text(
+                        availableIds.contains(i.id)
+                            ? l10n.menuActiveLabel
+                            : l10n.menuAvailabilityUnavailable,
+                      ),
+                    ),
+                  ),
               tapKey: const Key('setup-stat-menu'),
             ),
           if (counts.devicesTotal != null)
@@ -145,7 +190,9 @@ class DashboardSetupCenter extends ConsumerWidget {
               label: l10n.dashboardNavDevices,
               done: counts.devicesActive ?? 0,
               total: counts.devicesTotal!,
-              onTap: onOpenDevices,
+              onTap:
+                  onOpenDevices ??
+                  () => showSetupDevices(context, liveDevices!),
               tapKey: const Key('setup-stat-devices'),
             ),
           if (counts.staffTotal != null)
@@ -154,7 +201,24 @@ class DashboardSetupCenter extends ConsumerWidget {
               label: l10n.dashboardNavStaff,
               done: counts.staffWithPin ?? 0,
               total: counts.staffTotal!,
-              onTap: onOpenStaff,
+              onTap:
+                  onOpenStaff ??
+                  () => showSetupReadList(
+                    context,
+                    title: l10n.dashboardNavStaff,
+                    emptyMessage: l10n.staffEmptyTitle,
+                    rows: staff!,
+                    item: (s) => ListTile(
+                      title: Text(s.displayName),
+                      subtitle: Text(
+                        !s.isActive
+                            ? l10n.staffInactive
+                            : s.hasPin
+                            ? l10n.staffPinSet
+                            : l10n.staffNoPin,
+                      ),
+                    ),
+                  ),
               tapKey: const Key('setup-stat-staff'),
             ),
         ];
@@ -179,7 +243,15 @@ class DashboardSetupCenter extends ConsumerWidget {
                 visualDensity: VisualDensity.compact,
               ),
             ),
-            ..._nextSteps(l10n, counts, loading, menuCountable: menuCountable),
+            ..._nextSteps(
+              l10n,
+              counts,
+              loading,
+              menuCountable: menuCountable,
+              mode: mode,
+              activePos: posCount,
+              activeKds: kdsCount,
+            ),
           ],
         );
       },
@@ -187,7 +259,7 @@ class DashboardSetupCenter extends ConsumerWidget {
   }
 
   /// The guided checklist, in the order a fresh workspace should follow:
-  /// menu -> POS device -> kitchen display -> pair them -> printer -> PIN.
+  /// Menu, POS, the configured kitchen workflow, pairing, and staff PINs.
   /// RF-132 (Codex review): only the HIGHEST-priority pending step renders as
   /// the prominent full-width warning row; any remaining steps live in a
   /// compact expandable disclosure that names their exact count and, when
@@ -201,6 +273,9 @@ class DashboardSetupCenter extends ConsumerWidget {
     _Counts c,
     bool loading, {
     required bool menuCountable,
+    required KitchenWorkflowMode? mode,
+    required int? activePos,
+    required int? activeKds,
   }) {
     if (loading) return const [];
     final steps = <_SetupStepData>[];
@@ -222,8 +297,10 @@ class DashboardSetupCenter extends ConsumerWidget {
 
     if (menuCountable && c.menuTotal != null && c.menuActive == 0) {
       add(
-        l10n.setupNoMenu,
-        actionLabel: l10n.setupAddMenuItem,
+        c.menuTotal == 0 ? l10n.setupNoMenu : l10n.overviewMenuUnavailable,
+        actionLabel: c.menuTotal == 0
+            ? l10n.setupAddMenuItem
+            : l10n.dashboardNavMenu,
         onAction: onOpenMenu,
       );
     }
@@ -234,18 +311,22 @@ class DashboardSetupCenter extends ConsumerWidget {
         onAction: onOpenDevices,
       );
     }
-    if (c.kdsDevices == 0) {
+    if (mode == KitchenWorkflowMode.kds && c.kdsDevices == 0) {
       add(
         l10n.setupNoKdsDevice,
         actionLabel: l10n.setupCreateKds,
         onAction: onOpenDevices,
       );
     }
-    if (c.devicesTotal != null && c.devicesTotal! > 0 && c.devicesActive == 0) {
+    if ((c.posDevices != null && c.posDevices! > 0 && activePos == 0) ||
+        (mode == KitchenWorkflowMode.kds &&
+            c.kdsDevices != null &&
+            c.kdsDevices! > 0 &&
+            activeKds == 0)) {
       // Devices exist but none is paired: say exactly HOW pairing works.
       add(
-        l10n.setupNoActiveDevice,
-        description: l10n.setupPairingHint,
+        c.devicesActive == 0 ? l10n.setupNoActiveDevice : l10n.setupPairingHint,
+        description: c.devicesActive == 0 ? l10n.setupPairingHint : null,
         actionLabel: l10n.dashboardNavDevices,
         onAction: onOpenDevices,
       );
@@ -257,6 +338,7 @@ class DashboardSetupCenter extends ConsumerWidget {
         onAction: onOpenStaff,
       );
     }
+    if (mode == null) add(l10n.overviewWorkflowUnavailable);
     // A fully-ready branch shows no steps — the readiness strip's "Branch ready
     // for service" headline is the single ready indicator (no redundant banner).
     if (steps.isEmpty) return const [];

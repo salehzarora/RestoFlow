@@ -1844,7 +1844,7 @@
   "@dashboardGrossSales": {
     "description": "Owner dashboard KPI card label for gross sales (before discounts)."
   },
-  "dashboardCashSales": "Cash sales",
+  "dashboardCashSales": "Cash collected",
   "@dashboardCashSales": {
     "description": "Owner dashboard label for total completed cash sales."
   },
@@ -6533,5 +6533,49 @@
   "posOnlineInboxPrintHistoryConfirm": "This records that you reviewed this notice on this device. It does not confirm printing, resend the ticket, or change its print history.",
   "@posOnlineInboxPrintHistoryConfirm": {"description":"BIZBOT-POS-ALERT-PRINT-NOTICE-001: presentation-only review confirmation."},
   "posOnlineInboxPrintHistoryReviewFailed": "The review could not be saved. The notice remains unchanged.",
-  "@posOnlineInboxPrintHistoryReviewFailed": {"description":"BIZBOT-POS-ALERT-PRINT-NOTICE-001: failed local persistence leaves notice state unchanged."}
+  "@posOnlineInboxPrintHistoryReviewFailed": {"description":"BIZBOT-POS-ALERT-PRINT-NOTICE-001: failed local persistence leaves notice state unchanged."},
+  "overviewOpenNow": "Open orders now",
+  "overviewOldestOpen": "Oldest open order · {age}",
+  "@overviewOldestOpen": {
+    "placeholders": {
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "overviewChooseReadinessBranch": "Select a branch to check its readiness",
+  "overviewWorkflowUnavailable": "Could not verify this branch’s kitchen mode",
+  "dashboardByPaymentDate": "By payment date",
+  "dashboardByOrderDate": "By order date",
+  "dashboardAverageBasis": "Net sales divided by order count",
+  "overviewPeriodSummary": "Period summary",
+  "overviewNoCash": "No cash payments in this period",
+  "overviewByQuantity": "By quantity",
+  "overviewByRevenue": "By revenue",
+  "overviewChannels": "Sales by order source",
+  "overviewPos": "Cashier",
+  "overviewWeb": "Online menu",
+  "overviewKiosk": "Self-service kiosk",
+  "overviewUnknownSource": "Unspecified source",
+  "overviewTodayNet": "Today’s net sales before tax",
+  "overviewNet": "Net sales before tax",
+  "overviewSalesBasis": "Sales follow the order creation date. Collections follow the payment date.",
+  "overviewOpenInPeriod": "Opened in this period and still open",
+  "overviewMenuUnavailable": "No menu items are available in this branch",
+  "overviewEditsByExecution": "Edits made during this period",
+  "overviewByEditDate": "By edit date",
+  "overviewWebWaiting": "Online requests awaiting acceptance at last refresh",
+  "overviewWebPendingBasis": "Accepted requests appear in sales after an order is created.",
+  "overviewNetByHour": "Net sales by hour",
+  "overviewNetByDay": "Net sales by day",
+  "dashboardSameTimeTitle": "Today and yesterday so far",
+  "dashboardSameTimeSubtitle": "From local midnight to the same time in each branch",
+  "overviewSelectedPeriod": "Selected period",
+  "overviewPreviousPeriod": "Previous period",
+  "overviewBranchLocalTime": "Local time in each branch",
+  "overviewShiftCurrencyUnavailable": "Drawer currency could not be verified for these shifts.",
+  "overviewClosedShifts": "Closed shifts",
+  "overviewOpenShifts": "Currently open shifts",
+  "overviewShiftOpenedAt": "Opened",
+  "overviewShiftClosedAt": "Closed"
 }

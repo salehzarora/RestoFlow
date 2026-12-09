@@ -265,6 +265,34 @@ RenderParagraph _paragraphIn(
 }
 
 void main() {
+  testWidgets(
+    'an edit can be expanded to reconcile its six signed and unsigned components',
+    (tester) async {
+      await _pumpCard(tester, _FakeRepo());
+      final tile = find.byKey(const Key('order-edits-row-e-1'));
+      await tester.ensureVisible(tile);
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      final l10n = await _l10n('en');
+      for (final label in [
+        l10n.dashboardOrderEditsRemoved,
+        l10n.dashboardOrderEditsReplacedOut,
+        l10n.dashboardOrderEditsReplacedIn,
+        l10n.dashboardOrderEditsAdded,
+        l10n.dashboardOrderEditsNetChange,
+        l10n.dashboardOrderEditsGrossRemoved,
+      ]) {
+        expect(
+          find.descendant(of: tile, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(of: tile, matching: find.text('₪55.00')),
+        findsOneWidget,
+      );
+    },
+  );
   group('visibility on the Overview', () {
     testWidgets('shown for an enabled scope with edits', (tester) async {
       await _pumpOverview(tester, _FakeRepo());

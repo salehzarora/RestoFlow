@@ -3,7 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_dashboard/src/analytics/dashboard_destination.dart';
 import 'package:restoflow_dashboard/src/dashboard_home_screen.dart';
-import 'package:restoflow_dashboard/src/data/order_history_models.dart';
+import 'package:restoflow_dashboard/src/data/order_history_models.dart'
+    show OrdersTab;
 import 'package:restoflow_dashboard/src/state/order_history_providers.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
@@ -40,55 +41,45 @@ Future<void> pumpOverview(
 }
 
 void main() {
-  testWidgets('the unpaid KPI is tappable and lands on Orders with ONLY the '
-      'unpaid filter applied', (tester) async {
-    final destinations = <DashboardDestination>[];
-    await pumpOverview(tester, onNavigate: destinations.add);
-
-    final card = find.byKey(const Key('kpi-unpaid'));
-    expect(card, findsOneWidget);
-    expect(
-      tester.widget<RestoflowMetricCard>(card).onTap,
-      isNotNull,
-      reason: 'the KPI must be interactive when a navigation seam exists',
-    );
-
-    await tester.tap(card);
+  testWidgets('unpaid opens precisely the two unpaid demo orders', (
+    tester,
+  ) async {
+    await pumpOverview(tester, onNavigate: (_) {});
+    await tester.tap(find.byKey(const Key('kpi-unpaid')));
     await tester.pumpAndSettle();
-
-    expect(destinations, [DashboardDestination.orders]);
-
-    final element = tester.element(find.byType(DashboardHomeScreen));
-    final container = ProviderScope.containerOf(element);
-    expect(container.read(ordersInitialTabProvider), OrdersTab.history);
-    final query = container.read(orderHistoryQueryProvider);
-    expect(query.payment, PaymentFilter.unpaid);
-    // The drill-down owns payment only; everything else is at its default, so
-    // the list cannot silently contradict the number that opened it.
-    expect(query.status, OrderStatusFilter.all);
-    expect(query.orderType, OrderTypeFilter.all);
-    expect(query.search, '');
+    final sheet = find.byKey(const Key('overview-contributors'));
+    expect(
+      find.descendant(of: sheet, matching: find.byType(ListTile)),
+      findsNWidgets(2),
+    );
+    final order = find
+        .descendant(of: sheet, matching: find.byType(ListTile))
+        .first;
+    await tester.tap(order);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('order-detail-sheet')), findsOneWidget);
   });
 
-  testWidgets('the cash KPI drills to the cash-tender list', (tester) async {
-    final destinations = <DashboardDestination>[];
-    await pumpOverview(tester, onNavigate: destinations.add);
-
-    final card = find.byKey(const Key('kpi-cash-sales'));
-    expect(card, findsOneWidget);
-    await tester.tap(card);
-    await tester.pumpAndSettle();
-
-    expect(destinations, [DashboardDestination.orders]);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(DashboardHomeScreen)),
-    );
-    expect(
-      container.read(orderHistoryQueryProvider).payment,
-      PaymentFilter.cash,
-    );
-    expect(container.read(ordersInitialTabProvider), OrdersTab.history);
-  });
+  testWidgets(
+    'cash opens the five completed demo payments and their date basis',
+    (tester) async {
+      await pumpOverview(tester, onNavigate: (_) {});
+      await tester.tap(find.byKey(const Key('kpi-cash-sales')));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const Key('overview-contributors'));
+      expect(
+        find.descendant(of: sheet, matching: find.byType(ListTile)),
+        findsNWidgets(5),
+      );
+      expect(
+        find.descendant(
+          of: sheet,
+          matching: find.textContaining('By payment date'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('WITHOUT a navigation seam every KPI stays display-only — no '
       'dead affordance is offered', (tester) async {
@@ -105,16 +96,25 @@ void main() {
     }
   });
 
-  testWidgets('a NON-drill-down KPI is not made tappable by this change', (
+  testWidgets('every financial and order KPI offers its contributors', (
     tester,
   ) async {
     await pumpOverview(tester, onNavigate: (_) {});
-    // Gross sales has no honest single destination — the history list cannot
-    // express "the orders behind this money total" — so it stays display-only.
-    // This pins that we wired specific questions, not every card reflexively.
-    final gross = find.byKey(const Key('kpi-gross-sales'));
-    expect(gross, findsOneWidget);
-    expect(tester.widget<RestoflowMetricCard>(gross).onTap, isNull);
+    for (final key in [
+      'gross-sales',
+      'net-sales',
+      'avg-ticket',
+      'orders',
+      'completed',
+      'open',
+      'unpaid',
+      'cash-sales',
+    ]) {
+      expect(
+        tester.widget<RestoflowMetricCard>(find.byKey(Key('kpi-$key'))).onTap,
+        isNotNull,
+      );
+    }
   });
 
   testWidgets('tapping a KPI does not disturb the OTHER surface providers', (
@@ -130,7 +130,6 @@ void main() {
     await tester.tap(find.byKey(const Key('kpi-unpaid')));
     await tester.pumpAndSettle();
 
-    // Orders moved (that is the point); nothing else should have.
-    expect(container.read(ordersInitialTabProvider), OrdersTab.history);
+    expect(container.read(ordersInitialTabProvider), tabBefore);
   });
 }
