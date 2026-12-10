@@ -374,6 +374,7 @@ internal class BackgroundOrderAlertTokenLane {
     private var uncertain = false
     var preparing = false
         private set
+    val writing: Boolean get() = inFlight != null
 
     // Deliberately not a data class: toString must not disclose an FCM token.
     class Work internal constructor(val token: String, val generation: String, internal val epoch: Long)
@@ -438,7 +439,9 @@ internal class BackgroundOrderAlertHints {
         // Expiry cancellation arrives after the request deadline. It is only a refresh hint,
         // never authority to remove that request (or another request) from notification coverage.
         val age = wallNow - expiry
-        if (expiry - wallNow > BackgroundOrderAlertState.HARD_TIMEOUT_MS ||
+        // Legacy grants lack a server clock anchor. A slow wall clock may make a
+        // freshly committed fifteen-minute request look slightly too far ahead.
+        if (expiry - wallNow > BackgroundOrderAlertState.HARD_TIMEOUT_MS + 120_000L ||
             (data["kind"] == "pending" && age >= 0) ||
             (data["kind"] == "cancel" && age > 120_000)) return false
         val id = data.getValue("request_id")

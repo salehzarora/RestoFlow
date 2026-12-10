@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -41,6 +42,7 @@ import com.restoflow.pos.BackgroundOrderAlertObservation.Authority as AlertAutho
 import com.restoflow.pos.BackgroundOrderAlertObservation.Kind as AlertKind
 import com.restoflow.pos.BackgroundOrderAlertObservation.Channel as AlertChannel
 import com.restoflow.pos.BackgroundOrderAlertRevocationReason as AlertRevocation
+import com.restoflow.pos.DutyReconnectJob.Companion.matches
 
 /** Process singleton: foreground clip transport and bounded background coordinator share ownership. */
 internal class BackgroundOrderAlertCoordinator private constructor(context: Context) {
@@ -90,6 +92,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     private var unreadableVault = false
     private var record = vault.read() ?: JSONObject().also { unreadableVault = vault.hasSealedRecord() }
     @Volatile private var dutyBound = record.has("consent_id")
+    @Volatile private var currentDutyWake: DutyScope? = null
     private val uiLock = BackgroundOrderAlertUiLock(record.has("ui_inactivity_lock"))
     private val optIn = BackgroundOrderAlertOptIn(record.optBoolean("opt_in"))
     private val generation: Long get() = ownership.generation
@@ -104,8 +107,10 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     private var validatingDuty: DutyReadFence.Read? = null
     private var revokeInFlight = false
     private var dutyTokenLookup: String? = null
+    private var recoveringToken: DutyScope? = null
     private var durableStopUncertain = unreadableVault
     private val fallbackJobs = BackgroundOrderAlertJobOwnership()
+    private val dutyConnectivity = DutyConnectivity(this.context, handler, ::dutyNetworkChanged)
     private val tokenLane = BackgroundOrderAlertTokenLane()
     // Visibility expiry must not invalidate an authenticated read already in flight for B.
     private val expireFallback = Runnable { notifications().cancel(FALLBACK_NOTIFICATION_ID) }
@@ -169,7 +174,48 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             }
             if (record.has(DutyJournal.QUEUE)) DutyRevokeJob.enqueue(context)
         }
+        if (dutyBound) armDutyRecovery()
     }
+
+    private fun armDutyRecovery(running: Int? = null) {
+        val scope = DutyJournal.scope(record)?.takeIf { authorityBound() }
+        currentDutyWake = scope
+        dutyConnectivity.watch(scope)
+        if (scope != null) {
+            val delay = DutyRecovery.nextDelay(SystemClock.elapsedRealtime(), record.getLong("authority_deadline"))
+            if (delay != null) DutyReconnectJob.schedule(context, scope, delay, running)
+        }
+    }
+
+    private fun dutyNetworkChanged(scope: DutyScope, online: Boolean) {
+        if (scope != DutyJournal.scope(record)) return
+        if (!authorityBound()) {
+            dutyConnectivity.watch(null)
+            DutyReconnectJob.cancel(context)
+            return
+        }
+        if (!online) {
+            // A stale successful read must never publish after connectivity was lost.
+            suspendDutyEffects(mapOf("identity" to scope.identity))
+        } else {
+            recoverDutyToken()
+            if (!foreground && authorityValid()) fallbackNotification()
+        }
+    }
+
+    fun dutyRecoveryOpportunity(jobId: Int, extras: PersistableBundle) {
+        val scope = DutyJournal.scope(record) ?: return
+        if (!extras.matches(scope) || !authorityBound()) return
+        armDutyRecovery(jobId)
+        recoverDutyToken()
+        if (!foreground && authorityValid()) fallbackNotification()
+    }
+
+    fun ringReady(identity: String?): Boolean = try {
+        !identity.isNullOrBlank() && record.opt("identity") == identity && authorityValid() &&
+            (!dutyBound || dutyReady()) && record.opt("token_refresh_unconfirmed") != true &&
+            channelAllowed() && audioAllowed()
+    } catch (_: Exception) { false }
 
     fun drainDutyRevokes(fromJob: Boolean = false, done: () -> Unit = {}) {
         if (revokeInFlight || durableStopUncertain || !exactEndpoint(statusEndpoint)) { done(); return }
@@ -365,6 +411,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         dutyBound = true
         optIn.prepare(true)
         uiLock.confirmedBind()
+        armDutyRecovery()
         applyForeground()
         return true
     }
@@ -632,7 +679,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     }
 
     fun foreground(value: Boolean) {
-        if (value) drainDutyRevokes()
+        if (value) { drainDutyRevokes(); recoverDutyToken() }
         uiLock.activity(value)
         // A persisted lock is meaningful only for the exact still-valid original grant.
         if (uiLock.inactivityLocked && !retainedGrantValid()) clearAuthority(reason = AlertRevocation.SECURITY_FAILURE)
@@ -682,6 +729,10 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         val revocation = if (reason == AlertRevocation.INACTIVITY_UI_LOCK) AlertRevocation.SECURITY_FAILURE else reason
         val hadDuty = DutyJournal.owns(record) || durableStopUncertain
         if (hadDuty) {
+            currentDutyWake = null
+            recoveringToken = null
+            dutyConnectivity.watch(null)
+            DutyReconnectJob.cancel(context)
             val stopped = DutyJournal.stopped(record, retainOptIn, reason == AlertRevocation.AUTHORITY_EXPIRED)
             durableStopUncertain = true
             try { vault.latchDutyStop() } catch (_: Exception) { /* The atomic encrypted swap below also fences cold restore. */ }
@@ -755,6 +806,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             // A lost response/process must not recreate permission to write
             // another token against an unconfirmed server generation.
             record.put("token_refresh_unconfirmed", true)
+            if (dutyBound) record.put(DutyJournal.RETRY_TOKEN, work.token)
             persist()
             if (dutyBound) {
                 dutyReads.invalidate()
@@ -786,31 +838,29 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
                 }
                 var committedGeneration: String? = null
                 if (denied) {
-                    clearAuthority(true, AlertRevocation.SERVER_AUTH_REVOKED)
+                    // A duty token CAS may also deny a stale expected generation.
+                    // Only its independently authenticated status route can distinguish revoke.
+                    if (!dutyBound) clearAuthority(true, AlertRevocation.SERVER_AUTH_REVOKED)
                 } else if (response != null) {
                     try {
                         val duty = DutyJournal.scope(snapshot)
-                        if (duty != null) check(BackgroundOrderAlertDuty.validReply(response.opt("ok"), response.opt("consent_id"),
-                            response.opt("registration_id"), response.opt("generation"), duty, rotating = true))
-                        check(response.opt("ok") == true &&
-                            response.getString("registration_id") == record.getString("registration_id") &&
-                            uuid(response.getString("generation")))
-                        val serverTime = parseTime(response.getString("server_time")) ?: error("invalid time")
-                        val expiry = parseTime(response.getString("authority_expires_at")) ?: error("invalid expiry")
-                        if (duty != null) check(expiry <= (parseTime(record.getString("duty_end")) ?: error("unbound")))
-                        val now = SystemClock.elapsedRealtime()
-                        val remaining = BackgroundOrderAlertTokenRefresh.remaining(serverTime, expiry,
-                            startedAt, now, record.getLong("authority_deadline")) ?: error("expired authority")
-                        val next = JSONObject(record.toString()).put("authority_deadline", now + remaining)
-                            .put("registration_generation", response.getString("generation"))
-                        if (duty == null) next.remove("token_refresh_unconfirmed") else next.put("token_refresh_unconfirmed",false)
                         if (duty != null) {
-                            next.put("duty_end", response.getString("authority_expires_at"))
-                            next.optJSONObject("ui_inactivity_lock")?.put("registration_generation",response.getString("generation"))
+                            commitDutyRotation(duty, response, startedAt)
+                        } else {
+                            check(response.opt("ok") == true &&
+                                response.getString("registration_id") == record.getString("registration_id") &&
+                                uuid(response.getString("generation")))
+                            val server = parseTime(response.getString("server_time")) ?: error("invalid time")
+                            val expiry = parseTime(response.getString("authority_expires_at")) ?: error("invalid expiry")
+                            val now = SystemClock.elapsedRealtime()
+                            val remaining = BackgroundOrderAlertTokenRefresh.remaining(server, expiry,
+                                startedAt, now, record.getLong("authority_deadline")) ?: error("expired authority")
+                            val next = JSONObject(record.toString()).put("authority_deadline", now + remaining)
+                                .put("registration_generation", response.getString("generation"))
+                            next.remove("token_refresh_unconfirmed")
+                            vault.write(next)
+                            record = next
                         }
-                        vault.write(next)
-                        record = next
-                        if (duty != null) { dutyReads.invalidate(); reconciliation.cancel(); if (!foreground) fallbackNotification() }
                         committedGeneration = response.getString("generation")
                     } catch (_: Exception) {
                         // Unknown writes block this lane until foreground
@@ -818,7 +868,71 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
                     }
                 }
                 tokenLane.complete(work, committedGeneration)?.let { refreshToken(it) }
+                if (committedGeneration == null && dutyBound) recoverDutyToken()
                 channel?.invokeMethod("tokenChanged", null)
+            }
+        }
+    }
+
+    private fun commitDutyRotation(scope: DutyScope, receipt: JSONObject, started: Long) {
+        val next = DutyJournal.rotated(record, scope, receipt, started, SystemClock.elapsedRealtime())
+        vault.write(next)
+        record = next
+        dutyReads.invalidate()
+        reconciliation.cancel()
+        armDutyRecovery()
+        if (!foreground) fallbackNotification()
+    }
+
+    /** A lost CAS reply may have changed the server generation. First obtain the live
+     * generation for this exact consent. Then confirm the SAME journaled token against
+     * that generation. Any delayed writer for this obligation can only write that token.
+     * Never use the discovery read itself for sound or infer success from an old generation. */
+    private fun recoverDutyToken() {
+        val owner = DutyJournal.scope(record) ?: return
+        val token = record.optString(DutyJournal.RETRY_TOKEN)
+        if (record.opt("token_refresh_unconfirmed") != true || !BackgroundOrderAlertTokenRefresh.validToken(token) ||
+            recoveringToken != null || tokenLane.writing || !authorityBound()) return
+        recoveringToken = owner
+        val captured = JSONObject(record.toString())
+        val started = SystemClock.elapsedRealtime()
+        fun current() = recoveringToken === owner && DutyJournal.scope(record) == owner &&
+            authorityBound() && record.opt(DutyJournal.RETRY_TOKEN) == token
+        network.execute {
+            var denied = false
+            val status = try { request(captured, false, 3_000) }
+                catch (_: AuthorityDenied) { denied = true; null } catch (_: Exception) { null }
+            handler.post statusDone@{
+                if (recoveringToken !== owner) return@statusDone
+                if (!current()) { recoveringToken = null; return@statusDone }
+                if (denied) { clearAuthority(true, AlertRevocation.SERVER_AUTH_REVOKED); return@statusDone }
+                val live = try {
+                    check(status != null)
+                    val observed = owner.copy(transport = status.getString("generation"))
+                    DutyJournal.snapshot(status, observed, record, started, SystemClock.elapsedRealtime())
+                    JSONObject(captured.toString()).put("registration_generation", observed.transport)
+                } catch (_: Exception) { recoveringToken = null; return@statusDone }
+                val issued = SystemClock.elapsedRealtime()
+                network.execute {
+                    val receipt = try { request(live, false, 3_000, token) } catch (_: Exception) { null }
+                    handler.post written@{
+                        if (recoveringToken !== owner) return@written
+                        val apply = current()
+                        recoveringToken = null
+                        if (!apply || receipt == null) return@written
+                        try {
+                            commitDutyRotation(owner, receipt, issued)
+                            tokenLane.finishPreparation()
+                            // FCM may have rotated again while this write was fenced.
+                            val confirmed = DutyJournal.scope(record)
+                            FirebaseMessaging.getInstance().token.addOnCompleteListener { result ->
+                                if (DutyJournal.scope(record) == confirmed && result.isSuccessful && result.result != token)
+                                    tokenChanged(result.result)
+                            }
+                            channel?.invokeMethod("tokenChanged", null)
+                        } catch (_: Exception) { /* Keep the durable write fenced until a verified answer. */ }
+                    }
+                }
             }
         }
     }
@@ -826,8 +940,11 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     fun hint(data: Map<String, String>, highPriority: Boolean) {
         BackgroundOrderAlertCallbackHandoff.run(
             post = { handler.post(it) }, fallback = {
-                // A duty wake cannot trigger an unscoped OS job if it never reached the main-thread fence.
-                if (dutyBound || data["version"] == "2") false else BackgroundOrderAlertJobService.enqueue(context)
+                // The Firebase callback can outlive a busy main looper. Only hand off
+                // an exact public duty identity; the OS worker checks the vault again.
+                val scope = currentDutyWake
+                if (scope != null && DutyRecovery.matchesHint(scope, data)) BackgroundOrderAlertJobService.enqueue(context, scope)
+                else if (!dutyBound && data["version"] == "1") BackgroundOrderAlertJobService.enqueue(context)
             },
         ) handoff@ {
             val authority = authorityState()
@@ -835,8 +952,12 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
                 observe(AlertEvent.AUTHORITY, AlertResult.REFUSED, authority = authority, foreground = foreground)
                 return@handoff
             }
-            val accepted = hints.accept(data, record.optString("registration_id"), System.currentTimeMillis(),
-                SystemClock.elapsedRealtime(), DutyJournal.scope(record))
+            val now = SystemClock.elapsedRealtime()
+            val serverNow = if (dutyBound) {
+                val end = parseTime(record.optString("duty_end")) ?: return@handoff
+                DutyRecovery.estimatedServerTime(end, record.optLong("authority_deadline"), now)
+            } else System.currentTimeMillis()
+            val accepted = hints.accept(data, record.optString("registration_id"), serverNow, now, DutyJournal.scope(record))
             observe(AlertEvent.HINT, if (accepted) AlertResult.ACCEPTED else AlertResult.REFUSED,
                 authority = authority, channel = channelState(), foreground = foreground)
             if (!accepted) return@handoff
@@ -859,7 +980,10 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
 
     fun messagesDeleted() {
         BackgroundOrderAlertCallbackHandoff.run(
-            post = { handler.post(it) }, fallback = { if (dutyBound) false else BackgroundOrderAlertJobService.enqueue(context) },
+            post = { handler.post(it) }, fallback = {
+                val scope = currentDutyWake
+                if (scope != null || !dutyBound) BackgroundOrderAlertJobService.enqueue(context, scope)
+            },
         ) {
             if (foreground) channel?.invokeMethod("pendingHint", null)
             else fallbackNotification() // A lost hint grants no authority; read the full set.

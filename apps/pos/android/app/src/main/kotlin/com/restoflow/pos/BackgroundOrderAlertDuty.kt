@@ -5,6 +5,26 @@ package com.restoflow.pos
 internal data class DutyScope(val consent: String, val installation: String, val identity: String,
     val shift: String, val registration: String, val transport: String, val policy: String)
 
+/** Only grants created by real shift enrollment arm recovery. Monotonic deadlines
+ * never move forward as a result of a scheduled wake. */
+internal object DutyRecovery {
+    const val CHECK_INTERVAL_MS = 120_000L
+    fun matches(scope: DutyScope, installation: String?, consent: String?, transport: String?) =
+        installation == scope.installation && consent == scope.consent && transport == scope.transport
+    fun matchesHint(scope: DutyScope, data: Map<String, String>) =
+        data.keys == setOf("version", "kind", "request_id", "expires_at", "registration_id", "consent_id", "generation") &&
+            data["version"] == "2" && data["kind"] in setOf("pending", "cancel") &&
+            data["registration_id"] == scope.registration && data["consent_id"] == scope.consent &&
+            data["generation"] == scope.transport && BackgroundOrderAlertProtocol.uuid(data["request_id"].orEmpty()) &&
+            BackgroundOrderAlertProtocol.timestamp(data["expires_at"].orEmpty()) != null
+    fun nextDelay(now: Long, deadline: Long): Long? =
+        CHECK_INTERVAL_MS.takeIf { now < deadline && deadline - now > it }
+
+    // The end and deadline came from the verified server answer on this boot.
+    // This estimate is only a cheap hint filter. Sound still needs a new full status.
+    fun estimatedServerTime(end: Long, deadline: Long, now: Long) = end - (deadline - now)
+}
+
 internal class DutyReadFence {
     data class Read(val scope: DutyScope, val sequence: Long)
     private var sequence = 0L

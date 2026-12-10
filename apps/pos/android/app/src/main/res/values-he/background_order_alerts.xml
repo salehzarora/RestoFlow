@@ -4,5 +4,5 @@
     <string name="background_order_title">BIZBOT — הזמנת איסוף</string>
     <string name="background_order_active">בקשת איסוף דורשת טיפול. פתחו את הקופה והתחברו.</string>
     <string name="background_order_open">פתחו את הקופה והתחברו לבדיקת בקשות האיסוף.</string>
-    <string name="background_order_stop">הפסקת התראות</string>
+    <string name="background_order_stop">כיבוי ההתראות במכשיר זה</string>
 </resources>

@@ -8,6 +8,28 @@ fun main() {
     val b = "20000000-0000-4000-8000-000000000002"
     val rotation = "30000000-0000-4000-8000-000000000003"
     val scope = DutyScope(a, "installation", "principal/branch", "shift", b, rotation, "policy")
+    scenario("scheduled reconnect belongs to exactly the enrolled installation, consent and transport") {
+        check(DutyRecovery.matches(scope, scope.installation, a, rotation))
+        check(!DutyRecovery.matches(scope.copy(transport = b), scope.installation, a, rotation))
+        check(!DutyRecovery.matches(scope.copy(consent = b), scope.installation, a, rotation))
+        check(!DutyRecovery.matches(scope, "another-till", a, rotation))
+        check(!DutyRecovery.matches(scope, null, null, null))
+        check(DutyRecovery.nextDelay(1_000, 1_000 + 5 * 60_000) == DutyRecovery.CHECK_INTERVAL_MS)
+        check(DutyRecovery.nextDelay(1_000, 60_000) == null)
+        check(DutyRecovery.nextDelay(60_000, 60_000) == null)
+    }
+    scenario("two tills recover from an outage using the verified pending set and preserve per-till sound dedup") {
+        val missed = mapOf("A" to 900_000L, "B" to 905_000L)
+        val snapshotAfterOtherTillAcceptedA = missed - "A"
+        fun replay(pending: Map<String, Long>, heard: Map<String, Long>) =
+            BackgroundOrderAlertFallback.plan(pending, 190_000, 300_000, 195_000, heard, true) { true }
+        // More than the FCM TTL has elapsed. The local wake has no order IDs.
+        val first = replay(snapshotAfterOtherTillAcceptedA, emptyMap())
+        check(first.audible && first.heard.keys == setOf("B"))
+        check(!replay(snapshotAfterOtherTillAcceptedA, first.heard).audible)
+        val second = replay(emptyMap(), emptyMap())
+        check(second.timeoutMs == 0L && !second.audible)
+    }
     scenario("duty snapshots fence activation, scope, transport and latest read before order effects") {
         val fence = DutyReadFence()
         val first = fence.begin(scope)
@@ -253,6 +275,21 @@ fun main() {
         "request_id" to "5b8842c6-0bfc-4bd1-821f-62149163f467", "registration_id" to registration,
         "expires_at" to "2026-10-17T00:01:00Z")
     val epoch = BackgroundOrderAlertProtocol.timestamp("2026-10-17T00:00:00Z")!!
+    scenario("immediate new-order hints on slow device clocks still reach server verification") {
+        val initial = hint() + ("expires_at" to "2026-10-17T00:15:00Z")
+        val twoSecondsLater = 2_000L
+        val remainingOnBind = 6 * 60 * 60_000L
+        val serverNow = DutyRecovery.estimatedServerTime(epoch + remainingOnBind,
+            90_000L + remainingOnBind, 90_000L + twoSecondsLater)
+        check(serverNow == epoch + twoSecondsLater)
+        val v2 = initial + mapOf("version" to "2", "consent_id" to a, "generation" to rotation)
+        check(DutyRecovery.matchesHint(scope.copy(registration = registration), v2))
+        check(!DutyRecovery.matchesHint(scope, v2))
+        check(!DutyRecovery.matchesHint(scope.copy(registration = registration, transport = a), v2))
+        check(BackgroundOrderAlertHints().accept(v2, registration, serverNow, twoSecondsLater, scope))
+        check(BackgroundOrderAlertHints().accept(initial, registration, epoch + twoSecondsLater - 30_000, twoSecondsLater))
+        check(!BackgroundOrderAlertHints().accept(initial, registration, epoch - 4 * 60_000, twoSecondsLater))
+    }
     scenario("duplicate hint is coalesced and cancellation remains a meaningful separate hint") {
         val gate = BackgroundOrderAlertHints()
         check(gate.accept(hint(), registration, epoch, 0))
