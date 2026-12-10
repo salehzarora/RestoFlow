@@ -48,9 +48,79 @@ class BackgroundAlertGrantStatus extends StatelessWidget {
   }
 }
 
+String upgradeSessionAlertLabel(BuildContext context) => _Copy(
+  Localizations.localeOf(context).languageCode,
+).text('replace_temporary');
+
+String sessionAlertFallbackExplanation(BuildContext context) => _Copy(
+  Localizations.localeOf(context).languageCode,
+).text('session_fallback');
+
+enum ShiftAlertChoice { finished, noApprovedShift }
+
+/// The same confirmation handles both a POS inbox switch and a duty upgrade.
+Future<ShiftAlertChoice> chooseShiftAlerts(
+  BuildContext context,
+  BackgroundOrderAlerts controller,
+) async {
+  final copy = _Copy(Localizations.localeOf(context).languageCode);
+  bool noApproval = false;
+  final preview = await controller.previewShift(
+    onNoApprovedShift: () => noApproval = true,
+  );
+  if (preview == null) {
+    if (noApproval) return ShiftAlertChoice.noApprovedShift;
+    if (context.mounted)
+      ScaffoldMessenger.maybeOf(
+        context,
+      )?.showSnackBar(SnackBar(content: Text(copy.text('shift_unavailable'))));
+    return ShiftAlertChoice.finished;
+  }
+  if (!context.mounted) {
+    await controller.cancelShiftPreview(preview);
+    return ShiftAlertChoice.finished;
+  }
+  final date = preview.end.toLocal(),
+      labels = MaterialLocalizations.of(context);
+  final end =
+      '${labels.formatFullDate(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
+  final accepted = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      scrollable: true,
+      title: Text(copy.text('shift_enable')),
+      content: Text(
+        '${copy.text('shift_until')} $end\n${copy.text('shift_scope')}',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx, false),
+          child: Text(labels.cancelButtonLabel),
+        ),
+        FilledButton(
+          key: const Key('shift-alert-confirm'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(copy.text('shift_confirm')),
+        ),
+      ],
+    ),
+  );
+  if (!context.mounted || accepted != true) {
+    await controller.cancelShiftPreview(preview);
+    return ShiftAlertChoice.finished;
+  }
+  final ok = await controller.confirmShift(preview);
+  if (!ok && context.mounted)
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(copy.text('shift_unavailable'))));
+  return ShiftAlertChoice.finished;
+}
+
 /// Presents the server-approved time before any enrollment RPC.
 class ShiftAlertControl extends ConsumerStatefulWidget {
-  const ShiftAlertControl({super.key});
+  const ShiftAlertControl({super.key, this.showPreviewButton = true});
+  final bool showPreviewButton;
   @override
   ConsumerState<ShiftAlertControl> createState() => _ShiftAlertControlState();
 }
@@ -59,56 +129,18 @@ class _ShiftAlertControlState extends ConsumerState<ShiftAlertControl> {
   bool _pending = false;
   Future<void> _choose() async {
     if (_pending) return;
-    final controller = ref.read(backgroundOrderAlertsProvider.notifier);
-    final copy = _Copy(Localizations.localeOf(context).languageCode);
     setState(() => _pending = true);
     try {
-      final preview = await controller.previewShift();
-      if (preview == null) {
-        if (mounted)
-          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-            SnackBar(content: Text(copy.text('shift_unavailable'))),
-          );
-        return;
-      }
-      if (!mounted) {
-        await controller.cancelShiftPreview(preview);
-        return;
-      }
-      final date = preview.end.toLocal(),
-          labels = MaterialLocalizations.of(context);
-      final end =
-          '${labels.formatFullDate(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          scrollable: true,
-          title: Text(copy.text('shift_enable')),
-          content: Text(
-            '${copy.text('shift_until')} $end\n${copy.text('shift_scope')}',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(labels.cancelButtonLabel),
-            ),
-            FilledButton(
-              key: const Key('shift-alert-confirm'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(copy.text('shift_confirm')),
-            ),
-          ],
-        ),
+      final result = await chooseShiftAlerts(
+        context,
+        ref.read(backgroundOrderAlertsProvider.notifier),
       );
-      if (!mounted || accepted != true) {
-        await controller.cancelShiftPreview(preview);
-        return;
-      }
-      final ok = await controller.confirmShift(preview);
-      if (!ok && mounted)
+      if (result == ShiftAlertChoice.noApprovedShift && mounted) {
+        final copy = _Copy(Localizations.localeOf(context).languageCode);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text(copy.text('shift_unavailable'))),
         );
+      }
     } finally {
       if (mounted) setState(() => _pending = false);
     }
@@ -125,7 +157,7 @@ class _ShiftAlertControlState extends ConsumerState<ShiftAlertControl> {
         key: const Key('shift-alert-active'),
       );
     }
-    final offer = controller.canPreviewShift;
+    final offer = widget.showPreviewButton && controller.canPreviewShift;
     final stop = controller.needsDutyStop && !state.authorizationExpired;
     if (!offer && !stop) return const SizedBox.shrink();
     return Column(
@@ -392,6 +424,16 @@ class _Copy {
   }
 
   static const _words = <String, List<String>>{
+    'replace_temporary': [
+      'استبدال الرن المؤقت بتنبيهات المناوبة',
+      'החלפת ההתראות הזמניות בהתראות משמרת',
+      'Replace temporary alerts with shift alerts',
+    ],
+    'session_fallback': [
+      'لم يتوفر تفويض مناوبة لهذا الكاشير. هل تريد تنبيهات مؤقتة حتى انتهاء تفويض الجلسة الحالية؟',
+      'לא זמין אישור למשמרת בקופה זו. להפעיל התראות זמניות עד שפג תוקף האישור לחיבור הנוכחי?',
+      'Shift alerts are unavailable for this till. Enable temporary alerts until the current session authorization expires?',
+    ],
     'shift_unknown': [
       'تعذّر التحقق من جاهزية تنبيهات المناوبة',
       'כשירות התראות המשמרת טרם אומתה',

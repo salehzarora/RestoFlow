@@ -286,7 +286,7 @@ class _BackgroundOrderAlertControlState
     };
   }
 
-  Future<void> _change(bool value) async {
+  Future<void> _change(bool value, {bool replaceTemporary = false}) async {
     final controller = ref.read(backgroundOrderAlertsProvider.notifier);
     if (!value) {
       await controller.setEnabled(false);
@@ -294,16 +294,42 @@ class _BackgroundOrderAlertControlState
     }
     if (_confirming || ref.read(backgroundOrderAlertsProvider).busy) return;
     final identity = ref.read(onlineOrderInboxIdentityProvider);
-    final generation = controller.authorityGeneration;
+    var generation = controller.authorityGeneration;
     setState(() => _confirming = true);
     try {
+      final shiftSupported = controller.supportsShiftAlerts;
+      if (replaceTemporary) {
+        // The employee explicitly chose to replace the older session grant.
+        // Native keeps exactly one local sound owner throughout the transition.
+        final current = ref.read(backgroundOrderAlertsProvider);
+        if (!current.enabled || current.shiftPhase != null) return;
+        await controller.setEnabled(false);
+        if (!mounted || ref.read(onlineOrderInboxIdentityProvider) != identity)
+          return;
+        generation = controller.authorityGeneration;
+      }
+      if (shiftSupported) {
+        final choice = await chooseShiftAlerts(context, controller);
+        if (!mounted ||
+            ref.read(onlineOrderInboxIdentityProvider) != identity ||
+            controller.authorityGeneration != generation)
+          return;
+        if (choice != ShiftAlertChoice.noApprovedShift &&
+            (!replaceTemporary ||
+                ref.read(backgroundOrderAlertsProvider).enabled))
+          return;
+      }
       final l10n = AppLocalizations.of(context);
       final allowed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           scrollable: true,
           title: Text(l10n.posBackgroundOrderAlerts),
-          content: Text(l10n.posBackgroundOrderAlertsExplanation),
+          content: Text(
+            shiftSupported
+                ? sessionAlertFallbackExplanation(context)
+                : l10n.posBackgroundOrderAlertsExplanation,
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -351,7 +377,19 @@ class _BackgroundOrderAlertControlState
           expired: alerts.authorizationExpired,
           onDisable: () => _change(false),
         ),
-        const ShiftAlertControl(),
+        if (alerts.enabled &&
+            alerts.shiftPhase == null &&
+            ref
+                .read(backgroundOrderAlertsProvider.notifier)
+                .supportsShiftAlerts)
+          TextButton(
+            key: const Key('background-alert-upgrade-session'),
+            onPressed: _confirming
+                ? null
+                : () => _change(true, replaceTemporary: true),
+            child: Text(upgradeSessionAlertLabel(context)),
+          ),
+        const ShiftAlertControl(showPreviewButton: false),
         const BackgroundAlertActivationPanel(),
         if (alerts.busy)
           Row(

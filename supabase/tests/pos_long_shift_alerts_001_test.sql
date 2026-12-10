@@ -119,6 +119,53 @@ select is(public.set_pos_shift_alert_policy(pg_temp.tc_id('branch-b1'),null,'tru
 select is(public.set_pos_shift_alert_policy(pg_temp.tc_id('branch-a2'),null,'true',720)->>'error','unauthorized','other branch refused');
 select is(public.set_pos_shift_alert_policy(pg_temp.tc_id('branch-a1'),null,v,720)->>'error','invalid_request','no coerced policy boolean')
  from unnest(array[null::jsonb,'"true"'::jsonb,'"false"'::jsonb,'null'::jsonb]) x(v);
+
+-- A branch may explicitly delegate duty approval once. Roll back only these
+-- synthetic grants so the manual-approval regression below still starts clean.
+savepoint delegated_cashier_scenario;
+select is(public.get_pos_cashier_shift_ring(pg_temp.tc_id('branch-b1'))->>'error','unauthorized','cannot read another branch policy');
+select is(public.get_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'))->>'configured','false','owner sees unset policy without mutating it');
+select is(public.set_pos_cashier_shift_ring(pg_temp.tc_id('branch-b1'),null,true,720)->>'error','unauthorized','an owner cannot delegate a foreign branch');
+select pg_temp.actor('owner-auth','aal1');
+select is(public.set_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'),null,true,720)->>'error','unauthorized','delegation requires AAL2');
+select pg_temp.actor('manager-auth');
+select is(public.set_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'),null,true,720)->>'error','unauthorized','the branch manager cannot delegate owner authority');
+select pg_temp.actor('owner-auth');
+insert into _tc_results values('cashier-policy',public.set_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'),null,true,720));
+select is((select r->>'ok' from _tc_results where label='cashier-policy'),'true','single branch onboarding creates owner policy and delegation');
+select is(public.set_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'),null,false)->>'error','stale_policy','old revision cannot disable a new policy');
+select pg_temp.actor('transport-user');
+insert into _tc_results values('preview-self1',pg_temp.preview('self1',1)),('preview-self2',pg_temp.preview('self2',2));
+select is((select r->>'shift_id' from _tc_results where label='preview-self1'),pg_temp.tc_id('shift-1')::text,'cashier one may choose only their own existing shift');
+select is((select r->>'shift_id' from _tc_results where label='preview-self2'),pg_temp.tc_id('shift-2')::text,'second paired POS independently previews its own shift end');
+select is(pg_temp.preview('unrelated',4)->>'error','no_approved_duty','another branch of the same restaurant remains off');
+insert into _tc_results values('issue-self1',pg_temp.issue('self1','true',1)),('issue-self2',pg_temp.issue('self2','true',2));
+select is((select r->>'ok' from _tc_results where label='issue-self1'),'true','first till enrolls with one local consent');
+select is((select r->>'ok' from _tc_results where label='issue-self2'),'true','second till independently enrolls');
+reset role;
+update public.pin_sessions set expires_at=now()-interval '1 minute' where id=pg_temp.tc_id('pin-1');
+set local role service_role;
+select is(pg_temp.status('self1',1)->>'ok','true','natural PIN expiry preserves independently bound shift alerts');
+reset role;
+select pg_temp.actor('owner-auth');
+set local role authenticated;
+select is(public.approve_pos_shift_alert_end(pg_temp.tc_id('shift-2'),
+  (select (r->>'policy_revision')::uuid from _tc_results where label='cashier-policy'),now()+interval '30 minutes')->>'ok','true','manual owner end overrides automatic shift cap');
+select is(public.set_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'),
+  (select (r->>'revision')::uuid from _tc_results where label='cashier-policy'),false)->>'ok','true','owner can withdraw self activation immediately');
+select is(public.set_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'),
+  (select (r->>'revision')::uuid from _tc_results where label='cashier-policy'),true)->>'error','stale_policy','a stale screen cannot undo a newer explicit disable');
+select is(public.get_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'))->>'enabled','false','owner read reflects withdrawal');
+reset role;
+set local role service_role;
+select is(pg_temp.status('self1',1)->>'error','unauthorized','withdrawing delegation also invalidates an already-bound cashier');
+reset role;
+select pg_temp.actor('transport-user');
+set local role authenticated;
+select is((pg_temp.preview('manual-withdrawn',2)->>'authority_expires_at')::timestamptz,now()+interval '30 minutes','existing manual end survives delegation withdrawal');
+rollback to delegated_cashier_scenario;
+release savepoint delegated_cashier_scenario;
+
 insert into _tc_results values('policy',public.set_pos_shift_alert_policy(pg_temp.tc_id('branch-a1'),null,'true',720));
 select is((select r->>'ok' from _tc_results where label='policy'),'true','scoped AAL2 owner established test cap');
 select is(public.approve_pos_shift_alert_end(pg_temp.tc_id('shift-3'),(select(r->>'policy_revision')::uuid from _tc_results where label='policy'),now()+interval '13 hours')->>'error','unauthorized','foreign existing shift refused');
