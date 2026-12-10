@@ -23,10 +23,18 @@ class SupabaseRingOwnerAuthentication implements RingOwnerAuthentication {
       AuthenticatorAssuranceLevels.aal2;
   @override
   Future<List<RingFactor>> verifiedTotpFactors() async {
-    final factors = await client.auth.mfa.listFactors();
+    // listFactors refreshes the session and reopens the Dashboard auth gate
+    // while the owner is scrolling through Settings.
+    final owner = subject;
+    if (owner == null) throw RingPolicyFailure.unauthorized;
+    final user = (await client.auth.getUser()).user;
+    if (user == null || user.id != owner || subject != owner) {
+      throw RingPolicyFailure.unauthorized;
+    }
     return [
-      for (final factor in factors.totp)
-        if (factor.status == FactorStatus.verified)
+      for (final factor in user.factors ?? <Factor>[])
+        if (factor.factorType == FactorType.totp &&
+            factor.status == FactorStatus.verified)
           (id: factor.id, name: factor.friendlyName),
     ];
   }
