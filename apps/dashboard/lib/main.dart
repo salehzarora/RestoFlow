@@ -26,6 +26,7 @@ import 'src/context/device_context.dart';
 import 'src/context/selected_context_store.dart';
 import 'src/context/tenant_context_resolver.dart';
 import 'src/dashboard_shell.dart';
+import 'src/online_orders/cashier_shift_ring_repository.dart';
 import 'src/printers/printers_repository.dart';
 import 'src/staff/staff_repository.dart';
 import 'src/state/locale_controller.dart';
@@ -184,6 +185,9 @@ Future<void> main() async {
             ? real.storefrontFunctionInvoker
             : null,
         reportsTransport: real.transport,
+        ringOwnerAuthentication: SupabaseRingOwnerAuthentication(
+          Supabase.instance.client,
+        ),
         selectedContextStore: SharedPreferencesSelectedContextStore(),
       ),
     ),
@@ -216,6 +220,7 @@ class DashboardApp extends ConsumerWidget {
     this.tablesRepositoryFor,
     this.storefrontFunctionInvoker,
     this.reportsTransport,
+    this.ringOwnerAuthentication,
     this.realModeUnconfigured = false,
     this.demoModeMisconfigured = false,
     super.key,
@@ -280,6 +285,7 @@ class DashboardApp extends ConsumerWidget {
   /// The authenticated dashboard transport for the Overview's real
   /// sales-summary read (sprint). Null in demo mode / tests.
   final SyncRpcTransport? reportsTransport;
+  final RingOwnerAuthentication? ringOwnerAuthentication;
 
   /// True in real mode when the Supabase anon-key config was missing/invalid.
   final bool realModeUnconfigured;
@@ -383,6 +389,7 @@ class DashboardApp extends ConsumerWidget {
           tablesRepository: tablesRepositoryFor?.call(scope),
           storefrontFunctionInvoker: storefrontFunctionInvoker,
           reportsTransport: reportsTransport,
+          ringOwnerAuthentication: ringOwnerAuthentication,
           // Sign-out from the shell header; the auth flow's session stream
           // drives the transition + context clearing.
           onSignOut: authRepository == null ? null : authRepository!.signOut,

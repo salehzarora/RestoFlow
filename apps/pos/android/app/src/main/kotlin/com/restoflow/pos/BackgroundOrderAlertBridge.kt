@@ -17,6 +17,7 @@ internal class BackgroundOrderAlertBridge(private val activity: Activity, messen
         coordinator.bridge()?.setMethodCallHandler { call, result ->
             val args = call.arguments as? Map<*, *> ?: emptyMap<Any, Any>()
             when (call.method) {
+                "ringReady" -> result.success(coordinator.ringReady(args["identity"] as? String))
                 "dutyState" -> result.success(coordinator.dutyState(args))
                 "suspendDutyEffects" -> result.success(coordinator.suspendDutyEffects(args))
                 "revalidateDuty" -> coordinator.revalidateDuty(args) { result.success(it) }

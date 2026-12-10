@@ -1,5 +1,9 @@
 {
   "posOnlineInboxCount": "{count}{more}",
+  "posInboxRingReady": "ההזמנות באתר פתוחות והצלצול בקופה זו פעיל",
+  "posInboxRingUnavailable": "ההזמנות באתר פתוחות והצלצול בקופה זו אינו זמין",
+  "posInboxOrderingClosed": "ההזמנות באתר סגורות",
+  "posInboxStatusUnknown": "לא ניתן לאמת את מצב ההזמנות באתר",
   "posOnlineInboxTitle": "הזמנות איסוף מקוונות",
   "posOnlineInboxEmpty": "אין הזמנות איסוף ממתינות",
   "posOnlineInboxLoading": "טוען הזמנות איסוף…",

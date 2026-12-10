@@ -34,6 +34,22 @@ fun main(args: Array<String>) {
     check(BackgroundOrderAlertDuty.validReply(status.opt("ok"),status.opt("consent_id"),status.opt("registration_id"),status.opt("generation"),scope))
     val confirmed = DutyJournal.snapshot(status,scope,active,200,210)
     check(confirmed.deadline <= active.getLong("authority_deadline"))
+    val interruptedRotation = JSONObject(active.toString()).put("token_refresh_unconfirmed", true)
+        .put(DutyJournal.RETRY_TOKEN, "synthetic-transport-pending")
+    val receipt = JSONObject(status.toString()).put("generation", java.util.UUID.randomUUID().toString())
+    val restoredRotation = DutyJournal.rotated(interruptedRotation, scope, receipt, 200, 220)
+    check(!restoredRotation.has(DutyJournal.RETRY_TOKEN) && !restoredRotation.getBoolean("token_refresh_unconfirmed"))
+    check(restoredRotation.getBoolean("duty_status_unknown") && restoredRotation.getLong("authority_deadline") <= active.getLong("authority_deadline"))
+    check(DutyJournal.scope(restoredRotation) == scope.copy(transport = receipt.getString("generation")))
+    check(!DutyJournal.stopped(interruptedRotation, false, false).has(DutyJournal.RETRY_TOKEN))
+    for (bad in listOf(
+        JSONObject(receipt.toString()).put("consent_id", install),
+        JSONObject(receipt.toString()).put("registration_id", install),
+        JSONObject(receipt.toString()).put("authority_expires_at", "2040-01-01T12:00:00Z"),
+        JSONObject(receipt.toString()).put("ok", "true")
+    )) check(runCatching { DutyJournal.rotated(interruptedRotation, scope, bad, 200, 220) }.isFailure)
+    check(runCatching { DutyJournal.rotated(active, scope, receipt, 200, 220) }.isFailure)
+    println("PASS recovered duty transport needs a scoped acknowledgement; grants cannot grow and cancellation removes the retry payload")
     for (bad in listOf<Any>(JSONObject.NULL,"true","false",0,1,false)) {
         check(runCatching { DutyJournal.snapshot(JSONObject(status.toString()).put("ok",bad),scope,active,200,210) }.isFailure)
     }

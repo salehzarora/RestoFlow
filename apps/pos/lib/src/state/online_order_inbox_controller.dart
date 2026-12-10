@@ -59,6 +59,8 @@ class OnlineOrderInboxState {
     this.cursor,
     this.printOutcome,
     this.printResultSequence = 0,
+    this.branchStatus = OnlineInboxBranchStatus.unknown,
+    this.branchStatusReadAt,
   });
   final List<OnlineOrderRequest> requests;
   final bool loading;
@@ -75,6 +77,8 @@ class OnlineOrderInboxState {
   /// unchanged by inbox/recovery refreshes, and is neither a spool ACK nor an
   /// assertion that a ticket physically printed.
   final int printResultSequence;
+  final OnlineInboxBranchStatus branchStatus;
+  final DateTime? branchStatusReadAt;
   int pendingCountAt(DateTime now) => requests
       .where((r) => r.status == OnlineOrderStatus.pending && !r.expiredAt(now))
       .length;
@@ -94,6 +98,8 @@ class OnlineOrderInboxState {
     bool clearCursor = false,
     WebOrderPrintOutcome? printOutcome,
     int? printResultSequence,
+    OnlineInboxBranchStatus? branchStatus,
+    DateTime? branchStatusReadAt,
   }) => OnlineOrderInboxState(
     requests: requests ?? this.requests,
     loading: loading ?? this.loading,
@@ -106,6 +112,8 @@ class OnlineOrderInboxState {
     cursor: clearCursor ? null : (cursor ?? this.cursor),
     printOutcome: printOutcome ?? this.printOutcome,
     printResultSequence: printResultSequence ?? this.printResultSequence,
+    branchStatus: branchStatus ?? this.branchStatus,
+    branchStatusReadAt: branchStatusReadAt ?? this.branchStatusReadAt,
   );
 }
 
@@ -379,6 +387,8 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
         requests: List.unmodifiable(rows.values),
         loading: false,
         serverTime: now(),
+        branchStatus: page.branchStatus,
+        branchStatusReadAt: page.serverTime,
         hasMore: page.hasMore,
         cursor: page.nextCursor,
         clearCursor: page.nextCursor == null,
@@ -415,6 +425,7 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
         loading: false,
         deciding: false,
         failure: failure,
+        branchStatus: OnlineInboxBranchStatus.unknown,
         serverTime: now(),
       );
     }

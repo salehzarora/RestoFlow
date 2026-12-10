@@ -8,6 +8,9 @@ import java.util.UUID
 
 /** All fields are inside the existing Keystore-encrypted record, including the revoke-only queue. */
 internal object DutyJournal {
+    // Only the unresolved duty-token CAS payload. Stored inside the Keystore vault,
+    // removed on acknowledgement or revoke, never exposed to intents, logs or Dart.
+    const val RETRY_TOKEN = "duty_pending_transport"
     const val STAGED = "duty_staged"
     const val QUEUE = "duty_revokes"
     fun token(): String = ByteArray(32).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -80,6 +83,28 @@ internal object DutyJournal {
         record.getString("consent_id"), record.getString("installation_id"), record.getString("identity"),
         record.getString("shift_id"), record.getString("registration_id"), record.getString("registration_generation"),
         record.getString("policy_revision"))
+
+    fun rotated(record: JSONObject, owner: DutyScope, reply: JSONObject, started: Long, now: Long): JSONObject {
+        check(scope(record) == owner && record.opt("token_refresh_unconfirmed") == true)
+        check(BackgroundOrderAlertDuty.validReply(reply.opt("ok"), reply.opt("consent_id"),
+            reply.opt("registration_id"), reply.opt("generation"), owner, rotating = true))
+        val endText = reply.getString("authority_expires_at")
+        val end = BackgroundOrderAlertProtocol.timestamp(endText) ?: error("invalid end")
+        val server = BackgroundOrderAlertProtocol.timestamp(reply.getString("server_time")) ?: error("invalid time")
+        val knownEnd = BackgroundOrderAlertProtocol.timestamp(record.getString("duty_end")) ?: error("unbound")
+        val remaining = BackgroundOrderAlertDuty.remaining(server, end, knownEnd, started, now,
+            record.getLong("authority_deadline")) ?: error("expired")
+        val transport = reply.getString("generation")
+        return JSONObject(record.toString()).apply {
+            put("registration_generation", transport)
+            put("token_refresh_unconfirmed", false)
+            put("duty_status_unknown", true)
+            put("authority_deadline", now + remaining)
+            put("duty_end", endText)
+            optJSONObject("ui_inactivity_lock")?.put("registration_generation", transport)
+            remove(RETRY_TOKEN)
+        }
+    }
 
     /** One replacement drops every general credential and preserves only the exact independent proofs. */
     fun stopped(record: JSONObject, retainOptIn: Boolean, expired: Boolean): JSONObject {

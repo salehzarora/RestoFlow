@@ -106,6 +106,12 @@ abstract interface class BackgroundAlertDutyBridge {
   Future<bool> cancelDuty(Map<String, dynamic> args);
 }
 
+/// Current effective audio and grant for this exact cashier session. The
+/// foreground indicator never prompts for permission or refreshes a grant.
+abstract interface class BackgroundOrderAlertRingReadiness {
+  Future<bool> ringReady(String identity);
+}
+
 /// Read-only readiness and own-app Android settings. Neither grants authority.
 abstract interface class BackgroundOrderAlertActivationSupport {
   Future<Map<String, dynamic>> activationStatus();
@@ -134,6 +140,7 @@ class MethodChannelBackgroundOrderAlertBridge
         BackgroundOrderAlertInactivityRetention,
         BackgroundOrderAlertReasonedRevocation,
         BackgroundOrderAlertActivationSupport,
+        BackgroundOrderAlertRingReadiness,
         BackgroundAlertDutyBridge {
   MethodChannelBackgroundOrderAlertBridge({MethodChannel? channel})
     : _channel =
@@ -200,6 +207,10 @@ class MethodChannelBackgroundOrderAlertBridge
               if (entry.key is String) entry.key as String: entry.value,
           };
   }
+
+  @override
+  Future<bool> ringReady(String identity) async =>
+      await _call<bool>('ringReady', {'identity': identity}) ?? false;
 
   @override
   Future<bool> openNotificationSettings({required bool channel}) async =>

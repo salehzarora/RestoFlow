@@ -106,6 +106,30 @@ abstract class AppLocalizations {
   /// **'{count}{more}'**
   String posOnlineInboxCount(int count, String more);
 
+  /// Accessible status of the online pickup inbox on this cash register.
+  ///
+  /// In en, this message translates to:
+  /// **'Online ordering is open and this till can ring'**
+  String get posInboxRingReady;
+
+  /// Accessible status of the online pickup inbox on this cash register.
+  ///
+  /// In en, this message translates to:
+  /// **'Online ordering is open; alerts are unavailable on this till'**
+  String get posInboxRingUnavailable;
+
+  /// Accessible status of the online pickup inbox on this cash register.
+  ///
+  /// In en, this message translates to:
+  /// **'Online ordering is closed'**
+  String get posInboxOrderingClosed;
+
+  /// Accessible status of the online pickup inbox on this cash register.
+  ///
+  /// In en, this message translates to:
+  /// **'Online ordering status is unconfirmed'**
+  String get posInboxStatusUnknown;
+
   /// No description provided for @posOnlineInboxTitle.
   ///
   /// In en, this message translates to:

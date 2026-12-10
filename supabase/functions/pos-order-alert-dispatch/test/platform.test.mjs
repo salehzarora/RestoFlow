@@ -50,6 +50,22 @@ test("continuous dispatcher uses the existing max-ten lease RPC without pilot ti
   assert.equal(calls.length, 1);
 });
 
+test("token refresh distinguishes a confirmed denial from an unavailable or unconfirmed registration", async () => {
+  const input = { installation_id: id(1), generation: id(3), fcm_token: "synthetic-fcm-rotated-token" };
+  for (const [result, status, error] of [
+    [{ ok: false, error: "unauthorized" }, 401, "unauthorized"],
+    [{ ok: false, error: "unavailable" }, 503, "unavailable"],
+    [{ ok: false, error: "capacity_exceeded" }, 503, "capacity_exceeded"],
+    [{}, 503, "unavailable"],
+  ]) {
+    const handler = statusHandler({ getEnv: (key) => env()[key], cryptoImpl: webcrypto,
+      fetchImpl: async () => Response.json(result) });
+    const response = await handler(request("pos-order-alert-status/token/refresh", input));
+    assert.equal(response.status, status);
+    assert.deepEqual(await response.json(), { ok: false, error });
+  }
+});
+
 test("native token refresh is status-capability bound, projects no token/PII and cannot register/renew", async () => {
   const values = env(); const calls = [];
   const expiry = "2027-10-20T10:00:00Z";

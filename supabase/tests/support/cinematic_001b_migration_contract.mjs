@@ -205,6 +205,7 @@ export const excludedSuccessors = Object.freeze([
   Object.freeze({ label: 'POS branch open order IDs', name: '20261208224844_bizbot_pos_open_sync_001_branch_open_order_ids.sql', sha256: '6f107d6bbd3492203e4681f1d3609cccac7a34a5aea4adfb981b4d35985d5404' }),
   Object.freeze({ label: 'POS order board page', name: '20261208232003_bizbot_pos_order_usability_002_board_page.sql', sha256: 'c4a7f2b599185e32f3dc5bf827391e5c99ebba39ff5748a5c70d707f99187fe5' }),
   Object.freeze({ label: 'Dashboard overview order and payment reads', name: '20261209120330_bizbot_dashboard_owner_overview_001_contributors.sql', sha256: '4876994f104c38e389010936640d8aeb417d669bbd974669abb796b3751e2e70' }),
+  Object.freeze({ label: 'POS cashier shift alerts and intake status', name: '20261210180326_bizbot_pos_cashier_shift_ring_002.sql', sha256: '598c525e2361a189934dd98989d807975dc577c8a694bc5bde094fdfeb1ac6d9' }),
 ]);
 
 export const targetFunctions = [

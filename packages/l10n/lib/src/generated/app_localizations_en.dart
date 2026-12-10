@@ -18,6 +18,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get posInboxRingReady =>
+      'Online ordering is open and this till can ring';
+
+  @override
+  String get posInboxRingUnavailable =>
+      'Online ordering is open; alerts are unavailable on this till';
+
+  @override
+  String get posInboxOrderingClosed => 'Online ordering is closed';
+
+  @override
+  String get posInboxStatusUnknown => 'Online ordering status is unconfirmed';
+
+  @override
   String get posOnlineInboxTitle => 'Online pickup orders';
 
   @override

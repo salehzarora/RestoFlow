@@ -1,5 +1,9 @@
 {
   "posOnlineInboxCount": "{count}{more}",
+  "posInboxRingReady": "الطلبات من الموقع مفتوحة والرنّة جاهزة على هذا الكاشير",
+  "posInboxRingUnavailable": "الطلبات من الموقع مفتوحة والرنّة غير متاحة على هذا الكاشير",
+  "posInboxOrderingClosed": "الطلبات من الموقع مغلقة",
+  "posInboxStatusUnknown": "تعذّر تأكيد حالة الطلبات من الموقع",
   "posOnlineInboxTitle": "طلبات الاستلام عبر الإنترنت",
   "posOnlineInboxEmpty": "لا توجد طلبات استلام معلّقة",
   "posOnlineInboxLoading": "جارٍ تحميل طلبات الاستلام…",

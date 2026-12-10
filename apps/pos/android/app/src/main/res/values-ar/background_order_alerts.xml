@@ -4,5 +4,5 @@
     <string name="background_order_title">BIZBOT — طلب استلام</string>
     <string name="background_order_active">طلب استلام يحتاج إلى المراجعة. افتح نقطة البيع وسجّل الدخول.</string>
     <string name="background_order_open">افتح نقطة البيع وسجّل الدخول للتحقق من طلبات الاستلام.</string>
-    <string name="background_order_stop">إيقاف التنبيهات</string>
+    <string name="background_order_stop">إيقاف تنبيهات هذا الجهاز</string>
 </resources>

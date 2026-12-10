@@ -416,7 +416,7 @@ void main() {
   );
 
   testWidgets(
-    'server deadline is shown before consent; Cancel acquires no transport credential; one explicit issue',
+    'main inbox switch offers a shift with its server deadline; Cancel acquires no transport credential; one explicit issue',
     (tester) async {
       final bridge = _DutyBridge();
       final calls = <ShiftAlertCall>[];
@@ -426,23 +426,40 @@ void main() {
           await tester.pumpWidget(
             UncontrolledProviderScope(
               container: c,
-              child: MaterialApp(home: Scaffold(body: ShiftAlertControl())),
+              child: MaterialApp(
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                home: const Scaffold(body: OnlineOrderInboxSheet()),
+              ),
             ),
           );
-          await tester.tap(find.byKey(const Key('shift-alert-preview')));
-          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const Key('background-order-alert-switch')),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
           expect(find.byType(AlertDialog), findsOneWidget);
           expect(find.textContaining('November 5, 2026'), findsOneWidget);
           expect(calls, [ShiftAlertCall.preview]);
           expect(bridge.grantsPrepared, 0);
-          await tester.tap(find.text('Cancel'));
-          await tester.pumpAndSettle();
+          await tester.tap(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.text('Cancel'),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
           expect(bridge.cancelled, 1);
           expect(bridge.grantsPrepared, 0);
-          await tester.tap(find.byKey(const Key('shift-alert-preview')));
-          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const Key('background-order-alert-switch')),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
           await tester.tap(find.byKey(const Key('shift-alert-confirm')));
-          await tester.pumpAndSettle();
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
           expect(calls, [
             ShiftAlertCall.preview,
             ShiftAlertCall.preview,

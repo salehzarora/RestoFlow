@@ -402,7 +402,21 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         );
       } else {
         _publish(next);
-        if (_foreground && next.failure == null) _kick();
+        if (_foreground && next.failure == null) {
+          if (_dutyBlocked &&
+              !_dutyWriting &&
+              !_off &&
+              _dutyReadBarrier == null &&
+              (_dutyNeedsValidation ||
+                  state.failureReason ==
+                      BackgroundOrderAlertFailure.unavailable)) {
+            // Discovery recovered after a temporary status failure. Re-read
+            // only the existing native grant, never create or extend one here.
+            unawaited(_readDuty());
+          } else {
+            _kick();
+          }
+        }
       }
     });
     bridge.setHints(
@@ -892,7 +906,13 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         _clearDeadline();
         final explicitFailure = _confirmed(attempt);
         _explicitFailure = explicitFailure;
-        await _revoke(bridge, suspend: true);
+        await _revoke(
+          bridge,
+          suspend: true,
+          // An ambiguous transport reply cannot grant authority. It also does
+          // not withdraw the employee's previously saved notification choice.
+          retainOptIn: !explicitFailure && error is _RegistrationUncertain,
+        );
         if (_owns(attempt)) {
           state = BackgroundOrderAlertState(
             available: true,
@@ -1012,6 +1032,8 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
 
   bool get needsDutyStop => _dutyBlocked && !state.enabled && !state.busy;
 
+  bool get supportsShiftAlerts => _bridge is BackgroundAlertDutyBridge;
+
   bool get canPreviewShift =>
       _dutyAvailable &&
       _canStartConsent &&
@@ -1026,8 +1048,10 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
       _active == null &&
       BackgroundOrderAlerts._nativeOwner == null &&
       BackgroundOrderAlerts._revocation == null &&
-      !BackgroundOrderAlerts._cleanupFailed &&
-      !BackgroundOrderAlerts._registrationUncertain;
+      !BackgroundOrderAlerts._cleanupFailed;
+  // A lost legacy RPC response still quarantines that write. An explicit duty
+  // reservation is a different lane: the server serializes the two and rejects
+  // legacy registration while its immutable shift consent is pending/active.
 
   bool _dutyCurrent(int epoch, int gen) =>
       _dutyEpoch == epoch && _current(gen) && _foreground && _authorized(gen);
@@ -1214,7 +1238,23 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
     );
   }
 
-  Future<ShiftAlertPreview?> previewShift() async {
+  Future<ShiftAlertPreview?> previewShift({
+    void Function()? onNoApprovedShift,
+  }) async {
+    final genAtTap = _generation;
+    final initialRead = _dutyReadBarrier?.future;
+    if (initialRead != null) await initialRead;
+    final initialRegistration = _active?.done.future;
+    if (initialRegistration != null) await initialRegistration;
+    if (!_current(genAtTap)) return null;
+    if (!canPreviewShift &&
+        !_dutyWriting &&
+        _foreground &&
+        _online &&
+        !state.enabled) {
+      await _readDuty();
+    }
+    if (!_current(genAtTap)) return null;
     final endpoint = ref.read(backgroundOrderAlertEndpointProvider);
     final bridge = _bridge;
     if (!canPreviewShift ||
@@ -1272,6 +1312,11 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
             'p_revoke_hash': prep['revoke_hash'],
           }, current);
       if (!current()) return null;
+      if (raw is Map &&
+          raw['ok'] == false &&
+          raw['error'] == 'no_approved_duty') {
+        onNoApprovedShift?.call();
+      }
       final preview = ShiftAlertPreview.parse(
         raw,
         consent: staged.consent,

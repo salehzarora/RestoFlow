@@ -30,7 +30,14 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, cryptoImpl
         ...(refresh ? { p_fcm_token: input.fcm_token, p_expected_generation: input.generation } : {}),
       }, config, fetchImpl, timeoutMs);
       if (!object(result) || result.ok !== true) {
-        return response({ ok: false, error: result?.error === "capacity_exceeded" ? "capacity_exceeded" : "unauthorized" }, result?.error === "capacity_exceeded" ? 503 : 401);
+        // Android revokes its current grant on 401. Only a confirmed denial
+        // warrants that action; a busy database or an unknown reply does not.
+        if (result?.ok === false && result.error === "unauthorized") {
+          return response({ ok: false, error: "unauthorized" }, 401);
+        }
+        const error = result?.ok === false && result.error === "capacity_exceeded"
+          ? "capacity_exceeded" : "unavailable";
+        return response({ ok: false, error }, 503);
       }
       if (disable) return response({ ok: true });
       if (refresh) {

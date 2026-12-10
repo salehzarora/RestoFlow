@@ -18,6 +18,19 @@ class AppLocalizationsHe extends AppLocalizations {
   }
 
   @override
+  String get posInboxRingReady => 'ההזמנות באתר פתוחות והצלצול בקופה זו פעיל';
+
+  @override
+  String get posInboxRingUnavailable =>
+      'ההזמנות באתר פתוחות והצלצול בקופה זו אינו זמין';
+
+  @override
+  String get posInboxOrderingClosed => 'ההזמנות באתר סגורות';
+
+  @override
+  String get posInboxStatusUnknown => 'לא ניתן לאמת את מצב ההזמנות באתר';
+
+  @override
   String get posOnlineInboxTitle => 'הזמנות איסוף מקוונות';
 
   @override

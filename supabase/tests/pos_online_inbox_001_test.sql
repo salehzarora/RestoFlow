@@ -141,6 +141,38 @@ reset role;
 set local role authenticated;
 select throws_ok($$select * from public.web_order_decisions$$,'42501',null,'real authenticated cannot read private decisions');
 insert into _pi_results values('inbox',pg_temp.pi_inbox());
+-- Current website admission and branch alert policy travel with the existing
+-- authenticated discovery. The targeted/unauthenticated paths expose neither.
+select is(pg_temp.pi_inbox()->'ordering_open','true'::jsonb,'open public pickup in cashier branch');
+select is(pg_temp.pi_inbox(null,2)->'ordering_open','true'::jsonb,'second till sees same branch pickup');
+select is(pg_temp.pi_inbox(null,3)->'ordering_open','false'::jsonb,'sibling till cannot borrow published branch');
+select is(pg_temp.pi_inbox()->'branch_alerts_enabled','true'::jsonb,'branch alert policy enabled');
+select ok(not (pg_temp.pi_inbox(null,1,'bad-synthetic-token') ? 'ordering_open'),'no flags on invalid device proof');
+select ok(not (pg_temp.pi_inbox(pg_temp.pi_id('request-13')) ? 'branch_alerts_enabled'),'failed targeted lookup exposes no alert flags');
+reset role;
+update app.online_order_settings set alerts_enabled=false where branch_id=pg_temp.pi_id('branch');
+set local role authenticated;
+select is(pg_temp.pi_inbox()->'branch_alerts_enabled','false'::jsonb,'Dashboard alert switch disables indicator');
+select is(pg_temp.pi_inbox()->'ordering_open','true'::jsonb,'disabling alerts leaves order intake open');
+reset role;
+update app.online_order_settings set alerts_enabled=true where branch_id=pg_temp.pi_id('branch');
+update public.web_order_channel_settings set submission_enabled=false where branch_id=pg_temp.pi_id('branch');
+set local role authenticated;
+select is(pg_temp.pi_inbox()->'ordering_open','false'::jsonb,'closed admission channel disables indicator');
+reset role;
+update public.web_order_channel_settings set submission_enabled=true where branch_id=pg_temp.pi_id('branch');
+update public.restaurant_storefront_profiles set paused_until=now()+interval '2 hours' where restaurant_id=pg_temp.pi_id('restaurant');
+set local role authenticated;
+select is(pg_temp.pi_inbox()->'ordering_open','false'::jsonb,'paused storefront cannot appear green');
+reset role;
+update public.restaurant_storefront_profiles set paused_until=null,opening_hours='{"weekly":[],"exceptions":[]}'
+where restaurant_id=pg_temp.pi_id('restaurant');
+set local role authenticated;
+select is(pg_temp.pi_inbox()->'ordering_open','false'::jsonb,'closed hours cannot appear green');
+reset role;
+update public.restaurant_storefront_profiles set opening_hours=(select h from _pi_hours) where restaurant_id=pg_temp.pi_id('restaurant');
+set local role authenticated;
+
 select is((select r->>'ok' from _pi_results where label='inbox'),'true','token-proven cashier reads through unrelated transport subject');
 select is((select jsonb_array_length(r->'requests') from _pi_results where label='inbox'),14,'list includes only own pending branch requests');
 select ok((select r::text not like '%status_token_hash%' and r::text not like '%payload_hash%'
