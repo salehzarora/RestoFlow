@@ -36,10 +36,10 @@ class OnlineOrderSettingsCopy {
     "משך משמרת מרבי בשעות",
     "Maximum shift duration in hours",
   );
-  String get ringCapMinutes => _text(
-    "الحد الأقصى بالدقائق",
-    "משך מרבי בדקות",
-    "Maximum duration in minutes",
+  String ringCapMinutes(int minutes) => _text(
+    "الحد الأقصى بالدقائق $minutes",
+    "משך מרבי בדקות $minutes",
+    "Maximum duration in minutes $minutes",
   );
   String get ringNoFactor => _text(
     "لم يُفعَّل تطبيق مصادقة لهذا الحساب. أكمل إعداد المصادقة الثنائية لحساب المالك ثم أعد التحقق.",

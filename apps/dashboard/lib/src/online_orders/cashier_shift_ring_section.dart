@@ -248,7 +248,7 @@ class _CashierShiftRingSectionState extends State<CashierShiftRingSection> {
                 onChanged: (_) => setState(() => _saved = false),
               ),
             if (p.capMinutes case final minutes?)
-              Text('${c.ringCapMinutes} $minutes'),
+              Text(c.ringCapMinutes(minutes)),
             FilledButton(
               key: const Key('cashier-shift-ring-save'),
               onPressed:
