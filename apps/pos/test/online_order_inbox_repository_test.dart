@@ -213,6 +213,34 @@ void main() {
     },
   );
   test(
+    'optional branch readiness cannot hide rows from an older server or treat strings as consent',
+    () {
+      final json = inboxPageJson();
+      expect(
+        OnlineInboxPage.fromJson(json).branchStatus,
+        OnlineInboxBranchStatus.unknown,
+      );
+      expect(OnlineInboxPage.fromJson(json).requests, hasLength(1));
+      json['ordering_open'] = 'true';
+      json['branch_alerts_enabled'] = true;
+      expect(
+        OnlineInboxPage.fromJson(json).branchStatus,
+        OnlineInboxBranchStatus.unknown,
+      );
+      json['ordering_open'] = true;
+      json['branch_alerts_enabled'] = 'true';
+      expect(
+        OnlineInboxPage.fromJson(json).branchStatus,
+        OnlineInboxBranchStatus.unknown,
+      );
+      json['branch_alerts_enabled'] = true;
+      expect(
+        OnlineInboxPage.fromJson(json).branchStatus,
+        OnlineInboxBranchStatus.open,
+      );
+    },
+  );
+  test(
     'strict priced snapshots keep quantities, modifiers and integer totals',
     () {
       final page = OnlineInboxPage.fromJson(inboxPageJson());

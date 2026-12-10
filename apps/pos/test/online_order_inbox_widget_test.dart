@@ -23,6 +23,8 @@ import 'package:restoflow_pos/src/state/ready_notifications_controller.dart';
 import 'package:restoflow_pos/src/widgets/device_settings_menu.dart';
 import 'package:restoflow_pos/src/widgets/language_selector.dart';
 import 'package:restoflow_pos/src/widgets/online_order_inbox_sheet.dart';
+import 'package:restoflow_pos/src/state/pos_offline_state.dart';
+import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_pos/src/widgets/outbox_status_indicator.dart';
 import 'package:restoflow_pos/src/widgets/ready_notification_bell.dart';
 import 'package:restoflow_pos/src/widgets/recent_orders_sheet.dart';
@@ -108,7 +110,13 @@ class _BackgroundAlerts extends BackgroundOrderAlerts {
   }
 }
 
-class _AlertBridge implements BackgroundOrderAlertBridge {
+class _AlertBridge
+    implements BackgroundOrderAlertBridge, BackgroundOrderAlertRingReadiness {
+  Future<bool> Function(String identity)? checkReadiness;
+  @override
+  Future<bool> ringReady(String identity) async =>
+      await checkReadiness?.call(identity) ?? false;
+
   int permissionRequests = 0;
   int bindings = 0;
   int disables = 0;
@@ -213,6 +221,7 @@ Future<_Controller> pumpInbox(
   double scale = 1,
   OnlineOrderInboxState? state,
   bool button = false,
+  bool compact = false,
   PosMenuData? menu,
   bool menuUnavailable = false,
   WebOrderPrintOutcome? recovery,
@@ -300,7 +309,7 @@ Future<_Controller> pumpInbox(
         ),
         home: Scaffold(
           body: button
-              ? const OnlineOrderInboxButton()
+              ? OnlineOrderInboxButton(compact: compact)
               : const OnlineOrderInboxSheet(),
         ),
       ),
@@ -311,6 +320,114 @@ Future<_Controller> pumpInbox(
 }
 
 void main() {
+  for (final compact in [false, true]) {
+    testWidgets(
+      'home pickup icon tracks intake and the current device grant, compact=$compact',
+      (tester) async {
+        final alerts = _BackgroundAlerts();
+        final native = _AlertBridge();
+        final scope = StateProvider<String?>((_) => 'scope-a');
+        var audible = true;
+        final lateOldRead = Completer<bool>();
+        var holdOldRead = false;
+        native.checkReadiness = (identity) async =>
+            identity == 'scope-a' &&
+            (holdOldRead ? await lateOldRead.future : audible);
+        final base = OnlineOrderInboxState(
+          requests: [inboxRequest()],
+          branchStatus: OnlineInboxBranchStatus.open,
+          branchStatusReadAt: inboxNow,
+        );
+        final inbox = await pumpInbox(
+          tester,
+          state: base,
+          button: true,
+          compact: compact,
+          backgroundAlerts: alerts,
+          backgroundBridge: native,
+          authority: scope,
+        );
+        final button = find.byKey(const Key('online-inbox-button'));
+        final container = ProviderScope.containerOf(tester.element(button));
+        final icon = find.descendant(
+          of: button,
+          matching: find.byIcon(Icons.shopping_bag_outlined),
+        );
+        Color? color() => tester.widget<Icon>(icon).color;
+        final red = anyOf(
+          RestoflowSemanticColors.dark.danger,
+          RestoflowSemanticColors.light.danger,
+        );
+        final green = anyOf(
+          RestoflowSemanticColors.dark.success,
+          RestoflowSemanticColors.light.success,
+        );
+        expect(color(), red);
+        await alerts.setEnabled(true);
+        await tester.pumpAndSettle();
+        expect(color(), green);
+        expect(
+          find.descendant(of: button, matching: find.text('1')),
+          findsOneWidget,
+        );
+        inbox.replace(
+          base.copyWith(branchStatus: OnlineInboxBranchStatus.closed),
+        );
+        await tester.pumpAndSettle();
+        expect(color(), red);
+        inbox.replace(
+          base.copyWith(branchStatus: OnlineInboxBranchStatus.alertsDisabled),
+        );
+        await tester.pumpAndSettle();
+        expect(color(), red);
+        inbox.replace(
+          base.copyWith(branchStatus: OnlineInboxBranchStatus.unknown),
+        );
+        await tester.pumpAndSettle();
+        expect(color(), red);
+        inbox.replace(
+          base.copyWith(
+            branchStatusReadAt: inboxNow.subtract(const Duration(minutes: 1)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(color(), red);
+        audible = false;
+        inbox.replace(base);
+        await tester.pumpAndSettle();
+        expect(color(), red);
+        audible = true;
+        inbox.replace(
+          base.copyWith(
+            branchStatusReadAt: inboxNow.subtract(const Duration(seconds: 1)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(color(), green);
+        container.read(posOfflineModeProvider.notifier).recordSetupRequired();
+        await tester.pumpAndSettle();
+        expect(color(), red);
+        container.read(posOfflineModeProvider.notifier).recordOnlineFetch();
+        await tester.pumpAndSettle();
+        expect(color(), green);
+        holdOldRead = true;
+        inbox.replace(base);
+        await tester.pump();
+        container.read(scope.notifier).state = 'scope-b';
+        await tester.pump();
+        lateOldRead.complete(true);
+        await tester.pumpAndSettle();
+        expect(
+          color(),
+          red,
+          reason: 'an old till/identity cannot turn the new icon green',
+        );
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(find.byType(OnlineOrderInboxSheet), findsOneWidget);
+      },
+    );
+  }
   WebOrderPrintHistoryIssue historyIssue({String job = 'one'}) =>
       WebOrderPrintHistoryIssue(
         scope: const PosSyncScope(

@@ -4,8 +4,11 @@ import 'dart:math' show max;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
+import 'package:restoflow_design_system/restoflow_design_system.dart';
 
 import '../data/online_order_inbox.dart';
+import '../design/pos_visual_tokens.dart';
+import '../media/background_order_alert_bridge.dart';
 import '../format/money_format.dart';
 import '../media/pos_media_image.dart';
 import 'background_alert_activation_panel.dart';
@@ -35,6 +38,24 @@ String? _printOutcomeText(
   WebOrderPrintOutcome.unavailable => l10n.posKitchenTicketPrintFailedSnack,
   WebOrderPrintOutcome.kds => null,
 };
+
+// Refresh the read-only Android projection on each successful discovery poll,
+// including resume. A former pairing's result can never mark a new till ready.
+final inboxDeviceRingReadyProvider = FutureProvider.autoDispose
+    .family<bool, String>((ref, identity) async {
+      ref.watch(
+        onlineOrderInboxControllerProvider.select((s) => s.branchStatusReadAt),
+      );
+      final bridge = ref.watch(backgroundOrderAlertBridgeProvider);
+      if (bridge is! BackgroundOrderAlertRingReadiness) return false;
+      try {
+        return await (bridge as BackgroundOrderAlertRingReadiness)
+            .ringReady(identity)
+            .timeout(const Duration(seconds: 2), onTimeout: () => false);
+      } catch (_) {
+        return false;
+      }
+    });
 
 /// One visible entry owns lifecycle signals; polling itself lives only in the
 /// singleton controller. The compact variant shares the existing navbar row.
@@ -121,7 +142,35 @@ class _InboxButtonState extends ConsumerState<OnlineOrderInboxButton>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final state = ref.watch(onlineOrderInboxControllerProvider);
-    ref.watch(backgroundOrderAlertsProvider);
+    final alerts = ref.watch(backgroundOrderAlertsProvider);
+    final identity = ref.watch(onlineOrderInboxIdentityProvider);
+    final online =
+        ref.watch(posOfflineModeProvider.select((s) => s.phase)) ==
+        PosOfflinePhase.online;
+    final now = ref.read(onlineOrderInboxControllerProvider.notifier).now();
+    final sample = state.branchStatusReadAt;
+    final fresh =
+        sample != null &&
+        !now.isBefore(sample) &&
+        now.difference(sample) <=
+            OnlineOrderInboxController.defaultPollInterval * 2;
+    var status = identity != null && online && fresh
+        ? state.branchStatus
+        : OnlineInboxBranchStatus.unknown;
+    if (status == OnlineInboxBranchStatus.open) {
+      final ready =
+          alerts.enabled &&
+          !alerts.authorizationExpired &&
+          identity != null &&
+          ref.watch(inboxDeviceRingReadyProvider(identity)).valueOrNull == true;
+      if (!ready) status = OnlineInboxBranchStatus.alertsDisabled;
+    }
+    final description = switch (status) {
+      OnlineInboxBranchStatus.open => l10n.posInboxRingReady,
+      OnlineInboxBranchStatus.alertsDisabled => l10n.posInboxRingUnavailable,
+      OnlineInboxBranchStatus.closed => l10n.posInboxOrderingClosed,
+      OnlineInboxBranchStatus.unknown => l10n.posInboxStatusUnknown,
+    };
     ref.listen(
       onlineOrderInboxControllerProvider.select(
         (s) => (s.printOutcome, s.printResultSequence),
@@ -140,32 +189,40 @@ class _InboxButtonState extends ConsumerState<OnlineOrderInboxButton>
     // a fresh print attempt on polling, resume, or reopening the Inbox. It stays
     // discoverable in the Inbox until genuine matching evidence resolves it.
     ref.watch(onlineInboxPrintRecoveryProvider);
-    final count = state.pendingCountAt(
-      ref.read(onlineOrderInboxControllerProvider.notifier).now(),
-    );
+    final count = state.pendingCountAt(now);
+    final colors =
+        ThemeData.estimateBrightnessForColor(
+              PosThemePair.of(context).primary,
+            ) ==
+            Brightness.dark
+        ? RestoflowSemanticColors.dark
+        : RestoflowSemanticColors.light;
+    final label = '${l10n.posOnlineInboxTitle}, $description, $count';
     final icon = Badge(
       isLabelVisible: count > 0,
       label: Text(l10n.posOnlineInboxCount(count, state.hasMore ? '+' : '')),
-      child: const Icon(Icons.shopping_bag_outlined),
+      child: Icon(
+        Icons.shopping_bag_outlined,
+        color: status == OnlineInboxBranchStatus.open
+            ? colors.success
+            : colors.danger,
+      ),
     );
     if (widget.compact) {
       return IconButton(
         key: const Key('online-inbox-button'),
-        tooltip: l10n.posOnlineInboxTitle,
+        tooltip: '${l10n.posOnlineInboxTitle} — $description',
         constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
         style: const ButtonStyle(
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         ),
         onPressed: _open,
-        icon: Semantics(
-          label: '${l10n.posOnlineInboxTitle}, $count',
-          child: icon,
-        ),
+        icon: Semantics(label: label, child: icon),
       );
     }
     return Semantics(
       button: true,
-      label: '${l10n.posOnlineInboxTitle}, $count',
+      label: label,
       child: TextButton.icon(
         key: const Key('online-inbox-button'),
         style: TextButton.styleFrom(

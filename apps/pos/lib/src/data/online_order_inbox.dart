@@ -225,13 +225,35 @@ class OnlineInboxCursor {
   }
 }
 
+/// Optional discovery fields. Old servers and malformed flags still return
+/// pending orders normally; neither can attest to current branch readiness.
+enum OnlineInboxBranchStatus {
+  unknown,
+  closed,
+  alertsDisabled,
+  open;
+
+  static OnlineInboxBranchStatus fromJson(Map json) {
+    final ordering = json['ordering_open'];
+    if (ordering == false) return closed;
+    if (ordering != true) return unknown;
+    return switch (json['branch_alerts_enabled']) {
+      true => open,
+      false => alertsDisabled,
+      _ => unknown,
+    };
+  }
+}
+
 class OnlineInboxPage {
   const OnlineInboxPage({
     required this.serverTime,
     required this.requests,
     this.hasMore = false,
     this.nextCursor,
+    this.branchStatus = OnlineInboxBranchStatus.unknown,
   });
+  final OnlineInboxBranchStatus branchStatus;
   final DateTime serverTime;
   final List<OnlineOrderRequest> requests;
   final bool hasMore;
@@ -242,6 +264,7 @@ class OnlineInboxPage {
     if (json['has_more'] is! bool) _malformed();
     final page = OnlineInboxPage(
       serverTime: _time(json['server_time']),
+      branchStatus: OnlineInboxBranchStatus.fromJson(json),
       requests: List.unmodifiable(
         _array(json['requests']).map(OnlineOrderRequest.fromJson),
       ),

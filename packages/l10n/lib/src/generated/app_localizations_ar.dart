@@ -18,6 +18,20 @@ class AppLocalizationsAr extends AppLocalizations {
   }
 
   @override
+  String get posInboxRingReady =>
+      'الطلبات من الموقع مفتوحة والرنّة جاهزة على هذا الكاشير';
+
+  @override
+  String get posInboxRingUnavailable =>
+      'الطلبات من الموقع مفتوحة والرنّة غير متاحة على هذا الكاشير';
+
+  @override
+  String get posInboxOrderingClosed => 'الطلبات من الموقع مغلقة';
+
+  @override
+  String get posInboxStatusUnknown => 'تعذّر تأكيد حالة الطلبات من الموقع';
+
+  @override
   String get posOnlineInboxTitle => 'طلبات الاستلام عبر الإنترنت';
 
   @override
