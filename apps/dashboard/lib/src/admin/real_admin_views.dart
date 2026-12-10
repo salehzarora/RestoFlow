@@ -12,6 +12,8 @@ import '../branding/restaurant_logo_section.dart';
 import '../branding/restaurant_logo_storage.dart';
 import '../online_orders/online_order_settings_repository.dart';
 import '../online_orders/online_order_settings_section.dart';
+import '../online_orders/cashier_shift_ring_repository.dart';
+import '../online_orders/cashier_shift_ring_section.dart';
 import '../quick_notes/quick_notes_repository.dart';
 import '../quick_notes/quick_notes_section.dart';
 import '../storefront/storefront_section.dart';
@@ -74,6 +76,7 @@ class RealSettingsView extends StatefulWidget {
     this.policyRepository,
     this.orderEditSettingsRepository,
     this.onlineOrderSettingsRepository,
+    this.cashierShiftRingRepository,
     this.settingsRepository,
     this.currencyChangeGuard,
     this.brandingRepository,
@@ -113,6 +116,7 @@ class RealSettingsView extends StatefulWidget {
   /// The versioned, CAS-protected Online Orders contract for this exact branch.
   /// Omitted without an authenticated concrete branch, and in support mode.
   final OnlineOrderSettingsRepository? onlineOrderSettingsRepository;
+  final CashierShiftRingRepository? cashierShiftRingRepository;
 
   /// Owner consent for future indexing; separate from publication and orders.
   final SeoConsentRepository? seoConsentRepository;
@@ -789,6 +793,18 @@ class _RealSettingsViewState extends State<RealSettingsView> {
                 (membership.role == MembershipRole.orgOwner ||
                     membership.role == MembershipRole.restaurantOwner ||
                     membership.role == MembershipRole.manager),
+          ),
+        ],
+        if (_canEdit &&
+            membership.status == 'active' &&
+            membership.branchId != null &&
+            membership.restaurantId != null &&
+            widget.cashierShiftRingRepository?.branchId ==
+                membership.branchId) ...[
+          const SizedBox(height: RestoflowSpacing.md),
+          CashierShiftRingSection(
+            repository: widget.cashierShiftRingRepository!,
+            branchName: membership.branchName,
           ),
         ],
         if (widget.kitchenWorkflowRepository != null) ...[

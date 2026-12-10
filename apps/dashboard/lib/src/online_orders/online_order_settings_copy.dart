@@ -16,6 +16,63 @@ class OnlineOrderSettingsCopy {
   final int _language;
   String _text(String ar, String he, String en) => [ar, he, en][_language];
 
+  String get ringTitle => _text(
+    "تنبيهات المناوبة على الكاشير",
+    "התראות משמרת בקופה",
+    "Cashier shift alerts",
+  );
+  String get ringPurpose => _text(
+    "يمكن لمالك المطعم أو المؤسسة السماح لكل كاشير في هذا الفرع بتفعيل رنّة طلبات الموقع مرة لكل مناوبة.",
+    "בעלי המסעדה או הארגון יכולים לאפשר לכל קופה בסניף להפעיל את צלצול ההזמנות מהאתר פעם במשמרת.",
+    "Restaurant and organization owners can let each cashier enable website order alerts once per shift at this branch.",
+  );
+  String get ringDelegate => _text(
+    "السماح للكاشير بتفعيل رنّة المناوبة",
+    "לאפשר לקופאים להפעיל צלצול למשמרת",
+    "Allow cashiers to enable shift ringing",
+  );
+  String get ringCapHours => _text(
+    "الحد الأقصى لمدة المناوبة بالساعات",
+    "משך משמרת מרבי בשעות",
+    "Maximum shift duration in hours",
+  );
+  String get ringCapMinutes => _text(
+    "الحد الأقصى بالدقائق",
+    "משך מרבי בדקות",
+    "Maximum duration in minutes",
+  );
+  String get ringNoFactor => _text(
+    "لم يُفعَّل تطبيق مصادقة لهذا الحساب. أكمل إعداد المصادقة الثنائية لحساب المالك ثم أعد التحقق.",
+    "לא מוגדרת אפליקציית אימות מאומתת לחשבון. יש להגדיר אימות דו־שלבי לחשבון הבעלים ולבדוק שוב.",
+    "This owner account has no verified authenticator app. Complete account MFA setup, then check again.",
+  );
+  String get ringVerify => _text(
+    "أكّد حساب المالك باستخدام تطبيق المصادقة لعرض إعدادات هذا الفرع.",
+    "יש לאמת את חשבון הבעלים באפליקציית האימות כדי להציג את הגדרות הסניף.",
+    "Verify your owner account using your authenticator app to view this branch’s settings.",
+  );
+  String get ringCode => _text(
+    "رمز تطبيق المصادقة",
+    "קוד מאפליקציית האימות",
+    "Authenticator code",
+  );
+  String get ringConfirm => _text("تحقّق", "אימות", "Verify");
+  String get ringInvalidCode => _text(
+    "تعذّر إكمال التحقق. تحقق من الاتصال وأدخل رمزًا جديدًا.",
+    "האימות לא הושלם. בדקו את החיבור והזינו קוד חדש.",
+    "Verification failed. Check your connection and enter a fresh code.",
+  );
+  String get ringPolicyOff => _text(
+    "سياسة تنبيهات المناوبة معطلة لهذا الفرع.",
+    "מדיניות התראות המשמרת כבויה בסניף זה.",
+    "The branch shift alert policy is disabled.",
+  );
+  String get ringReadAgain => _text(
+    "تعذّر تأكيد حالة إعداد الرنّة. أعد قراءة الإعداد قبل أي محاولة حفظ.",
+    "מצב הגדרת הצלצול לא אושר. יש לקרוא את ההגדרה שוב לפני שמירה.",
+    "The current ring setting could not be confirmed. Read it again before saving.",
+  );
+
   String get title => _text('طلبات الموقع', 'הזמנות מהאתר', 'Online orders');
   String get scope => _text(
     'لهذا الفرع فقط. نشر الموقع والاستلام من المطعم وساعات العمل والإيقاف المؤقت لها إعداداتها الخاصة.',

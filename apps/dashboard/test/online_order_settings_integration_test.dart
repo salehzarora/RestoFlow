@@ -1,4 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:restoflow_dashboard/src/dashboard_shell.dart';
+import 'package:restoflow_dashboard/src/support/support_mode_scope.dart';
+import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
+import 'package:restoflow_dashboard/src/online_orders/cashier_shift_ring_repository.dart';
+import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
@@ -32,9 +37,64 @@ class _Repo implements OnlineOrderSettingsRepository {
       throw StateError('no receipt query in integration render');
 }
 
+class _RingAuth implements RingOwnerAuthentication {
+  @override
+  String? subject = 'synthetic-owner';
+  @override
+  bool elevated = false;
+  List<RingFactor> factors = [(id: 'verified', name: 'Owner app')];
+  @override
+  Future<List<RingFactor>> verifiedTotpFactors() async => factors;
+  @override
+  Future<void> verify(String owner, String factor, String code) async {
+    if (owner != subject || factor != 'verified' || code != '123456')
+      throw StateError('invalid');
+    elevated = true;
+  }
+}
+
+class _RingRpc implements SyncRpcTransport {
+  final calls = <(String, Map<String, dynamic>)>[];
+  final states = <String, Map<String, dynamic>>{};
+  bool conflict = false;
+  @override
+  Future<Object?> invoke(String function, Map<String, dynamic> params) async {
+    calls.add((function, params));
+    final branch = params['p_branch_id'] as String;
+    final state = states.putIfAbsent(
+      branch,
+      () => {
+        'ok': true,
+        'configured': false,
+        'policy_enabled': false,
+        'enabled': false,
+        'cap_minutes': null,
+        'revision': null,
+        'policy_revision': null,
+      },
+    );
+    if (function == 'set_pos_cashier_shift_ring') {
+      if (conflict || params['p_expected_revision'] != state['revision'])
+        return {'ok': false, 'error': 'stale_policy'};
+      state.addAll({
+        'configured': true,
+        'policy_enabled': true,
+        'enabled': params['p_enabled'],
+        'cap_minutes': params['p_initial_cap_minutes'] ?? state['cap_minutes'],
+        'revision': 'synthetic-rev',
+        'policy_revision': 'synthetic-policy-rev',
+      });
+    } else if (function != 'get_pos_cashier_shift_ring') {
+      return {'ok': false, 'error': 'not_found'};
+    }
+    return Map.of(state);
+  }
+}
+
 Future<void> _pump(
   WidgetTester tester, {
   OnlineOrderSettingsRepository? repository,
+  CashierShiftRingRepository? ringRepository,
   MembershipRole role = MembershipRole.manager,
   String? branch = 'synthetic-branch',
   String status = 'active',
@@ -64,6 +124,7 @@ Future<void> _pump(
             ),
             currencyCode: 'ILS',
             onlineOrderSettingsRepository: repository,
+            cashierShiftRingRepository: ringRepository,
           ),
         ),
       ),
@@ -73,6 +134,175 @@ Future<void> _pump(
 }
 
 void main() {
+  testWidgets(
+    'real Dashboard rail reads only the selected branch and hides delegation in support mode',
+    (tester) async {
+      tester.view.physicalSize = const Size(1440, 2000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final auth = _RingAuth()..elevated = true;
+      final rpc = _RingRpc();
+      Future<void> open(String branch, bool support) async {
+        final m = MembershipContext(
+          id: 'membership',
+          organizationId: 'org',
+          organizationName: 'Org',
+          restaurantName: 'Restaurant',
+          restaurantId: 'restaurant',
+          branchId: branch,
+          branchName: branch,
+          role: MembershipRole.restaurantOwner,
+          status: 'active',
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              runtimeConfigProvider.overrideWithValue(
+                RuntimeConfig.test(isDemoMode: false),
+              ),
+            ],
+            child: SupportModeScope(
+              active: support,
+              child: MaterialApp(
+                locale: const Locale('en'),
+                supportedLocales: kSupportedLocales,
+                localizationsDelegates: restoflowLocalizationsDelegates,
+                home: DashboardShell(
+                  key: ValueKey(
+                    '${dashboardShellIdentity(m, currencyCode: "ILS")}/$support',
+                  ),
+                  membership: m,
+                  currencyCode: 'ILS',
+                  reportsTransport: rpc,
+                  ringOwnerAuthentication: auth,
+                  storefrontEditorEnabled: false,
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const Key('dashboard-side-rail')),
+            matching: find.text(l10n.dashboardNavSettings),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await open('branch-a', false);
+      await open('branch-b', false);
+      expect(
+        find.byKey(const Key('cashier-shift-ring-section')),
+        findsOneWidget,
+      );
+      expect(
+        rpc.calls
+            .where((call) => call.$1 == 'get_pos_cashier_shift_ring')
+            .map((call) => call.$2['p_branch_id']),
+        ['branch-a', 'branch-b'],
+      );
+      await open('support-branch', true);
+      expect(find.byKey(const Key('cashier-shift-ring-section')), findsNothing);
+      expect(
+        rpc.calls.where((call) => call.$1 == 'get_pos_cashier_shift_ring'),
+        hasLength(2),
+      );
+    },
+  );
+
+  testWidgets(
+    'owner verifies an existing TOTP then delegates once on the selected branch',
+    (tester) async {
+      final rpc = _RingRpc(), auth = _RingAuth();
+      final repo = CashierShiftRingRepository(rpc, 'synthetic-branch', auth);
+      await _pump(
+        tester,
+        role: MembershipRole.restaurantOwner,
+        ringRepository: repo,
+      );
+      expect(
+        find.byKey(const Key('cashier-shift-ring-section')),
+        findsOneWidget,
+      );
+      expect(rpc.calls, isEmpty);
+      const input = Key('ring-owner-code');
+      await tester.enterText(find.byKey(input), '123456');
+      await tester.pump();
+      await tester.tap(find.text('Verify'));
+      await tester.pumpAndSettle();
+      expect(rpc.calls.single.$1, 'get_pos_cashier_shift_ring');
+      expect(rpc.calls.single.$2, {'p_branch_id': 'synthetic-branch'});
+      final toggle = find.byKey(const Key('cashier-shift-ring-toggle')),
+          save = find.byKey(const Key('cashier-shift-ring-save'));
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(
+        find.byKey(const Key('cashier-shift-ring-hours')),
+        '10',
+      );
+      await tester.pump();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(rpc.calls[1].$1, 'set_pos_cashier_shift_ring');
+      expect(rpc.calls[1].$2, {
+        'p_branch_id': 'synthetic-branch',
+        'p_expected_revision': null,
+        'p_enabled': true,
+        'p_initial_cap_minutes': 600,
+      });
+      expect(tester.widget<SwitchListTile>(toggle).value, true);
+
+      rpc.conflict = true;
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(rpc.calls.last.$1, 'set_pos_cashier_shift_ring');
+      expect(rpc.calls.last.$2, {
+        'p_branch_id': 'synthetic-branch',
+        'p_expected_revision': 'synthetic-rev',
+        'p_enabled': false,
+        'p_initial_cap_minutes': null,
+      });
+      expect(
+        toggle,
+        findsNothing,
+        reason: 'conflict requires reading again before another write',
+      );
+    },
+  );
+
+  testWidgets(
+    'restricted readers and owner without TOTP do not read or write shift policy',
+    (tester) async {
+      final rpc = _RingRpc(), auth = _RingAuth()..factors = [];
+      final repo = CashierShiftRingRepository(rpc, 'synthetic-branch', auth);
+      for (final role in [MembershipRole.manager, MembershipRole.cashier]) {
+        await _pump(tester, role: role, ringRepository: repo);
+        expect(
+          find.byKey(const Key('cashier-shift-ring-section')),
+          findsNothing,
+        );
+      }
+      await _pump(
+        tester,
+        role: MembershipRole.orgOwner,
+        ringRepository: repo,
+        branch: 'other-branch',
+      );
+      expect(find.byKey(const Key('cashier-shift-ring-section')), findsNothing);
+      await _pump(tester, role: MembershipRole.orgOwner, ringRepository: repo);
+      expect(find.byKey(const Key('ring-owner-code')), findsNothing);
+      expect(find.textContaining('no verified authenticator'), findsOneWidget);
+      expect(rpc.calls, isEmpty);
+    },
+  );
+
   for (final role in [
     MembershipRole.orgOwner,
     MembershipRole.restaurantOwner,

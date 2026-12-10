@@ -23,6 +23,7 @@ import 'devices/device_pairing_panel.dart';
 import 'activity/activity_log_screen.dart';
 import 'orders/orders_screen.dart';
 import 'online_orders/online_order_settings_repository.dart';
+import 'online_orders/cashier_shift_ring_repository.dart';
 import 'printers/printers_repository.dart';
 import 'printers/printers_screen.dart';
 import 'setup/device_summary_card.dart';
@@ -152,6 +153,7 @@ class DashboardShell extends StatefulWidget {
     this.storefrontFunctionInvoker,
     this.storefrontEditorEnabled = kStorefrontEditorEnabled,
     this.reportsTransport,
+    this.ringOwnerAuthentication,
     this.onSignOut,
     this.debugOnSetupInvalidation,
     super.key,
@@ -219,6 +221,7 @@ class DashboardShell extends StatefulWidget {
   /// sales-summary read (sprint). Null in demo mode / tests => the report
   /// seam fails closed to its existing states.
   final SyncRpcTransport? reportsTransport;
+  final RingOwnerAuthentication? ringOwnerAuthentication;
 
   /// Signs the current user out (real mode). Null => no sign-out affordance
   /// (demo mode / legacy tests).
@@ -428,6 +431,24 @@ class _DashboardShellState extends State<DashboardShell> {
       organizationId: membership.organizationId,
       restaurantId: restaurantId,
     );
+  }
+
+  late final CashierShiftRingRepository? _shiftRingRepo = _buildShiftRingRepo();
+  CashierShiftRingRepository? _buildShiftRingRepo() {
+    final m = widget.membership,
+        auth = widget.ringOwnerAuthentication,
+        transport = widget.reportsTransport;
+    final branch = m?.branchId;
+    if (auth == null ||
+        transport == null ||
+        m == null ||
+        m.status != 'active' ||
+        m.restaurantId == null ||
+        branch == null ||
+        (m.role != MembershipRole.orgOwner &&
+            m.role != MembershipRole.restaurantOwner))
+      return null;
+    return CashierShiftRingRepository(transport, branch, auth);
   }
 
   OnlineOrderSettingsRepository? _buildOnlineOrderSettingsRepo() {
@@ -847,6 +868,9 @@ class _DashboardShellState extends State<DashboardShell> {
                   orderEditSettingsRepository: supportMode
                       ? null
                       : _orderEditSettingsRepo,
+                  cashierShiftRingRepository: supportMode
+                      ? null
+                      : _shiftRingRepo,
                   onlineOrderSettingsRepository: supportMode
                       ? null
                       : _onlineOrderSettingsRepo,
