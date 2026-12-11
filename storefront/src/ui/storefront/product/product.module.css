@@ -19,24 +19,25 @@
 .sheet button, .sheet textarea { font-family: inherit; -webkit-tap-highlight-color: transparent; }
 .sheet button { touch-action: manipulation; }
 .head {
-  position: relative; display: grid; flex: none; grid-template-columns: minmax(0,1fr) minmax(95px,35%);
-  align-items: center; gap: 16px; padding: 20px var(--panel-gutter);
-  border-block-end: 1px solid var(--hair); background: var(--sf);
+  position: relative; display: grid; flex: none; grid-template-columns: minmax(0,1fr) minmax(0,44%);
+  align-items: center; gap: 12px; padding: 14px var(--panel-gutter);
+  border-block-end: 1px solid var(--hair); background: var(--bg);
 }
-.nameRow { min-inline-size: 0; padding-block: 6px; }
+.nameRow { min-inline-size: 0; padding-block: 34px 10px; }
 .handle { position: absolute; inset-block-start: 6px; inset-inline: 0; margin-inline: auto; width: 38px; height: 4px; border-radius: 4px; background: var(--hair2); }
-.name { margin: 0; font-size: clamp(22px,4vw,29px); font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.name { margin: 0; font-size: clamp(22px,4vw,28px); font-weight: 650; line-height: 1.45; text-wrap: balance; overflow-wrap: anywhere; }
 .basePrice, .ctaPrice, .stepValue { font-variant-numeric: tabular-nums; }
 .basePrice { display: inline-block; margin-block-start: 5px; color: var(--acct); font-size: 17px; font-weight: 750; }
 .desc { margin: 5px 0 0; color: var(--tx2); font-size: 13px; overflow-wrap: anywhere; }
 .media {
-  display: grid; place-items: center; min-inline-size: 0; block-size: clamp(100px,22vw,164px);
-  overflow: hidden; border-radius: 16px; background: var(--sf2);
+  display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); place-items: center;
+  min-inline-size: 0; block-size: clamp(140px,35vw,210px);
+  background: radial-gradient(ellipse closest-side, color-mix(in srgb,var(--acc) 11%,transparent), transparent);
 }
-.mediaImg { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.mediaImg { display: block; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 0; object-fit: contain; }
 .mediaNone { color: var(--acct); font-size: 36px; font-weight: 800; }
 .close {
-  position: absolute; inset-block-start: 6px; inset-inline-end: 6px; display: grid; place-items: center;
+  position: absolute; inset-block-start: 6px; inset-inline-start: var(--panel-gutter); display: grid; place-items: center;
   inline-size: 44px; block-size: 44px; border-radius: 50%; border: 1px solid var(--hair2);
   background: var(--sf); color: var(--tx); cursor: pointer;
 }
@@ -62,8 +63,8 @@
 .quantityOption { min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; }
 .option {
   display: flex; flex: 1; align-items: center; gap: 8px; flex-wrap: wrap; inline-size: 100%;
-  min-block-size: 46px; padding: 8px 12px; border: 1px solid var(--hair2); border-radius: 11px;
-  background: var(--sf); color: var(--tx); font: inherit; text-align: start; cursor: pointer;
+  min-block-size: 46px; padding: 8px 12px; border: 1px solid var(--hair); border-radius: 11px;
+  background: var(--bg); color: var(--tx); font: inherit; text-align: start; cursor: pointer;
 }
 .optionOn { color: var(--accOnSelection); background: var(--accA); border-color: var(--acct); box-shadow: inset 0 0 0 1px var(--acct); }
 .control {

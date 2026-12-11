@@ -38,22 +38,10 @@
 .journey.journey :global([data-sf-stepper]) { block-size: 46px; gap: 0; border-radius: 11px; background: var(--bg); }
 .journey.journey :global([data-sf-stepper]) button { inline-size: 44px; min-inline-size: 44px; block-size: 44px; }
 .journey.journey :global([data-sf-stepper]) button::after { display: none; }
-.journey.journey :global([data-sf-cart-line]) {
-  gap: 12px; margin-block: 7px; padding: 14px; border: 1px solid var(--hair2); border-radius: 14px; background: var(--sf);
-}
-.journey.journey :global([data-sf-cart-line]) > div { grid-template-columns: max-content minmax(0,1fr); }
-.journey :global([data-sf-cart-line]) > span { inline-size: clamp(54px,16vw,80px); block-size: clamp(64px,20vw,94px); }
 .journey.journey :global([data-sf-cart-line]) button, .journey.journey :global([data-sf-edit]) { min-block-size: 44px; padding-inline: 6px; font-size: 13px; }
-.journey :global([data-sf-line-actions]) { grid-column: 1/-1; grid-row: 5; }
+.journey :global([data-sf-line-actions]) { flex-wrap: wrap; }
 .journey :global([data-sf-totals]) > div:last-child > :last-child { color: var(--acct); }
 .journey.journey :global([data-sf-banner='truth-notice']) { background: var(--sf2); color: var(--tx2); border: 1px solid var(--hair2); }
-@media (max-width: 400px) {
-  .journey.journey :global([data-sf-cart-line]) { gap: 9px; padding: 11px; }
-  .journey.journey :global([data-sf-cart-line]) > div { grid-template-columns: minmax(0,1fr); }
-  .journey :global([data-sf-stepper]) { justify-self: start; }
-  .journey :global([data-sf-line-price]) { grid-column: 1; grid-row: 5; justify-self: start; }
-  .journey :global([data-sf-line-actions]) { grid-row: 6; }
-}
 @media (min-width: 720px) {
   .journey.journey :global([data-sf-screen]) { border-inline: 1px solid var(--hair); }
 }

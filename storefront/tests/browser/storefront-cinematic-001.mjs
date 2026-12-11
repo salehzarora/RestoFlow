@@ -121,6 +121,28 @@ try {
   await desktop.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await desktop.screenshot({ path: path.join(output, '04-desktop-menu.png'), fullPage: true });
   assert.equal(await desktop.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+  // This fixture has a portrait meal photo. A grid row sized to its intrinsic
+  // height can clip the plate even when the image itself uses object-fit:contain.
+  const meals = desktop.locator('[data-sf-carousel]').first();
+  const portraitId = await meals.locator('[data-sf-carousel-product][aria-label*="مكسيكاني"]').getAttribute('data-sf-carousel-product');
+  for (let i = 0; i < await meals.locator('[data-sf-carousel-product]').count(); i++) {
+    if (await meals.getAttribute('data-sf-selected') === portraitId) break;
+    await meals.locator('[data-sf-carousel-next]').click();
+  }
+  assert.equal(await meals.getAttribute('data-sf-selected'), portraitId);
+  await meals.locator('button[data-sf-item]').last().click();
+  const portrait = desktop.locator('[data-sf-sheet="product"] img[data-sf-detail-image]');
+  await portrait.evaluate(img => img.decode());
+  for (const width of [1440, 390, 320]) {
+    await desktop.setViewportSize({ width, height: 844 });
+    assert.ok(await portrait.evaluate(img => {
+      const image = img.getBoundingClientRect(), frame = img.parentElement.getBoundingClientRect();
+      return img.naturalHeight > img.naturalWidth && image.height > 0 && getComputedStyle(img).objectFit === 'contain'
+        && image.top >= frame.top - 1 && image.bottom <= frame.bottom + 1
+        && image.left >= frame.left - 1 && image.right <= frame.right + 1;
+    }), 'Whole portrait fits inside its product sheet frame at ' + width + 'px');
+  }
+  evidence.checks.push('Portrait product image fits its frame on desktop and phones');
   // Existing enabled synthetic tenant exercises the unchanged cart/options flow.
   const fixture = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await fixture.goto(`${origin}/s/maps-burger/menu`, { waitUntil: 'networkidle' });

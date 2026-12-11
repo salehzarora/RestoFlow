@@ -22,19 +22,14 @@
 .controls svg{width:100%;height:100%;stroke-width:4;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
 .next svg{transform:scaleX(-1)}.previous:dir(rtl) svg{transform:scaleX(-1)}.next:dir(rtl) svg{transform:none}
 .controls button:hover{transform:translateY(2px)}
-.selection{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px clamp(16px,4vw,34px) 24px;text-align:center}
-/* A photograph can sit directly behind the menu. Soften it around the copy
-   while leaving the food, and the space around it, on the page itself. */
-:global([data-sf-screen="home"]):has(:global([data-sf-menu-primary])) .selection::before {
-  content:"";position:absolute;inset:-16px 0;z-index:-1;pointer-events:none;
-  background:radial-gradient(ellipse closest-side,var(--bg) 55%,transparent 100%);
-}
+.selection{display:flex;min-inline-size:0;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:14px 16px 24px;text-align:center}
+/* On photography, outline the letters with the site's contrasting canvas. */
 :global([data-sf-screen="home"]):has(:global([data-sf-menu-primary])) :is(.details,.hint,.noImage) {
-  text-shadow:0 0 2px var(--bg),0 1px 4px var(--bg);
+  text-shadow:0 1px 2px var(--bg),1px 0 1px var(--bg),-1px 0 1px var(--bg),0 -1px 1px var(--bg);
 }
-.details{width:100%;animation:reveal .35s ease both}
-.details>span{justify-content:center;font-weight:750}
-.name{font-size:clamp(24px,3vw,34px);line-height:1.35;font-weight:800;margin:0;overflow-wrap:anywhere}
+.details{display:grid;justify-items:center;gap:4px;width:100%;animation:reveal .35s ease both}
+.details>span{font-weight:650;font-variant-numeric:tabular-nums}
+.name{font-size:clamp(23px,2vw,29px);line-height:1.45;font-weight:650;margin:0;text-wrap:balance;overflow-wrap:anywhere}
 .description{max-width:42ch;margin:5px auto;color:var(--tx2);font-size:15px;line-height:1.6;overflow-wrap:anywhere}
 .hint{display:flex;align-items:center;justify-content:center;gap:9px;margin:0;color:var(--tx2);font-size:12px}
 .hint bdi{border-inline-start:1px solid var(--hair2);padding-inline-start:9px;font-variant-numeric:tabular-nums}
@@ -45,6 +40,10 @@
 @keyframes reveal{from{opacity:.4;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media(min-width:901px){
   .carousel{display:grid;grid-template-columns:60% 40%}
+  .selection{align-items:flex-start;padding-inline:clamp(12px,2vw,24px);text-align:start}
+  .details{justify-items:start}
+  .description{margin-inline:0}
+  .add{width:auto;max-width:100%;min-inline-size:min(100%,11rem);border-radius:999px}
 }
 @media(max-width:650px){
   .carousel{--orbit-shift:31vw}
