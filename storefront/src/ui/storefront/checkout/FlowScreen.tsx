@@ -19,6 +19,7 @@ import type { MotionMode, ServiceState, StorefrontResolution } from '@/source/ty
 import { JourneyAppearance } from './JourneyAppearance';
 import type { FlowProps } from './FlowRuntime';
 import { FlowEntry } from './FlowEntry';
+import { packFlowCatalog } from './flowCatalog';
 import { orderMessages } from '@/i18n/orders';
 import { storefrontMessages } from '@/i18n/storefront';
 import { packStorefrontMessages } from '@/i18n/storefrontValues';
@@ -58,8 +59,7 @@ export function FlowScreen({
         screen={screen}
         state={state}
         motion={motion}
-        items={resolution.view.items}
-        groups={resolution.groups}
+        catalog={packFlowCatalog(resolution.view.items, resolution.groups)}
         zones={resolution.zones}
         taxRateBp={resolution.taxRateBp}
         menuVersion={resolution.menuVersion}
