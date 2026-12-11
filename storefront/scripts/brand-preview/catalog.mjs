@@ -13,7 +13,9 @@ const brands = [
     categories: [['البرجر', 'burger'], ['المقبلات', 'fast_food']],
     items: [
       ['كلاسيك برجر', 'لحم مشوي، جبنة ذائبة وخضار طازجة', 4000, 'maps-item', 0],
-      ['بطاطا مقلية', 'بطاطا ذهبية مقرمشة', 1400, 'item-fries', 1],
+      ['بطاطا مقلية', 'بطاطا ذهبية مقرمشة', 1400, 'maps-fries', 1],
+      ['برجر دجاج مقرمش', 'دجاج مقرمش مع سلطة الملفوف البنفسجي', 4200, 'maps-chicken', 0],
+      ['برجر المشروم', 'لحم مشوي مع فطر سوتيه وجبنة سويسرية', 4800, 'maps-mushroom', 0],
     ],
     groups: [
       ['اختر الحجم', [['120 غرام', 0], ['240 غرام', 1500], ['360 غرام', 2500], ['480 غرام', 3500]]],
@@ -26,7 +28,9 @@ const brands = [
     categories: [['التارت', 'bakery'], ['الكيك', 'cake']],
     items: [
       ['تارت الفراولة', 'كريمة فانيلا وفراولة طازجة على قاعدة هشة', 2800, 'petal-item', 0],
-      ['كيكة اليوم', 'قطعة كيك من تحضير المخبز', 2500, 'item-sweet', 1],
+      ['كيكة الفستق', 'طبقات من كيك الفستق والكريمة', 2500, 'petal-cake', 1],
+      ['تارت الليمون', 'كريمة ليمون وميرينغ محمّر', 3000, 'petal-lemon', 0],
+      ['تارت الشوكولاتة', 'غاناش وشظايا شوكولاتة داكنة', 3200, 'petal-chocolate', 0],
     ],
     groups: [
       ['اختر الكمية', [['قطعة واحدة', 0], ['علبة قطعتين', 2400]]],
@@ -39,9 +43,7 @@ function publishedMenu(brand, index) {
   const tenantKey = (index + 1).toString(16).padStart(32, '0');
   const id = n => `00000000-0000-4000-800${index}-${String(n).padStart(12, '0')}`;
   function photo(name) {
-    const source = name.startsWith('item-')
-      ? new URL(`../../public/tenant-maps-burger-${name}.webp`, import.meta.url)
-      : new URL(`./assets/${name}.webp`, import.meta.url);
+    const source = new URL(`./assets/${name}.webp`, import.meta.url);
     const bytes = readFileSync(source);
     const hash = createHash('sha256').update(bytes).digest('hex');
     const url = `/storage/v1/object/public/storefront-media/${tenantKey}/${hash}.webp`;
@@ -62,14 +64,14 @@ function publishedMenu(brand, index) {
     id: id(300 + g * 10 + i), modifier_id: modifiers[g].id, name, price_delta_minor, display_order: i,
   })));
   return syntheticEnvelope({
-    menu_version: `${index + 4}.1800000000`,
+    menu_version: `${index + 4}.1800000001`,
     restaurant: { slug: brand.slug, display_name: brand.title, tagline: brand.tagline, city: null, phone: null, address: null,
       welcome_media_type: 'image', welcome_video: null, primary_color: brand.primary, accent_color: brand.accent,
       visual_preset: brand.theme, logo_url: photo(brand.code + '-logo'), hero_url: items[0].image_url },
     home_content: { hero_headline: brand.tagline, hero_subline: null, announcement_text: null },
     featured_item_ids: [items[0].id], content_v1: {
       ...defaultContentV1(),
-      item_presentation: [{ item_id: items[0].id, image_fit: 'fill', card_layout: 'standard' }],
+      item_presentation: items.map(item => ({ item_id: item.id, image_fit: 'whole-image', card_layout: 'cutout' })),
       appearance: {
         text_color: brand.ink, button_text_color: brand.button, font_family: 'rubik', site_theme: brand.theme,
         ...(brand.code === 'maps' ? { menu_background_url: photo('maps-wood'), menu_background_dim: 58 } : {}),
