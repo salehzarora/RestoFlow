@@ -74,7 +74,7 @@ function root(locale: string) { return locale === 'ar' ? '' : `/${locale}`; }
 function routeFor(locale: string, slug: string, leaf: string) { return `${root(locale)}/s/${slug}/${leaf}`; }
 
 /** No raw capability is emitted to evidence files or user-visible diagnostics. */
-async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal' | 'lost-commit' | 'lost-commit-offline' | 'missing' | 'unavailable' | 'price-change' = 'normal') {
+async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal' | 'lost-commit' | 'lost-commit-offline' | 'disconnect-on-commit' | 'missing' | 'unavailable' | 'price-change' = 'normal') {
   const ledger = new Map<string, Entry>();
   const submissions: RequestBody[] = [];
   const actions: { action: string; slug: string; requestId: string }[] = [];
@@ -124,9 +124,15 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
       }
       if ((mode === 'missing' || mode === 'unavailable') && writes === 1) { await route.abort('failed'); return; }
       if (!ledger.has(key)) ledger.set(key, { body, state: 'pending', expires: new Date(Date.now() + 900_000).toISOString() });
+      if (mode === 'disconnect-on-commit' && writes === 1) {
+        // Lose the whole network before the client can fetch its receipt route.
+        await context.setOffline(true);
+        await route.abort('internetdisconnected');
+        return;
+      }
       if ((mode === 'lost-commit' || mode === 'lost-commit-offline') && writes === 1) { await route.abort('failed'); return; }
     }
-    if (body.action === 'status' && mode === 'lost-commit-offline') { await route.abort('internetdisconnected'); return; }
+    if (body.action === 'status' && (mode === 'lost-commit-offline' || mode === 'disconnect-on-commit')) { await route.abort('internetdisconnected'); return; }
     if (body.action === 'status' && mode === 'unavailable') { await route.fulfill({ status: 503, headers: cors, body: JSON.stringify({ ok: false, error: 'unavailable' }) }); return; }
     const entry = ledger.get(key);
     if (!entry || entry.body.status_token !== body.status_token) { await route.fulfill({ status: 404, headers: cors, body: JSON.stringify({ ok: false, error: 'not_found' }) }); return; }
@@ -508,6 +514,34 @@ test('lost acknowledgement and offline status reads recover the same order on re
   expect(edge.actions.slice(1).every(action => action.action === 'status' && action.requestId === edge.actions[0].requestId && action.slug === slug)).toBe(true);
   expect(edge.writes).toBe(1);
   expect(edge.ledger.size).toBe(1);
+  expect(edge.remote).toEqual([]);
+  expect(edge.pageErrors).toEqual([]);
+});
+
+test('network loss at commit keeps tracking on the loaded document until the browser reconnects', async ({ page, context }) => {
+  const slug = 'sf-browser-disconnected-at-commit';
+  const edge = await offlineEdge(context, page, 'disconnect-on-commit');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await prepare(page, 'ar', slug, false);
+  await page.locator('[data-sf-cta="send"]').click();
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  await expect(page.locator('[data-sf-live-status="unknown"]')).toBeVisible();
+  await expect(page).toHaveURL(BASE + routeFor('ar', slug, 'review'));
+  await expect(page.locator('[data-sf-cta="send"]')).toHaveCount(0);
+  expect(edge.writes).toBe(1);
+  expect(edge.ledger.size).toBe(1);
+
+  edge.setState('accepted');
+  edge.setMode('normal');
+  await context.setOffline(false);
+  await expect(page).toHaveURL(BASE + routeFor('ar', slug, 'track'));
+  await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
+  expect(edge.writes).toBe(1);
+  expect(edge.ledger.size).toBe(1);
+  expect(edge.actions.filter(action => action.action === 'status').length).toBeGreaterThan(0);
+  expect(edge.actions.every(action => action.slug === slug && action.requestId === edge.actions[0].requestId)).toBe(true);
   expect(edge.remote).toEqual([]);
   expect(edge.pageErrors).toEqual([]);
 });
