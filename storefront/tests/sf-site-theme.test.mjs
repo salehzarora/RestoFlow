@@ -32,3 +32,25 @@ test('private journey adapter explicitly bypasses payment and shared flow files 
  const css=readFileSync(new URL('../src/ui/storefront/checkout/journey.module.css',import.meta.url),'utf8');
  assert.doesNotMatch(css.replace(/\/\*[\s\S]*?\*\//g,''),/payment|:root|body\s*\{/);assert.match(css,/\.journey\.journey :global\(\[data-sf-screen\]\)/);
 });
+
+test('published palette tints cards and fields while preserving button and keyboard contrast', () => {
+  for (const siteTheme of ['light', 'dark']) {
+    const theme = accent => buildSiteTheme({siteTheme, brand: {primary: '#42271c', accent}});
+    const gold = theme('#ffbb27'), rose = theme('#ae3263');
+    assert.notEqual(gold.sf, rose.sf);
+    assert.notEqual(gold.sf2, rose.sf2);
+    for (const t of [gold, rose]) {
+      assert.ok(contrast(t.onacc, t.acc) >= 4.5);
+      for (const background of [t.bg, t.sf, t.sf2, t.accs]) {
+        assert.ok(contrast(t.ring, background) >= 3);
+        assert.ok(contrast(t.tx2, background) >= 4.5);
+      }
+    }
+  }
+});
+
+test('a bright primary in dark mode uses the same canvas as the Dashboard banner preview', () => {
+  const theme = buildSiteTheme({siteTheme: 'dark', brand: {primary: '#00ff00', accent: '#ffbb27'}});
+  assert.equal(theme.bg, '#151513');
+  assert.equal(theme.acc, '#ffbb27');
+});

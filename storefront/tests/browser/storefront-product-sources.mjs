@@ -45,6 +45,12 @@ try {
     const html = renderToStaticMarkup(React.createElement(ProductCarousel, { items, m: storefrontMessages('en'), locale: 'en', label: 'Controlled source sizes' }));
     await page.setContent(`<style>body{margin:0}*{box-sizing:border-box}${homeCss}\n${carouselCss}</style><main class="page"><section class="inner menu"><div class="menuSections">${html}</div></section></main>`);
     await page.locator('.slide img').evaluateAll(images => Promise.all(images.map(img => img.decode())));
+    const photo = await page.locator('[data-position="active"] img').boundingBox();
+    for (const button of await page.locator('[data-sf-carousel-prev], [data-sf-carousel-next]').all()) {
+      const target = await button.boundingBox();
+      assert.ok(target && photo && target.y >= photo.y + photo.height, 'Navigation leaves the full active photo visible');
+      assert.ok(target.width >= 44 && target.height >= 44, 'Navigation retains its touch targets');
+    }
     for (const id of ['active', 'side']) {
       const variants = sources(id);
       const observation = await page.locator(`[data-sf-carousel-product="${id}"] img`).evaluate(img => {

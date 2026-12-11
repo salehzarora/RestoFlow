@@ -2,6 +2,8 @@
 .screen {
   flex: 1;
   min-width: 0;
+  width: min(680px, 100%);
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   animation: sfFade 250ms both;
@@ -20,7 +22,7 @@
 .logoInner img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 
@@ -46,8 +48,9 @@
   display: flex;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 14px 12px;
-  font: 800 15px / 1.3 var(--font);
+  padding: 14px 0;
+  color: var(--acct);
+  font: 800 17px / 1.3 var(--font);
 }
 
 .head {
@@ -58,7 +61,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 10px 8px 8px;
+  padding: 14px clamp(14px, 4vw, 24px);
   background: var(--sf);
   border-block-end: 1px solid var(--hair);
 }
@@ -94,7 +97,7 @@
 .body {
   flex: 1;
   min-height: 0;
-  padding: 14px 16px 32px;
+  padding: 20px clamp(14px, 4vw, 24px) 32px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -106,7 +109,7 @@
   display: flex;
   gap: 14px;
   align-items: flex-start;
-  border: 1px solid transparent;
+  border: 1px solid var(--hair2);
 }
 
 .cardIcon {
@@ -201,11 +204,12 @@
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  height: 48px;
+  min-height: 48px;
+  padding: 10px 14px;
   border-radius: 14px;
   border: 1.5px solid var(--hair2);
-  background: transparent;
-  color: inherit;
+  background: var(--sf);
+  color: var(--tx);
   font: 700 15px / 1 var(--font);
   cursor: pointer;
   transition:
@@ -229,11 +233,9 @@
   font-size: 13.5px;
 }
 
-.screen *,
-  .screen *::before,
-  .screen *::after {
-    animation-delay: 0s !important;
-  }
+@media (prefers-reduced-motion: reduce) {
+  .screen, .chatOutline { animation: none; transition: none; }
+}
 
 @keyframes sfFade {
   from {

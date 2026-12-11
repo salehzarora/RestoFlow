@@ -68,8 +68,8 @@
   gap: 8px;
   height: 44px;
   padding: 0 12px;
-  border-radius: var(--r-control);
-  border: 1.5px solid var(--acc);
+  border-radius: 24px;
+  border: 1px solid var(--hair2);
   background: var(--bg);
 }
 
@@ -91,9 +91,11 @@
      form font, which renders Arabic in a different face from the rest of the
      screen (visible in the canonical PNG). */
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   outline: none;
 }
+
+.field:focus-within{border-color:var(--ring);box-shadow:0 0 0 1px var(--ring)}
 
 .input::placeholder {
   color: var(--tx3);
@@ -138,8 +140,8 @@
   min-height: 0;
   overflow: auto;
   scrollbar-width: none;
-  gap: 10px;
-  padding: 12px 16px 40px;
+  gap: 8px;
+  padding: 14px 16px 40px;
 }
 
 /* 10 + 56 + 10 + 2 = 78px tall. */
@@ -147,7 +149,7 @@
   gap: 12px;
   width: 100%;
   padding: 10px;
-  border-radius: var(--r-card);
+  border-radius: 16px;
   border: 1px solid var(--hair);
   background: var(--sf);
   color: inherit;
@@ -191,8 +193,8 @@
 
 .ellipsis{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rowName {composes:ellipsis;
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 16px;
+  font-weight: 750;
 }
 
 /* The CATEGORY name, not the description. */

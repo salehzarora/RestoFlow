@@ -45,7 +45,7 @@ export function FlowScreen({
   const state: ServiceState = tenant.service.state;
 
   return (
-    <JourneyAppearance tenant={tenant} legacyTokens={tokens} dir={dirOf(locale)} payment={screen === 'payment'}>
+    <JourneyAppearance tenant={tenant} legacyTokens={tokens} dir={dirOf(locale)} payment={screen === 'payment'} source={resolution.source}>
       <FlowEntry
         copyValues={packStorefrontMessages(storefrontMessages(locale))}
         source={resolution.source}

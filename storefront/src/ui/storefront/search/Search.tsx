@@ -28,9 +28,8 @@ import { checkoutOpeningTime } from '../home/hoursCopy';
 import { dirOf, type Locale } from '@/i18n/locales';
 import { storefrontMessages } from '@/i18n/storefront';
 import { checkoutPath, menuPath } from '@/routes/routes';
-import { buildTheme, type Preset } from '@/theme/buildTheme';
+import { buildMenuBrand } from '@/theme/buildMenuBrand';
 import { buildSiteTheme, siteThemeClass } from '@/theme/buildSiteTheme';
-import { sanitizeAccent, sanitizePrimary } from '@/theme/sanitize';
 import type { StorefrontResolution } from '@/source/types';
 import { MenuRuntime } from '../MenuRuntime';
 import { packStorefrontMessages } from '@/i18n/storefrontValues';
@@ -51,16 +50,10 @@ export function Search({
   slug: string;
 }) {
   const { view, groups, zones, taxRateBp, menuVersion } = resolution;
-  const preset: Preset = resolution.preset;
   const m = storefrontMessages(locale);
   const { tenant, categories, items } = view;
   const opensAt = checkoutOpeningTime(tenant, m, resolution.source === 'live');
-  const legacyTokens = buildTheme(preset, {
-    primary: sanitizePrimary(tenant.brand.primary),
-    accent: sanitizeAccent(tenant.brand.accent, preset),
-    fontFamily: tenant.brand.fontFamily,
-  });
-  const tokens = buildSiteTheme(tenant, legacyTokens);
+  const tokens = buildMenuBrand(tenant, buildSiteTheme(tenant));
 
   return (
     <ThemeScope

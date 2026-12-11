@@ -93,7 +93,7 @@ function CartLineCard({
           <span className={s.lineName}>
             <TenantText>{line.item.name}</TenantText>
           </span>
-          <span className={`${s.linePrice} ${s.ltr}`} dir="ltr">
+          <span className={`${s.linePrice} ${s.ltr}`} dir="ltr" data-sf-line-price="">
             {formatMoney(line.totalMinor)}
           </span>
         </div>
@@ -138,7 +138,7 @@ function CartLineCard({
             </button>
           </span>
 
-          <span className={s.lineActions}>
+          <span className={s.lineActions} data-sf-line-actions="">
             {/*
               Edit re-opens the SAME product sheet, pre-filled, and the sheet
               replaces this line instead of appending a second one. The two
