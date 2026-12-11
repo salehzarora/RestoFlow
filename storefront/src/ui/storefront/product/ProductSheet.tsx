@@ -324,32 +324,26 @@ export function ProductSheet({
         onKeyDown={onKeyDown}
         data-sf-sheet="product"
       >
-        <div className={`${styles.media} ${productFrameClass(item, contentStyles.wholeFrame)}`}>
-          <DetailImage key={`${item.id}:${item.detailImage?.url ?? ''}:${item.image ?? ''}`} item={item}
-            className={`${styles.mediaImg} ${productImageClass(item, contentStyles.wholeImage)}`}
-            placeholderClassName={styles.mediaNone} />
-          {item.imageFit === 'whole-image' ? null : <span className={styles.mediaFade} aria-hidden="true" />}
-          <span className={styles.handle} aria-hidden="true" />
+        <div className={styles.head}>
+          <div className={styles.nameRow}>
+            <h2 className={styles.name} id={titleId}>
+              <TenantText>{item.name}</TenantText>
+            </h2>
+            <span className={`${styles.basePrice} ${shell.ltr}`} dir="ltr">
+              {formatMoney(item.priceMinor)}
+            </span>
+            {item.description ? <p className={styles.desc}><TenantText>{item.description}</TenantText></p> : null}
+          </div>
+          <div className={`${styles.media} ${productFrameClass(item, contentStyles.wholeFrame)}`}>
+            <DetailImage key={`${item.id}:${item.detailImage?.url ?? ''}:${item.image ?? ''}`} item={item}
+              className={`${styles.mediaImg} ${productImageClass(item, contentStyles.wholeImage)}`}
+              placeholderClassName={styles.mediaNone} />
+          </div>
           <button className={styles.close} type="button" aria-label={m.close} onClick={onClose}>
             <CloseIcon />
           </button>
         </div>
-
         <div className={styles.body}>
-          <div className={styles.head}>
-            <div className={styles.nameRow}>
-              <h2 className={styles.name} id={titleId}>
-                <TenantText>{item.name}</TenantText>
-              </h2>
-              <span className={`${styles.basePrice} ${shell.ltr}`} dir="ltr">
-                {formatMoney(item.priceMinor)}
-              </span>
-            </div>
-            <p className={styles.desc}>
-              <TenantText>{item.description}</TenantText>
-            </p>
-          </div>
-
           {showLimit || overLimit ? (
             <div className={styles.choiceLimit} role="status" tabIndex={-1} data-sf-choice-count="" data-full={count >= MAX_DISTINCT_MODIFIERS || undefined}>
               {fill(copy.choices, { n: String(count), max: String(MAX_DISTINCT_MODIFIERS) })}

@@ -1,138 +1,141 @@
-/* Approved design geometry over the existing ProductSheet DOM.
- * Geometry: pinned commerce.css:1,9-49,86-89. Existing ProductSheet DOM only.
- * All ordering, required-choice, quantity, notes and focus logic stays in TSX.
- * Uses the existing semantic tenant theme tokens.
- */
-.host { --d-option: 150ms; }
+/* The item header, options and footer all use the current restaurant's theme. */
+.host { --panel-gutter: clamp(16px, 4vw, 28px); }
 .motionFull {}
 .motionLively { composes: motionFull; }
 .bodyLock { overflow: hidden; }
-.scrim { position: fixed; inset: 0; z-index: 40; display: block; inline-size: 100%; border: 0; padding: 0; background: var(--scrim); backdrop-filter: blur(7px); cursor: pointer; }
-.sheet { position: fixed; inset-inline: 0; inset-block-start: 50%; z-index: 41; display: grid; grid-template-columns: minmax(0, 64fr) minmax(0, 36fr); grid-template-rows: minmax(0, 1fr) auto; inline-size: min(860px, calc(100vw - 36px)); min-block-size: min(510px, 90dvh); max-block-size: 90dvh; margin-inline: auto; transform: translateY(-50%); border-radius: 22px; background: var(--bg); color: var(--tx); overflow: hidden; line-height: 1.6; box-shadow: 0 28px 100px color-mix(in srgb, var(--tx) 33%, transparent); }
-.sheet :focus-visible, .sheet:focus-visible { outline: 3px solid var(--ring); outline-offset: 4px; }
+.scrim {
+  position: fixed; inset: 0; z-index: 40; inline-size: 100%; padding: 0; border: 0;
+  background: var(--scrim); backdrop-filter: blur(6px); cursor: pointer;
+}
+.sheet {
+  position: fixed; inset-block-start: 50%; inset-inline: 0; z-index: 41;
+  display: flex; flex-direction: column; inline-size: min(584px, calc(100% - 32px));
+  max-block-size: 92dvh; margin-inline: auto; transform: translateY(-50%);
+  overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 12px 112px;
+  border: 1px solid var(--hair2); border-radius: 24px; background: var(--bg);
+  color: var(--tx); line-height: 1.55; box-shadow: 0 20px 70px var(--scrim);
+}
+.sheet :focus-visible, .sheet:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 .sheet button, .sheet textarea { font-family: inherit; -webkit-tap-highlight-color: transparent; }
 .sheet button { touch-action: manipulation; }
-/* Media occupies the reading-end36%; the Arabic reference puts it on the left.
- * Static positioning lets the EXISTING close button anchor to .sheet. */
-.media { grid-column: 2; grid-row: 1 / span 2; position: static; min-block-size: 0; overflow: hidden; background: var(--sf2); }
-.mediaImg { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; object-position: center; }
-.mediaFade, .handle, .control { display: none; }
-.gridCenter{display:grid;place-items:center}
-.mediaNone {composes:gridCenter; block-size: 100%; min-block-size: 170px; background: var(--sf2); color: var(--acct); font-size: 56px; font-weight: 900; }
-.controlInk{color:var(--tx);cursor:pointer}
-.close {composes:gridCenter controlInk; position: absolute; inset-block-start: 28px; inset-inline-end: calc(36% + 28px); z-index: 2; inline-size: 38px; block-size: 38px; border: 1px solid var(--hair2); border-radius: 50%; padding: 0; background: var(--bg); transition: background 200ms, transform 200ms; }
-.close:hover { background: var(--sf2); transform: rotate(90deg); }
-.close svg,.step svg,.alert svg { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
-.close svg { inline-size: 21px; block-size: 21px; stroke-width: 1.7; }
-.body { grid-column: 1; grid-row: 1; min-inline-size: 0; min-block-size: 0; overflow: auto; overscroll-behavior: contain; scroll-behavior: auto; }
-/* Current head is inside the scroll body. Sticky retains its controls. Exact
- * source scrolling requires the small head/body boundary change in notes. */
-.head { position: sticky; inset-block-start: 0; z-index: 1; padding-block: 28px 18px; padding-inline: 28px 82px; background: var(--bg); }
-.wrapRow{display:flex;flex-wrap:wrap}
-.nameRow {composes:wrapRow; align-items: baseline; justify-content: space-between; gap: 5px 12px; }
-.zeroHeading{min-inline-size:0;margin:0}
-.name {composes:zeroHeading; font-size: 27px; font-weight: 800; line-height: 1.5; overflow-wrap: anywhere; }
-.tabular{font-variant-numeric:tabular-nums}
-.fixed{flex:none}
-.basePrice {composes:tabular fixed; color: var(--tx); font-size: 14px; font-weight: 600; }
-.desc { margin-block-start: 5px; font-size: 14px; line-height: 1.6; color: var(--tx3); }
-.flexColumn{display:flex;flex-direction:column}
-.group {composes:flexColumn; gap: 12px; margin: 0; padding-block: 0 22px; padding-inline: 28px; border: 0; min-inline-size: 0; }
-.groupHead {composes:wrapRow; align-items: center; gap: 6px 10px; }
-.noteHead { composes: groupHead; }
-.groupName {composes:zeroHeading; font-size: 15px; font-weight: 700; line-height: 1.6; }
-.muted{color:var(--tx3);font-weight:400}
-.badge {composes:muted fixed; padding: 2px 8px; border: 0; border-radius: 20px; background: var(--sf2); font-size: 10px; line-height: 1.6; }
-.badgeBad { background: var(--badbg); color: var(--badText); }
-.alert { display: flex; align-items: flex-start; gap: 8px; margin: 0; border-radius: 10px; padding: 8px 10px; background: var(--badbg); color: var(--badText); font-size: 12px; font-weight: 600; }
-.alert svg { flex: none; inline-size: 16px; block-size: 16px; stroke-width: 2; }
-.options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.options[role='radiogroup'] { grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); }
-.quantityOption {composes:flexColumn; min-inline-size: 0; gap: 6px; }
-.inheritFont{font:inherit}
-.option {composes:controlInk inheritFont; position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 3px; inline-size: 100%; min-inline-size: 0; min-block-size: 65px; padding: 10px 5px; border: 1px solid var(--hair2); border-radius: 10px; background: transparent; text-align: center; transition: background var(--d-option), border-color var(--d-option); }
-.optionOn { background: var(--accA); color: var(--accOnSelection); border-color: var(--acc); box-shadow: inset 0 0 0 1px var(--acc); }
-.wrapText{min-inline-size:0;overflow-wrap:anywhere}
-.optionName {composes:wrapText; font-size: 12px; font-weight: 600; line-height: 1.6; }
-.delta {composes:muted fixed; font-size: 9px; line-height: 1.6; white-space: nowrap; }
-.optionOn .delta { color: var(--accOnSelection); }
-.note {composes:flexColumn; gap: 10px; padding-block: 0 12px; padding-inline: 28px; border: 0; }
-.noteLabel { font-size: 14px; font-weight: 600; }
-.noteOptional {composes:muted; font-size: 10px; line-height: 1.7; }
-.noteField {composes:inheritFont; display: block; box-sizing: border-box; inline-size: 100%; min-block-size: 68px; max-block-size: 150px; padding: 12px 14px; border: 1px solid var(--hair2); border-radius: 10px; resize: vertical; background: var(--sf); color: var(--tx); font-size: 12px; }
+.head {
+  position: relative; display: grid; flex: none; grid-template-columns: minmax(0,1fr) minmax(95px,35%);
+  align-items: center; gap: 16px; padding: 20px var(--panel-gutter);
+  border-block-end: 1px solid var(--hair); background: var(--sf);
+}
+.nameRow { min-inline-size: 0; padding-block: 6px; }
+.name { margin: 0; font-size: clamp(22px,4vw,29px); font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.basePrice, .ctaPrice, .stepValue { font-variant-numeric: tabular-nums; }
+.basePrice { display: inline-block; margin-block-start: 5px; color: var(--acct); font-size: 17px; font-weight: 750; }
+.desc { margin: 5px 0 0; color: var(--tx2); font-size: 13px; overflow-wrap: anywhere; }
+.media {
+  display: grid; place-items: center; min-inline-size: 0; block-size: clamp(100px,22vw,164px);
+  overflow: hidden; border-radius: 16px; background: var(--sf2);
+}
+.mediaImg { display: block; inline-size: 100%; block-size: 100%; object-fit: contain; }
+.mediaNone { color: var(--acct); font-size: 36px; font-weight: 800; }
+.close {
+  position: absolute; inset-block-start: 6px; inset-inline-end: 6px; display: grid; place-items: center;
+  inline-size: 44px; block-size: 44px; border-radius: 50%; border: 1px solid var(--hair2);
+  background: var(--sf); color: var(--tx); cursor: pointer;
+}
+.close svg, .step svg, .alert svg, .control svg {
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+.close svg { inline-size: 19px; block-size: 19px; }
+.body { flex: none; min-inline-size: 0; padding: 20px var(--panel-gutter); }
+.group, .note { display: flex; flex-direction: column; min-inline-size: 0; gap: 9px; }
+.group { margin: 0 0 22px; scroll-margin-block: 12px 112px; }
+.groupHead, .noteHead, .noteHeadingRow { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 9px; }
+.noteHeadingRow { justify-content: space-between; }
+.groupName, .noteLabel { margin: 0; font-size: 16px; font-weight: 700; overflow-wrap: anywhere; }
+.badge { padding: 2px 9px; border-radius: 20px; background: var(--sf2); color: var(--tx2); font-size: 12px; }
+.badgeBad, .alert { background: var(--badbg); color: var(--badText); }
+.alert {
+  display: flex; align-items: flex-start; gap: 8px; margin: 0;
+  padding: 8px 10px; border-radius: 10px; font-size: 13px; font-weight: 600;
+}
+.alert svg { flex: none; inline-size: 18px; block-size: 18px; }
+.options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+.options[role='radiogroup'] { grid-template-columns: 1fr; }
+.quantityOption { min-inline-size: 0; display: flex; flex-direction: column; gap: 4px; }
+.option {
+  display: flex; flex: 1; align-items: center; gap: 8px; flex-wrap: wrap; inline-size: 100%;
+  min-block-size: 46px; padding: 8px 12px; border: 1px solid var(--hair2); border-radius: 11px;
+  background: var(--sf); color: var(--tx); font: inherit; text-align: start; cursor: pointer;
+}
+.optionOn { color: var(--accOnSelection); background: var(--accA); border-color: var(--acct); box-shadow: inset 0 0 0 1px var(--acct); }
+.control {
+  display: grid; place-items: center; flex: none; inline-size: 17px; block-size: 17px;
+  border: 1.5px solid var(--tx3); border-radius: 5px; color: transparent;
+}
+.option[role='radio'] .control { border-radius: 50%; }
+.optionOn .control { border-color: var(--acct); color: var(--onacc); background: var(--acc); }
+.control svg { inline-size: 12px; block-size: 12px; stroke-width: 3; }
+.optionName { min-inline-size: 0; flex: 1 1 3em; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.delta { color: var(--tx2); font-size: 12px; overflow-wrap: anywhere; }
+.optionOn .delta { color: inherit; }
+.optionFull .optionName { color: var(--tx2); }
+.option:disabled { cursor: not-allowed; border-style: dashed; }
+.noteOptional, .quantityLabel { color: var(--tx2); font-size: 12px; }
+.noteField {
+  display: block; inline-size: 100%; min-block-size: 76px; padding: 10px 14px;
+  border: 1px solid var(--hair2); border-radius: 12px; background: var(--sf); color: var(--tx);
+  font: inherit; font-size: 16px; line-height: 1.6; overflow: hidden; resize: none;
+}
 .noteField::placeholder { color: var(--tx3); }
-.noteField:focus { border-color: var(--acc); }
-.flexRow{display:flex;align-items:center}
-.foot {composes:flexRow; grid-column: 1; grid-row: 2; flex: none; gap: 12px; min-inline-size: 0; padding-block: 18px 24px; padding-inline: 28px; margin-block-start: auto; border-block-start: 1px solid var(--hair2); background: var(--bg); }
-.stepper {composes:flexRow fixed; direction: ltr; border: 1px solid var(--hair2); border-radius: 10px; background: transparent; }
-.step {composes:gridCenter controlInk; position: relative; inline-size: 32px; block-size: 46px; padding: 0; border: 0; background: transparent; }
-.step::after { content: ''; position: absolute; inset-block: 0; inset-inline: -6px; }
-.step:hover:not(:disabled) { background: var(--sf2); }
-.step svg { inline-size: 16px; block-size: 16px; stroke-width: 1.7; }
-.step:disabled { opacity: .35; cursor: not-allowed; }
-.stepValue {composes:tabular; inline-size: 26px; text-align: center; font-size: 13px; font-weight: 600; }
-.optionQuantity, .mealQuantity { display: grid; justify-items: center; gap: 4px; }
-.quantityLabel { color: var(--tx2); font-size: 12px; text-align: center; overflow-wrap: anywhere; }
-.optionQuantity .step { inline-size: 25px; block-size: 30px; }
-.optionQuantity .stepValue { inline-size: 22px; font-size: 11px; }
-.cta {composes:flexRow inheritFont; flex: 1; justify-content: space-between; gap: 14px; min-inline-size: 0; min-block-size: 49px; border: 0; border-radius: 10px; padding: 14px 18px; background: var(--acc); color: var(--onacc); font-size: 13px; font-weight: 700; line-height: 1.6; box-shadow: none; cursor: pointer; transition: background 200ms, transform 200ms; }
-.cta:hover:not(.ctaBlocked) { background: color-mix(in srgb, var(--acc) 90%, var(--tx)); transform: translateY(-1px); }
-.ctaBlocked { background: var(--sf2); color: var(--tx2); box-shadow: none; }
-.ctaPrice {composes:tabular fixed; white-space: nowrap; }
-.toast { position: fixed; inset-inline: 20px; inset-block-end: 98px; z-index: 42; display: flex; justify-content: center; pointer-events: none; }
-.toastPill { display: inline-flex; align-items: center; justify-content: center; max-inline-size: 100%; padding: 13px 24px; border-radius: 12px; background: var(--tx); color: var(--bg); box-shadow: 0 6px 30px color-mix(in srgb, var(--tx) 20%, transparent); font-size: 13px; font-weight: 500; line-height: 1.6; text-align: center; overflow-wrap: anywhere; }
-.motionFull .scrim { animation: sfScrimIn 200ms ease-out both; }
-.motionFull .sheet { animation: sfSheetEnter 220ms ease-out both; }
-.motionFull .toast { animation: sfToastRise 200ms ease-out both; }
-.motionFull .alert { animation: sfShake 400ms ease both; }
-@keyframes sfScrimIn { from { opacity: 0; } }
-@keyframes sfSheetEnter { from { opacity: 0; transform: translateY(calc(-50% + 14px)) scale(.98); } }
-@keyframes sfSheetRise { from { opacity: .5; transform: translateY(40px); } }
-@keyframes sfToastRise { from { opacity: 0; transform: translateY(14px); } }
-@keyframes sfShake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
-/* The phone sheet is a single block scroll container with its actions after the fields. */
-@media (max-width: 640px) {
- .sheet { display: block; inset-block: 0; inline-size: 100%; min-block-size: 100dvh; max-block-size: 100dvh; overflow-y: auto; overscroll-behavior: contain; transform: none; border-radius: 0; scroll-padding-block: 20px; }
- .media { block-size: 125px; }
- .body { overflow: visible; }
- .head { position: static; padding: 20px 22px; }
- .close { inset-block-start: 16px; inset-inline-end: 16px; inline-size: 46px; block-size: 46px; border: 0; box-shadow: 0 2px 10px color-mix(in srgb, var(--tx) 13%, transparent); }
- .name { font-size: 23px; }
- .group { gap: 14px; padding: 0 22px 24px; }
- .groupName { font-size: 17px; }
- .options, .options[role='radiogroup'] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
- .option { min-block-size: 58px; border-radius: 13px; }
- .optionName, .quantityLabel { font-size: 13px; }
- .delta { font-size: 11px; }
- .note { padding: 0 22px 14px; }
- .noteField { max-block-size: none; overflow: hidden; resize: none; font-size: 16px; line-height: 1.7; scroll-margin-block: 20px; }
- .foot { flex-wrap: wrap; padding: 18px 22px max(22px, env(safe-area-inset-bottom)); }
- .step, .optionQuantity .step { inline-size: 44px; }
- .step::after { display: none; }
- .optionQuantity .step { block-size: 44px; }
- .cta { min-block-size: 54px; border-radius: 14px; font-size: 15px; }
- .toast { inset-block-end: 20px; }
- .toastPill { min-inline-size: 200px; font-size: 12px; }
- .motionFull .sheet { animation-name: sfSheetRise; animation-duration: 250ms; }
- .sheet[data-sf-keyboard] .foot { position: sticky; inset-block-end: 0; z-index: 2; padding-block: 7px max(8px, env(safe-area-inset-bottom)); }
- .sheet[data-sf-keyboard] .noteField { max-block-size: 140px; overflow-y: auto; }
+.noteField:focus { border-color: var(--acct); }
+.doneTyping {
+  display: none; min-block-size: 44px; border: 1px solid var(--hair2); border-radius: 10px;
+  padding: 6px 12px; background: var(--sf); color: var(--tx); cursor: pointer;
 }
-@media (max-height: 650px) and (max-width: 640px) {
- .mediaNone { min-block-size: 110px; }
- .name { font-size: 21px; }
+.note:focus-within .doneTyping { display: inline-flex; align-items: center; }
+.foot {
+  position: sticky; inset-block-end: 0; z-index: 2; display: flex; align-items: end; flex: none;
+  gap: 10px; margin-block-start: auto; padding: 10px var(--panel-gutter) max(12px,env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--hair2); background: var(--sf);
 }
-@media (prefers-reduced-motion: reduce) {
- .host, .host *, .host *::before, .host *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+.mealQuantity, .optionQuantity { display: grid; justify-items: center; gap: 3px; }
+.quantityLabel { text-align: center; overflow-wrap: anywhere; }
+.stepper {
+  display: inline-flex; align-items: center; direction: ltr; border: 1px solid var(--hair2);
+  border-radius: 11px; background: var(--bg);
 }
-
-/* Full groups still enforce the existing limit; their labels remain legible. */
-.optionFull{opacity:1}.optionFull .optionName{color:var(--tx2)}
-
-.choiceLimit { composes: noteLabel; margin: 0 22px 16px; padding: 8px 12px; border-inline-start: 3px solid var(--acc); background: var(--sf2); }
+.step { display: grid; place-items: center; inline-size: 44px; block-size: 44px; padding: 0; border: 0; background: transparent; color: var(--tx); cursor: pointer; }
+.step svg { inline-size: 15px; block-size: 15px; }
+.step:disabled { opacity: .45; cursor: default; }
+.stepValue { min-inline-size: 20px; text-align: center; font-size: 13px; font-weight: 700; }
+.cta {
+  display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 6px;
+  min-inline-size: 0; min-block-size: 48px; padding: 10px clamp(10px,3vw,18px); border: 0;
+  border-radius: 12px; background: var(--acc); color: var(--onacc);
+  font: 700 15px/1.45 var(--font); cursor: pointer; overflow-wrap: anywhere;
+}
+.ctaBlocked { background: var(--sf2); color: var(--tx2); }
+.ctaPrice { flex: none; }
+.choiceLimit {
+  margin: 0 0 16px; padding: 8px 12px; border-inline-start: 3px solid var(--acct); background: var(--sf2);
+  font-size: 14px; font-weight: 600;
+}
 .choiceLimit[data-full] { position: sticky; inset-block-start: 0; z-index: 1; }
 .choiceLimit span { display: block; font-weight: 400; }
-.option:disabled { cursor: not-allowed; border-style: dashed; }
-.noteHeadingRow { composes: flexRow; justify-content: space-between; gap: 8px; }
-.doneTyping { composes: controlInk inheritFont; display: none; border: 1px solid var(--hair2); border-radius: 8px; background: var(--sf); padding: 8px 12px; font-size: 13px; }
-.note:focus-within .doneTyping { display: inline-flex; }
+.toast { position: fixed; inset-inline: 20px; inset-block-end: 98px; z-index: 42; display: flex; justify-content: center; pointer-events: none; }
+.toastPill { max-inline-size: 100%; padding: 10px 18px; border: 1px solid var(--hair2); border-radius: 12px; background: var(--tx); color: var(--bg); font-size: 13px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+.motionFull .scrim, .motionFull .sheet, .motionFull .toast { animation: sfReveal 180ms ease-out both; }
+@keyframes sfReveal { from { opacity: 0; } }
+@media (max-width: 640px) {
+  .sheet {
+    inset-block: auto 0; inline-size: 100%; max-block-size: 96dvh;
+    transform: none; border-radius: 22px 22px 0 0;
+  }
+}
+@media (max-width: 360px) {
+  .options { grid-template-columns: 1fr; }
+  .head { gap: 10px; }
+}
 .sheet[data-sf-keyboard] { inset-block-end: auto; max-block-size: none; min-block-size: 0; transform: none; animation: none; }
+.sheet[data-sf-keyboard] .foot { padding-block: 6px max(6px,env(safe-area-inset-bottom)); }
+.sheet[data-sf-keyboard] .noteField { max-block-size: 140px; overflow-y: auto; }
+@media (prefers-reduced-motion: reduce) {
+  .host, .host *, .host *::before, .host *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+}

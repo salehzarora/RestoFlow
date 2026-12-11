@@ -50,7 +50,7 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
     <StepHeader m={m} title={m.review} backHref={backHref} step={2} pickupOnly />
     <div className={`${s.body} ${s.bodySteps}`}>
       {change && review ? <PriceChangeReview order={review.order} summary={cart.summary} previous={change.previous} current={change.current} copy={copy} m={m} onEdit={onEditCart} /> : null}
-      <div className={s.summary}>
+      <div className={s.summary} data-sf-review-lines="">
         <ul className={s.summaryList}>{cart.summary.lines.map((line, i) => <li className={s.summaryLine} key={line.line.lineId}>
           <span className={`${s.qtyChip} ${s.ltr}`} dir="ltr">{line.line.qty}×</span>
           <span className={`${s.summaryText} ${s.liveSummaryText}`}><span className={s.summaryName}><TenantText>{line.item.name}</TenantText></span>

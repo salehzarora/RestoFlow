@@ -216,7 +216,7 @@ export function ReviewScreen({
       <StepHeader m={m} title={m.review} backHref={backHref} step={2} />
 
       <div className={`${s.body} ${s.bodySteps}`}>
-        <div className={s.summary}>
+        <div className={s.summary} data-sf-review-lines="">
           <ul className={s.summaryList}>
             {cart.summary.lines.map((line) => {
               const mods = optionSummary(line);
