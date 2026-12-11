@@ -45,6 +45,13 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
   bool? _publishedRemoveBackground;
   ProductCutoutPublishStatus? _status;
 
+  bool get _locked =>
+      _loadingOriginal ||
+      _processing ||
+      _saving ||
+      _status == ProductCutoutPublishStatus.uncertain ||
+      _detailStatus == ProductCutoutPublishStatus.uncertain;
+
   bool get _alreadyPublished =>
       _original != null &&
       _publishedSelectionProof == _original!.sourceGeneration &&
@@ -64,6 +71,7 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
         oldWidget.item.id != widget.item.id ||
         oldWidget.item.organizationId != widget.item.organizationId ||
         oldWidget.item.restaurantId != widget.item.restaurantId ||
+        oldWidget.item.branchId != widget.item.branchId ||
         oldWidget.removalEnabled != widget.removalEnabled) {
       _cancel();
       _saving = false;
@@ -134,13 +142,7 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
   Future<void> _prepare() => _loadOriginal(prepareRemoval: true);
 
   Future<void> _loadOriginal({bool prepareRemoval = false}) async {
-    if (_loadingOriginal ||
-        _processing ||
-        _saving ||
-        _status == ProductCutoutPublishStatus.uncertain ||
-        _detailStatus == ProductCutoutPublishStatus.uncertain ||
-        widget.item.imagePath == null)
-      return;
+    if (_locked || widget.item.imagePath == null) return;
     final generation = ++_generation;
     setState(() {
       _loadingOriginal = true;
@@ -150,11 +152,17 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
       _stage = 'loading-original';
     });
     try {
-      final original = await widget.gateway.loadOriginal(widget.item);
+      final original = await widget.gateway.loadOriginal(
+        widget.item,
+        includeSelectedCutout: prepareRemoval,
+      );
       if (!mounted || generation != _generation) return;
       if (original.sourceKey != widget.item.imagePath)
         throw StateError('Source changed');
-      final unchanged = _original != null && _sameSource(_original!, original);
+      final unchanged =
+          _original != null &&
+          _original!.selectedDerivativeId == original.selectedDerivativeId &&
+          _sameSource(_original!, original);
       setState(() {
         _original = original;
         if (!unchanged) {
@@ -162,6 +170,12 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
           _removeBackground = false;
           _publishedSelectionProof = null;
           _publishedRemoveBackground = null;
+        }
+        if (_candidate == null && original.selectedCutout != null) {
+          _candidate = original.selectedCutout;
+          _removeBackground = true;
+          _publishedSelectionProof = original.sourceGeneration;
+          _publishedRemoveBackground = true;
         }
         _requestId = null;
         _loadingOriginal = false;
@@ -213,6 +227,58 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
           _processing = false;
           _stage = null;
         });
+    }
+  }
+
+  Future<void> _editCutout() async {
+    final original = _original, candidate = _candidate;
+    if (_locked ||
+        !widget.removalEnabled ||
+        original == null ||
+        candidate == null) {
+      return;
+    }
+    final generation = _generation;
+    final languageCode = _t('en', 'ar', 'he');
+    setState(() {
+      _processing = true;
+      _stage = 'editing';
+      _error = null;
+    });
+    try {
+      final edited = await _processor.edit(
+        original.bytes,
+        candidate,
+        languageCode,
+      );
+      if (!mounted || generation != _generation || edited == null) return;
+      setState(() {
+        _candidate = edited;
+        _removeBackground = true;
+        _status = null;
+        _requestId = null;
+        if (_publishedRemoveBackground == true) {
+          _publishedSelectionProof = null;
+          _publishedRemoveBackground = null;
+        }
+      });
+    } catch (_) {
+      if (mounted && generation == _generation) {
+        setState(
+          () => _error = _t(
+            'The cutout editor could not finish. Try editing again.',
+            'تعذّر إكمال تعديل القص. يمكنك إعادة المحاولة.',
+            'לא ניתן להשלים את עריכת החיתוך. אפשר לנסות שוב.',
+          ),
+        );
+      }
+    } finally {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _processing = false;
+          _stage = null;
+        });
+      }
     }
   }
 
@@ -333,13 +399,10 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
   @override
   Widget build(BuildContext context) {
     if (widget.item.imagePath == null) return const SizedBox.shrink();
-    final locked =
-        _loadingOriginal ||
-        _processing ||
-        _saving ||
-        _status == ProductCutoutPublishStatus.uncertain ||
-        _detailStatus == ProductCutoutPublishStatus.uncertain;
     final original = _original, candidate = _candidate;
+    final candidateLabel = candidate?.isEdited == true
+        ? _t('Edited cutout', 'القص المعدّل', 'החיתוך הערוך')
+        : _t('Remove background', 'إزالة الخلفية', 'הסרת רקע');
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -358,9 +421,9 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
             Text(
               widget.removalEnabled
                   ? _t(
-                      'Background removal is optional and starts only when you choose Prepare. It may remove parts of food, packaging or dishes, or retain background objects. Review the result before choosing and publishing it. Original stays selected by default.',
-                      'إزالة الخلفية اختيارية وتبدأ فقط عند اختيار التحضير. قد تُزال أجزاء من الطعام أو التغليف أو الأطباق، وقد تبقى عناصر من الخلفية. راجع النتيجة قبل اختيارها ونشرها. تبقى الصورة الأصلية مختارة افتراضيًا.',
-                      'הסרת רקע היא אפשרות שמתחילה רק בלחיצה על הכנה. היא עלולה להסיר חלקי מזון, אריזה או כלי הגשה, או להשאיר עצמים ברקע. בדקו את התוצאה לפני בחירה ופרסום. המקור נשאר מסומן כברירת מחדל.',
+                      'Prepare opens the published cutout when available or removes the background locally. Use Edit cutout to remove objects or restore edges before publishing. Your original photo stays saved.',
+                      'يفتح التحضير القص المنشور إن توفر، أو يزيل الخلفية على جهازك. اضغط «عدّل القص» لإزالة عنصر أو استعادة حافة قبل النشر. تبقى صورتك الأصلية محفوظة.',
+                      'ההכנה פותחת את החיתוך שפורסם, אם קיים, או מסירה את הרקע במכשיר. בעריכת החיתוך אפשר להסיר עצם או לשחזר קצה לפני הפרסום. התמונה המקורית נשמרת.',
                     )
                   : _t(
                       'Optional background removal is unavailable in this build. You can upload a photo normally, review Original and publish it.',
@@ -376,10 +439,7 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                 children: [
                   _preview(_t('Original', 'الأصل', 'מקור'), original.bytes),
                   if (candidate != null)
-                    _preview(
-                      _t('Remove background', 'إزالة الخلفية', 'הסרת רקע'),
-                      candidate.bytes,
-                    ),
+                    _preview(candidateLabel, candidate.bytes),
                 ],
               ),
               SwitchListTile.adaptive(
@@ -402,6 +462,16 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                     'לתמונה כבר יש שקיפות; לא בוצע פילוח.',
                   ),
                 ),
+              if (candidate != null && widget.removalEnabled)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    key: const Key('product-cutout-edit'),
+                    onPressed: _locked ? null : _editCutout,
+                    icon: const Icon(Icons.brush_outlined),
+                    label: Text(_t('Edit cutout', 'عدّل القص', 'עריכת החיתוך')),
+                  ),
+                ),
               SegmentedButton<bool>(
                 segments: [
                   ButtonSegment(
@@ -414,13 +484,11 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                         widget.removalEnabled &&
                         candidate != null &&
                         !candidate.alreadyTransparent,
-                    label: Text(
-                      _t('Remove background', 'إزالة الخلفية', 'הסרת רקע'),
-                    ),
+                    label: Text(candidateLabel),
                   ),
                 ],
                 selected: {_removeBackground},
-                onSelectionChanged: locked
+                onSelectionChanged: _locked
                     ? null
                     : (values) => setState(() {
                         _removeBackground = values.first;
@@ -428,6 +496,16 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                         _requestId = null;
                       }),
               ),
+              if (candidate?.isEdited == true &&
+                  _removeBackground &&
+                  !_alreadyPublished)
+                Text(
+                  _t(
+                    'To show this cutout on the menu, publish the selected photo.',
+                    'لعرض هذا القص في المنيو، اضغط «نشر الصورة المختارة».',
+                    'כדי להציג את החיתוך בתפריט, פרסמו את התמונה הנבחרת.',
+                  ),
+                ),
             ],
             if (_loadingOriginal || _processing || _saving) ...[
               const SizedBox(height: 12),
@@ -451,6 +529,8 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                         'تحميل الصورة الأصلية…',
                         'טוען את התמונה המקורית…',
                       )
+                    : _stage == 'editing'
+                    ? _t('Editing cutout…', 'جارٍ تعديل القص…', 'עריכת החיתוך…')
                     : _stage == 'loading'
                     ? _t(
                         'Loading local processor (first use: about 188 MB)…',
@@ -549,7 +629,7 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
               children: [
                 OutlinedButton.icon(
                   key: const Key('product-cutout-load-original'),
-                  onPressed: locked ? null : _loadOriginal,
+                  onPressed: _locked ? null : _loadOriginal,
                   icon: const Icon(Icons.image_outlined),
                   label: Text(
                     _t(
@@ -562,7 +642,7 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                 if (widget.removalEnabled)
                   OutlinedButton.icon(
                     key: const Key('product-cutout-prepare'),
-                    onPressed: locked ? null : _prepare,
+                    onPressed: _locked ? null : _prepare,
                     icon: const Icon(Icons.auto_fix_high),
                     label: Text(
                       _t(

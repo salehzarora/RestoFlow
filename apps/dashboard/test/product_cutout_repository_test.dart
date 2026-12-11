@@ -156,6 +156,123 @@ class _Harness {
 }
 
 void main() {
+  group('reopen the currently selected cutout', () {
+    const rpc = 'get_storefront_product_source_v1';
+    const key = '$_org/$_restaurant/global/menu_item/$_itemId/$_request.png';
+    const source = {
+      'ok': true,
+      'source_key': key,
+      'source_snapshot': _snapshot,
+    };
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+    );
+    _Harness make() => _Harness()
+      ..selected = true
+      ..responses[rpc] = [source, source]
+      ..download = (path) async =>
+          path == key ? png : Uint8List.fromList([1, 2, 3]);
+
+    test(
+      'Prepare alone downloads a proven private PNG with the same source and selection',
+      () async {
+        final h = make();
+        expect((await h.repo.loadOriginal(_item)).selectedCutout, isNull);
+        expect(h.rpcCalls(rpc), isEmpty);
+        final original = await h.repo.loadOriginal(
+          _item,
+          includeSelectedCutout: true,
+        );
+        expect(original.sourceKey, _key);
+        expect(original.bytes, [1, 2, 3]);
+        expect(original.selectedDerivativeId, _derivative);
+        final cutout = original.selectedCutout!;
+        expect(cutout.bytes, png);
+        expect(
+          (cutout.width, cutout.height, cutout.mimeType),
+          (1, 1, 'image/png'),
+        );
+        expect(
+          h.rpcCalls(rpc),
+          List.filled(2, {
+            'p_organization_id': _org,
+            'p_restaurant_id': _restaurant,
+            'p_derivative_id': _derivative,
+          }),
+        );
+        expect(h.uploads, isEmpty);
+      },
+    );
+    test(
+      'wrong restaurant, branch, item and original selection never download a candidate',
+      () async {
+        for (final wrong in [
+          key.replaceFirst(_restaurant, _itemId),
+          key.replaceFirst(_org, _request),
+          key.replaceFirst('global', _request),
+          key.replaceFirst(_itemId, _request),
+          _key,
+        ]) {
+          final h = make()
+            ..responses[rpc] = [
+              {...source, 'source_key': wrong},
+            ];
+          final original = await h.repo.loadOriginal(
+            _item,
+            includeSelectedCutout: true,
+          );
+          expect(original.selectedCutout, isNull);
+          expect(h.events.where((event) => event.startsWith('download:')), [
+            'download:$_key',
+          ]);
+        }
+      },
+    );
+    test(
+      'denied, changed and malformed candidate sources fall back to the verified original',
+      () async {
+        for (final responses in <List<Object>>[
+          [
+            {'ok': false, 'error': 'permission_denied'},
+          ],
+          [
+            source,
+            {
+              ...source,
+              'source_snapshot': {'new': true},
+            },
+          ],
+        ]) {
+          final h = make()..responses[rpc] = responses;
+          final original = await h.repo.loadOriginal(
+            _item,
+            includeSelectedCutout: true,
+          );
+          expect(original.selectedCutout, isNull);
+          expect(h.uploads, isEmpty);
+        }
+        final h = make()..download = (_) async => Uint8List.fromList([1, 2, 3]);
+        expect(
+          (await h.repo.loadOriginal(
+            _item,
+            includeSelectedCutout: true,
+          )).selectedCutout,
+          isNull,
+        );
+      },
+    );
+    test(
+      'aborts if the item changes selection during candidate download',
+      () async {
+        final h = make()
+          ..responses[_readRpc] = [_read(selected: true), _read()];
+        await expectLater(
+          h.repo.loadOriginal(_item, includeSelectedCutout: true),
+          throwsFormatException,
+        );
+      },
+    );
+  });
   group('independent Original detail publication', () {
     const cutout = '66666666-6666-4666-8666-666666666666';
     Map<String, dynamic> proof() => {

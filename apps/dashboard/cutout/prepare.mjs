@@ -8,7 +8,8 @@ import { MODEL } from '../web/product-cutout/limits.mjs';
 const web = new URL('../web/product-cutout/', import.meta.url);
 const built = new URL('../build/web/product-cutout/', import.meta.url);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
-const sources = ['bootstrap.js', 'bridge.mjs', 'worker.mjs', 'limits.mjs', 'assets.mjs'];
+const sources = ['bootstrap.js', 'bridge.mjs', 'worker.mjs', 'limits.mjs', 'assets.mjs',
+  'guided-editor.mjs', 'guided-editor.css', 'guided-mask.mjs'];
 const names = [...MODEL.parts.map((_, i) => `u2net-${String(i).padStart(2, '0')}.bin`),
   'ort.wasm.min.mjs', 'ort-wasm-simd-threaded.wasm', 'ort-wasm-simd-threaded.mjs',
   'ONNX-RUNTIME-LICENSE.txt', 'ONNX-RUNTIME-THIRD-PARTY-NOTICES.txt', 'U2NET-LICENSE.txt', 'REMBG-LICENSE.txt',

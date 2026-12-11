@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:restoflow_feature_menu/restoflow_feature_menu.dart';
+import 'product_cutout_processor.dart';
 
 /// Private original and server-proven generation, captured before processing.
 class ProductCutoutOriginal {
@@ -9,11 +10,15 @@ class ProductCutoutOriginal {
     required this.mimeType,
     required this.sourceKey,
     required this.sourceGeneration,
+    this.selectedDerivativeId,
+    this.selectedCutout,
   });
   final Uint8List bytes;
   final String mimeType;
   final String sourceKey;
   final String sourceGeneration;
+  final String? selectedDerivativeId;
+  final ProductCutoutCandidate? selectedCutout;
 }
 
 enum ProductCutoutPublishStatus {
@@ -32,7 +37,10 @@ class ProductCutoutPublishResult {
 /// Dashboard-only seam. Candidate bytes stay private until the existing
 /// authorized publication flow validates ownership and source generation.
 abstract interface class ProductCutoutGateway {
-  Future<ProductCutoutOriginal> loadOriginal(MenuItem item);
+  Future<ProductCutoutOriginal> loadOriginal(
+    MenuItem item, {
+    bool includeSelectedCutout = false,
+  });
 
   /// Explicitly publishes a bounded Original for product details only.
   /// Must not select a derivative, upload a candidate, or change the menu image.

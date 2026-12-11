@@ -17,5 +17,12 @@ class _Unsupported implements ProductCutoutProcessor {
   }
 
   @override
+  Future<ProductCutoutCandidate?> edit(
+    Uint8List original,
+    ProductCutoutCandidate candidate,
+    String languageCode,
+  ) => Future.error(StateError('Cutout editing requires the web Dashboard.'));
+
+  @override
   void cancel() {}
 }
