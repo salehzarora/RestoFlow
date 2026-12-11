@@ -30,11 +30,12 @@ export function Home({ resolution, locale, slug, hrefFor }: {
   const opensAt = checkoutOpeningTime(tenant, m, resolution.source === 'live');
   const tokens = buildMenuBrand(tenant, buildSiteTheme(tenant));
   const background = menuBackground(tenant, tenant.scenePreset);
+  const showBackdrop = tenant.siteTheme !== 'light' || background.kind === 'custom';
   return (
     <ThemeScope tokens={tokens} menuImageDim={background.dim} scenePreset={tenant.scenePreset} className={`${shell.root} ${appearance[siteThemeClass(tenant.siteTheme)]} ${MOTION_CLASS[view.motion]}`} dir={dirOf(locale)}>
       <MenuRuntime copyValues={packStorefrontMessages(m)} source={resolution.source} slug={slug} menuVersion={menuVersion} items={items} groups={groups} zones={zones} taxRateBp={taxRateBp} orderingEnabled={tenant.service.orderingEnabled} locale={locale} motion={view.motion} state={tenant.service.state} opensAt={opensAt}>
         <main className={styles.page} data-sf-screen="home">
-          {tenant.siteTheme === 'light' ? null : <MenuBackdrop background={background} sectionCount={categories.length} itemCount={items.length} />}
+          {showBackdrop ? <MenuBackdrop background={background} sectionCount={categories.length} itemCount={items.length} /> : null}
           <HomeChrome key={slug} tenant={tenant} locale={locale} slug={slug} language={<LanguageMenu locale={locale} hrefFor={hrefFor} />} categories={categories} items={items} cardMode={cardMode}
             announcement={modules.announcement === null || tenant.service.state !== 'open' ? null : modules.announcement.text}
             announcementSegments={modules.announcement?.segments}
@@ -45,7 +46,7 @@ export function Home({ resolution, locale, slug, hrefFor }: {
           />
           {items.length === 0 || modules.promo === null ? null : <PromoBanner promo={modules.promo} m={m} />}
           {items.length === 0 || modules.story === null ? null : <StoryCard story={modules.story} />}
-          <SiteFooter tenant={tenant} m={m} sceneImage={tenant.siteTheme === 'light' ? null : background.image} />
+          <SiteFooter tenant={tenant} m={m} sceneImage={showBackdrop ? background.image : null} />
           <DockSlot motion={view.motion} state={tenant.service.state} opensAt={opensAt} cartHref={cartPath(locale, slug)} />
         </main>
       </MenuRuntime>

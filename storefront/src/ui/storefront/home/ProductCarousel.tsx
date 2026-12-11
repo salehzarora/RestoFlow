@@ -12,9 +12,9 @@ import { carouselImageSources } from './productImage';
 import styles from './carousel.module.css';
 
 const COPY = {
-  ar: { previous: 'المنتج السابق', next: 'المنتج التالي', swipe: 'اسحب لاختيار وجبتك', gallery: 'عارض المنتجات' },
-  he: { previous: 'המוצר הקודם', next: 'המוצר הבא', swipe: 'החליקו לבחירת המנה', gallery: 'גלריית מוצרים' },
-  en: { previous: 'Previous product', next: 'Next product', swipe: 'Swipe to find your favourite', gallery: 'Product carousel' },
+  ar: { previous: 'المنتج السابق', next: 'المنتج التالي', swipe: 'اسحب لتصفّح الأصناف', customize: 'خصّص طلبك', view: 'عرض الصنف', gallery: 'عارض المنتجات' },
+  he: { previous: 'המוצר הקודם', next: 'המוצר הבא', swipe: 'החליקו לעיון במוצרים', customize: 'התאמה אישית', view: 'הצגת המוצר', gallery: 'גלריית מוצרים' },
+  en: { previous: 'Previous product', next: 'Next product', swipe: 'Swipe to explore', customize: 'Customise item', view: 'View item', gallery: 'Product carousel' },
 } as const;
 type SlideAnimation = { animations: Animation[]; dragging: boolean };
 
@@ -124,6 +124,7 @@ export function ProductCarousel({ items, m, locale, label }: {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };
   if (!current) return null;
+  const action = current.soldOut ? m.soldOut : current.hasOptions ? copy.customize : copy.view;
   return <div className={styles.carousel} role="region" aria-label={label} aria-roledescription={copy.gallery}
     data-sf-carousel="" data-sf-selected={current.id} data-sf-count={items.length}
     onPointerDownCapture={event => { if (event.isPrimary && event.button === 0) suppressClick.current = false; }}
@@ -149,12 +150,11 @@ export function ProductCarousel({ items, m, locale, label }: {
           setDrag({ dx, orbit: from.orbit });
         }
       }}>
-      <span className={styles.orbit} aria-hidden="true" />
       {items.map((item, index) => {
         const position = carouselPosition(index, active, items.length);
         const selected = position === 'active';
         return <button type="button" key={item.id} className={styles.slide} data-position={position}
-          data-sf-carousel-index={index}
+          data-sf-carousel-index={index} data-photo={item.imageFit === 'fill' && item.cardLayout !== 'cutout' ? '' : undefined}
           data-sf-carousel-product={item.id} data-sf-item={selected ? item.id : undefined}
           aria-label={item.name} aria-hidden={position === 'away' ? true : undefined}
           tabIndex={position === 'away' ? -1 : 0} disabled={selected && item.soldOut}
@@ -174,15 +174,15 @@ export function ProductCarousel({ items, m, locale, label }: {
       </div> : null}
     </div>
     <div className={styles.selection}>
+      {items.length > 1 ? <p className={styles.hint}>{copy.swipe}<bdi dir="ltr">{active + 1} / {items.length}</bdi></p> : null}
       <div className={styles.details} key={current.id} aria-live="polite" aria-atomic="true">
         <p className={styles.name}><TenantText>{current.name}</TenantText></p>
+        {current.description ? <p className={styles.description}><TenantText>{current.description}</TenantText></p> : null}
         <Price minor={current.priceMinor} from={current.hasOptions ? m.from : undefined} />
-        {current.soldOut ? <p className={styles.soldOut}>{m.soldOut}</p> : null}
       </div>
-      <button type="button" className={styles.add} data-sf-item={current.id} disabled={current.soldOut}
-        aria-label={`${m.addShort}: ${current.name}`}><PlusIcon /></button>
+      <button type="button" className={styles.add} data-sf-item={current.id} disabled={current.soldOut} aria-label={`${action}: ${current.name}`}>
+        {current.soldOut ? null : <PlusIcon />}{action}
+      </button>
     </div>
-    {current.description ? <p className={styles.description}><TenantText>{current.description}</TenantText></p> : null}
-    {items.length > 1 ? <p className={styles.hint}>{copy.swipe}<span dir="ltr">{String(active + 1).padStart(2, '0')} / {String(items.length).padStart(2, '0')}</span></p> : null}
   </div>;
 }
