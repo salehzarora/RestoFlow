@@ -546,6 +546,42 @@ test('network loss at commit keeps tracking on the loaded document until the bro
   expect(edge.pageErrors).toEqual([]);
 });
 
+test.describe('menu entry on a slow connection', () => {
+  test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+
+  test('the first tap opens the chosen item after scripts arrive', async ({ page, context }) => {
+    const edge = await offlineEdge(context, page);
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    await page.route('**/_next/static/**/*.js', async route => { await gate; await route.fallback(); });
+    const itemDocuments: string[] = [];
+    page.on('request', request => {
+      if (request.isNavigationRequest() && new URL(request.url()).searchParams.has('item')) itemDocuments.push(request.url());
+    });
+    await page.goto(routeFor('en', 'sf-browser-slow-menu', 'menu'), { waitUntil: 'commit' });
+    const action = page.getByRole('button', { name: /^(Customise item|View item):/ }).first();
+    try {
+      await expect(action).toBeVisible();
+      const id = await action.getAttribute('data-sf-item');
+      expect(id).toBeTruthy();
+      await Promise.all([
+        page.waitForURL(url => url.searchParams.get('item') === id, { waitUntil: 'commit' }),
+        action.tap({ noWaitAfter: true }),
+      ]);
+    } finally { resume(); }
+    const sheet = page.locator('[data-sf-sheet="product"]');
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole('button', { name: storefrontMessages('en').close, exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await action.tap();
+    await expect(sheet).toBeVisible();
+    await page.goBack();
+    await expect(sheet).toHaveCount(0);
+    expect(itemDocuments).toHaveLength(1);
+    expect(edge.writes).toBe(0);
+  });
+});
+
 test('price consent shows offsetting changes on mobile and waits for explicit approval', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   const edge = await offlineEdge(context, page, 'price-change');

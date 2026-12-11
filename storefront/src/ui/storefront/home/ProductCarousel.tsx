@@ -181,9 +181,12 @@ export function ProductCarousel({ items, m, locale, label }: {
         <Price minor={current.priceMinor} from={current.hasOptions ? m.from : undefined} />
         {current.soldOut ? <span className={styles.hint}>{m.soldOut}</span> : null}
       </div>
-      <button type="button" className={styles.add} data-sf-item={current.id} disabled={current.soldOut} aria-label={`${action}: ${current.name}`}>
-        {current.soldOut ? null : <PlusIcon />}{action}
-      </button>
+      {/* A tap before hydration can still open the existing item deep link. */}
+      <form method="get" className={styles.itemAction}>
+        <button type="submit" name="item" value={current.id} className={styles.add} data-sf-item={current.id} disabled={current.soldOut} aria-label={`${action}: ${current.name}`}>
+          {current.soldOut ? null : <PlusIcon />}{action}
+        </button>
+      </form>
     </div>
   </div>;
 }
