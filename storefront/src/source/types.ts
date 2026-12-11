@@ -242,6 +242,8 @@ export interface MenuItem {
   readonly groupIds: readonly string[];
   /** v4 resolves item→category→default before any media consumer reads it. */
   readonly imageFit?: ImageFit;
+  /** Large carousel photos crop only when the merchant selected fill. */
+  readonly carouselCrop?: true;
   readonly cardLayout?: CardLayout;
 }
 

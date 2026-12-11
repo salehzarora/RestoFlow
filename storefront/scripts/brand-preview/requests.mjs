@@ -11,6 +11,7 @@ const receipts = new Map();
 const hash = value => createHash('sha256').update(value).digest('hex');
 const error = (status, code) => [status, { ok: false, error: code }];
 const ttl = 30 * 60 * 1000;
+const acceptanceDelayMs = 4_000;
 
 function quoteFor(order, menu) {
   const lines = order.items.map(line => {
@@ -59,11 +60,12 @@ export function handleOrder(body, now = Date.now()) {
       if (!record) {
         if (receipts.size >= 500) return error(429, 'capacity_reached');
         const { subtotal_minor, tax_total_minor, grand_total_minor } = quote;
-        record = { proof, fingerprint, until: now + ttl, totals: { currency_code: 'ILS', subtotal_minor, tax_total_minor, grand_total_minor } };
+        record = { proof, fingerprint, acceptedAt: now + acceptanceDelayMs, until: now + ttl, totals: { currency_code: 'ILS', subtotal_minor, tax_total_minor, grand_total_minor } };
         receipts.set(key, record);
       }
     }
     if (!record) return error(404, 'not_found');
-    return [200, { ok: true, request_id, status: 'pending', expires_at: new Date(record.until).toISOString(), replayed, totals: record.totals }];
+    const status = now >= record.acceptedAt ? 'accepted' : 'pending';
+    return [200, { ok: true, request_id, status, expires_at: new Date(record.until).toISOString(), replayed, totals: record.totals }];
   } catch { return error(400, 'invalid_request'); }
 }

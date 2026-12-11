@@ -612,7 +612,7 @@ test('REGRESSION: the drag handle is centred in RTL, not offset by its own width
   await page.goto(`${BASE}${MENU}?item=1`);
   const offset = await page.evaluate(() => {
     const h = document.querySelector('[class*="handle"]')!.getBoundingClientRect();
-    const m = document.querySelector('[class*="media"]')!.getBoundingClientRect();
+    const m = document.querySelector('[data-sf-sheet="product"]')!.getBoundingClientRect();
     return Math.round(h.x + h.width / 2 - (m.x + m.width / 2));
   });
   expect(Math.abs(offset), `handle is ${offset}px off centre`).toBeLessThanOrEqual(1);

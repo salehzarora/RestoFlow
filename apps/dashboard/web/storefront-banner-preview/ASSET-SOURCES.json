@@ -6,8 +6,8 @@
     {
       "asset": "home.css",
       "source": "storefront/src/ui/storefront/home/home.module.css",
-      "bytes": 40995,
-      "sha256": "0b89a970be5f65d857845f7d8b73410ca929044fd8a446a16e6a2251c8005809",
+      "bytes": 40942,
+      "sha256": "822564c533c211088b6336d50f06a2e65f22e363bf03d04bd8e11d45675b1f7e",
       "copiedUnchanged": true
     },
     {

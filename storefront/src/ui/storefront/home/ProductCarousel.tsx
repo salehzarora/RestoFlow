@@ -154,12 +154,12 @@ export function ProductCarousel({ items, m, locale, label }: {
         const position = carouselPosition(index, active, items.length);
         const selected = position === 'active';
         return <button type="button" key={item.id} className={styles.slide} data-position={position}
-          data-sf-carousel-index={index} data-photo={item.imageFit === 'fill' && item.cardLayout !== 'cutout' ? '' : undefined}
+          data-sf-carousel-index={index} data-photo={item.carouselCrop ? '' : undefined}
           data-sf-carousel-product={item.id} data-sf-item={selected ? item.id : undefined}
           aria-label={item.name} aria-hidden={position === 'away' ? true : undefined}
           tabIndex={position === 'away' ? -1 : 0} disabled={selected && item.soldOut}
           onClick={selected ? undefined : () => setSelectedId(item.id)}>
-          {item.image ? <img src={item.image} {...carouselImageSources(item, selected)} alt="" width={600} height={600} draggable={false}
+          {item.image ? <img src={item.image} {...carouselImageSources(item, selected, items.length === 1)} alt="" width={600} height={600} draggable={false}
             loading={position === 'away' ? 'lazy' : 'eager'} decoding="async" />
             : <span className={styles.noImage}>{item.name.slice(0, 1)}</span>}
         </button>;
@@ -175,10 +175,11 @@ export function ProductCarousel({ items, m, locale, label }: {
     </div>
     <div className={styles.selection}>
       {items.length > 1 ? <p className={styles.hint}>{copy.swipe}<bdi dir="ltr">{active + 1} / {items.length}</bdi></p> : null}
-      <div className={styles.details} key={current.id} aria-live="polite" aria-atomic="true">
+      <div className={styles.details} aria-live="polite" aria-atomic="true">
         <p className={styles.name}><TenantText>{current.name}</TenantText></p>
         {current.description ? <p className={styles.description}><TenantText>{current.description}</TenantText></p> : null}
         <Price minor={current.priceMinor} from={current.hasOptions ? m.from : undefined} />
+        {current.soldOut ? <span className={styles.hint}>{m.soldOut}</span> : null}
       </div>
       <button type="button" className={styles.add} data-sf-item={current.id} disabled={current.soldOut} aria-label={`${action}: ${current.name}`}>
         {current.soldOut ? null : <PlusIcon />}{action}

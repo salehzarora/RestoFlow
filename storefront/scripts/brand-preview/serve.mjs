@@ -78,7 +78,7 @@ const gateway = createServer(async (req, res) => {
     }
     if (pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>معاينة المنيو</title><main style="max-width:36rem;margin:12vh auto;padding:1rem;font:1.2rem/1.9 system-ui"><h1>معاينة المنيو</h1><p>جرّب الطلب ببيانات وهمية. الطلب التجريبي يبقى على هذا الجهاز.</p><ul><li><a href="/ar/s/maps-preview/menu">Maps Burger</a></li><li><a href="/ar/s/petal-preview/menu">بتلة للحلويات</a></li></ul></main></html>');
+      return res.end('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>معاينة المنيو</title><main style="max-width:36rem;margin:12vh auto;padding:1rem;font:1.2rem/1.9 system-ui"><h1>معاينة المنيو</h1><p>جرّب الطلب ببيانات وهمية. استخدم رقم الاختبار 0501234567. ستظهر موافقة المطعم التجريبية بعد بضع ثوانٍ.</p><ul><li><a href="/ar/s/maps-preview/menu">Maps Burger</a></li><li><a href="/ar/s/petal-preview/menu">بتلة للحلويات</a></li></ul></main></html>');
     }
     if (!nextPort) { res.writeHead(503, { 'Retry-After': '5' }).end(); return; }
     const upstream = request({ hostname: host, port: nextPort, path: req.url, method: req.method, headers: req.headers }, answer => {

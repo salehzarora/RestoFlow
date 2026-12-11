@@ -60,7 +60,8 @@ test('adapter resolves presentation without mutating canonical identity, order o
   const m=menu({hero:{...defaultContentV1().hero,mode:'item',item_id:ID.burger,eyebrow:'Owned'},announcement_segments:['A','B'],category_presentation:[row({heading:'Editorial heading',blurb:'Own blurb',image_url:IMG,image_fit:'whole-image'})],item_presentation:[{item_id:ID.cola,image_fit:'fill',card_layout:'standard'}],promo:{kind:'item',item_id:ID.burger,kicker:'K',title:'T',body:'B'},story:{kicker:'K',title:'T',body:'B',image_url:IMG,facts:[]}});
   const result=adaptStorefront(decodeStorefrontMenuV4(m),ORIGIN);
   assert.deepEqual(result.groups,previous.groups);assert.equal(result.menuVersion,previous.menuVersion);assert.deepEqual(result.view.tenant,previous.view.tenant);assert.deepEqual(result.view.cart,previous.view.cart);
-  assert.deepEqual(result.view.items.map(({imageFit,cardLayout,...item})=>item),previous.view.items);
+  assert.deepEqual(result.view.items.map(({imageFit,cardLayout,carouselCrop,...item})=>item),previous.view.items);
+  assert.equal(result.view.items[0].carouselCrop,undefined);assert.equal(result.view.items[1].carouselCrop,true);
   assert.equal(result.view.items[0].imageFit,'whole-image');assert.equal(result.view.items[0].cardLayout,'cutout');assert.equal(result.view.items[1].imageFit,'fill');assert.equal(result.view.items[1].cardLayout,'standard');
   assert.equal(result.view.categories[0].name,previous.view.categories[0].name);assert.equal(result.view.categories[0].heading,'Editorial heading');assert.equal(result.view.categories[0].cardLayout,'cutout','item override never changes section setting');
   assert.deepEqual(result.view.modules.announcement,{text:'',segments:['A','B']});

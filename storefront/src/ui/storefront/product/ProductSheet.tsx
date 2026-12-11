@@ -325,6 +325,7 @@ export function ProductSheet({
         data-sf-sheet="product"
       >
         <div className={styles.head}>
+          <span className={styles.handle} aria-hidden="true" />
           <div className={styles.nameRow}>
             <h2 className={styles.name} id={titleId}>
               <TenantText>{item.name}</TenantText>
@@ -518,7 +519,7 @@ export function ProductSheet({
             onClick={submit}
             data-sf-cta="product"
           >
-            <span className={styles.wrapText}>{ctaLabel}</span>
+            <span>{ctaLabel}</span>
             <span className={`${styles.ctaPrice} ${shell.ltr}`} dir="ltr">
               {formatMoney(totalMinor)}
             </span>

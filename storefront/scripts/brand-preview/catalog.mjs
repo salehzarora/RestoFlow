@@ -69,10 +69,14 @@ function publishedMenu(brand, index) {
     home_content: { hero_headline: brand.tagline, hero_subline: null, announcement_text: null },
     featured_item_ids: [items[0].id], content_v1: {
       ...defaultContentV1(),
+      item_presentation: [{ item_id: items[0].id, image_fit: 'fill', card_layout: 'standard' }],
       appearance: {
         text_color: brand.ink, button_text_color: brand.button, font_family: 'rubik', site_theme: brand.theme,
         ...(brand.code === 'maps' ? { menu_background_url: photo('maps-wood'), menu_background_dim: 58 } : {}),
-        menu_banner_enabled: true, menu_banner_url: photo(brand.code + '-banner'),
+        menu_banner_enabled: true, menu_banner_layout: 'responsive',
+        menu_banner_url: photo(brand.code + '-banner-mobile'), menu_banner_width: 780, menu_banner_height: 640,
+        menu_banner_desktop_url: photo(brand.code + '-banner'), menu_banner_desktop_width: 1104, menu_banner_desktop_height: 318,
+        menu_banner_mobile_height_px: 320, menu_banner_desktop_height_px: 270,
         menu_intro_visible: false, menu_banner_focal_x: 50, menu_banner_focal_y: 50,
       },
     },

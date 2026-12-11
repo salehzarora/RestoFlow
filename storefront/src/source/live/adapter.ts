@@ -196,6 +196,8 @@ export function adaptStorefront(envelope: StorefrontMenuOk | StorefrontMenuV2Ok 
     const variants = productImages.get(i.id);
     const detail = originals.get(i.id);
     const detailUrl = detail ? mediaUrl(detail.url, origin) : null;
+    const imageFit = itemPresentation.get(i.id)?.image_fit ?? categoryPresentation.get(i.category_id)?.image_fit;
+    const cardLayout = itemPresentation.get(i.id)?.card_layout ?? categoryPresentation.get(i.category_id)?.card_layout ?? 'standard';
     items.push({
       id: i.id,
       categoryId: i.category_id,
@@ -215,8 +217,9 @@ export function adaptStorefront(envelope: StorefrontMenuOk | StorefrontMenuV2Ok 
       hasOptions: groupIds.length > 0,
       groupIds,
       ...(content ? {
-        imageFit: itemPresentation.get(i.id)?.image_fit ?? categoryPresentation.get(i.category_id)?.image_fit ?? 'fill',
-        cardLayout: itemPresentation.get(i.id)?.card_layout ?? categoryPresentation.get(i.category_id)?.card_layout ?? 'standard',
+        imageFit: imageFit ?? 'fill',
+        cardLayout,
+        ...(imageFit === 'fill' && cardLayout === 'standard' ? { carouselCrop: true as const } : {}),
       } : {}),
     });
   }

@@ -4,6 +4,8 @@
 .slide{position:absolute;inset-inline-start:50%;bottom:32px;width:69%;height:calc(100% - 34px);padding:0;border:0;border-radius:0;background:none;color:var(--tx);cursor:pointer;transform:translateX(var(--center)) scale(1);transform-origin:center 78%;transition:transform .6s cubic-bezier(.22,.7,.2,1),opacity .45s ease,filter .6s ease;z-index:3;-webkit-tap-highlight-color:transparent}
 .slide img{display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 10px 10px #0003);pointer-events:none}
 .slide[data-photo] img{object-fit:cover;border-radius:16px;filter:none}
+.carousel[data-sf-count="1"] .slide[data-photo]{width:100%;height:100%;bottom:0}
+.carousel[data-sf-count="1"] .slide[data-photo] img{border-radius:0}
 .slide[data-position="previous"]{transform:translateX(calc(var(--center) - var(--orbit-shift) * var(--orbit-direction))) translateY(-12px) scale(.57)}
 .slide[data-position="next"]{transform:translateX(calc(var(--center) + var(--orbit-shift) * var(--orbit-direction))) translateY(-12px) scale(.57)}
 .slide[data-position="previous"],.slide[data-position="next"]{filter:brightness(.78);z-index:1;opacity:.85}
