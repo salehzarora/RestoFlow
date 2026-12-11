@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { cartDraftCopy } from '@/i18n/cartDraft';
@@ -12,8 +13,6 @@ import type { OrderSnapshot, ReviewedQuote, WebOrder } from '@/orders/contract';
 import { cartNavigationHref } from '@/routes/cart-navigation';
 import { useCartApi } from '../cart/CartContext';
 import { useCheckoutDraft, EMPTY_DRAFT } from './CheckoutDraftProvider';
-import { CartScreen } from './CartScreen';
-import { DetailsScreen } from './DetailsScreen';
 import type { FlowProps } from './FlowRuntime';
 import { CartHeader } from './flowParts';
 import { orderingBlocker, orderingReason } from './eligibility';
@@ -23,6 +22,11 @@ import { LiveReviewScreen } from './LiveReviewScreen';
 import { LiveRequestRuntime } from '../request/LiveRequestRuntime';
 import s from './flow.module.css';
 import tracking from '../request/trackingLink.module.css';
+
+// Keep the receipt available offline from review without loading the cart
+// editor and contact form on every checkout screen.
+const CartScreen = dynamic(() => import('./CartScreen').then(module => module.CartScreen));
+const DetailsScreen = dynamic(() => import('./DetailsScreen').then(module => module.DetailsScreen));
 
 function hasRequest(snapshot: OrderSnapshot) {
   return snapshot.result !== null || snapshot.recovered || ['submitting', 'reconciling', 'unknown', 'not_found', 'unavailable'].includes(snapshot.phase);
