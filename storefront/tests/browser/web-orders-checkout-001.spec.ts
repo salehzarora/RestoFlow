@@ -468,6 +468,7 @@ for (const state of ['pending', 'rejected', 'expired', 'accepted'] as const) {
 
 test('lost acknowledgement and offline status reads recover the same order on reconnect without resubmitting', async ({ page, context }) => {
   const slug = 'sf-browser-offline-after-commit';
+  const secondNote = 'Second basket while restaurant status is unavailable';
   await page.setViewportSize({ width: 390, height: 844 });
   const edge = await offlineEdge(context, page, 'lost-commit-offline');
   await prepare(page, 'en', slug, false);
@@ -476,6 +477,16 @@ test('lost acknowledgement and offline status reads recover the same order on re
   await expect(page.locator('[data-sf-status-action="retry-original"]')).toHaveCount(0);
   expect(edge.writes).toBe(1);
   expect(edge.ledger.size).toBe(1);
+
+  await page.getByRole('link', { name: storefrontMessages('en').browseMenu }).click();
+  await addLine(page, secondNote);
+  await page.locator('[data-sf-dock-cta="cart"]').click();
+  await expect(page.locator('[data-sf-cart-line]').filter({ hasText: secondNote })).toBeVisible();
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('[data-sf-cart-line]').filter({ hasText: secondNote })).toBeVisible();
+  await page.goto(routeFor('en', slug, 'menu'));
+  await page.locator('[data-sf-track-order]').click();
+  await expect(page.locator('[data-sf-live-status="unknown"]')).toBeVisible();
 
   // The server committed the first write. A real browser online transition
   // should read that request's outcome without requiring another Send or refresh.
@@ -488,8 +499,11 @@ test('lost acknowledgement and offline status reads recover the same order on re
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
   await page.getByRole('link', { name: storefrontMessages('en').browseMenu }).click();
-  await page.locator('[data-sf-track-order]').click();
-  await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
+  await page.locator('[data-sf-dock-cta="cart"]').click();
+  const survivingLines = page.locator('[data-sf-cart-line]');
+  await expect(survivingLines).toHaveCount(1);
+  await expect(survivingLines).toContainText([secondNote]);
+  await expect(survivingLines).not.toContainText(ITEM_NOTES[0]);
   expect(edge.actions[0].action).toBe('submit');
   expect(edge.actions.slice(1).every(action => action.action === 'status' && action.requestId === edge.actions[0].requestId && action.slug === slug)).toBe(true);
   expect(edge.writes).toBe(1);
