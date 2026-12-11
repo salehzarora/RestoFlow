@@ -14,8 +14,8 @@ const BUILD_SCRIPT_HASH = 'bae4a30b7212cfaf53b23ed82eeef937f16dbcb58f4f969683fed
 // VISUAL-PARITY-001: the conditional Dashboard prepare step reads only its
 // cutout/web trees and these two copied publisher utilities. Pin its entrypoints
 // as well as the outer builder so later inputs require another graph review.
-const CUTOUT_PREPARE_HASH = '29132205c66e2d1e16220361eef8615919c953f661cf27c94d60b5ac26af1150';
-const CUTOUT_MANIFEST_HASH = '27cc8a4536eaf2dbc6f0793231f7f4b1dab9ee54a97bfaf2979901bfabbdfeb3';
+const CUTOUT_PREPARE_HASH = '68cea3c65e6ea20473638a5b42ec51381ba63511bbcba57012079cf856b90aae';
+const CUTOUT_MANIFEST_HASH = '9c7f909bf09ff84b42ef0e620d42b586cb4b7cb817f11a04d24777d1f58afa05';
 const CUTOUT_LIMITS_HASH = '50bf64be65f0208f30671e654855176f1cf3f11f01017890f88b4df444fb0342';
 const CUTOUT_COPIED_INPUTS = [
   'supabase/functions/storefront-media-publish/lib/sniff.mjs',
