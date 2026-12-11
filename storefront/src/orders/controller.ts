@@ -99,10 +99,12 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
     }
     if (checking && outcome.kind === 'failure' && outcome.error === 'not_found') {
       if (!liveRecord()) return snapshot;
+      if (snapshot.result) return update({ phase: 'unavailable', error: 'status_unavailable', canRetry: false });
       return update({ phase: 'not_found', error: 'not_found', canRetry: original !== null });
     }
     if (outcome.kind === 'unknown') return update({ phase: 'unknown', error: outcome.error, canRetry: false });
     if (outcome.kind === 'unavailable') return update({ phase: snapshot.result ? 'unavailable' : 'unknown', error: outcome.error, canRetry: false });
+    if (checking) return update({ phase: snapshot.result ? 'unavailable' : 'unknown', error: outcome.error, canRetry: false });
     if (!checking && outcome.kind === 'failure') {
       // A definitive admission/business failure permits a later, explicit new attempt.
       if (record) options.settleCart?.(record.request_id, false);

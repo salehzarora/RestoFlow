@@ -1,5 +1,6 @@
 import { MAX_QTY, MIN_QTY, modifierSelectionValid } from '@/money/pricing';
 import { MAX_DISTINCT_MODIFIERS } from '@/orders/modifierLimit';
+import { RECOVERY_MAX_AGE_MS } from '@/orders/contract';
 import { validOrderNotes } from '@/orders/notes';
 import type { CartLine, CartState, MenuItem, ModifierGroup } from '@/source/types';
 import { isValidSlug } from '@/theme/sanitize';
@@ -28,8 +29,13 @@ function readSubmittedLines(slug: string): { requestId: string; lineIds: string[
     const text = window.sessionStorage.getItem(submittedKey(slug));
     if (!text || text.length > 4096) return null;
     const marker: unknown = JSON.parse(text);
+    const now = Date.now();
     if (!record(marker) || typeof marker.requestId !== 'string' || !Array.isArray(marker.lineIds)
-        || !marker.lineIds.every(id => typeof id === 'string')) return null;
+        || !marker.lineIds.every(id => typeof id === 'string') || typeof marker.expiresAt !== 'number'
+        || !Number.isSafeInteger(marker.expiresAt) || marker.expiresAt <= now || marker.expiresAt > now + RECOVERY_MAX_AGE_MS) {
+      window.sessionStorage.removeItem(submittedKey(slug));
+      return null;
+    }
     return { requestId: marker.requestId, lineIds: marker.lineIds };
   } catch { return null; }
 }
@@ -40,7 +46,7 @@ export function isSubmittedLine(slug: string, id: string): boolean {
 
 export function markSubmittedLines(slug: string, requestId: string, lineIds: readonly string[]): boolean {
   try {
-    const marker = JSON.stringify({ requestId, lineIds });
+    const marker = JSON.stringify({ requestId, lineIds, expiresAt: Date.now() + RECOVERY_MAX_AGE_MS });
     window.sessionStorage.setItem(submittedKey(slug), marker);
     return window.sessionStorage.getItem(submittedKey(slug)) === marker;
   } catch { return false; }

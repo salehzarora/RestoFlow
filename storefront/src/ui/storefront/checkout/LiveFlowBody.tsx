@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { cartDraftCopy } from '@/i18n/cartDraft';
@@ -40,6 +40,7 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
   const draft = draftApi?.draft ?? EMPTY_DRAFT;
   const { controller, snapshot, recoveryReady } = useLiveOrder(orderEndpointOrigin);
   const leaving = useRef(false);
+  const [offlineReceipt, setOfflineReceipt] = useState(false);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const quote = useMemo(() => cart ? buildQuote({ cart: cart.state, items, groups, service: 'pickup', zone: null, taxRateBp }) : null, [cart, items, groups, taxRateBp]);
@@ -58,6 +59,14 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
   };
 
   useEffect(() => {
+    if (!offlineReceipt || screen !== 'review') return;
+    const showTrackingPage = () => router.replace(hrefs.track);
+    window.addEventListener('online', showTrackingPage);
+    if (navigator.onLine) showTrackingPage();
+    return () => window.removeEventListener('online', showTrackingPage);
+  }, [offlineReceipt, router, hrefs.track, screen]);
+
+  useEffect(() => {
     if (leaving.current || !recoveryReady || !ready || screen === 'cart' || screen === 'track') return;
     const current = controller?.getSnapshot() ?? snapshot;
     // Old versions bookmarked the receipt at /review. Migrate only an empty
@@ -71,7 +80,7 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
     }
   }, [controller, snapshot, recoveryReady, ready, screen, tenant.orderingEnabled, withinLimits, quote, details?.ok, router, hrefs.cart, hrefs.checkout, hrefs.review, hrefs.track, cart?.draftNotice, draft.fullName, draft.phone, draftApi]);
 
-  if (screen === 'track') {
+  if (screen === 'track' || (screen === 'review' && offlineReceipt)) {
     return <LiveRequestRuntime m={m} locale={locale} copy={copy} menuHref={hrefs.menu} controller={controller} snapshot={snapshot} recoveryReady={recoveryReady} tenant={{ name: tenant.name, logo: tenant.logo ?? null }} publicPhone={tenant.publicPhone} onOrderAgain={() => {
       if (controller?.startNewOrder().phase !== 'idle') return;
       router.push(hrefs.menu);
@@ -91,7 +100,10 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
         draftApi?.resetIfCurrent(draft);
         if (mounted.current) {
           navigating = true;
-          router.replace(hrefs.track);
+          // A new Next route can need an HTML/RSC fetch. Keep the receipt
+          // usable in this loaded document until that navigation is possible.
+          if (navigator.onLine) router.replace(hrefs.track);
+          else setOfflineReceipt(true);
         }
       }
     } finally { if (!navigating) leaving.current = false; }

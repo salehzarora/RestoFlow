@@ -121,7 +121,9 @@ test('confirmed terminal status never regresses and known requests never become 
   const { controller } = setup(async () => { calls++; return calls === 1 ? response(result('accepted')) : calls === 2 ? response(result('pending')) : response({ ok: false, error: 'not_found' }, 404); });
   await controller.submit(order());
   const regression = await controller.refresh(); assert.equal(regression.result.status, 'accepted'); assert.equal(regression.phase, 'unavailable');
-  assert.equal((await controller.refresh()).canRetry, false);
+  const missing = await controller.refresh();
+  assert.equal(missing.canRetry, false);
+  assert.equal(missing.phase, 'unavailable'); assert.equal(missing.result.status, 'accepted');
 });
 test('storage blocked or invalid/expired recovery prevents any submit or status I/O', async () => {
   let calls = 0;

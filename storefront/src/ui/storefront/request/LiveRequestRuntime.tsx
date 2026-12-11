@@ -23,13 +23,13 @@ export function LiveRequestRuntime({ m, locale, copy, menuHref, controller, snap
   const declined = status === 'expired' || status === 'rejected';
   const busy = snapshot.phase === 'submitting' || snapshot.phase === 'reconciling';
   useEffect(() => {
-    if (!controller || (status !== 'pending' && !['unknown', 'not_found', 'unavailable'].includes(snapshot.phase))) return;
-    const refresh = () => { if (document.visibilityState !== 'hidden') void controller.refresh(); };
+    if (!controller || terminal || (status !== 'pending' && !['unknown', 'not_found', 'unavailable'].includes(snapshot.phase))) return;
+    const refresh = () => { if (navigator.onLine && document.visibilityState !== 'hidden') void controller.refresh(); };
     const timer = window.setInterval(refresh, 10_000);
     document.addEventListener('visibilitychange', refresh);
     window.addEventListener('online', refresh);
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('online', refresh); };
-  }, [controller, status, snapshot.phase]);
+  }, [controller, status, terminal, snapshot.phase]);
   const current = result ? orderStatusCopy(result.status, copy) : null;
   const eta = status === 'accepted' && result?.acceptance_eta ? acceptanceEtaCopy(result.acceptance_eta, locale, copy) : null;
   const message = controller === null ? copy.noRecovery : orderSnapshotCopy(snapshot, copy) ?? (result === null ? recoveryReady ? copy.noRecovery : copy.checking : null);
