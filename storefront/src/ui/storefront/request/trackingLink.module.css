@@ -1,0 +1,16 @@
+.link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  width: fit-content;
+  margin: 8px auto;
+  padding-inline: 18px;
+  border: 1px solid var(--acc);
+  border-radius: 999px;
+  background: var(--sf);
+  color: var(--tx);
+  font: 700 14px / 1.4 var(--font);
+  text-decoration: none;
+}

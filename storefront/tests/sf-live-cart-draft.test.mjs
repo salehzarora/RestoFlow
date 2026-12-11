@@ -1,7 +1,7 @@
 import './support/ts-resolver.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-const { writeLiveCartDraft, restoreLiveCart, forgetLiveCartDraft, LIVE_CART_TTL } = await import('../src/cart/liveCartDraft.ts');
+const { writeLiveCartDraft, restoreLiveCart, forgetLiveCartDraft, markSubmittedLines, isSubmittedLine, settleSubmittedLines, LIVE_CART_TTL } = await import('../src/cart/liveCartDraft.ts');
 const { summarise } = await import('../src/cart/cartModel.ts');
 
 const slug = 'sf-browser-burger';
@@ -26,6 +26,24 @@ function tab(t) {
   return values;
 }
 const restore = (args = {}) => restoreLiveCart(slug, args.version ?? cart.menuVersion, args.items ?? items, args.groups ?? groups, args.held ?? null, args.now ?? now);
+
+test('only a matching confirmed request retires its lines once across reloads', t => {
+  tab(t);
+  writeLiveCartDraft(cart, expires);
+  assert.equal(markSubmittedLines(slug, 'request-a', ['line-1']), true);
+  assert.equal(isSubmittedLine(slug, 'line-1'), true);
+  assert.equal(isSubmittedLine(slug, 'line-2'), false);
+  assert.deepEqual(settleSubmittedLines('other-slug', 'request-a', true), []);
+  assert.deepEqual(settleSubmittedLines(slug, 'old-request', true), []);
+  assert.deepEqual(restore().cart.lines.map(line => line.lineId), ['line-1', 'line-2']);
+  assert.deepEqual(settleSubmittedLines(slug, 'request-a', true), ['line-1']);
+  assert.deepEqual(settleSubmittedLines(slug, 'request-a', true), []);
+  assert.deepEqual(restore().cart.lines.map(line => line.lineId), ['line-2']);
+  markSubmittedLines(slug, 'request-b', ['line-2']);
+  settleSubmittedLines(slug, 'request-b', false);
+  assert.equal(isSubmittedLine(slug, 'line-2'), false);
+  assert.deepEqual(restore().cart.lines.map(line => line.lineId), ['line-2']);
+});
 
 test('each customized line survives a document reload, without storing prices, contact, order notes or credentials', t => {
   const storage = tab(t);

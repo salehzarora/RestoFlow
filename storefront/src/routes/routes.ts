@@ -59,6 +59,10 @@ export function reviewPath(locale: Locale, slug: string): string {
   return `${storefrontPath(locale, slug)}/review`;
 }
 
+export function trackPath(locale: Locale, slug: string): string {
+  return `${storefrontPath(locale, slug)}/track`;
+}
+
 export function requestPath(locale: Locale, ref: string): string {
   return `${localePrefix(locale)}/r/${ref}`;
 }
@@ -77,6 +81,7 @@ export interface ParsedRoute {
     | 'checkout'
     | 'payment'
     | 'review'
+    | 'track'
     | 'request'
     | 'localeHome'
     | 'unknown';
@@ -96,6 +101,7 @@ const STOREFRONT_LEAVES = {
   checkout: 'checkout',
   payment: 'payment',
   review: 'review',
+  track: 'track',
 } as const;
 
 function isLeaf(segment: string | undefined): segment is keyof typeof STOREFRONT_LEAVES {
@@ -151,6 +157,8 @@ export function switchLocalePath(pathname: string, target: Locale): string | nul
       return parsed.slug ? paymentPath(target, parsed.slug) : null;
     case 'review':
       return parsed.slug ? reviewPath(target, parsed.slug) : null;
+    case 'track':
+      return parsed.slug ? trackPath(target, parsed.slug) : null;
     case 'request':
       return parsed.ref ? requestPath(target, parsed.ref) : null;
     case 'localeHome':

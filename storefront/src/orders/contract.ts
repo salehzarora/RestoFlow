@@ -94,6 +94,7 @@ export interface RecoveryStorage {
 }
 
 export interface OrderSnapshot {
+  readonly lastConfirmedAt?: number;
   readonly priceQuote?: ReviewedQuote;
   readonly phase: 'price_changed' | 'idle' | 'submitting' | 'reconciling' | 'unknown' | 'not_found' | 'failure' | 'status' | 'unavailable';
   readonly result: WebOrderResult | null;
@@ -108,7 +109,7 @@ export interface OrderController {
   subscribe(listener: () => void): () => void;
   priceChangeFor(order: WebOrder, displayed: ReviewedQuote): { previous: ReviewedQuote; current: ReviewedQuote } | null;
   recover(): Promise<OrderSnapshot>;
-  submit(order: WebOrder, reviewed?: ReviewedQuote): Promise<OrderSnapshot>;
+  submit(order: WebOrder, reviewed?: ReviewedQuote, markCart?: (requestId: string) => boolean): Promise<OrderSnapshot>;
   refresh(): Promise<OrderSnapshot>;
   retry(): Promise<OrderSnapshot>;
   /** Explicitly discard a confirmed terminal request before starting another order. */

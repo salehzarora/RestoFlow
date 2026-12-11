@@ -37,7 +37,7 @@ import { fixtureGateway, type CompletionObserver, type RequestGateway } from './
 import { CartHeader, StepHeader } from './flowParts';
 import s from './flow.module.css';
 
-export type FlowScreenName = 'cart' | 'checkout' | 'payment' | 'review';
+export type FlowScreenName = 'cart' | 'checkout' | 'payment' | 'review' | 'track';
 
 export interface FlowProps {
   /** Public display copy for this route's locale; selected by the server entry. */

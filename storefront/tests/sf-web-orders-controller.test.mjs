@@ -160,6 +160,22 @@ test('definitive admission failure leaves no recovery record and permits explici
   assert.equal((await controller.submit(order())).error, 'item_unavailable'); assert.equal(storage.getItem(recoveryKey(SLUG)), null);
   assert.equal((await controller.submit(order())).result.status, 'pending'); assert.equal(calls, 2);
 });
+
+test('a long-open tab releases an expired pending request without writing', async () => {
+  let current = NOW; let writes = 0;
+  const { controller } = setup(async (_url, init) => {
+    if (JSON.parse(init.body).action === 'submit') writes++;
+    return response(result());
+  }, { now: () => current });
+  assert.equal((await controller.submit(order())).lastConfirmedAt, NOW);
+  current += RECOVERY_MAX_AGE_MS;
+  const expired = await controller.refresh();
+  assert.equal(expired.result, null);
+  assert.equal(expired.recovered, false);
+  assert.equal(expired.lastConfirmedAt, undefined);
+  assert.equal(expired.error, 'recovery_expired');
+  assert.equal(writes, 1);
+});
 test('a different tenant never reads or writes using another tenant capability', async () => {
   const storage = memoryStorage([[recoveryKey(SLUG), JSON.stringify(record())]]); let calls = 0;
   const { controller } = setup(async () => { calls++; return response(result()); }, { slug: 'other-kitchen', storage });

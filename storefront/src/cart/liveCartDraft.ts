@@ -19,6 +19,53 @@ function draftKey(slug: string): string {
   return 'sf:v1:tab-cart:' + slug;
 }
 
+// Link only local line IDs to the private request. A reload between the write
+// and its acknowledgement must never clear items added for the next order.
+function submittedKey(slug: string) { return 'sf:v1:submitted-lines:' + slug; }
+
+function readSubmittedLines(slug: string): { requestId: string; lineIds: string[] } | null {
+  try {
+    const text = window.sessionStorage.getItem(submittedKey(slug));
+    if (!text || text.length > 4096) return null;
+    const marker: unknown = JSON.parse(text);
+    if (!record(marker) || typeof marker.requestId !== 'string' || !Array.isArray(marker.lineIds)
+        || !marker.lineIds.every(id => typeof id === 'string')) return null;
+    return { requestId: marker.requestId, lineIds: marker.lineIds };
+  } catch { return null; }
+}
+
+export function isSubmittedLine(slug: string, id: string): boolean {
+  return readSubmittedLines(slug)?.lineIds.includes(id) ?? false;
+}
+
+export function markSubmittedLines(slug: string, requestId: string, lineIds: readonly string[]): boolean {
+  try {
+    const marker = JSON.stringify({ requestId, lineIds });
+    window.sessionStorage.setItem(submittedKey(slug), marker);
+    return window.sessionStorage.getItem(submittedKey(slug)) === marker;
+  } catch { return false; }
+}
+
+/** A definitive validation failure releases the marker, leaving its draft editable. */
+export function settleSubmittedLines(slug: string, requestId: string, retire: boolean): readonly string[] {
+  try {
+    const key = submittedKey(slug);
+    const marker = readSubmittedLines(slug);
+    if (!marker || marker.requestId !== requestId) return [];
+    if (retire) {
+      const saved = readRecord(slug);
+      if (record(saved) && Array.isArray(saved.lines)) {
+        const ids = new Set(marker.lineIds);
+        const lines = saved.lines.filter(line => !record(line) || typeof line.lineId !== 'string' || !ids.has(line.lineId));
+        if (!lines.length) forgetLiveCartDraft(slug);
+        else if (lines.length !== saved.lines.length) window.sessionStorage.setItem(draftKey(slug), JSON.stringify({ ...saved, lines }));
+      }
+    }
+    window.sessionStorage.removeItem(key);
+    return retire ? marker.lineIds : [];
+  } catch { return []; }
+}
+
 export function forgetLiveCartDraft(slug: string): void {
   if (!isValidSlug(slug)) return;
   try { window.sessionStorage.removeItem(draftKey(slug)); } catch { /* Storage can be refused. */ }

@@ -6,7 +6,9 @@ import { buildSiteTheme, siteThemeClass } from '@/theme/buildSiteTheme';
 import { MenuBackdrop } from './MenuBackdrop';
 import { buildMenuBrand } from '@/theme/buildMenuBrand';
 import { menuBackground } from './menuBackground';
-import { cartPath, checkoutPath } from '@/routes/routes';
+import { cartPath, checkoutPath, trackPath } from '@/routes/routes';
+import { orderMessages } from '@/i18n/orders';
+import { MenuTrackingLink } from '../request/MenuTrackingLink';
 import type { StorefrontResolution } from '@/source/types';
 import { ThemeScope } from '../ThemeScope';
 import { LanguageMenu } from '../LanguageMenu';
@@ -39,7 +41,7 @@ export function Home({ resolution, locale, slug, hrefFor }: {
             announcement={modules.announcement === null || tenant.service.state !== 'open' ? null : modules.announcement.text}
             announcementSegments={modules.announcement?.segments}
             heroTitle={modules.campaign.title} heroSubline={modules.campaign.subline} heroContent={modules.campaign.hero}
-            notice={tenant.service.orderingEnabled && tenant.service.state === 'open' ? null : <div className={styles.notices}>{tenant.service.state === 'open' ? null : <StateNotice state={tenant.service.state} tenant={tenant} m={m} />}{tenant.service.state === 'open' && !tenant.service.orderingEnabled ? <OrderingOffNotice m={m} /> : null}</div>}
+            notice={<>{resolution.source === 'live' && <MenuTrackingLink slug={slug} href={trackPath(locale, slug)} label={orderMessages(locale).trackOrder} pendingLabel={orderMessages(locale).pendingTrack} />}{tenant.service.orderingEnabled && tenant.service.state === 'open' ? null : <div className={styles.notices}>{tenant.service.state === 'open' ? null : <StateNotice state={tenant.service.state} tenant={tenant} m={m} />}{tenant.service.state === 'open' && !tenant.service.orderingEnabled ? <OrderingOffNotice m={m} /> : null}</div>}</>}
             empty={items.length === 0 ? <EmptyMenu tenant={tenant} m={m} /> : null}
             cart={<AsideSlot state={tenant.service.state} opensAt={opensAt} checkoutHref={checkoutPath(locale, slug)} />}
           />

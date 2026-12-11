@@ -7,7 +7,7 @@ export function cartNavigationHref(href: string, pathname: string | null): strin
   if (!pathname?.startsWith('/ar/s/')) return href;
   const current = parseRoute(pathname);
   const target = parseRoute(href);
-  const journey = ['menu', 'cart', 'checkout', 'review'];
+  const journey = ['menu', 'cart', 'checkout', 'review', 'track'];
   const sourceAllowed = journey.includes(current.kind) ||
     (current.kind === 'payment' && ['cart', 'checkout', 'review'].includes(target.kind)) ||
     (current.kind === 'search' && target.kind === 'checkout');

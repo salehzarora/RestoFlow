@@ -117,7 +117,7 @@ test('AR/HE/EN cover all four real states, recovery uncertainty and the same ten
       assert.ok(copy.title.length > 0 && copy.body.length > 0);
     }
     assert.equal(orderSnapshotCopy({ phase: 'unknown' }, m), m.unknown);
-    assert.equal(orderSnapshotCopy({ phase: 'not_found', canRetry: false }, m), m.noRecovery);
+    assert.equal(orderSnapshotCopy({ phase: 'not_found', canRetry: false }, m), m.recoveredMissing);
     const url = reviewPath(locale, 'sf-synth-a');
     assert.equal(switchLocalePath(url, 'en'), '/en/s/sf-synth-a/review');
     assert.ok(!url.includes('?') && !url.includes('token'));

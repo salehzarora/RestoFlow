@@ -2,6 +2,10 @@ import type { Locale } from './locales';
 import { productNoteMessages } from './productNotes';
 
 const en = {
+  trackOrder: 'Track my order', pendingTrack: 'Waiting for the restaurant · Track order',
+  startOrder: 'Start a new order', previousTotal: 'Previous request total', lastConfirmed: 'Last confirmed',
+  resolveFirst: 'Check your previous request before sending another order.',
+  recoveredMissing: 'We could not find this request. Check again or contact the restaurant before placing another order.',
   ...productNoteMessages('en'),
   priceChanged: 'Prices have changed', unitPrice: 'Base price per item', extraPrice: 'Price per extra',
   reviewPrices: 'Review the updated prices before sending your request.',
@@ -45,6 +49,10 @@ const en = {
 };
 export type OrderMessages = { readonly [K in keyof typeof en]: string };
 const ar: OrderMessages = {
+  trackOrder: 'تابع طلبي', pendingTrack: 'طلبك بانتظار المطعم · متابعة',
+  startOrder: 'ابدأ طلبًا جديدًا', previousTotal: 'قيمة الطلب السابق', lastConfirmed: 'آخر تأكيد',
+  resolveFirst: 'تحقّق من طلبك السابق قبل إرسال طلب جديد.',
+  recoveredMissing: 'لم نعثر على هذا الطلب. تحقّق مرة أخرى أو تواصل مع المطعم قبل تقديم طلب جديد.',
   ...productNoteMessages('ar'),
   priceChanged: 'تغيّرت الأسعار', unitPrice: 'سعر الصنف الواحد', extraPrice: 'سعر الإضافة الواحدة',
   reviewPrices: 'راجع الأسعار المحدّثة قبل إرسال طلبك.',
@@ -80,6 +88,10 @@ const ar: OrderMessages = {
   unsupported: 'طلب الاستلام غير متاح في هذا المتصفح. أبقِ علامة التبويب هذه مفتوحة وتحقّق من حالة أي طلب موجود قبل المحاولة مجددًا.',
 };
 const he: OrderMessages = {
+  trackOrder: 'מעקב אחר ההזמנה שלי', pendingTrack: 'ממתינים למסעדה · מעקב אחר ההזמנה',
+  startOrder: 'התחלת הזמנה חדשה', previousTotal: 'סכום הבקשה הקודמת', lastConfirmed: 'אימות אחרון',
+  resolveFirst: 'בדקו את מצב הבקשה הקודמת לפני שליחת הזמנה חדשה.',
+  recoveredMissing: 'הבקשה לא נמצאה. בדקו שוב או צרו קשר עם המסעדה לפני הזמנה חדשה.',
   ...productNoteMessages('he'),
   priceChanged: 'המחירים השתנו', unitPrice: 'מחיר בסיס ליחידה', extraPrice: 'מחיר ליחידת תוספת',
   reviewPrices: 'בדקו את המחירים המעודכנים לפני שליחת הבקשה.',
