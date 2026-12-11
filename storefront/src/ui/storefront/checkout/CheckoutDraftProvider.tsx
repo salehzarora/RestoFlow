@@ -46,6 +46,7 @@ export function CheckoutDraftProvider({ slug, children }: { slug: string; childr
   }
 
   const set = useCallback((patch: Partial<CheckoutDraft>) => {
+    if (patch.fullName?.trim() || patch.phone?.trim()) setDetailsMissing(false);
     setDraft((d) => ({ ...d, ...patch }));
   }, []);
   const reset = useCallback(() => {

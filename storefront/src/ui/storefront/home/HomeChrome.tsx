@@ -37,6 +37,7 @@ function CategoryIcon({ path, image }: { path: string; image: string | null }) {
   );
 }
 import styles from './home.module.css';
+import cartLine from '../cart/cartLine.module.css';
 const brand = styles;
 
 
@@ -189,8 +190,8 @@ export function HomeChrome({ tenant, locale, slug, language, categories, items, 
       onClick={e => { if (e.target === e.currentTarget) setCartOpen(false); }}>
       <button className={styles.cartClose} type="button" aria-label={m.close} onClick={() => setCartOpen(false)}><CloseIcon /></button>
       {cart}
-      <div className={styles.cartBrowseActions}>
-        <button type="button" className={styles.cartBrowse} onClick={() => setCartOpen(false)} data-sf-continue-browsing="">
+      <div className={cartLine.drawerActions}>
+        <button type="button" className={cartLine.browse} onClick={() => setCartOpen(false)} data-sf-continue-browsing="">
           {count ? cartDraftCopy(locale).addMore : m.browseMenu}
         </button>
         <Link className={styles.cartEdit} href={cartHref} prefetch={false}>{m.edit}</Link>
