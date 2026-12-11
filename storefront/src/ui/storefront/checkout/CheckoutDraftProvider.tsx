@@ -25,6 +25,7 @@ interface DraftApi {
   readonly draft: CheckoutDraft;
   readonly set: (patch: Partial<CheckoutDraft>) => void;
   readonly reset: () => void;
+  readonly resetIfCurrent: (submitted: CheckoutDraft) => void;
   readonly detailsMissing: boolean;
   readonly markDetailsMissing: () => void;
 }
@@ -52,7 +53,11 @@ export function CheckoutDraftProvider({ slug, children }: { slug: string; childr
     setDetailsMissing(false);
   }, []);
   const markDetailsMissing = useCallback(() => setDetailsMissing(true), []);
-  const api = useMemo(() => ({ draft, set, reset, detailsMissing, markDetailsMissing }), [draft, set, reset, detailsMissing, markDetailsMissing]);
+  const resetIfCurrent = useCallback((submitted: CheckoutDraft) => {
+    setDraft(current => current === submitted ? EMPTY_DRAFT : current);
+  }, []);
+  const api = useMemo(() => ({ draft, set, reset, resetIfCurrent, detailsMissing, markDetailsMissing }),
+    [draft, set, reset, resetIfCurrent, detailsMissing, markDetailsMissing]);
 
   return <DraftContext.Provider value={api}>{children}</DraftContext.Provider>;
 }
