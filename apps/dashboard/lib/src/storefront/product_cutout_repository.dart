@@ -6,6 +6,7 @@ import 'package:restoflow_feature_menu/restoflow_feature_menu.dart';
 import 'package:supabase/supabase.dart';
 
 import 'product_cutout_gateway.dart';
+import 'product_cutout_processor.dart';
 import 'storefront_media_publisher.dart';
 import 'storefront_models.dart';
 
@@ -90,7 +91,10 @@ class StorefrontProductCutoutRepository implements ProductCutoutGateway {
       storefrontRequestId('pbl:storefront:product:', [request, purpose], 0);
 
   @override
-  Future<ProductCutoutOriginal> loadOriginal(MenuItem item) async {
+  Future<ProductCutoutOriginal> loadOriginal(
+    MenuItem item, {
+    bool includeSelectedCutout = false,
+  }) async {
     final before = await _read(item);
     if (before['ok'] != true ||
         before['source_key'] != item.imagePath ||
@@ -103,10 +107,15 @@ class StorefrontProductCutoutRepository implements ProductCutoutGateway {
     if (!isWithinMenuImageSizeLimit(bytes.length)) {
       throw const FormatException('original size');
     }
+    final selectedId = before['selected_derivative_id'] as String?;
+    final savedCutout = includeSelectedCutout && selectedId != null
+        ? await _readSelectedCutout(item, selectedId, key)
+        : null;
     // An overwrite during download must never become a new candidate's parent.
     final after = await _read(item);
     if (after['ok'] != true ||
         after['source_key'] != key ||
+        after['selected_derivative_id'] != selectedId ||
         _generation(before) != _generation(after)) {
       throw const FormatException('original changed during download');
     }
@@ -121,7 +130,86 @@ class StorefrontProductCutoutRepository implements ProductCutoutGateway {
       mimeType: mime,
       sourceKey: key,
       sourceGeneration: _generation(before),
+      selectedDerivativeId: selectedId,
+      selectedCutout: savedCutout,
     );
+  }
+
+  Future<ProductCutoutCandidate?> _readSelectedCutout(
+    MenuItem item,
+    String derivativeId,
+    String originalKey,
+  ) async {
+    final parameters = {..._scope(item), 'p_derivative_id': derivativeId};
+    const sourceRpc = 'get_storefront_product_source_v1';
+    try {
+      final before = await _rpc(sourceRpc, parameters);
+      final key = before['source_key'];
+      if (before['ok'] != true ||
+          before['source_snapshot'] is! Map ||
+          key is! String ||
+          key == originalKey) {
+        return null;
+      }
+      final file = RegExp(
+        r'^([0-9a-f-]{36})\.png$',
+      ).firstMatch(key.split('/').last);
+      if (file == null) return null;
+      if (key !=
+          buildMenuImageObjectKey(
+            organizationId: item.organizationId,
+            restaurantId: item.restaurantId,
+            branchId: item.branchId,
+            menuItemId: item.id,
+            imageId: file.group(1)!,
+            extension: 'png',
+          )) {
+        return null;
+      }
+
+      final bytes = await _download(key);
+      if (!isWithinMenuImageSizeLimit(bytes.length) || bytes.length < 33) {
+        return null;
+      }
+      // A selected cutout is a previously published PNG. Read its IHDR
+      // without decoding its pixels and preserve its exact editing dimensions.
+      final header = ByteData.sublistView(bytes);
+      if (header.getUint32(0) != 0x89504e47 ||
+          header.getUint32(4) != 0x0d0a1a0a ||
+          header.getUint32(8) != 13 ||
+          header.getUint32(12) != 0x49484452) {
+        return null;
+      }
+      final width = header.getUint32(16), height = header.getUint32(20);
+      if (width == 0 ||
+          height == 0 ||
+          width > 8192 ||
+          height > 8192 ||
+          width * height > 8388608 ||
+          width > height * 8 ||
+          height > width * 8) {
+        return null;
+      }
+      // The RPC binds this derivative to current original and candidate
+      // snapshots. Check again after downloading the private object.
+      final after = await _rpc(sourceRpc, parameters);
+      if (after['ok'] != true ||
+          after['source_key'] != key ||
+          jsonEncode(before['source_snapshot']) !=
+              jsonEncode(after['source_snapshot'])) {
+        return null;
+      }
+      return ProductCutoutCandidate(
+        bytes: bytes,
+        mimeType: 'image/png',
+        width: width,
+        height: height,
+      );
+    } catch (_) {
+      // A stale/unsupported derivative can be regenerated from the original.
+      // loadOriginal still verifies the original and active selection again.
+      return null;
+    }
   }
 
   Future<Map<String, dynamic>?> _write(

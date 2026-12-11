@@ -14,11 +14,12 @@ MenuItem item(
   String id = 'item',
   String org = 'org',
   String restaurant = 'restaurant',
+  String? branch,
 }) => MenuItem(
   id: id,
   organizationId: org,
   restaurantId: restaurant,
-  branchId: null,
+  branchId: branch,
   menuCategoryId: 'category',
   name: 'Burger',
   description: null,
@@ -34,6 +35,7 @@ class Gateway implements ProductCutoutGateway {
   int loads = 0;
   bool failLoad = false;
   Uint8List sourceBytes = pixels;
+  ProductCutoutCandidate? savedCutout;
   Map<String, Object?> snapshot = {'object_id': 'source-A', 'version': 1};
   int selectionVersion = 0;
   Completer<ProductCutoutPublishResult>? pendingPublish;
@@ -60,13 +62,18 @@ class Gateway implements ProductCutoutGateway {
   }
 
   @override
-  Future<ProductCutoutOriginal> loadOriginal(MenuItem item) async {
+  Future<ProductCutoutOriginal> loadOriginal(
+    MenuItem item, {
+    bool includeSelectedCutout = false,
+  }) async {
     loads++;
     if (failLoad) throw StateError('load failed');
     return ProductCutoutOriginal(
       bytes: sourceBytes,
       mimeType: 'image/png',
       sourceKey: item.imagePath!,
+      selectedDerivativeId: savedCutout == null ? null : 'published',
+      selectedCutout: includeSelectedCutout ? savedCutout : null,
       sourceGeneration: jsonEncode({
         'source_snapshot': snapshot,
         'selection_version': selectionVersion,
@@ -96,6 +103,9 @@ class Processor implements ProductCutoutProcessor {
   bool fail = false, transparent = false, unsupported = false;
   Uint8List resultBytes = pixels;
   Completer<ProductCutoutCandidate>? pending;
+  Completer<ProductCutoutCandidate?>? pendingEdit;
+  Uint8List? editedBytes;
+  final edits = <({Uint8List original, Uint8List base, String locale})>[];
   int cancels = 0, runs = 0;
   @override
   Future<ProductCutoutCandidate> process(
@@ -120,6 +130,29 @@ class Processor implements ProductCutoutProcessor {
   }
 
   @override
+  Future<ProductCutoutCandidate?> edit(
+    Uint8List original,
+    ProductCutoutCandidate candidate,
+    String languageCode,
+  ) async {
+    edits.add((
+      original: original,
+      base: candidate.bytes,
+      locale: languageCode,
+    ));
+    if (pendingEdit != null) return pendingEdit!.future;
+    final bytes = editedBytes;
+    if (bytes == null) return null;
+    return ProductCutoutCandidate(
+      bytes: bytes,
+      mimeType: 'image/png',
+      width: candidate.width,
+      height: candidate.height,
+      isEdited: true,
+    );
+  }
+
+  @override
   void cancel() {
     cancels++;
   }
@@ -134,6 +167,7 @@ Future<void> mount(
   String id = 'item',
   String org = 'org',
   String restaurant = 'restaurant',
+  String? branch,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -141,7 +175,13 @@ Future<void> mount(
         body: SingleChildScrollView(
           child: ProductCutoutEditor(
             key: const ValueKey('editor'),
-            item: item(path, id: id, org: org, restaurant: restaurant),
+            item: item(
+              path,
+              id: id,
+              org: org,
+              restaurant: restaurant,
+              branch: branch,
+            ),
             gateway: gateway,
             processor: processor,
             removalEnabled: removalEnabled,
@@ -160,6 +200,152 @@ Future<void> tap(WidgetTester tester, String key) async {
 }
 
 void main() {
+  testWidgets(
+    'Prepare reopens the saved cutout and edits continue from its pixels',
+    (tester) async {
+      final saved = Uint8List.fromList([9, 8, 7]);
+      final gateway = Gateway()
+        ..savedCutout = ProductCutoutCandidate(
+          bytes: saved,
+          mimeType: 'image/png',
+          width: 1,
+          height: 1,
+        );
+      final processor = Processor();
+      await mount(tester, gateway, processor);
+      await tap(tester, 'product-cutout-load-original');
+      expect(find.byKey(const Key('product-cutout-edit')), findsNothing);
+      await tap(tester, 'product-cutout-prepare');
+      expect(processor.runs, 0);
+      expect(
+        tester
+            .widget<SegmentedButton<bool>>(find.byType(SegmentedButton<bool>))
+            .selected,
+        {true},
+      );
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('product-cutout-publish')),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tap(tester, 'product-cutout-edit');
+      expect(processor.edits.single.base, same(saved));
+      expect(processor.edits.single.original, same(pixels));
+      expect(gateway.requests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'applying a guided edit selects the PNG and keeps it local until explicit publication',
+    (tester) async {
+      final gateway = Gateway();
+      final processor = Processor()..transparent = true;
+      await mount(tester, gateway, processor);
+      expect(find.byKey(const Key('product-cutout-edit')), findsNothing);
+      await tap(tester, 'product-cutout-prepare');
+      processor.editedBytes = Uint8List.fromList([7, 8, 9]);
+      await tap(tester, 'product-cutout-edit');
+      expect(processor.edits.single, (
+        original: pixels,
+        base: pixels,
+        locale: 'en',
+      ));
+      final selection = tester.widget<SegmentedButton<bool>>(
+        find.byType(SegmentedButton<bool>),
+      );
+      expect(selection.selected, {true});
+      expect(selection.segments.last.enabled, isTrue);
+      expect(gateway.requests, isEmpty);
+      await tap(tester, 'product-cutout-publish');
+      expect(gateway.requests.single.original.bytes, pixels);
+      expect(gateway.requests.single.candidate, processor.editedBytes);
+      expect(gateway.detailRequests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'edits protect uncertain retries and re-enable a newly edited selection',
+    (tester) async {
+      final gateway = Gateway()..status = ProductCutoutPublishStatus.uncertain;
+      final processor = Processor()
+        ..resultBytes = Uint8List.fromList([4, 5, 6]);
+      await mount(tester, gateway, processor);
+      await tap(tester, 'product-cutout-prepare');
+      final first = find.text('Remove background').last;
+      await tester.ensureVisible(first);
+      await tester.tap(first);
+      await tester.pumpAndSettle();
+      await tap(tester, 'product-cutout-publish');
+      expect(
+        tester
+            .widget<OutlinedButton>(
+              find.byKey(const Key('product-cutout-edit')),
+            )
+            .onPressed,
+        isNull,
+      );
+      gateway.status = ProductCutoutPublishStatus.published;
+      await tap(tester, 'product-cutout-publish');
+      expect(gateway.requests[1].id, gateway.requests.first.id);
+      expect(gateway.requests[1].candidate, processor.resultBytes);
+      await tap(tester, 'product-cutout-edit'); // cancel
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.byKey(const Key('product-cutout-publish')),
+            )
+            .onPressed,
+        isNull,
+      );
+      processor.editedBytes = Uint8List.fromList([7, 8, 9]);
+      await tap(tester, 'product-cutout-edit');
+      expect(processor.edits.last.base, processor.resultBytes);
+      await tap(tester, 'product-cutout-edit');
+      expect(processor.edits.last.base, processor.editedBytes);
+      final edited = find.text('Edited cutout').last;
+      await tester.ensureVisible(edited);
+      await tester.tap(edited);
+      await tester.pumpAndSettle();
+      await tap(tester, 'product-cutout-publish');
+      expect(gateway.requests.last.id, isNot(gateway.requests[1].id));
+      expect(gateway.requests.last.candidate, processor.editedBytes);
+    },
+  );
+
+  testWidgets(
+    'switching restaurants cancels a pending guided edit and discards its result',
+    (tester) async {
+      final gateway = Gateway(), processor = Processor();
+      await mount(tester, gateway, processor);
+      await tap(tester, 'product-cutout-prepare');
+      final pending = Completer<ProductCutoutCandidate?>();
+      processor.pendingEdit = pending;
+      final edit = find.byKey(const Key('product-cutout-edit'));
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await tester.pump();
+      await mount(tester, gateway, processor, restaurant: 'restaurant-two');
+      expect(processor.cancels, 1);
+      pending.complete(
+        ProductCutoutCandidate(
+          bytes: pixels,
+          mimeType: 'image/png',
+          width: 1,
+          height: 1,
+          isEdited: true,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Edited cutout'), findsNothing);
+      await tap(tester, 'product-cutout-publish');
+      expect(gateway.requests.single.item.restaurantId, 'restaurant-two');
+      expect(gateway.requests.single.candidate, isNull);
+    },
+  );
+
   testWidgets(
     'detail publication is explicit, preserves selection and never starts removal',
     (tester) async {
@@ -333,7 +519,13 @@ void main() {
       expect(processor.runs, 2);
     },
   );
-  for (final change in ['item', 'organization', 'restaurant', 'source']) {
+  for (final change in [
+    'item',
+    'organization',
+    'restaurant',
+    'branch',
+    'source',
+  ]) {
     testWidgets(
       '$change change discards late candidate without automatic processing',
       (tester) async {
@@ -355,6 +547,7 @@ void main() {
           id: change == 'item' ? 'item-B' : 'item',
           org: change == 'organization' ? 'org-B' : 'org',
           restaurant: change == 'restaurant' ? 'restaurant-B' : 'restaurant',
+          branch: change == 'branch' ? 'branch-B' : null,
           path: change == 'source' ? 'original-B' : 'original',
         );
         expect(processor.cancels, 1);

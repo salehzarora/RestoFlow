@@ -11,6 +11,13 @@ external JSPromise<_Result> _process(
 );
 @JS('bizbotProductCutout.cancel')
 external void _cancel(JSString owner);
+@JS('bizbotEditProductCutout')
+external JSPromise<JSUint8Array?> _edit(
+  JSUint8Array original,
+  JSUint8Array candidate,
+  JSString languageCode,
+  JSString owner,
+);
 
 extension type _Result(JSObject _) implements JSObject {
   external JSUint8Array get bytes;
@@ -42,6 +49,28 @@ class _BrowserProcessor implements ProductCutoutProcessor {
       width: result.width.toDartInt,
       height: result.height.toDartInt,
       alreadyTransparent: result.alreadyTransparent.toDart,
+    );
+  }
+
+  @override
+  Future<ProductCutoutCandidate?> edit(
+    Uint8List original,
+    ProductCutoutCandidate candidate,
+    String languageCode,
+  ) async {
+    final edited = await _edit(
+      original.toJS,
+      candidate.bytes.toJS,
+      languageCode.toJS,
+      _owner.toJS,
+    ).toDart;
+    if (edited == null) return null;
+    return ProductCutoutCandidate(
+      bytes: edited.toDart,
+      mimeType: 'image/png',
+      width: candidate.width,
+      height: candidate.height,
+      isEdited: true,
     );
   }
 

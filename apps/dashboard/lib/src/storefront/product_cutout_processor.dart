@@ -11,12 +11,14 @@ class ProductCutoutCandidate {
     required this.width,
     required this.height,
     this.alreadyTransparent = false,
+    this.isEdited = false,
   });
   final Uint8List bytes;
   final String mimeType;
   final int width;
   final int height;
   final bool alreadyTransparent;
+  final bool isEdited;
 }
 
 abstract interface class ProductCutoutProcessor {
@@ -25,6 +27,11 @@ abstract interface class ProductCutoutProcessor {
     String mimeType, {
     void Function(String stage)? onProgress,
   });
+  Future<ProductCutoutCandidate?> edit(
+    Uint8List original,
+    ProductCutoutCandidate candidate,
+    String languageCode,
+  );
   void cancel();
 }
 
