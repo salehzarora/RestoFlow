@@ -28,6 +28,7 @@ import { productFrameClass, productImageClass } from '../contentPresentation';
 import contentStyles from '../storefront.module.css';
 import { orderingBlocker, orderingReason } from '../checkout/eligibility';
 import styles from '../home/home.module.css';
+import lineStyles from './cartLine.module.css';
 
 export type CartUpdate = (
   lineId: string,
@@ -127,20 +128,23 @@ export function LiveCartAside({
               };
               return (
                 <li
-                  className={styles.asideLine}
+                  className={`${styles.asideLine} ${lineStyles.row}`}
                   key={line.line.lineId}
                   data-sf-aside-line={line.line.lineId}
                 >
-                  <span className={`${styles.asideThumb} ${productFrameClass(line.item, contentStyles.wholeFrame)}`}>
+                  <span className={`${styles.asideThumb} ${lineStyles.thumb} ${productFrameClass(line.item, contentStyles.wholeFrame)}`} data-photo={line.item.carouselCrop ? '' : undefined}>
                     {line.item.image === null ? line.item.name.slice(0, 1) : (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img className={`${styles.imageCover} ${productImageClass(line.item, contentStyles.wholeImage)}`} src={line.item.image} alt="" width={70} height={87} loading="lazy" decoding="async" />
                     )}
                   </span>
                   <div className={styles.asideLineMain}>
-                    <span className={styles.asideLineName}>
-                      <TenantText>{line.item.name}</TenantText>
-                    </span>
+                    <div className={lineStyles.heading}>
+                      <span className={styles.asideLineName}><TenantText>{line.item.name}</TenantText></span>
+                      <span className={`${styles.asideLinePrice} ${lineStyles.price} ${styles.ltr}`} dir="ltr">
+                        {formatMoney(line.totalMinor)}
+                      </span>
+                    </div>
                     {mods === '' ? null : (
                       <span className={styles.asideLineOpts}>
                         <TenantText>{mods}</TenantText>
@@ -176,9 +180,6 @@ export function LiveCartAside({
                       <button type="button" onClick={() => remove?.(line.line.lineId)}>{m.remove}</button>
                     </span>
                   </div>
-                  <span className={`${styles.asideLinePrice} ${styles.ltr}`} dir="ltr">
-                    {formatMoney(line.totalMinor)}
-                  </span>
                 </li>
               );
             })}

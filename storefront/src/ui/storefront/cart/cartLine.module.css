@@ -1,0 +1,23 @@
+/* Both cart surfaces show the same published meal against a light brand tint. */
+.row.row {
+  display: grid; grid-template-columns: clamp(76px, 23vw, 108px) minmax(0, 1fr);
+  align-items: start; gap: 12px; padding: 16px 0; margin: 0;
+  background: transparent; border: 0; border-block-end: 1px solid var(--hair); border-radius: 0;
+}
+.row .thumb {
+  display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center;
+  inline-size: 100%; block-size: auto; aspect-ratio: 1; min-inline-size: 0; min-block-size: 0;
+  border-radius: 12px; background: color-mix(in srgb, var(--acc) 7%, var(--bg));
+  color: var(--acct); font-size: 22px; font-weight: 700;
+}
+.row .thumb > img {
+  display: block; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 0;
+  object-fit: contain; object-position: center;
+}
+.row .thumb[data-photo] > img { object-fit: cover; border-radius: inherit; }
+.row .content { display: flex; flex-direction: column; min-inline-size: 0; gap: 4px; }
+.row .heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 10px; }
+.heading > :first-child { overflow-wrap: anywhere; }
+.row .price { margin: 0; align-self: baseline; color: var(--acct); font-weight: 750; font-variant-numeric: tabular-nums; }
+.row .description { font-size: 13px; }
+.row .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

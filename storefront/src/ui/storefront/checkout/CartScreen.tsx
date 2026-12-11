@@ -39,6 +39,7 @@ import { Announcer, Banner, Bidi, FooterCta, Interpolate, Money, Totals, CartHea
 import { fill } from '@/i18n/fill';
 import { orderingBlocker, orderingReason } from './eligibility';
 import s from './flow.module.css';
+import lineStyles from '../cart/cartLine.module.css';
 
 /**
  * The three designed notices. The KIND is injected; the copy, tone and
@@ -68,8 +69,8 @@ function CartLineCard({
   const initial = line.item.name.trim().slice(0, 1);
 
   return (
-    <li className={s.line} data-sf-cart-line={line.line.lineId}>
-      <span className={`${s.lineMedia} ${productFrameClass(line.item, contentStyles.wholeFrame)}`}>
+    <li className={`${s.line} ${lineStyles.row}`} data-sf-cart-line={line.line.lineId}>
+      <span className={`${s.lineMedia} ${lineStyles.thumb} ${productFrameClass(line.item, contentStyles.wholeFrame)}`} data-photo={line.item.carouselCrop ? '' : undefined}>
         {line.item.image === null ? (
           <span className={s.lineNoImg} aria-hidden="true">
             {initial}
@@ -88,30 +89,30 @@ function CartLineCard({
         )}
       </span>
 
-      <div className={s.lineBody}>
-        <div className={s.lineTop}>
+      <div className={`${s.lineBody} ${lineStyles.content}`}>
+        <div className={`${s.lineTop} ${lineStyles.heading}`}>
           <span className={s.lineName}>
             <TenantText>{line.item.name}</TenantText>
           </span>
-          <span className={`${s.linePrice} ${s.ltr}`} dir="ltr" data-sf-line-price="">
+          <span className={`${s.linePrice} ${lineStyles.price} ${s.ltr}`} dir="ltr" data-sf-line-price="">
             {formatMoney(line.totalMinor)}
           </span>
         </div>
 
         {mods === '' ? null : (
-          <div className={s.lineMods}>
+          <div className={`${s.lineMods} ${lineStyles.description}`}>
             <TenantText>{mods}</TenantText>
           </div>
         )}
 
         {line.line.note === '' ? null : (
-          <div className={s.lineNote}>
+          <div className={`${s.lineNote} ${lineStyles.description}`}>
             <NoteIcon />
             <TenantText>{line.line.note}</TenantText>
           </div>
         )}
 
-        <div className={s.lineFoot}>
+        <div className={`${s.lineFoot} ${lineStyles.tools}`}>
           {/* DOM order is decrement, value, increment - so in RTL the "+" side
               paints on the left, exactly as the approved screenshot shows. */}
           <span className={s.stepper} data-sf-stepper="cart">
