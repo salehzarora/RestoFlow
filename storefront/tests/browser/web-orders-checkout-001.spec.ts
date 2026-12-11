@@ -74,7 +74,7 @@ function root(locale: string) { return locale === 'ar' ? '' : `/${locale}`; }
 function routeFor(locale: string, slug: string, leaf: string) { return `${root(locale)}/s/${slug}/${leaf}`; }
 
 /** No raw capability is emitted to evidence files or user-visible diagnostics. */
-async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal' | 'lost-commit' | 'missing' | 'unavailable' | 'price-change' = 'normal') {
+async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal' | 'lost-commit' | 'lost-commit-offline' | 'missing' | 'unavailable' | 'price-change' = 'normal') {
   const ledger = new Map<string, Entry>();
   const submissions: RequestBody[] = [];
   const actions: { action: string; slug: string; requestId: string }[] = [];
@@ -124,8 +124,9 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
       }
       if ((mode === 'missing' || mode === 'unavailable') && writes === 1) { await route.abort('failed'); return; }
       if (!ledger.has(key)) ledger.set(key, { body, state: 'pending', expires: new Date(Date.now() + 900_000).toISOString() });
-      if (mode === 'lost-commit' && writes === 1) { await route.abort('failed'); return; }
+      if ((mode === 'lost-commit' || mode === 'lost-commit-offline') && writes === 1) { await route.abort('failed'); return; }
     }
+    if (body.action === 'status' && mode === 'lost-commit-offline') { await route.abort('internetdisconnected'); return; }
     if (body.action === 'status' && mode === 'unavailable') { await route.fulfill({ status: 503, headers: cors, body: JSON.stringify({ ok: false, error: 'unavailable' }) }); return; }
     const entry = ledger.get(key);
     if (!entry || entry.body.status_token !== body.status_token) { await route.fulfill({ status: 404, headers: cors, body: JSON.stringify({ ok: false, error: 'not_found' }) }); return; }
@@ -384,7 +385,7 @@ for (const locale of ['ar', 'he', 'en'] as const) {
         const storage = await page.evaluate(() => [...Object.values(localStorage), ...Object.values(sessionStorage)]);
         expect(storage.some((value) => value.includes(PUBLIC_REASONS[locale]))).toBe(false);
       }
-      await expect(page).toHaveURL(`${BASE}${routeFor(locale, slug, 'review')}`);
+      await expect(page).toHaveURL(`${BASE}${routeFor(locale, slug, 'track')}`);
       expect(edge.writes).toBe(1); expect(edge.ledger.size).toBe(1); expect(edge.actions.filter((action) => action.action === 'status').length).toBeLessThan(10);
       await assertPrivateStorage(page, slug); await assertPage(page, locale); await picture(page, `${locale}-${width}-${terminal}-reloaded.png`);
       edge.setMode('unavailable');
@@ -400,6 +401,102 @@ for (const locale of ['ar', 'he', 'en'] as const) {
     });
   }
 }
+
+for (const state of ['pending', 'rejected', 'expired', 'accepted'] as const) {
+  test(`browse after ${state} keeps a new cart across reload and visits to the previous order`, async ({ page, context }) => {
+    const slug = `sf-browser-browse-after-${state}`;
+    const menu = routeFor('ar', slug, 'menu');
+    const tracking = routeFor('ar', slug, 'track');
+    const nextNote = 'وجبة جديدة بدون مخلل';
+    await page.setViewportSize({ width: 390, height: 844 });
+    const edge = await offlineEdge(context, page);
+    await prepare(page, 'ar', slug, false);
+    await page.locator('[data-sf-cta="send"]').click();
+    await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
+    if (state !== 'pending') {
+      edge.setState(state);
+      await page.locator('[data-sf-status-action="refresh"]').click();
+    }
+    const receipt = page.locator(`[data-sf-live-status="${state}"]`);
+    await expect(receipt).toBeVisible();
+    const browse = receipt.getByRole('link', { name: storefrontMessages('ar').browseMenu });
+    await browse.click();
+    await expect(page).toHaveURL(BASE + menu);
+    await addLine(page, nextNote);
+    const openCart = page.locator('[data-sf-dock-cta="cart"]');
+    await openCart.click();
+    const lines = page.locator('[data-sf-cart-line]');
+    const assertNewCart = async () => {
+      await expect(page).toHaveURL(BASE + routeFor('ar', slug, 'cart'));
+      await expect(lines).toHaveCount(1);
+      await expect(lines).toContainText([nextNote]);
+      await expect(lines).not.toContainText(ITEM_NOTES[0]);
+    };
+    await assertNewCart();
+    await page.reload({ waitUntil: 'networkidle' });
+    await assertNewCart();
+    await page.goto(menu);
+    const track = page.locator('[data-sf-track-order]');
+    await expect(track).toHaveAttribute('href', tracking);
+    await track.click();
+    await expect(page).toHaveURL(BASE + tracking);
+    await expect(receipt).toBeVisible();
+    await browse.click();
+    await openCart.click();
+    await assertNewCart();
+    expect(edge.writes).toBe(1);
+    expect(edge.ledger.size).toBe(1);
+
+    if (state === 'rejected') {
+      // A replacement exists only after an explicit confirmation of the new basket.
+      await page.locator('[data-sf-cta="cart-checkout"]').click();
+      await page.locator('[data-sf-field="fullName"]').fill(NAME);
+      await page.locator('[data-sf-field="phone"]').fill(LOCAL_PHONE);
+      await page.locator('[data-sf-cta="to-review"]').click();
+      await expect(page.locator('[data-sf-item-note]')).toHaveText([nextNote]);
+      expect(edge.writes).toBe(1);
+      await page.locator('[data-sf-cta="send"]').click();
+      await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
+      expect(edge.writes).toBe(2);
+      expect(edge.ledger.size).toBe(2);
+      expect(edge.submissions[1].order?.items.map(item => item.notes)).toEqual([nextNote]);
+    }
+    expect(edge.remote).toEqual([]);
+    expect(edge.pageErrors).toEqual([]);
+  });
+}
+
+test('lost acknowledgement and offline status reads recover the same order on reconnect without resubmitting', async ({ page, context }) => {
+  const slug = 'sf-browser-offline-after-commit';
+  await page.setViewportSize({ width: 390, height: 844 });
+  const edge = await offlineEdge(context, page, 'lost-commit-offline');
+  await prepare(page, 'en', slug, false);
+  await page.locator('[data-sf-cta="send"]').click();
+  await expect(page.locator('[data-sf-live-status="unknown"]')).toBeVisible();
+  await expect(page.locator('[data-sf-status-action="retry-original"]')).toHaveCount(0);
+  expect(edge.writes).toBe(1);
+  expect(edge.ledger.size).toBe(1);
+
+  // The server committed the first write. A real browser online transition
+  // should read that request's outcome without requiring another Send or refresh.
+  await context.setOffline(true);
+  await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+  edge.setState('accepted');
+  edge.setMode('normal');
+  await context.setOffline(false);
+  await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible({ timeout: 6_000 });
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
+  await page.getByRole('link', { name: storefrontMessages('en').browseMenu }).click();
+  await page.locator('[data-sf-track-order]').click();
+  await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
+  expect(edge.actions[0].action).toBe('submit');
+  expect(edge.actions.slice(1).every(action => action.action === 'status' && action.requestId === edge.actions[0].requestId && action.slug === slug)).toBe(true);
+  expect(edge.writes).toBe(1);
+  expect(edge.ledger.size).toBe(1);
+  expect(edge.remote).toEqual([]);
+  expect(edge.pageErrors).toEqual([]);
+});
 
 test('price consent shows offsetting changes on mobile and waits for explicit approval', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -457,7 +554,7 @@ test('lost response after commit reconciles before reload and never repeats the 
   expect(edge.writes).toBe(1); expect(edge.ledger.size).toBe(1); assertPayload(edge.submissions[0], false);
   edge.setState('accepted'); await page.reload({ waitUntil: 'networkidle' });
   await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
-  await expect(page).toHaveURL(`${BASE}${routeFor('en', slug, 'review')}`);
+  await expect(page).toHaveURL(`${BASE}${routeFor('en', slug, 'track')}`);
   expect(edge.writes).toBe(1); expect(edge.actions.filter((action) => action.action === 'status').length).toBeLessThan(10);
   expect(edge.pageErrors).toEqual([]);
 });
@@ -505,6 +602,11 @@ test('tenant and capability separation prevents cross-tenant or substituted-toke
   }, { edgeURL: EDGE, owner: slug });
   expect(forged).toEqual([{ status: 404, error: 'not_found' }, { status: 404, error: 'not_found' }]);
   const reads = edge.actions.length;
+  await page.goto(routeFor('en', 'sf-browser-owner-b', 'menu'), { waitUntil: 'networkidle' });
+  await expect(page.locator('[data-sf-track-order]')).toHaveCount(0);
+  await page.goto(routeFor('en', 'sf-browser-owner-b', 'track'), { waitUntil: 'networkidle' });
+  expect(edge.actions.length).toBe(reads);
+  await expect(page.locator('[data-sf-live-status="pending"]')).toHaveCount(0);
   await page.goto(routeFor('en', 'sf-browser-owner-b', 'review'), { waitUntil: 'networkidle' });
   await expect(page.locator('[data-sf-live-status]')).toHaveCount(0); expect(edge.actions.length).toBe(reads);
   expect(edge.writes).toBe(1); await expect(page.locator('[data-sf-cta="send"]')).toHaveCount(0);
