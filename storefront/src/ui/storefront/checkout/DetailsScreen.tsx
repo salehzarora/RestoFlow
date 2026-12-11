@@ -22,7 +22,7 @@
  * has no persistent format guidance or example and never rewrites the draft.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import type { CheckoutDraft } from './CheckoutDraftProvider';
+import { useCheckoutDraft, type CheckoutDraft } from './CheckoutDraftProvider';
 import {
   FIELD_LIMITS,
   validateCheckout,
@@ -149,6 +149,7 @@ export function DetailsScreen({
   pickupCopy?: OrderMessages;
 }) {
   const [touched, setTouched] = useState(false);
+  const detailsMissing = useCheckoutDraft()?.detailsMissing;
   const [focusTick, setFocusTick] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
 
@@ -238,6 +239,9 @@ export function DetailsScreen({
       <StepHeader m={m} title={m.checkout} backHref={backHref} step={0} pickupOnly={pickupCopy !== undefined} />
 
       <div className={`${s.body} ${s.bodySteps}`} ref={bodyRef}>
+        {pickupCopy && detailsMissing && (!draft.fullName.trim() || !draft.phone.trim()) ? (
+          <p className={s.draftNotice} role="status" data-sf-missing-details="">{pickupCopy.detailsMissing}</p>
+        ) : null}
         {/* ------------------------------------------------ fulfilment */}
         <section className={s.section}>
           <h2 className={s.sectionTitle} id={ID.service}>

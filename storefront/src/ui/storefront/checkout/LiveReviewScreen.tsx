@@ -46,11 +46,16 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
     finally { locked.current = false; }
   };
   const message = invalid ? copy.invalid : orderSnapshotCopy(snapshot, copy);
+  const needsCartEdit = snapshot.phase === 'failure' &&
+    (snapshot.error === 'item_unavailable' || snapshot.error === 'modifier_selection_invalid' || snapshot.error === 'menu_unavailable');
   return <div className={`${s.screen} ${motion === 'calm' ? '' : s.motionFull}`} data-sf-screen="review" data-sf-live-checkout="" data-sf-web-order="review">
     <StepHeader m={m} title={m.review} backHref={backHref} step={2} pickupOnly />
     <div className={`${s.body} ${s.bodySteps}`}>
       {change && review ? <PriceChangeReview order={review.order} summary={cart.summary} previous={change.previous} current={change.current} copy={copy} m={m} onEdit={onEditCart} /> : null}
       <div className={s.summary} data-sf-review-lines="">
+        {!change ? <div className={s.reviewEdit}>
+          <button type="button" className={s.blockEdit} disabled={busy} onClick={onEditCart} data-sf-edit-items="">{copy.editMeals}</button>
+        </div> : null}
         <ul className={s.summaryList}>{cart.summary.lines.map((line, i) => <li className={s.summaryLine} key={line.line.lineId}>
           <span className={`${s.qtyChip} ${s.ltr}`} dir="ltr">{line.line.qty}×</span>
           <span className={`${s.summaryText} ${s.liveSummaryText}`}><span className={s.summaryName}><TenantText>{line.item.name}</TenantText></span>
@@ -66,7 +71,7 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
       </div>
       {draft.orderNotes ? <section className={s.section} data-sf-order-notes=""><h2 className={s.sectionTitle}>{copy.orderNotes}</h2><TenantText>{draft.orderNotes}</TenantText></section> : null}
       <Banner tone="info" alert={false} smallIcon icon={<InfoIcon />} title={copy.payAtPickup} body={copy.sendInfo} testId="truth-notice" />
-      {message ? <Banner tone="warn" icon={<InfoIcon />} title={message} testId={`order-${snapshot.phase}`} action={controller && !busy && unresolved ? { label: snapshot.canRetry ? copy.retry : copy.refresh, onAction: () => { void (snapshot.canRetry ? controller.retry() : controller.refresh()); } } : undefined} /> : null}
+      {message ? <Banner tone="warn" icon={<InfoIcon />} title={message} testId={`order-${snapshot.phase}`} action={needsCartEdit ? { label: copy.editMeals, onAction: onEditCart } : controller && !busy && unresolved ? { label: snapshot.canRetry ? copy.retry : copy.refresh, onAction: () => { void (snapshot.canRetry ? controller.retry() : controller.refresh()); } } : undefined} /> : null}
     </div>
     <FooterCta label={busy ? m.sending : blockedReason ?? (change ? copy.confirmPrice : m.sendRequest)} onActivate={() => { void send(); }} busy={busy} blocked={busy || unresolved || blockedReason !== null || !submittable} dim={blockedReason !== null} centred testId="send" />
   </div>;

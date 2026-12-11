@@ -168,13 +168,13 @@ export function ProductCarousel({ items, m, locale, label }: {
         <button className={styles.previous} type="button" aria-label={copy.previous} onClick={() => move(-1)} data-sf-carousel-prev="">
           <svg viewBox="0 0 76 42" aria-hidden="true"><path d="m43 10-15 11 15 11" /></svg>
         </button>
+        <p className={styles.hint}>{copy.swipe}<bdi dir="ltr">{active + 1} / {items.length}</bdi></p>
         <button className={styles.next} type="button" aria-label={copy.next} onClick={() => move(1)} data-sf-carousel-next="">
           <svg viewBox="0 0 76 42" aria-hidden="true"><path d="m43 10-15 11 15 11" /></svg>
         </button>
       </div> : null}
     </div>
     <div className={styles.selection}>
-      {items.length > 1 ? <p className={styles.hint}>{copy.swipe}<bdi dir="ltr">{active + 1} / {items.length}</bdi></p> : null}
       <div className={styles.details} aria-live="polite" aria-atomic="true">
         <p className={styles.name}><TenantText>{current.name}</TenantText></p>
         {current.description ? <p className={styles.description}><TenantText>{current.description}</TenantText></p> : null}

@@ -203,7 +203,7 @@ export function CartScreen({
   onCheckout: () => void;
   checkoutBlock?: string | null;
   estimateCopy?: string;
-  draftCopy?: { restored: string; adjusted: string };
+  draftCopy?: { restored: string; adjusted: string; addMore: string };
 }) {
   const [announcement, setAnnouncement] = useState('');
   const navigationHref = cartNavigationHref(menuHref, usePathname());
@@ -304,8 +304,9 @@ export function CartScreen({
                 />
               ))}
             </ul>
-
-
+            {draftCopy ? <Link className={s.addMore} href={navigationHref} prefetch={false} data-sf-add-more="">
+              <PlusIcon />{draftCopy.addMore}
+            </Link> : null}
             {estimateCopy ? <p className={s.help} data-sf-estimate="">{estimateCopy}</p> : null}
             {checkoutBlock ? <Banner tone="warn" icon={<InfoIcon />} title={checkoutBlock} alert={false} testId="checkout-block" /> : null}
           </>
