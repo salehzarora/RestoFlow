@@ -8,11 +8,12 @@ import shell from '../storefront.module.css';
 import s from './journey.module.css';
 import appearance from '../siteAppearance.module.css';
 
-export function JourneyAppearance({ tenant, legacyTokens, dir, payment, children }: {
-  tenant: Tenant; legacyTokens: ThemeTokens; dir: 'rtl' | 'ltr'; payment: boolean; children: ReactNode;
+export function JourneyAppearance({ tenant, legacyTokens, dir, payment, source, children }: {
+  tenant: Tenant; legacyTokens: ThemeTokens; dir: 'rtl' | 'ltr'; payment: boolean; source: 'live' | 'fixture'; children: ReactNode;
 }) {
   if (payment) return <ThemeScope tokens={legacyTokens} className={shell.root} dir={dir}>{children}</ThemeScope>;
-  return <ThemeScope tokens={buildSiteTheme(tenant, legacyTokens)} className={`${shell.root} ${appearance[siteThemeClass(tenant.siteTheme)]}`} dir={dir}>
+  const tokens = buildSiteTheme(tenant, source === 'fixture' ? legacyTokens : undefined);
+  return <ThemeScope tokens={tokens} className={`${shell.root} ${appearance[siteThemeClass(tenant.siteTheme)]}`} dir={dir}>
     <div className={s.journey} data-sf-journey="mobile-ordering">{children}</div>
   </ThemeScope>;
 }
