@@ -48,3 +48,9 @@ test('published palette tints cards and fields while preserving button and keybo
     }
   }
 });
+
+test('a bright primary in dark mode uses the same canvas as the Dashboard banner preview', () => {
+  const theme = buildSiteTheme({siteTheme: 'dark', brand: {primary: '#00ff00', accent: '#ffbb27'}});
+  assert.equal(theme.bg, '#151513');
+  assert.equal(theme.acc, '#ffbb27');
+});

@@ -15,7 +15,7 @@ export function buildSiteTheme(tenant: Appearance, legacy?: ThemeTokens): ThemeT
   if (siteTheme !== 'light' && siteTheme !== 'dark') return legacy ?? buildCinematicTheme(brand, scenePreset);
   const light = siteTheme === 'light';
   const primary = colour(brand.primary);
-  const darkBase: Hex = primary && contrast('#ffffff', primary) >= AA ? primary : mix('#151513', primary ?? '#151513', .08);
+  const darkBase: Hex = primary && contrast('#ffffff', primary) >= AA ? primary : '#151513';
   const cinematic = buildCinematicTheme({ ...brand, primary: darkBase, text: null, buttonText: null }, scenePreset);
   const base = light ? buildTheme('light', { primary: '#ffffff', accent: colour(brand.accent) ?? '#e4ad83', fontFamily: brand.fontFamily }) : cinematic;
   const bg: Hex = light ? '#ffffff' : cinematic.bg as Hex;
