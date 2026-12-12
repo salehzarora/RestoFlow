@@ -108,7 +108,13 @@ class RealActiveOrdersRepository implements ActiveOrdersRepository {
         'p_sort': query.sort.wire,
         'p_cursor': cursor,
       });
-    } on SyncTransportException {
+    } on SyncTransportException catch (e) {
+      // Never broaden the cashier's selection, or turn a failure into a zero count.
+      if (query.orderType == OrderTypeFilter.delivery &&
+          e.code == '22023' &&
+          e.message == 'owner_active_orders: unknown order_type delivery') {
+        throw const DeliveryFilterUnavailable();
+      }
       throw const ActiveOrdersException(
         'owner_active_orders transport failure',
       );

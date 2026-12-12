@@ -21,10 +21,18 @@ class _Transport implements SyncRpcTransport {
     'revision': null,
     'zones': <Map<String, dynamic>>[],
   };
+  bool unavailable = false;
   bool stale = false;
   @override
   Future<Object?> invoke(String function, Map<String, dynamic> params) async {
     calls.add((function, params));
+    if (unavailable)
+      throw const SyncTransportException(
+        SyncTransportErrorKind.server,
+        code: 'PGRST202',
+        message:
+            'Could not find the function public.get_web_delivery_settings(p_branch, p_org, p_restaurant) in the schema cache',
+      );
     if (function == 'set_web_delivery_settings') {
       if (stale) return {'ok': false, 'error': 'stale'};
       if (params['p_config'] case final Map<String, dynamic> config)
@@ -121,6 +129,18 @@ void main() {
     });
   }
 
+  testWidgets('legacy server cannot enable delivery or affect pickup', (
+    t,
+  ) async {
+    final db = _Transport()..unavailable = true;
+    await open(t, db, 'en');
+    expect(
+      find.textContaining('Website pickup settings still apply.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('save-delivery')), findsNothing);
+    expect(db.calls.single.$1, 'get_web_delivery_settings');
+  });
   for (final lang in ['ar', 'he', 'en']) {
     testWidgets(
       'scoped opt-in requires a zone and device confirmation • $lang',

@@ -20,6 +20,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../analytics/analytics_labels.dart';
 import '../data/active_orders_models.dart';
+import '../data/active_orders_repository.dart' show DeliveryFilterUnavailable;
 import '../data/audit_log_models.dart' show AuditBranchOption;
 import '../data/order_history_models.dart';
 import '../orders/delivery_labels.dart';
@@ -656,6 +657,20 @@ class _Board extends ConsumerWidget {
           SizedBox(height: RestoflowSpacing.sm),
           RestoflowSkeleton(height: 72),
         ],
+      );
+    }
+    if (state.error is DeliveryFilterUnavailable) {
+      return RestoflowNoticeBanner(
+        key: const Key('delivery-filter-unavailable'),
+        icon: Icons.info_outline,
+        body: switch (l10n.localeName.split('_').first) {
+          'ar' =>
+            'فلتر التوصيل غير متاح على الخادم بعد. اختر «كل الأنواع» لعرض الطلبات.',
+          'he' =>
+            'סינון משלוחים עדיין לא זמין בשרת. בחרו בכל הסוגים כדי להציג הזמנות.',
+          _ =>
+            'The delivery filter is not available on the server yet. Select all types to see orders.',
+        },
       );
     }
     if (state.error != null) {

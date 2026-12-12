@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:restoflow_data_remote/restoflow_data_remote.dart'
+    show SyncTransportException;
 
 import 'online_order_settings_repository.dart';
 
@@ -126,9 +128,24 @@ class _WebDeliverySettingsState extends State<WebDeliverySettings> {
           ),
         );
       }
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       blocked = true;
+      if (!save &&
+          pause == null &&
+          e is SyncTransportException &&
+          (e.code == 'PGRST202' || e.code == '42883') &&
+          (e.message?.contains('public.get_web_delivery_settings(') ?? false)) {
+        saved = null;
+        dirty = false;
+        zones = [];
+        error = t(
+          'إعدادات التوصيل غير متاحة على الخادم بعد. يبقى الاستلام وفق إعدادات الموقع.',
+          'הגדרות המשלוח עדיין לא זמינות בשרת. איסוף עצמי נשאר לפי הגדרות האתר.',
+          'Delivery settings are not available on the server yet. Website pickup settings still apply.',
+        );
+        return;
+      }
       error = t(
         'تعذّر التأكد من حالة التوصيل. أعد التحميل قبل إجراء أي تعديل.',
         'לא ניתן לאמת את מצב המשלוחים. טענו מחדש לפני שינוי.',

@@ -21,6 +21,7 @@ class _FakeTransport implements SyncRpcTransport {
   final Object? response;
   final bool throwOnInvoke;
 
+  SyncTransportException? failure;
   String? lastFunction;
   Map<String, dynamic>? lastArgs;
 
@@ -28,6 +29,7 @@ class _FakeTransport implements SyncRpcTransport {
   Future<Object?> invoke(String function, Map<String, dynamic> args) async {
     lastFunction = function;
     lastArgs = args;
+    if (failure case final e?) throw e;
     if (throwOnInvoke) {
       throw const SyncTransportException(SyncTransportErrorKind.transient);
     }
@@ -104,6 +106,43 @@ Map<String, Object?> _okBody() => <String, Object?>{
 };
 
 void main() {
+  test(
+    'only an exact legacy delivery rejection signals a pending server rollout',
+    () async {
+      final transport = _FakeTransport(null)
+        ..failure = const SyncTransportException(
+          SyncTransportErrorKind.server,
+          code: '22023',
+          message: 'owner_active_orders: unknown order_type delivery',
+        );
+      final repo = RealActiveOrdersRepository(
+        null,
+        transport: transport,
+        scope: _membership(MembershipRole.orgOwner),
+      );
+      const q = ActiveOrdersQuery(orderType: OrderTypeFilter.delivery);
+      await expectLater(
+        repo.loadActive(q),
+        throwsA(isA<DeliveryFilterUnavailable>()),
+      );
+      expect(transport.lastArgs!['p_order_type'], 'delivery');
+      transport.failure = const SyncTransportException(
+        SyncTransportErrorKind.server,
+        code: '22023',
+        message: 'other',
+      );
+      await expectLater(
+        repo.loadActive(q),
+        throwsA(
+          allOf(
+            isA<ActiveOrdersException>(),
+            isNot(isA<DeliveryFilterUnavailable>()),
+          ),
+        ),
+      );
+    },
+  );
+
   test(
     'Overview requests just the oldest row and retains the full server count',
     () async {

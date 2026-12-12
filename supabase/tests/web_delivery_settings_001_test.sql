@@ -17,6 +17,21 @@ insert into restaurant_storefront_profiles(restaurant_id,organization_id,storefr
 select pg_temp.did('rest'),pg_temp.did('org'),pg_temp.did('store'),'test-delivery-001','Synthetic',true,
  jsonb_build_object('weekly',(select jsonb_agg(jsonb_build_object('dow',d,'open',o,'close',c))
    from generate_series(0,6) d cross join(values('00:00','12:00'),('11:00','00:00')) w(o,c)),'exceptions','[]'::jsonb),true;
+-- A second published storefront uses the same hours and pickup settings.
+-- The slug and branch must determine the zone list even for anonymous readers.
+insert into organizations(id,name,slug,default_currency)
+values(pg_temp.did('org-b'),'Tenant B','test-delivery-002','ILS');
+insert into restaurants(id,organization_id,name,timezone)
+values(pg_temp.did('rest-b'),pg_temp.did('org-b'),'Restaurant B','UTC');
+insert into branches(id,organization_id,restaurant_id,name,timezone)
+values(pg_temp.did('store-b'),pg_temp.did('org-b'),pg_temp.did('rest-b'),'Branch B','UTC');
+insert into menu_categories(id,organization_id,restaurant_id,name)
+values(pg_temp.did('cat-b'),pg_temp.did('org-b'),pg_temp.did('rest-b'),'Food B');
+insert into menu_items(id,organization_id,restaurant_id,menu_category_id,name,base_price_minor,currency_code)
+values(pg_temp.did('item-b'),pg_temp.did('org-b'),pg_temp.did('rest-b'),pg_temp.did('cat-b'),'Meal B',5000,'ILS');
+insert into restaurant_storefront_profiles(restaurant_id,organization_id,storefront_branch_id,slug,display_name,pickup_enabled,opening_hours,is_published)
+select pg_temp.did('rest-b'),pg_temp.did('org-b'),pg_temp.did('store-b'),'test-delivery-002','Restaurant B',true,opening_hours,true
+from restaurant_storefront_profiles where slug='test-delivery-001';
 insert into auth.users(id,email) select pg_temp.did('auth-'||u),'web-delivery-'||u||'@example.test' from unnest(array['manager','cashier','owner','foreign']) u;
 insert into app_users(id,email,auth_user_id) select pg_temp.did(u),'web-delivery-'||u||'@example.test',pg_temp.did('auth-'||u) from unnest(array['manager','cashier','owner','foreign']) u;
 insert into memberships(id,app_user_id,organization_id,restaurant_id,branch_id,role)
@@ -33,7 +48,13 @@ create function pg_temp.config() returns jsonb language sql immutable as $$
 select ok(not has_table_privilege('authenticated','app.web_delivery_settings','select,insert,update,delete'),'direct table access denied');
 select ok(not has_function_privilege('anon','public.set_web_delivery_settings(uuid,uuid,uuid,uuid,jsonb,text)','execute'),'anonymous editing denied');
 select ok(not has_function_privilege('authenticated','app.web_delivery_zones(uuid)','execute'),'public callers cannot query unpublished branches');
+set local role anon;
+select is(public.storefront_menu_v13('test-delivery-001')->>'ok','true','v13 anonymous menu is readable before activation');
 select is(public.storefront_menu_v13('test-delivery-001')->'delivery_zones','[]'::jsonb,'default no delivery');
+select is(public.storefront_menu_v13('test-delivery-001')-'delivery_zones'-'server_ts',
+          public.storefront_menu_v12('test-delivery-001')-'server_ts',
+          'v13 before activation preserves every v12 field except the independent read timestamp');
+reset role;
 select ok(not app.valid_web_delivery_zones(jsonb_build_array(pg_temp.config()#>'{zones,0}',pg_temp.config()#>'{zones,0}')),'no repeated IDs');
 select ok(not app.valid_web_delivery_zones(jsonb_set(pg_temp.config()->'zones','{0,extra}','1')),'extra fields rejected');
 select ok(not app.valid_web_delivery_zones(jsonb_set(pg_temp.config()->'zones','{0,fee_minor}','-1')),'negative fee rejected');
@@ -61,6 +82,24 @@ select is(public.storefront_menu_v13('test-delivery-001')#>>'{service,delivery_e
 select is(jsonb_array_length(public.storefront_menu_v13('test-delivery-001')->'delivery_zones'),1,'no inactive zones');
 select is(public.storefront_menu_v13('test-delivery-001')#>>'{delivery_zones,0,fee_minor}','1000','public fee');
 select is(public.storefront_menu_v13('test-delivery-001')#>>'{delivery_zones,0,enabled}',null,'private flags omitted');
+select is(public.get_web_delivery_settings(pg_temp.did('org-b'),pg_temp.did('rest-b'),pg_temp.did('store-b'))->>'ok',
+          'false','owner cannot read another restaurant delivery settings');
+select is(public.set_web_delivery_settings(pg_temp.did('org-b'),pg_temp.did('rest-b'),pg_temp.did('store-b'),null,pg_temp.config(),'keep')->>'error',
+          'unauthorized','owner cannot activate delivery in another tenant');
+set local role anon;
+select is(public.storefront_menu_v13('test-delivery-001')#>>'{delivery_zones,0,fee_minor}','1000',
+          'anonymous shoppers see the active zone on its own slug');
+select is(public.storefront_menu_v13('test-delivery-002')#>>'{restaurant,slug}','test-delivery-002',
+          'second tenant has its own readable storefront');
+select is(public.storefront_menu_v13('test-delivery-002')#>>'{service,delivery_enabled}','false',
+          'active delivery in another restaurant does not activate this tenant');
+select is(public.storefront_menu_v13('test-delivery-002')->'delivery_zones','[]'::jsonb,
+          'second tenant never publishes the active restaurant zones');
+select is(public.storefront_menu_v13('test-delivery-002')-'delivery_zones'-'server_ts',
+          public.storefront_menu_v12('test-delivery-002')-'server_ts',
+          'second tenant retains its own v12 projection while the first offers delivery');
+set local role authenticated;
+select pg_temp.actor('owner');
 create function pg_temp.current_config() returns jsonb language sql volatile as $$
  select jsonb_set(pg_temp.config(),'{zones}',pg_temp.read()->'zones')
 $$;
