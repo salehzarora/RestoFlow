@@ -92,3 +92,27 @@ test("wrong input types, fields or operations never reach an RPC", async () => {
   assert.equal((await handle(request("pay", input))).status, 404);
   assert.equal(calls.length, 0);
 });
+
+test("device receipts are scoped to a single authenticated transport generation", async () => {
+  const ack = { ...input, generation: id(4), request_ids: [id(10),id(11)] };
+  const { handle, calls } = fixture({ ...bound, customer: "never exposed", count: 2 });
+  for (let i = 0; i < 2; ++i) {
+    const result = await handle(request("ack", ack));
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { ok: true, consent_id: id(2), generation: id(4) });
+  }
+  assert.deepEqual(calls[0], calls[1]);
+  assert.equal(calls[0].rpc, "pos_ack_device_order_alert");
+  assert.match(calls[0].args.p_status_secret_hash, /^[0-9a-f]{64}$/);
+  assert.deepEqual(calls[0].args, { p_installation_id: id(1), p_consent_id: id(2),
+    p_status_secret_hash: calls[0].args.p_status_secret_hash, p_generation: id(4), p_request_ids: ack.request_ids });
+  for (const malformed of [[],[null],[id(1),id(1)],["bad"],null,"bad",Array.from({length:51},(_,i)=>id(i))]) {
+    assert.equal((await handle(request("ack", {...ack,request_ids:malformed}))).status, 400);
+  }
+  assert.equal((await handle(request("ack", {...ack,customer:"unexpected"}))).status, 400);
+  assert.equal(calls.length, 2);
+  assert.equal((await fixture({...bound,generation:id(99)}).handle(request("ack",ack))).status, 503);
+  assert.equal((await fixture({...bound,consent_id:id(99)}).handle(request("ack",ack))).status, 503);
+  assert.equal((await fixture(bound,false).handle(request("ack",ack))).status, 503);
+  assert.equal((await fixture({ok:false,error:"unauthorized"}).handle(request("ack",ack))).status, 401);
+});

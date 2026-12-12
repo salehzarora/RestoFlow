@@ -8,7 +8,7 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, cryptoImpl
       // Native-only delegation: no CORS grant or cookie/session fallback.
       if (request.headers.has("origin")) return response({ ok: false, error: "origin_not_allowed" }, 403);
       const url = new URL(request.url);
-      const duty = /^\/(?:functions\/v1\/pos-order-alert-status\/|pos-order-alert-status\/)?duty\/(status|token\/refresh|revoke)$/.exec(url.pathname);
+      const duty = /^\/(?:functions\/v1\/pos-order-alert-status\/|pos-order-alert-status\/)?duty\/(status|ack|token\/refresh|revoke)$/.exec(url.pathname);
       if (duty && !url.search) return await handleDutyRequest(request, duty[1], getEnv, fetchImpl, cryptoImpl, timeoutMs);
       const disable = url.pathname === "/disable" || url.pathname.endsWith("/pos-order-alert-status/disable");
       const status = url.pathname === "/" || url.pathname.endsWith("/pos-order-alert-status");

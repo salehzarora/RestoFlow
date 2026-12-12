@@ -192,7 +192,62 @@ select ok((select bool_and((select count(*) from jsonb_object_keys(item))=2) fro
  'only IDs and deadlines, never customer details');
 reset role;
 
--- ACK TEST INSERTION POINT
+-- Two tills can hear the same pending request. Each has to acknowledge its own
+-- transport generation. Android receives the response before the sender finishes.
+select ok(not has_function_privilege('anon','public.pos_ack_device_order_alert(uuid,uuid,text,uuid,uuid[])','execute')
+  and not has_function_privilege('authenticated','public.pos_ack_device_order_alert(uuid,uuid,text,uuid,uuid[])','execute'),
+  'a cashier session is not a delivery receipt');
+create function pg_temp.receive_on_a(ids uuid[], generation_id uuid default null, proof text default null)
+returns jsonb language sql as $$
+  select public.pos_ack_device_order_alert(pg_temp.tc_id('installation-1'),pg_temp.tc_id('duty-A'),
+    coalesce(proof,pg_temp.digest(pg_temp.digest('status-A'))),
+    coalesce(generation_id,(select (r->>'generation')::uuid from _tc_results where label='issue-A')),ids);
+$$;
+set local role service_role;
+select is(pg_temp.receive_on_a(array[pg_temp.tc_request(1)],pg_temp.tc_id('wrong-generation'))->>'error',
+ 'unauthorized','stale receipt generation rejected');
+select is(pg_temp.receive_on_a(array[pg_temp.tc_request(1)],null,pg_temp.digest(pg_temp.digest('status-B')))->>'error',
+ 'unauthorized','another till cannot stop retry');
+select is(pg_temp.receive_on_a(array[pg_temp.tc_request(1),pg_temp.tc_request(1)])->>'error',
+ 'invalid_request','duplicate IDs rejected');
+select is(pg_temp.receive_on_a(array[pg_temp.tc_id('unknown-request')])->>'ok','true','unknown IDs leak no receipt matches');
+reset role;
+select ok(not exists(select 1 from app.pos_order_alert_deliveries where received_at is not null),'no other order acknowledged');
+set local role service_role;
+select is(pg_temp.receive_on_a(array[pg_temp.tc_request(1)])->>'ok','true','early receipt accepted');
+select is(pg_temp.receive_on_a(array[pg_temp.tc_request(1)])->>'ok','true','same receipt is idempotent');
+select is(public.pos_finish_order_alert_delivery((d->>'delivery_id')::uuid,(d->>'lease_id')::uuid,'sent')->>'ok',
+ 'true','sender finishes the original lease') from _tc_results,jsonb_array_elements(r->'deliveries') d where label='claims';
+select is(jsonb_array_length(public.pos_claim_order_alert_deliveries()->'deliveries'),0,'no immediate retry');
+reset role;
+select is((select count(*) from app.pos_order_alert_deliveries where received_at is not null),1::bigint,'only till A acknowledged');
+update app.pos_order_alert_deliveries set sent_at=now()-interval '70 seconds',next_attempt_at=now()-interval '10 seconds'
+  where kind='pending';
+set local role service_role;
+insert into _tc_results values('second-wake',public.pos_claim_order_alert_deliveries());
+select is((select jsonb_array_length(r->'deliveries') from _tc_results where label='second-wake'),1,'one independent retry');
+select is((select r#>>'{deliveries,0,consent_id}' from _tc_results where label='second-wake'),
+  pg_temp.tc_id('duty-B')::text,'only till B retried');
+select is(public.pos_finish_order_alert_delivery((d->>'delivery_id')::uuid,(d->>'lease_id')::uuid,'sent')->>'ok',
+ 'true','second attempt accepted by transport') from _tc_results,jsonb_array_elements(r->'deliveries') d where label='second-wake';
+reset role;
+update app.pos_order_alert_deliveries set sent_at=now()-interval '70 seconds',next_attempt_at=now()-interval '10 seconds'
+  where kind='pending';
+set local role service_role;
+insert into _tc_results values('last-wake',public.pos_claim_order_alert_deliveries());
+select is((select jsonb_array_length(r->'deliveries') from _tc_results where label='last-wake'),1,'one last unconfirmed wake');
+select is(public.pos_finish_order_alert_delivery((d->>'delivery_id')::uuid,(d->>'lease_id')::uuid,'sent')->>'ok',
+ 'true','third attempt accepted by transport') from _tc_results,jsonb_array_elements(r->'deliveries') d where label='last-wake';
+reset role;
+update app.pos_order_alert_deliveries set sent_at=now()-interval '70 seconds',next_attempt_at=now()-interval '10 seconds'
+  where kind='pending';
+set local role service_role;
+select is(jsonb_array_length(public.pos_claim_order_alert_deliveries()->'deliveries'),0,'hard cap of three includes the original wake');
+reset role;
+select is((select count(*) from app.pos_order_alert_deliveries where kind='pending'),2::bigint,'no duplicate per-device rows');
+select ok(not exists(select 1 from public.web_order_decisions),'delivery never changes restaurant decisions');
+select ok(not exists(select 1 from public.web_order_print_attempts),'receipt and retries cannot print');
+
 
 -- New PIN on the same paired device, now for the peer cashier. It can
 -- operate a normal inbox with its own credential but gets no new grant.
