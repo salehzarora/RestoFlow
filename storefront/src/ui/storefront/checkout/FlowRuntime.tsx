@@ -28,6 +28,7 @@ import { cartPath, checkoutPath, menuPath, paymentPath, requestPath, reviewPath 
 import { useRequestHandoff, type RequestHandoff } from '../request/RequestHandoffProvider';
 import { EMPTY_DRAFT, useCheckoutDraft } from './CheckoutDraftProvider';
 import { CartScreen, type CartNotice } from './CartScreen';
+import { DeliveryAddressFields } from './DeliveryAddressFields';
 import { DetailsScreen, type FlowTenant } from './DetailsScreen';
 import { PaymentScreen } from './PaymentScreen';
 import { ReviewScreen } from './ReviewScreen';
@@ -374,6 +375,7 @@ function FlowBody({
     case 'checkout':
       return (
         <DetailsScreen
+          DeliveryFields={DeliveryAddressFields}
           m={m}
           draft={draft}
           set={draftApi?.set ?? (() => undefined)}

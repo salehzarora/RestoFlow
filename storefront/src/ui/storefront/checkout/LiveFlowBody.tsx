@@ -7,7 +7,7 @@ import { cartDraftCopy } from '@/i18n/cartDraft';
 import { buildQuote } from '@/money/quote';
 import type { OrderMessages } from '@/i18n/orders';
 import { cartPath, checkoutPath, menuPath, reviewPath, trackPath } from '@/routes/routes';
-import { markSubmittedLines } from '@/cart/liveCartDraft';
+import { markSubmittedLines } from '@/cart/liveCartStorage';
 import type { OrderSnapshot, ReviewedQuote, WebOrder } from '@/orders/contract';
 import { cartNavigationHref } from '@/routes/cart-navigation';
 import { useCartApi } from '../cart/CartContext';

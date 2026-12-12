@@ -1,7 +1,8 @@
 'use client';
 
 import { createContext, useContext, useMemo, useRef, type ReactNode } from 'react';
-import { settleSubmittedLines, type LiveCartDraft } from './liveCartDraft';
+import { settleSubmittedLines } from './liveCartStorage';
+import type { LiveCartDraft } from './liveCartDraft';
 
 interface MemoryCart {
   get: (slug: string) => LiveCartDraft | null;
