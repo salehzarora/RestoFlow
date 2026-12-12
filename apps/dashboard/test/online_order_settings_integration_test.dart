@@ -66,6 +66,7 @@ class _RingRpc implements SyncRpcTransport {
       () => {
         'ok': true,
         'configured': false,
+        'mode': 'temporary',
         'policy_enabled': false,
         'enabled': false,
         'cap_minutes': null,
@@ -73,18 +74,21 @@ class _RingRpc implements SyncRpcTransport {
         'policy_revision': null,
       },
     );
-    if (function == 'set_pos_cashier_shift_ring') {
+    if (function == 'set_pos_branch_ring') {
       if (conflict || params['p_expected_revision'] != state['revision'])
         return {'ok': false, 'error': 'stale_policy'};
       state.addAll({
         'configured': true,
-        'policy_enabled': true,
-        'enabled': params['p_enabled'],
+        'mode': params['p_mode'],
+        'policy_enabled':
+            params['p_initial_cap_minutes'] != null ||
+            state['policy_enabled'] == true,
+        'enabled': params['p_mode'] == 'shift',
         'cap_minutes': params['p_initial_cap_minutes'] ?? state['cap_minutes'],
         'revision': 'synthetic-rev',
         'policy_revision': 'synthetic-policy-rev',
       });
-    } else if (function != 'get_pos_cashier_shift_ring') {
+    } else if (function != 'get_pos_branch_ring') {
       return {'ok': false, 'error': 'not_found'};
     }
     return Map.of(state);
@@ -201,14 +205,14 @@ void main() {
       );
       expect(
         rpc.calls
-            .where((call) => call.$1 == 'get_pos_cashier_shift_ring')
+            .where((call) => call.$1 == 'get_pos_branch_ring')
             .map((call) => call.$2['p_branch_id']),
         ['branch-a', 'branch-b'],
       );
       await open('support-branch', true);
       expect(find.byKey(const Key('cashier-shift-ring-section')), findsNothing);
       expect(
-        rpc.calls.where((call) => call.$1 == 'get_pos_cashier_shift_ring'),
+        rpc.calls.where((call) => call.$1 == 'get_pos_branch_ring'),
         hasLength(2),
       );
     },
@@ -234,9 +238,9 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('Verify'));
       await tester.pumpAndSettle();
-      expect(rpc.calls.single.$1, 'get_pos_cashier_shift_ring');
+      expect(rpc.calls.single.$1, 'get_pos_branch_ring');
       expect(rpc.calls.single.$2, {'p_branch_id': 'synthetic-branch'});
-      final toggle = find.byKey(const Key('cashier-shift-ring-toggle')),
+      final toggle = find.byKey(const Key('cashier-ring-shift')),
           save = find.byKey(const Key('cashier-shift-ring-save'));
       await tester.tap(toggle);
       await tester.pumpAndSettle();
@@ -248,25 +252,28 @@ void main() {
       await tester.pump();
       await tester.tap(save);
       await tester.pumpAndSettle();
-      expect(rpc.calls[1].$1, 'set_pos_cashier_shift_ring');
+      expect(rpc.calls[1].$1, 'set_pos_branch_ring');
       expect(rpc.calls[1].$2, {
         'p_branch_id': 'synthetic-branch',
         'p_expected_revision': null,
-        'p_enabled': true,
+        'p_mode': 'shift',
         'p_initial_cap_minutes': 600,
       });
-      expect(tester.widget<SwitchListTile>(toggle).value, true);
+      expect(
+        tester.widget<RadioListTile<BranchRingMode>>(toggle).selected,
+        true,
+      );
 
       rpc.conflict = true;
-      await tester.tap(toggle);
+      await tester.tap(find.byKey(const Key('cashier-ring-temporary')));
       await tester.pumpAndSettle();
       await tester.tap(save);
       await tester.pumpAndSettle();
-      expect(rpc.calls.last.$1, 'set_pos_cashier_shift_ring');
+      expect(rpc.calls.last.$1, 'set_pos_branch_ring');
       expect(rpc.calls.last.$2, {
         'p_branch_id': 'synthetic-branch',
         'p_expected_revision': 'synthetic-rev',
-        'p_enabled': false,
+        'p_mode': 'temporary',
         'p_initial_cap_minutes': null,
       });
       expect(
@@ -274,6 +281,76 @@ void main() {
         findsNothing,
         reason: 'conflict requires reading again before another write',
       );
+    },
+  );
+
+  testWidgets(
+    'owner selects continuous alerts without a shift cap and switches back',
+    (tester) async {
+      final rpc = _RingRpc(), auth = _RingAuth()..elevated = true;
+      final repo = CashierShiftRingRepository(rpc, 'branch-pos', auth);
+      await _pump(
+        tester,
+        role: MembershipRole.orgOwner,
+        branch: 'branch-pos',
+        ringRepository: repo,
+      );
+      final device = find.byKey(const Key('cashier-ring-device'));
+      final save = find.byKey(const Key('cashier-shift-ring-save'));
+      await tester.tap(device);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cashier-shift-ring-hours')), findsNothing);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(rpc.calls.map((c) => c.$1), [
+        'get_pos_branch_ring',
+        'set_pos_branch_ring',
+        'get_pos_branch_ring',
+      ]);
+      expect(rpc.calls[1].$2, {
+        'p_branch_id': 'branch-pos',
+        'p_expected_revision': null,
+        'p_mode': 'device',
+        'p_initial_cap_minutes': null,
+      });
+      expect(
+        tester.widget<RadioListTile<BranchRingMode>>(device).selected,
+        true,
+      );
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('cashier-ring-shift')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cashier-shift-ring-hours')), findsOneWidget);
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.tap(find.byKey(const Key('cashier-ring-temporary')));
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(rpc.calls[3].$2, {
+        'p_branch_id': 'branch-pos',
+        'p_expected_revision': 'synthetic-rev',
+        'p_mode': 'temporary',
+        'p_initial_cap_minutes': null,
+      });
+    },
+  );
+
+  test(
+    'unknown mode, inconsistent enable and stale owner fail closed',
+    () async {
+      final rpc = _RingRpc(), auth = _RingAuth()..elevated = true;
+      final repo = CashierShiftRingRepository(rpc, 'branch-pos', auth);
+      final seen = await repo.read();
+      rpc.states['branch-pos']!['mode'] = 'other';
+      await expectLater(repo.read(), throwsA(RingPolicyFailure.unavailable));
+      rpc.states['branch-pos']!['mode'] = 'device';
+      await expectLater(repo.read(), throwsA(RingPolicyFailure.unavailable));
+      auth.subject = 'different-owner';
+      await expectLater(
+        repo.save(seen, BranchRingMode.device, null),
+        throwsA(RingPolicyFailure.unauthorized),
+      );
+      expect(rpc.calls.where((c) => c.$1.startsWith('set_')), isEmpty);
     },
   );
 

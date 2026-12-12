@@ -49,15 +49,18 @@ class SupabaseRingOwnerAuthentication implements RingOwnerAuthentication {
 
 enum RingPolicyFailure { unauthorized, stale, unavailable, invalid }
 
+enum BranchRingMode { temporary, shift, device }
+
 class ShiftRingPolicy {
   const ShiftRingPolicy({
     required this.configured,
-    required this.enabled,
+    required this.mode,
     required this.policyEnabled,
     required this.capMinutes,
     required this.revision,
   });
-  final bool configured, enabled, policyEnabled;
+  final bool configured, policyEnabled;
+  final BranchRingMode mode;
   final int? capMinutes;
   final String? revision;
 }
@@ -72,10 +75,7 @@ class CashierShiftRingRepository {
 
   bool get currentOwner => owner != null && auth.subject == owner;
 
-  Future<ShiftRingPolicy> _invoke(
-    String name,
-    Map<String, dynamic> extra,
-  ) async {
+  Future<Map> _invoke(String name, Map<String, dynamic> extra) async {
     if (!currentOwner || !auth.elevated) throw RingPolicyFailure.unauthorized;
     final raw = await transport.invoke(name, {
       'p_branch_id': branchId,
@@ -91,38 +91,57 @@ class CashierShiftRingRepository {
         _ => RingPolicyFailure.unavailable,
       };
     }
+    return raw;
+  }
+
+  Future<ShiftRingPolicy> read() async {
+    final raw = await _invoke('get_pos_branch_ring', {});
+    final mode = BranchRingMode.values
+        .where((item) => item.name == raw['mode'])
+        .firstOrNull;
     final configured = raw['configured'],
         enabled = raw['enabled'],
         policyEnabled = raw['policy_enabled'];
     final cap = raw['cap_minutes'], revision = raw['revision'];
-    if (configured is! bool ||
+    if (mode == null ||
+        configured is! bool ||
         enabled is! bool ||
         policyEnabled is! bool ||
         (configured
             ? (revision is! String || revision.isEmpty)
             : revision != null) ||
         (cap != null && (cap is! int || cap <= 0)) ||
+        (enabled != (mode == BranchRingMode.shift)) ||
+        (!configured && (mode != BranchRingMode.temporary || policyEnabled)) ||
         (enabled && !policyEnabled) ||
         (policyEnabled && cap == null)) {
       throw RingPolicyFailure.unavailable;
     }
     return ShiftRingPolicy(
       configured: configured,
-      enabled: enabled,
+      mode: mode,
       policyEnabled: policyEnabled,
       capMinutes: cap as int?,
       revision: revision as String?,
     );
   }
 
-  Future<ShiftRingPolicy> read() => _invoke('get_pos_cashier_shift_ring', {});
-  Future<ShiftRingPolicy> save(
+  Future<void> save(
     ShiftRingPolicy seen,
-    bool enabled,
+    BranchRingMode mode,
     int? initialMinutes,
-  ) => _invoke('set_pos_cashier_shift_ring', {
-    'p_expected_revision': seen.revision,
-    'p_enabled': enabled,
-    'p_initial_cap_minutes': seen.configured ? null : initialMinutes,
-  });
+  ) async {
+    final needsCap = mode == BranchRingMode.shift && seen.capMinutes == null;
+    if (needsCap &&
+        (initialMinutes == null ||
+            initialMinutes <= 0 ||
+            initialMinutes > 2147483647)) {
+      throw RingPolicyFailure.invalid;
+    }
+    await _invoke('set_pos_branch_ring', {
+      'p_expected_revision': seen.revision,
+      'p_mode': mode.name,
+      'p_initial_cap_minutes': needsCap ? initialMinutes : null,
+    });
+  }
 }

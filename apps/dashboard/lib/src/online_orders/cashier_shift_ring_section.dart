@@ -25,7 +25,8 @@ class _CashierShiftRingSectionState extends State<CashierShiftRingSection> {
   List<RingFactor>? _factors;
   String? _factor;
   RingPolicyFailure? _error;
-  bool _busy = false, _enabled = false, _codeRejected = false, _saved = false;
+  bool _busy = false, _codeRejected = false, _saved = false;
+  BranchRingMode _mode = BranchRingMode.temporary;
   int _epoch = 0;
 
   bool _current(int epoch) => mounted && _epoch == epoch;
@@ -56,7 +57,7 @@ class _CashierShiftRingSectionState extends State<CashierShiftRingSection> {
 
   void _accept(ShiftRingPolicy p) {
     _policy = p;
-    _enabled = p.enabled;
+    _mode = p.mode;
     _factors = null;
     _error = null;
   }
@@ -126,9 +127,11 @@ class _CashierShiftRingSectionState extends State<CashierShiftRingSection> {
 
   Future<void> _save() async {
     final seen = _policy, epoch = _epoch, repo = widget.repository;
-    if (_busy || seen == null || _enabled == seen.enabled) return;
+    if (_busy || seen == null || _mode == seen.mode) return;
     final hours = int.tryParse(_hours.text.trim());
-    if (!seen.configured &&
+    final requireHours =
+        _mode == BranchRingMode.shift && seen.capMinutes == null;
+    if (requireHours &&
         (hours == null || hours < 1 || hours > 2147483647 ~/ 60))
       return;
     setState(() {
@@ -136,9 +139,10 @@ class _CashierShiftRingSectionState extends State<CashierShiftRingSection> {
       _saved = false;
     });
     try {
-      await repo.save(seen, _enabled, seen.configured ? null : hours! * 60);
+      await repo.save(seen, _mode, requireHours ? hours! * 60 : null);
       if (!_current(epoch)) return;
       final fresh = await repo.read();
+      if (_current(epoch) && fresh.mode != _mode) throw RingPolicyFailure.stale;
       if (_current(epoch))
         setState(() {
           _accept(fresh);
@@ -224,20 +228,39 @@ class _CashierShiftRingSectionState extends State<CashierShiftRingSection> {
                 child: Text(c.reload),
               ),
           ] else if (p != null) ...[
-            SwitchListTile(
-              key: const Key('cashier-shift-ring-toggle'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(c.ringDelegate),
-              value: _enabled,
-              onChanged: _busy || (p.configured && !p.policyEnabled)
-                  ? null
-                  : (v) => setState(() {
-                      _enabled = v;
-                      _saved = false;
-                    }),
+            RadioGroup<BranchRingMode>(
+              groupValue: _mode,
+              onChanged: (mode) {
+                if (_busy || mode == null) return;
+                setState(() {
+                  _mode = mode;
+                  _saved = false;
+                });
+              },
+              child: Column(
+                children: [
+                  for (final mode in BranchRingMode.values)
+                    RadioListTile<BranchRingMode>(
+                      key: Key('cashier-ring-${mode.name}'),
+                      contentPadding: EdgeInsets.zero,
+                      value: mode,
+                      enabled: !_busy,
+                      selected: _mode == mode,
+                      title: Text(switch (mode) {
+                        BranchRingMode.temporary => c.ringTemporary,
+                        BranchRingMode.shift => c.ringDelegate,
+                        BranchRingMode.device => c.ringDevice,
+                      }),
+                      subtitle: Text(switch (mode) {
+                        BranchRingMode.temporary => c.ringTemporaryHelp,
+                        BranchRingMode.shift => c.ringShiftHelp,
+                        BranchRingMode.device => c.ringDeviceHelp,
+                      }),
+                    ),
+                ],
+              ),
             ),
-            if (p.configured && !p.policyEnabled) Text(c.ringPolicyOff),
-            if (!p.configured && _enabled)
+            if (_mode == BranchRingMode.shift && p.capMinutes == null)
               TextField(
                 key: const Key('cashier-shift-ring-hours'),
                 controller: _hours,
@@ -247,14 +270,21 @@ class _CashierShiftRingSectionState extends State<CashierShiftRingSection> {
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
                 onChanged: (_) => setState(() => _saved = false),
               ),
-            if (p.capMinutes case final minutes?)
-              Text(c.ringCapMinutes(minutes)),
+            if (_mode == BranchRingMode.shift && p.capMinutes != null)
+              Text(c.ringCapMinutes(p.capMinutes!)),
+            if (_mode != p.mode)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(c.ringChangeHint),
+              ),
+            const SizedBox(height: 8),
             FilledButton(
               key: const Key('cashier-shift-ring-save'),
               onPressed:
                   !_busy &&
-                      _enabled != p.enabled &&
-                      (p.configured ||
+                      _mode != p.mode &&
+                      (_mode != BranchRingMode.shift ||
+                          p.capMinutes != null ||
                           (hours != null &&
                               hours > 0 &&
                               hours <= 2147483647 ~/ 60))
