@@ -54,6 +54,73 @@ class _GatedStore extends InMemoryDeviceSessionSecretStore {
 
 void main() {
   test(
+    'accepted order RPC uses current cashier and expected phase only',
+    () async {
+      final transport = _Transport();
+      final store = InMemoryDeviceSessionSecretStore();
+      await store.write(
+        const DeviceSessionCredential(
+          deviceId: deviceId,
+          sessionToken: 'synthetic-token',
+        ),
+      );
+      bool current = true;
+      final repo = RealOnlineOrderInboxRepository(
+        transport: transport,
+        session: const SyncSession(pinSessionId: pinId, deviceId: deviceId),
+        secretStore: store,
+        isCurrent: () => current,
+      );
+      for (final delivery in [false, true]) {
+        transport.result = {
+          'ok': true,
+          'server_now': '2026-12-12T10:58:40Z',
+          'orders': [
+            {
+              'order_id': canonicalId,
+              'order_number': '#2',
+              'customer_name': 'Synthetic',
+              'accepted_at': '2026-12-12T10:57:50Z',
+              'grand_total_minor': 1000,
+              'payment_status': 'paid',
+              'fulfillment': delivery ? 'delivery' : 'pickup',
+              'phase': 'ready',
+            },
+          ],
+        };
+        final order = (await repo.acceptedOrders()).single;
+        expect(transport.function, 'pos_web_fulfillment_queue');
+        expect(transport.params!['p_pin_session_id'], pinId);
+        expect(transport.params!['p_device_id'], deviceId);
+        transport.result = {
+          'ok': true,
+          'order_id': canonicalId,
+          if (delivery)
+            'delivery': {'phase': 'out_for_delivery'}
+          else
+            'phase': 'picked_up',
+        };
+        await repo.advanceAccepted(order);
+        expect(
+          transport.function,
+          delivery ? 'advance_pos_delivery' : 'advance_pos_pickup',
+        );
+        expect(transport.params!['p_order_id'], canonicalId);
+        expect(transport.params!['p_expected_status'], 'ready');
+        expect(
+          transport.params!['p_status'],
+          delivery ? 'out_for_delivery' : 'picked_up',
+        );
+        expect(transport.params!.containsKey('p_payment_status'), isFalse);
+      }
+      current = false;
+      await expectLater(
+        repo.acceptedOrders(),
+        throwsA(isA<OnlineInboxException>()),
+      );
+    },
+  );
+  test(
     'delivery uses v2 acceptance with ETA and current scoped transition only',
     () async {
       final transport = _Transport()..result = decisionJson();

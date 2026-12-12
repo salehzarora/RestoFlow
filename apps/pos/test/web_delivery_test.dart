@@ -226,11 +226,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      for (final next in [
-        'Ready for delivery',
-        'Out for delivery',
-        'Delivered',
-      ]) {
+      for (final next in ['Ready for delivery', 'Out for delivery']) {
         await tester.tap(find.text(next));
         await tester.pumpAndSettle();
         await tester.tap(find.text('OK'));
@@ -238,10 +234,11 @@ void main() {
         expect(find.text(next), findsOneWidget);
         expect(
           find.text('Driver handoff'),
-          next == 'Delivered' ? findsNothing : findsOneWidget,
+          next == 'Out for delivery' ? findsNothing : findsOneWidget,
         );
       }
-      expect(repo.transitions, 3);
+      expect(repo.transitions, 2);
+      expect(find.text('Delivered'), findsNothing);
       expect(find.text('Synthetic street 23'), findsNothing);
       expect(find.text('Side gate'), findsNothing);
       final l10n = await AppLocalizations.delegate.load(const Locale('en'));
@@ -287,7 +284,7 @@ void main() {
       expect(find.text('Side gate'), findsNothing);
       expect(find.text('Delivery failed'), findsOneWidget);
       expect(find.text('Driver handoff'), findsNothing);
-      expect(repo.transitions, 3);
+      expect(repo.transitions, 2);
     },
   );
 }

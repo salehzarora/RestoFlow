@@ -68,11 +68,13 @@ class DeliveryPanel extends ConsumerStatefulWidget {
     required this.orderId,
     required this.orderCode,
     required this.currency,
+    this.managePhase = true,
   });
   final PosDeliveryRepository repository;
   final String orderId;
   final String orderCode;
   final String currency;
+  final bool managePhase;
 
   @override
   ConsumerState<DeliveryPanel> createState() => _DeliveryPanelState();
@@ -182,7 +184,16 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
         setState(() => _busy = false);
         // Only while this panel is visible, learn about kitchen readiness or
         // a handoff on the other till. A terminal read clears private fields.
-        if (_detail?.delivery.nextPhases.isNotEmpty == true) {
+        final remaining = _detail?.reminderRemaining;
+        if (remaining != null &&
+            remaining > Duration.zero &&
+            _detail?.delivery.phase == 'out_for_delivery') {
+          _refreshTimer = Timer(remaining, () {
+            if (!_current(token)) return;
+            setState(() => _detail = null);
+            unawaited(_read());
+          });
+        } else if (_detail?.delivery.nextPhases.isNotEmpty == true) {
           _refreshTimer = Timer(const Duration(seconds: 15), () {
             if (_current(token)) unawaited(_read());
           });
@@ -271,20 +282,21 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
                   spacing: 8,
                   runSpacing: 4,
                   children: [
-                    for (final phase in detail.delivery.nextPhases)
-                      if (phase != 'failed')
-                        FilledButton(
-                          onPressed: _busy ? null : () => _read(next: phase),
-                          child: Text(l10n.deliveryPhase(phase)),
-                        )
-                      else
-                        TextButton(
-                          onPressed: _busy ? null : () => _read(next: phase),
-                          child: Text(
-                            l10n.deliveryPhase(phase),
-                            style: TextStyle(color: theme.colorScheme.error),
+                    if (widget.managePhase)
+                      for (final phase in detail.delivery.nextPhases)
+                        if (phase != 'failed')
+                          FilledButton(
+                            onPressed: _busy ? null : () => _read(next: phase),
+                            child: Text(l10n.deliveryPhase(phase)),
+                          )
+                        else
+                          TextButton(
+                            onPressed: _busy ? null : () => _read(next: phase),
+                            child: Text(
+                              l10n.deliveryPhase(phase),
+                              style: TextStyle(color: theme.colorScheme.error),
+                            ),
                           ),
-                        ),
                     if (detail.canHandoff)
                       OutlinedButton.icon(
                         icon: const Icon(Icons.print),

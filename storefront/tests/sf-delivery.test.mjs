@@ -138,7 +138,7 @@ test('the real Edge handlers recover a lost delivery reply without another write
     } };
   const first = createOrderController(browser);
   assert.equal((await first.submit(request, display)).result?.delivery.phase, 'pending');
-  assert.deepEqual(rpc.map(r => r.name), ['submit_web_delivery_request', 'get_web_order_request_status_v3']);
+  assert.deepEqual(rpc.map(r => r.name), ['submit_web_delivery_request', 'get_web_order_request_status_v4']);
   assert.equal(JSON.stringify(rpc[1].body).includes(address.address), false);
   assert.equal(JSON.stringify([...storage.map]).includes(address.address), false);
   const recovered = createOrderController(browser);
@@ -178,7 +178,7 @@ test('a legacy Edge can reject the status opt-in once, with no downgrade of the 
     return calls.length === 1 ? response({ ok: false, error: 'invalid_request' }, 400) : response(result('accepted'));
   } });
   assert.equal((await t.status(identity())).result.status, 'accepted');
-  assert.deepEqual(JSON.parse(calls[1].body), { action: 'status', ...identity() });
+  assert.deepEqual(JSON.parse(calls[1].body), { action: 'status', include_delivery: true, ...identity() });
   assert.equal(calls[0].signal, calls[1].signal);
   assert.deepEqual(calls[0].headers, calls[1].headers);
 });

@@ -166,12 +166,12 @@ test('retained old tab and new consumer cross the actual new customer/decision h
     activeBackend = customerHandler({ getEnv: key => ({ SUPABASE_URL: 'https://synthetic-project.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service' })[key], cryptoImpl: webcrypto,
       fetchImpl: async (url, init) => {
         const name = url.split('/').at(-1); rpcCalls.push(name);
-        assert.ok(['get_web_order_request_status', 'get_web_order_request_status_v3'].includes(name));
+        assert.ok(['get_web_order_request_status', 'get_web_order_request_status_v4'].includes(name));
         const args = JSON.parse(init.body);
         assert.equal(args.p_client_request_id, identity().request_id);
         assert.equal(args.p_slug, identity().slug);
         assert.equal(args.p_status_token_hash, createHash('sha256').update(identity().status_token).digest('hex'));
-        return Response.json(result(state, name.endsWith('_v3') && estimate ? { acceptance_eta: estimate } : {}));
+        return Response.json(result(state, name.endsWith('_v4') ? { pickup: { phase: 'preparing' }, ...(estimate ? { acceptance_eta: estimate } : {}) } : {}));
       } });
     const decisionId = '36600000-0000-4000-8000-000000000004';
     const internalRequestId = '36600000-0000-4000-8000-000000000003';
@@ -195,7 +195,7 @@ test('retained old tab and new consumer cross the actual new customer/decision h
     assert.equal(oldView.result.status, 'accepted'); assert.equal(Object.hasOwn(oldView.result, 'acceptance_eta'), false);
     assert.equal(newView.result.status, 'accepted'); assert.equal(Object.hasOwn(newView.result, 'acceptance_eta'), posEta);
     if (posEta) assert.deepEqual(newView.result.acceptance_eta, eta());
-    assert.equal(decisionWrites, 1); assert.deepEqual(rpcCalls, ['get_web_order_request_status', 'get_web_order_request_status_v3']);
+    assert.equal(decisionWrites, 1); assert.deepEqual(rpcCalls, ['get_web_order_request_status', 'get_web_order_request_status_v4']);
     assert.ok(browserCalls.every(call => call.action === 'status'));
     assert.ok(browserCalls.every(call => call.request_id === identity().request_id && call.status_token === identity().status_token));
   }

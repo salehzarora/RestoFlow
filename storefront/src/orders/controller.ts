@@ -1,4 +1,4 @@
-import { DELIVERY_PHASES } from './contract';
+import { DELIVERY_PHASES, PICKUP_PHASES } from './contract';
 import type { OrderController, OrderIdentity, OrderOutcome, OrderSnapshot, OrderTransport, RecoveryRecord, RecoveryStorage, ReviewedQuote, WebOrder, WebOrderErrorCode } from './contract';
 import { createOrderIdentity, OrderIdentityError } from './identity';
 import { browserRecoveryStorage, clearRecovery, readRecovery, saveRecovery } from './recovery';
@@ -114,6 +114,11 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
       }
       // A confirmed immutable estimate cannot disappear or change on a later
       // read. Keep accepted truth instead of replacing it with inconsistent data.
+      const lastPickup = snapshot.result?.pickup?.phase;
+      const pickup = outcome.result.pickup?.phase;
+      if (lastPickup && (!pickup || PICKUP_PHASES.indexOf(pickup) < PICKUP_PHASES.indexOf(lastPickup))) {
+        return update({ phase: 'unavailable', error: 'status_unavailable', canRetry: false });
+      }
       const previous = snapshot.result?.delivery;
       const next = outcome.result.delivery;
       if ((snapshot.result && snapshot.result.totals.delivery_fee_minor !== outcome.result.totals.delivery_fee_minor)

@@ -28,7 +28,7 @@ const ORDER_NOTE = 'Synthetic pickup note ملاحظة הערה';
 const TOTALS = { currency_code: 'ILS', subtotal_minor: 12345, tax_total_minor: 2222, grand_total_minor: 14567 };
 const PUBLIC_REASONS = { ar: 'الصنف غير متوفر <img src=x onerror="alert(1)">', he: 'הפריט אזל <img src=x onerror="alert(1)">', en: 'Item unavailable <img src=x onerror="alert(1)">' };
 type State = 'pending' | 'accepted' | 'rejected' | 'expired';
-type RequestBody = { include_delivery?: true; reviewed_quote?: ReviewedQuote; action: 'submit' | 'status'; slug: string; request_id: string; status_token: string; order?: { delivery?: DeliveryDetails; order_type: string; customer: { name: string; phone: string }; items: { menu_item_id: string; quantity: number; modifiers: { modifier_option_id: string; quantity: number }[]; notes?: string }[]; notes: string } };
+type RequestBody = { include_pickup?: true; include_delivery?: true; reviewed_quote?: ReviewedQuote; action: 'submit' | 'status'; slug: string; request_id: string; status_token: string; order?: { delivery?: DeliveryDetails; order_type: string; customer: { name: string; phone: string }; items: { menu_item_id: string; quantity: number; modifiers: { modifier_option_id: string; quantity: number }[]; notes?: string }[]; notes: string } };
 type Entry = { body: RequestBody; state: State; expires: string; customerReason?: string; eta?: AcceptanceEta };
 type JsAsset = { path: string; rawBytes: number; brotliBytes: number };
 const jsSizes = new Map<string, JsAsset>();
@@ -75,6 +75,7 @@ function routeFor(locale: string, slug: string, leaf: string) { return `${root(l
 
 /** No raw capability is emitted to evidence files or user-visible diagnostics. */
 async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal' | 'lost-commit' | 'lost-commit-offline' | 'disconnect-on-commit' | 'missing' | 'unavailable' | 'price-change' = 'normal') {
+  let pickupPhase: 'preparing' | 'ready' | 'picked_up' | 'cancelled' = 'preparing';
   const ledger = new Map<string, Entry>();
   const submissions: RequestBody[] = [];
   const actions: { action: string; slug: string; requestId: string }[] = [];
@@ -103,12 +104,13 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     const body = request.postDataJSON() as RequestBody;
     if (body.action === 'status' && headers[versionHeader] !== undefined) {
       expect(body.include_delivery).toBe(true);
+      expect(body.include_pickup).toBe(true);
       expect(headers[versionHeader]).toBe('2');
       cors[versionHeader] = '2';
     } else {
       expect(headers[versionHeader]).toBeUndefined();
     }
-    expect(Object.keys(body).sort()).toEqual((body.action === 'submit' ? ['action', 'slug', 'request_id', 'status_token', 'order', 'reviewed_quote'] : ['action', 'slug', 'request_id', 'status_token', ...(headers[versionHeader] ? ['include_delivery'] : [])]).sort());
+    expect(Object.keys(body).sort()).toEqual((body.action === 'submit' ? ['action', 'slug', 'request_id', 'status_token', 'order', 'reviewed_quote'] : ['action', 'slug', 'request_id', 'status_token', ...(headers[versionHeader] ? ['include_delivery','include_pickup'] : [])]).sort());
     expect(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug)).toBe(true);
     expect(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body.request_id)).toBe(true);
     expect(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(body.status_token)).toBe(true);
@@ -141,11 +143,12 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     const delivery = entry.body.order?.delivery;
     const totals = delivery ? { currency_code: 'ILS', subtotal_minor: 4000, tax_total_minor: 0, delivery_fee_minor: 1000, grand_total_minor: 5000 } : TOTALS;
     const showEta = entry.state === 'accepted' && entry.eta && cors[versionHeader] === '2';
-    await route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, request_id: body.request_id, status: entry.state, expires_at: entry.expires, totals, ...(delivery ? { delivery: { phase, transit_minutes: 15 } } : {}), replayed: body.action === 'status' || writes > 1, ...(showEta ? { acceptance_eta: entry.eta } : {}), ...(entry.state === 'rejected' && entry.customerReason !== undefined ? { customer_rejection_reason: entry.customerReason } : {}) }) });
+    await route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, request_id: body.request_id, status: entry.state, expires_at: entry.expires, totals, ...(delivery ? { delivery: { phase, transit_minutes: 15 } } : entry.state === 'accepted' && body.include_pickup ? { pickup: { phase: pickupPhase } } : {}), replayed: body.action === 'status' || writes > 1, ...(showEta ? { acceptance_eta: entry.eta } : {}), ...(entry.state === 'rejected' && entry.customerReason !== undefined ? { customer_rejection_reason: entry.customerReason } : {}) }) });
   });
   return {
     ledger, submissions, actions, remote, pageErrors,
     get writes() { return writes; },
+    setPickupPhase(value: typeof pickupPhase) { pickupPhase = value; },
     setDeliveryPhase(value: DeliveryPhase) { phase = value; },
     setMode(value: typeof mode) { mode = value; },
     setState(value: State, customerReason?: string) { for (const entry of ledger.values()) { entry.state = value; entry.customerReason = customerReason; } },
@@ -1005,4 +1008,31 @@ test('live cart resumes across document reloads and language links in its origin
   await expect(page.locator('[data-sf-dock-cta="cart"]')).toHaveCount(0);
   expect(edge.writes).toBe(1);
   expect(edge.pageErrors).toEqual([]);
+});
+
+test('pickup readiness replaces the countdown on the phone and survives navigation without a second submission', async ({ page, context }) => {
+  const slug = 'sf-browser-pickup-elapsed';
+  const edge = await offlineEdge(context, page);
+  await page.setViewportSize({width:390, height:844});
+  await prepare(page, 'en', slug, false);
+  await page.locator('[data-sf-cta="send"]').click();
+  await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
+  edge.acceptWithEta(edge.submissions[0], 20, Date.now());
+  await page.goto(routeFor('en',slug,'menu'));
+  const dock=page.locator('[data-sf-active-order-dock]');
+  await expect(dock.locator('[data-sf-order-remaining]')).toBeVisible();
+  edge.setPickupPhase('ready');
+  await expect(dock).toContainText('Ready for pickup',{timeout:17000});
+  await expect(dock.locator('[data-sf-order-remaining]')).toHaveCount(0);
+  await dock.click();
+  await expect(page.locator('[data-sf-pickup-phase="ready"]')).toContainText('Ready for pickup');
+  await expect(page.locator('[data-sf-acceptance-eta]')).toHaveCount(0);
+  edge.setPickupPhase('picked_up');
+  await page.locator('[data-sf-status-action="refresh"]').click();
+  await expect(page.locator('[data-sf-pickup-phase="picked_up"]')).toContainText('Order collected');
+  await page.goto(routeFor('en',slug,'menu'));
+  await expect(page.locator('[data-sf-track-order]')).toBeVisible();
+  await expect(dock).toHaveCount(0);
+  expect(edge.writes).toBe(1);
+  expect(edge.remote).toEqual([]);
 });

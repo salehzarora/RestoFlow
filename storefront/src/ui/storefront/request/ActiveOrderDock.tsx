@@ -22,14 +22,14 @@ export function ActiveOrderDock({ slug, locale, origin, href, labels, children }
   const trackHref = cartNavigationHref(href, usePathname());
   return <BrowseOrderStatus slug={slug} origin={origin} fallback={children}>{snapshot => {
     if (snapshot && !holdsOrder(snapshot)) {
-      const history = snapshot.result?.status === 'rejected' || snapshot.result?.status === 'expired';
+      const history = !!snapshot.result;
       return <>{children}{history && <Link href={trackHref} prefetch={false} className={s.link} data-sf-track-order="">{labels.trackOrder}</Link>}</>;
     }
     const status = snapshot?.result?.status ?? 'unknown';
     const delivery = snapshot?.result?.delivery;
     const phase = delivery?.phase;
-    const done = phase === 'delivered' || phase === 'failed';
-    const title = phase && phase !== 'pending' ? d[phase] : status === 'accepted' ? labels.accepted : status === 'pending' ? labels.pending :
+    const ready = snapshot?.result?.pickup?.phase === 'ready';
+    const title = ready ? d.pickupReady : phase && phase !== 'pending' ? d[phase] : status === 'accepted' ? labels.accepted : status === 'pending' ? labels.pending :
       !snapshot || snapshot.phase === 'reconciling' ? labels.checking : labels.status;
     const eta = snapshot?.result?.acceptance_eta;
     return <div className={s.reserve}>
@@ -37,7 +37,7 @@ export function ActiveOrderDock({ slug, locale, origin, href, labels, children }
         data-sf-active-order-dock="" data-status={status} data-sf-track-order="">
         <span className={s.state}>
           <strong aria-live="polite">{title}</strong>
-          {status === 'accepted' && eta && !done ? <OrderCountdown eta={eta} locale={locale} transit={delivery?.transit_minutes} /> : null}
+          {status === 'accepted' && eta && !ready ? <OrderCountdown eta={eta} locale={locale} transit={delivery?.transit_minutes} /> : null}
         </span>
         <span className={s.action}>{status === 'accepted' ? <CheckIcon /> : <ClockIcon />}{labels.trackOrder}</span>
       </Link>

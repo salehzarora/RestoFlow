@@ -2,6 +2,8 @@ import type { Locale } from './locales';
 
 const labels = {
   ar: {
+    pickupReady: 'طلبك جاهز للاستلام', collect: 'تفضّل باستلام طلبك من المطعم.',
+    pickedUp: 'تم استلام الطلب', cancelled: 'أُلغي الطلب',
     remaining: 'متبقي حوالي {minutes} د', pickupReached: 'حلّ موعد الاستلام التقديري',
     zones: 'مناطق التوصيل', choose: 'اختر منطقة التوصيل', minimum: 'الحد الأدنى', freeFrom: 'توصيل مجاني من',
     free: 'مجانًا', transit: 'دقيقة بعد التحضير', included: 'الأسعار تشمل الضريبة',
@@ -14,6 +16,8 @@ const labels = {
     thanks: 'شكرًا لطلبك', arrival: 'الوصول المتوقع', reached: 'حلّ موعد الوصول التقديري',
   },
   he: {
+    pickupReady: 'ההזמנה מוכנה לאיסוף', collect: 'אפשר להגיע למסעדה ולאסוף את ההזמנה.',
+    pickedUp: 'ההזמנה נאספה', cancelled: 'ההזמנה בוטלה',
     remaining: 'נותרו כ־{minutes} דקות', pickupReached: 'הגיע זמן האיסוף המשוער',
     zones: 'אזורי משלוח', choose: 'בחרו אזור משלוח', minimum: 'מינימום להזמנה', freeFrom: 'משלוח חינם החל מ־',
     free: 'חינם', transit: 'דקות לאחר ההכנה', included: 'המחירים כוללים מע״מ',
@@ -26,6 +30,8 @@ const labels = {
     thanks: 'תודה על ההזמנה', arrival: 'הגעה משוערת', reached: 'הגיע זמן ההגעה המשוער',
   },
   en: {
+    pickupReady: 'Ready for pickup', collect: 'You can collect your order at the restaurant.',
+    pickedUp: 'Order collected', cancelled: 'Order cancelled',
     remaining: 'About {minutes} min left', pickupReached: 'Estimated pickup time reached',
     zones: 'Delivery areas', choose: 'Choose a delivery area', minimum: 'Minimum order', freeFrom: 'Free delivery at',
     free: 'Free', transit: 'min after preparation', included: 'Prices include tax',

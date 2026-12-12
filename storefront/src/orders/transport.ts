@@ -1,4 +1,4 @@
-import { DELIVERY_PHASES, type DeliveryPhase, type DeliveryStatus, MAX_BODY_BYTES, WEB_ORDER_ENDPOINT, WEB_ORDER_ORIGIN } from './contract';
+import { PICKUP_PHASES, type PickupPhase, DELIVERY_PHASES, type DeliveryPhase, type DeliveryStatus, MAX_BODY_BYTES, WEB_ORDER_ENDPOINT, WEB_ORDER_ORIGIN } from './contract';
 import type { OrderIdentity, OrderOutcome, OrderTransport, ReviewedQuote, WebOrder, WebOrderErrorCode, WebOrderResult, WebOrderStatus } from './contract';
 import { parseOrderJson } from './json';
 import { exactObject, invalid, normalizeWebOrder, validateIdentity } from './validation';
@@ -29,7 +29,7 @@ function decodeDelivery(value: unknown, status: string): DeliveryStatus {
 }
 /** Exact response projection, including rejection of extra customer/credential fields. */
 export function decodeOrderResponse(value: unknown, status: number, identity: OrderIdentity, action: 'submit' | 'status', representation: 'legacy' | '2' = 'legacy'): OrderOutcome {
-  const etaKeys = action === 'status' && representation === '2' ? ['acceptance_eta'] : [];
+  const etaKeys = action === 'status' && representation === '2' ? ['acceptance_eta', 'pickup'] : [];
   const object = exactObject(value, ['ok'], ['request_id', 'status', 'expires_at', 'totals', 'replayed', 'delivery', 'customer_rejection_reason', 'error', 'uncertain', ...etaKeys]);
   if (object.ok === true) {
     exactObject(object, ['ok', 'request_id', 'status', 'expires_at', 'totals', 'replayed'], ['delivery', 'customer_rejection_reason', ...etaKeys]);
@@ -41,6 +41,12 @@ export function decodeOrderResponse(value: unknown, status: number, identity: Or
     const hasDelivery = Object.hasOwn(object, 'delivery');
     if (hasFee) amounts.push(totals.delivery_fee_minor);
     if ((hasDelivery && !hasFee) || (hasFee && !hasDelivery && !['rejected', 'expired'].includes(object.status))) invalid();
+    let pickup;
+    if (Object.hasOwn(object, 'pickup')) {
+      const phase = exactObject(object.pickup, ['phase']).phase as PickupPhase;
+      if (hasFee || object.status !== 'accepted' || !PICKUP_PHASES.includes(phase)) invalid();
+      pickup = Object.freeze({ phase });
+    }
     const delivery = hasDelivery ? decodeDelivery(object.delivery, object.status) : undefined;
     if (totals.currency_code !== 'ILS' || amounts.some((amount) => typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 0 || amount > 10_000_000)) invalid();
     const subtotal_minor = totals.subtotal_minor as number;
@@ -55,7 +61,7 @@ export function decodeOrderResponse(value: unknown, status: number, identity: Or
     const hasEta = Object.hasOwn(object, 'acceptance_eta');
     if (hasEta && object.status !== 'accepted') invalid();
     const acceptance_eta = hasEta ? decodeAcceptanceEta(object.acceptance_eta) : undefined;
-    const result: WebOrderResult = Object.freeze({ ok: true, request_id: identity.request_id, status: object.status as WebOrderStatus, expires_at: object.expires_at, totals: Object.freeze({ currency_code: 'ILS', subtotal_minor, tax_total_minor, grand_total_minor, ...(hasFee ? { delivery_fee_minor: fee } : {}) }), ...(delivery ? { delivery } : {}), replayed: object.replayed, ...(hasReason ? { customer_rejection_reason: reason as string } : {}), ...(acceptance_eta ? { acceptance_eta } : {}) });
+    const result: WebOrderResult = Object.freeze({ ok: true, request_id: identity.request_id, status: object.status as WebOrderStatus, expires_at: object.expires_at, totals: Object.freeze({ currency_code: 'ILS', subtotal_minor, tax_total_minor, grand_total_minor, ...(hasFee ? { delivery_fee_minor: fee } : {}) }), ...(delivery ? { delivery } : {}), ...(pickup ? { pickup } : {}), replayed: object.replayed, ...(hasReason ? { customer_rejection_reason: reason as string } : {}), ...(acceptance_eta ? { acceptance_eta } : {}) });
     return { kind: 'known', result };
   }
   exactObject(object, ['ok', 'error'], ['request_id', 'uncertain']);
@@ -115,7 +121,7 @@ export function createOrderTransport({ origin, fetchImpl = globalThis.fetch, tim
     const normalized = action === 'submit' ? normalizeWebOrder(order) : undefined;
     const guard = normalized && reviewed !== undefined ? reviewedQuote(reviewed, normalized) : undefined;
     if (normalized?.delivery && !guard) invalid();
-    const envelope = { action, ...identity, ...(action === 'status' ? { include_delivery: true } : {}), ...(normalized ? { order: normalized } : {}) };
+    const envelope = { action, ...identity, ...(action === 'status' ? { include_delivery: true, include_pickup: true } : {}), ...(normalized ? { order: normalized } : {}) };
     const base = JSON.stringify(envelope);
     if (new TextEncoder().encode(base).byteLength > MAX_BODY_BYTES) invalid();
     const body = guard ? JSON.stringify({ ...envelope, reviewed_quote: guard }) : base;
@@ -138,10 +144,11 @@ export function createOrderTransport({ origin, fetchImpl = globalThis.fetch, tim
           let payload = await responseJson(response);
           // A legacy Edge rejects the new request key. Keep the same deadline,
           // capability and v2 header, and never retry on any other outcome.
-          if (action === 'status' && response.status === 400 && payload && typeof payload === 'object'
-              && 'error' in payload && payload.error === 'invalid_request') {
+          if (action === 'status') for (const compatibility of [{include_delivery: true}, {}]) {
+            if (response.status !== 400 || !payload || typeof payload !== 'object'
+              || !('error' in payload) || payload.error !== 'invalid_request') break;
             decodeOrderResponse(payload, response.status, identity, action, '2');
-            response = await post(JSON.stringify({ action, ...identity }));
+            response = await post(JSON.stringify({ action, ...identity, ...compatibility }));
             payload = await responseJson(response);
           }
           // Never mask a missing/unsupported deployment by falling back to v1.

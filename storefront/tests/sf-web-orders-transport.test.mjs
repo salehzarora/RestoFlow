@@ -21,7 +21,7 @@ test('status sends identity, capability and delivery opt-in in body and negotiat
   let captured;
   const transport = createOrderTransport({ origin: WEB_ORDER_ORIGIN, fetchImpl: async (url, init) => { captured = { url, init }; return response(result('accepted')); } });
   assert.equal((await transport.status(identity())).result.status, 'accepted');
-  assert.deepEqual(JSON.parse(captured.init.body), { action: 'status', include_delivery: true, ...identity() });
+  assert.deepEqual(JSON.parse(captured.init.body), { action: 'status', include_delivery: true, include_pickup: true, ...identity() });
   assert.deepEqual(captured.init.headers, { 'Content-Type': 'application/json', Accept: 'application/json', 'X-BIZBOT-Order-Response-Version': '2' });
   assert.equal(captured.url.includes(identity().status_token), false); assert.equal(captured.url.includes(REQUEST_ID), false);
 });
@@ -110,4 +110,16 @@ test('response limits apply to actual streamed bytes, declared size and content 
     const transport = createOrderTransport({ origin: WEB_ORDER_ORIGIN, fetchImpl: async () => make() });
     assert.equal((await transport.status(identity())).kind, 'unavailable');
   }
+});
+
+test('pickup progress is accepted on the status channel only, without private fields', () => {
+  const read = (payload, action='status') => decodeOrderResponse(payload,200,identity(),action,'2');
+  for(const phase of ['preparing','ready','picked_up','cancelled']){
+    const payload = { ...result('accepted'), pickup:{phase} };
+    assert.equal(read(payload).result.pickup.phase, phase);
+    assert.throws(()=>read(payload,'submit'));
+    assert.throws(()=>read({...payload, status:'pending'}));
+    assert.throws(()=>read({...payload, pickup:{phase,phone:'private'}}));
+  }
+  assert.throws(()=>read({...result('accepted'),pickup:{phase:'delivered'}}));
 });

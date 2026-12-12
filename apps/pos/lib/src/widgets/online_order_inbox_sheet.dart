@@ -7,6 +7,8 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 
 import '../format/delivery_copy.dart';
+import '../format/fulfillment_copy.dart';
+import 'fulfillment_queue.dart';
 import '../data/online_order_inbox.dart';
 import '../design/pos_visual_tokens.dart';
 import '../media/background_order_alert_bridge.dart';
@@ -481,6 +483,8 @@ class _InboxContent extends ConsumerStatefulWidget {
 
 class _InboxContentState extends ConsumerState<_InboxContent> {
   String? _selectedId;
+  bool _accepted = false;
+  int _refresh = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -488,6 +492,11 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
     final state = ref.watch(onlineOrderInboxControllerProvider);
     final recoveryState = ref.watch(onlineInboxPrintRecoveryProvider);
     final recovery = recoveryState.isLoading ? null : recoveryState.valueOrNull;
+    final repo = ref.watch(onlineOrderInboxRepositoryProvider);
+    final canTrack =
+        repo is FulfillmentRepository &&
+        ref.watch(onlineOrderInboxIdentityProvider) != null;
+    final accepted = canTrack && _accepted;
     final printOutcome = state.printOutcome;
     final controller = ref.read(onlineOrderInboxControllerProvider.notifier);
     final selected = state.requests
@@ -522,7 +531,9 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
                           IconButton(
                             key: const Key('online-inbox-refresh'),
                             tooltip: l10n.posOnlineInboxRefresh,
-                            onPressed: state.loading || state.deciding
+                            onPressed: accepted
+                                ? () => setState(() => _refresh++)
+                                : state.loading || state.deciding
                                 ? null
                                 : () => state.intent != null
                                       ? controller.recoverDecision()
@@ -538,7 +549,35 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
                           ),
                         ],
                       ),
-                      const _BackgroundOrderAlertControl(),
+                      if (canTrack)
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              for (final track in [false, true])
+                                ChoiceChip(
+                                  key: Key(
+                                    track
+                                        ? 'site-accepted-tab'
+                                        : 'site-pending-tab',
+                                  ),
+                                  selected: track == accepted,
+                                  label: Text(
+                                    track
+                                        ? l10n.siteAccepted
+                                        : '${l10n.sitePending} (${state.pendingCountAt(controller.now())})',
+                                  ),
+                                  onSelected: (_) => setState(() {
+                                    _accepted = track;
+                                    _selectedId = null;
+                                  }),
+                                ),
+                            ],
+                          ),
+                        ),
+                      if (!accepted) const _BackgroundOrderAlertControl(),
                       if (state.loading || state.deciding)
                         LinearProgressIndicator(
                           semanticsLabel: state.deciding
@@ -597,35 +636,41 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
                 ),
               ),
               Expanded(
-                child: LayoutBuilder(
-                  builder: (context, bounds) {
-                    final wide =
-                        bounds.maxWidth >= 840 &&
-                        MediaQuery.textScalerOf(context).scale(1) < 1.6;
-                    final list = _requestList(context, state, controller);
-                    final detail = selected == null
-                        ? Center(child: Text(l10n.posOnlineInboxSelect))
-                        : _RequestDetail(
-                            key: ValueKey(selected.id),
-                            request: selected,
-                            state: state,
-                            onBack: wide
-                                ? null
-                                : () => setState(() => _selectedId = null),
-                          );
-                    if (wide) {
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(width: 320, child: list),
-                          const VerticalDivider(width: 24),
-                          Expanded(child: detail),
-                        ],
-                      );
-                    }
-                    return selected == null ? list : detail;
-                  },
-                ),
+                child: accepted
+                    ? FulfillmentQueue(
+                        repository: repo as FulfillmentRepository,
+                        refresh: _refresh,
+                      )
+                    : LayoutBuilder(
+                        builder: (context, bounds) {
+                          final wide =
+                              bounds.maxWidth >= 840 &&
+                              MediaQuery.textScalerOf(context).scale(1) < 1.6;
+                          final list = _requestList(context, state, controller);
+                          final detail = selected == null
+                              ? Center(child: Text(l10n.posOnlineInboxSelect))
+                              : _RequestDetail(
+                                  key: ValueKey(selected.id),
+                                  request: selected,
+                                  state: state,
+                                  onBack: wide
+                                      ? null
+                                      : () =>
+                                            setState(() => _selectedId = null),
+                                );
+                          if (wide) {
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                SizedBox(width: 320, child: list),
+                                const VerticalDivider(width: 24),
+                                Expanded(child: detail),
+                              ],
+                            );
+                          }
+                          return selected == null ? list : detail;
+                        },
+                      ),
               ),
             ],
           ),
