@@ -512,9 +512,11 @@ export async function verifyResponsiveBannerSettings(page: Page, menu: Page, d: 
           const extension = await target.locator('[data-sf-banner-chrome]').evaluate(el => {
             const css = getComputedStyle(el, '::before');
             const image = el.ownerDocument.querySelector<HTMLImageElement>('[data-sf-menu-banner] img')!;
-            return css.backgroundImage.includes(image.currentSrc) && css.backgroundImage.includes('linear-gradient') && css.filter.includes('blur(');
+            return css.backgroundImage.includes(image.currentSrc) && css.backgroundImage.includes('linear-gradient')
+              && css.filter.includes('blur(') && css.maskImage.includes('linear-gradient')
+              && getComputedStyle(image).maskImage.includes('radial-gradient');
           });
-          expect(extension, 'Both phone headers extend the selected published image').toBe(true);
+          expect(extension, 'Both phone headers blend the published image and soften the corners').toBe(true);
         }
       } else {
         expect(Math.abs(site.bannerTop), 'Desktop artwork starts at the top').toBeLessThan(.02);
@@ -528,7 +530,8 @@ export async function verifyResponsiveBannerSettings(page: Page, menu: Page, d: 
       const fadeStops = [...site.bannerMask.matchAll(/([\d.]+)%/g)].map((match: RegExpMatchArray) => Number(match[1]));
       expect(fadeStops, 'A gradual bottom fade, not a near-edge cutoff').toHaveLength(1);
       expect(fadeStops[0]).toBeGreaterThanOrEqual(60);
-      expect(fadeStops[0]).toBeLessThan(95);
+      if (width <= 650) expect(fadeStops[0], 'The lower fade spans at least a quarter of the phone art').toBeLessThanOrEqual(75);
+      else expect(fadeStops[0]).toBeLessThan(95);
       expect(site.imageCount).toBe(1); expect(site.naturalWidth).toBeGreaterThan(0); expect(site.naturalHeight).toBeGreaterThan(0);
       receipt.rows.push({ label, width, basePublicPath: base, actualResource: site.publicPath, iframeResource: draft.publicPath,
         resourceRelationship: site.publicPath === draft.publicPath ? 'SAME_PUBLISHED_RESOURCE' : 'DECLARED_SAME_SOURCE_COMPANION',
