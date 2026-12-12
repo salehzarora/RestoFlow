@@ -28,10 +28,13 @@
 .name { margin: 0; font-size: clamp(22px,4vw,28px); font-weight: 650; line-height: 1.45; text-wrap: balance; overflow-wrap: anywhere; }
 .basePrice, .ctaPrice, .stepValue { font-variant-numeric: tabular-nums; }
 .basePrice { display: inline-block; margin-block-start: 5px; color: var(--acct); font-size: 17px; font-weight: 750; }
-.desc { margin: 5px 0 0; color: var(--tx2); font-size: 13px; overflow-wrap: anywhere; }
+.desc { grid-column: 1/-1; color: var(--tx2); font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; }
+.desc p { margin: 0; white-space: pre-line; }
+.desc p:not([data-expanded]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.desc button { padding: 0; min-height: 44px; border: 0; background: none; color: var(--acct); font-size: 14px; font-weight: 650; cursor: pointer; }
 .media {
   display: grid; grid-template: minmax(0,1fr) / minmax(0,1fr); place-items: center;
-  min-inline-size: 0; block-size: clamp(140px,35vw,210px);
+  min-inline-size: 0; block-size: clamp(140px,35vw,210px); overflow: hidden;
   background: radial-gradient(ellipse closest-side, color-mix(in srgb,var(--acc) 11%,transparent), transparent);
 }
 .mediaImg { display: block; inline-size: 100%; block-size: 100%; min-inline-size: 0; min-block-size: 0; object-fit: contain; }

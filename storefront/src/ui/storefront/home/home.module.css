@@ -334,11 +334,12 @@
 
 /* Final orbital menu: source-ordered categories stay mounted and browsable. */
 .menuSections[hidden]{display:none}
-.menuSections>.section{margin-block:24px 42px;scroll-margin-block-start:80px}
-.menuSections>.section:last-child{margin-block-end:38px}
-.menuSections .sectionHead{display:flex;flex-wrap:wrap;padding:0;margin:0 auto 10px;max-width:820px;gap:3px}
-.menuSections .sectionHead h3{margin:0;font-size:20px;font-weight:750;line-height:1.5;color:var(--tx)}
+.menuSections>.section{margin-block:16px 28px;scroll-margin-block-start:72px}
+.menuSections .sectionHead{flex-wrap:wrap;padding:0;margin:0 auto 4px;max-width:820px;gap:3px}
+.menuSections .sectionHead h3{flex:1;margin:0;font-size:20px;font-weight:750;line-height:1.5;color:var(--tx)}
 .categoryTitle{display:flex;align-items:center;gap:8px}
+.categoryTitle:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--acc))}
+.categoryTitle:dir(ltr):after{transform:scaleX(-1)}
 .menuSections .sectionBlurb{display:block;width:100%;font-size:14px;line-height:1.8;margin:0;color:var(--tx2)}
 .searchControls{display:flex;align-items:center;gap:10px;min-width:0}.searchControls .searchBox{flex:1;min-width:0}
 .suggestionSlot .suggest{font-size:0;display:grid;place-items:center;min-width:44px;min-height:48px;padding:10px;border:1px solid var(--hair);border-radius:16px;background:color-mix(in srgb,var(--sf2) 80%,transparent);color:var(--acc)}
@@ -381,8 +382,8 @@
  .headerInner{min-height:76px;height:auto;padding-block:10px}.headerActions button,.headerActions a{min-block-size:44px}
  .brandName{font-size:19px}.brandLogo{width:40px;height:44px}
  .menuHeading{gap:16px}.menuHeading h2{font-size:29px;line-height:1.6}
- .searchBox{border-color:var(--hair2)}.searchBox input{font-size:16px}.menuSections>.section{margin-block:12px 44px}
- .menuSections .sectionHead h3{font-size:17px}.menuSections .sectionHead{margin-block-end:10px}
+ .searchBox{border-color:var(--hair2)}.searchBox input{font-size:16px}.menuSections>.section{margin-block:4px 12px}
+ .menuSections>.section+.section{padding-block-start:12px;border-block-start:1px solid var(--hair2)}
  .cartClose{width:46px;height:46px;inset-inline-start:calc(100% - 60px)}
  .cartDialog .asideLines{max-height:none;overflow:visible}.cartDialog{max-height:100dvh;scroll-padding-block:18px}
  .asideStepper{height:46px}.asideStepper button{min-width:44px;min-height:44px}
