@@ -112,25 +112,51 @@ select ok(not has_function_privilege('anon','public.pos_preview_cashier_order_al
  'anonymous clients cannot reserve');
 select ok(not has_function_privilege('authenticated','app.pos_order_alert_authority(app.pos_order_alert_registrations)','execute'),
  'internal proof inaccessible');
+-- BIZBOT-DASHBOARD-RING-OWNER-004. Only the two branch mode RPCs use the normal owner session.
+select ok(not has_function_privilege('anon','public.get_pos_branch_ring(uuid)','execute')
+ and not has_function_privilege('anon','public.set_pos_branch_ring(uuid,uuid,text,integer)','execute'),
+ 'anonymous callers have no access to branch ring settings');
 set local role authenticated;
 select is(pg_temp.preview('A')->>'error','no_approved_duty','unset branch follows existing shift path');
+select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-a1'))->>'error','unauthorized','POS transport cannot read owner settings');
+select is(pg_temp.mode('device')->>'error','unauthorized','POS transport cannot opt in the branch');
 select pg_temp.actor('manager-auth');
+select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-a1'))->>'error','unauthorized','even an AAL2 manager cannot read owner settings');
 select is(pg_temp.mode('device')->>'error','unauthorized','manager cannot opt in the branch');
+select pg_temp.actor('owner-auth',null);
+select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-a1'))->>'error','unauthorized','missing assurance is not an owner session');
+select set_config('request.jwt.claims',jsonb_build_object('sub',pg_temp.tc_id('owner-auth'),'aal','aal1','is_anonymous',true)::text,true);
+select is(pg_temp.mode('device')->>'error','unauthorized','anonymous sign-in cannot act as the owner');
 select pg_temp.actor('owner-auth','aal1');
-select is(pg_temp.mode('device')->>'error','unauthorized','owner needs a second factor');
-select pg_temp.actor('owner-auth');
-select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-a1'))->>'mode','temporary','existing default');
+select is(public.get_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'))->>'error','unauthorized','legacy shift settings still require AAL2');
+select is(public.set_pos_cashier_shift_ring(pg_temp.tc_id('branch-a1'),null,true,720)->>'error','unauthorized','legacy shift writer still requires AAL2');
+select is(public.set_pos_shift_alert_policy(pg_temp.tc_id('branch-a1'),null,'true',720)->>'error','unauthorized','direct shift policy writer still requires AAL2');
+select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-a1'))->>'mode','temporary','AAL1 owner can read the existing default');
 select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-b1'))->>'error','unauthorized','different organization');
-select is(public.set_pos_branch_ring(pg_temp.tc_id('branch-a2'),null,'device')->>'error','unauthorized','different branch');
+select is(public.set_pos_branch_ring(pg_temp.tc_id('branch-b1'),null,'device')->>'error','unauthorized','cannot write another organization');
+select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-a2'))->>'error','unauthorized','cannot read another restaurant in the same organization');
+select is(public.set_pos_branch_ring(pg_temp.tc_id('branch-a2'),null,'device')->>'error','unauthorized','cannot write another restaurant in the same organization');
 select is(pg_temp.mode('unknown')->>'error','invalid_request','unknown mode refused');
 select is(pg_temp.mode('device',720)->>'error','invalid_request','device cannot accept a shift cap');
 select is(pg_temp.mode('shift')->>'error','invalid_request','first shift choice needs a cap');
-select is(pg_temp.mode('shift',720)->>'mode','shift','owner can select the existing cashier shift path');
-select is(pg_temp.mode('temporary')->>'mode','temporary','owner can select temporary');
+select is(pg_temp.mode('shift',720)->>'mode','shift','AAL1 owner can select the existing cashier shift path');
+select is(pg_temp.mode('temporary')->>'mode','temporary','AAL1 owner can select temporary');
 insert into _tc_results values ('policy',pg_temp.mode('device'));
-select is((select r->>'mode' from _tc_results where label='policy'),'device','device opt-in after disabled shifts');
+select is((select r->>'mode' from _tc_results where label='policy'),'device','AAL1 owner can select device mode');
 select is(pg_temp.mode('device')->>'revision',(select r->>'revision' from _tc_results where label='policy'),'idempotent save preserves CAS');
 select is(public.set_pos_branch_ring(pg_temp.tc_id('branch-a1'),null,'temporary')->>'error','stale_policy','stale save refused');
+reset role;
+update public.memberships set status='revoked' where id=pg_temp.tc_id('owner-m');
+set local role authenticated;
+select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-a1'))->>'error','unauthorized','revoked owner can no longer read');
+select is(public.set_pos_branch_ring(pg_temp.tc_id('branch-a1'),
+ (select (r->>'revision')::uuid from _tc_results where label='policy'),'temporary')->>'error',
+ 'unauthorized','revoked owner cannot save with a previously valid revision');
+reset role;
+update public.memberships set status='active' where id=pg_temp.tc_id('owner-m');
+set local role authenticated;
+select is(public.get_pos_branch_ring(pg_temp.tc_id('branch-a1')),(select r from _tc_results where label='policy'),
+ 'stale and unauthorized requests leave the policy and revision unchanged');
 select pg_temp.actor('transport-user');
 select is(pg_temp.preview('outside',3)->>'error','no_approved_duty','another tenant did not opt in');
 select is(pg_temp.preview('other',4)->>'error','no_approved_duty','another branch did not opt in');
@@ -404,5 +430,32 @@ select is((select count(*) from public.web_order_print_attempts),0::bigint,'no p
 select ok(exists(select 1 from public.audit_events where branch_id=pg_temp.tc_id('branch-a1')
  and action='pos_alert.branch_ring_mode_changed' and actor_app_user_id=pg_temp.tc_id('owner')
  and new_values->>'mode'='device'),'explicit device mode change is attributable to the owner');
+
+-- A second branch of the same restaurant distinguishes restaurant scope from branch scope.
+insert into public.branches(id,organization_id,restaurant_id,name,timezone,kitchen_workflow_mode)
+ select pg_temp.tc_id('sibling'),org,restaurant,'Synthetic sibling','UTC','printer_only' from _tc_rest where label='a1';
+insert into auth.users(id) values(pg_temp.tc_id('org-owner-auth'));
+insert into public.app_users(id,auth_user_id,email) values
+ (pg_temp.tc_id('org-owner'),pg_temp.tc_id('org-owner-auth'),'ring-org-owner@example.test');
+insert into public.memberships(id,organization_id,app_user_id,role)
+ values(pg_temp.tc_id('org-owner-m'),pg_temp.tc_id('org-a'),pg_temp.tc_id('org-owner'),'org_owner');
+insert into public.shifts(id,organization_id,restaurant_id,branch_id,device_id,opened_by_employee_profile_id,resolved_membership_id,local_operation_id,status)
+ select shift,org,restaurant,branch,device,employee,membership,'ring-open-'||n,'open' from _tc_staff where n=4;
+set local role authenticated;
+select pg_temp.actor('owner-auth','aal1');
+select is(public.get_pos_branch_ring(pg_temp.tc_id('sibling'))->>'error','unauthorized','branch-scoped owner cannot read a sibling branch');
+select is(public.set_pos_branch_ring(pg_temp.tc_id('sibling'),null,'device')->>'error','unauthorized','branch-scoped owner cannot write a sibling branch');
+select pg_temp.actor('org-owner-auth','aal1');
+select is(public.get_pos_branch_ring(pg_temp.tc_id('sibling'))->>'mode','temporary','AAL1 organization owner can read any branch in scope');
+select is(public.set_pos_branch_ring(pg_temp.tc_id('branch-b1'),null,'device')->>'error','unauthorized','organization owner cannot write outside their organization');
+select is(public.set_pos_branch_ring(pg_temp.tc_id('branch-a2'),null,'shift',720)->>'mode','shift','AAL1 organization owner can set branch mode');
+select is(public.approve_pos_shift_alert_end(pg_temp.tc_id('shift-4'),
+ (public.get_pos_branch_ring(pg_temp.tc_id('branch-a2'))->>'policy_revision')::uuid,now()+interval '1 hour')->>'error',
+ 'unauthorized','an AAL1 owner cannot approve the end time of an existing shift');
+select pg_temp.actor('org-owner-auth','aal2');
+select is(public.approve_pos_shift_alert_end(pg_temp.tc_id('shift-4'),
+ (public.get_pos_branch_ring(pg_temp.tc_id('branch-a2'))->>'policy_revision')::uuid,now()+interval '1 hour')->>'ok',
+ 'true','the same owner with AAL2 can approve the same shift');
+reset role;
 select * from finish();
 rollback;

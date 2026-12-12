@@ -1643,3 +1643,16 @@ retry of a missing delivery acknowledgement can wake a till for a still pending
 request. The client reconciles current pending IDs and suppresses repeated sound
 for the same request. No customer data is sent to the lock screen. The owner
 can continue using shift alerts or temporary alerts on other branches.
+
+## DECISION D-077 — BIZBOT-DASHBOARD-RING-OWNER-004 — Sign-in for branch ring settings
+
+On 2026-12-12 the owner requested that the Dashboard accept an ordinary
+signed-in owner session to view or change the branch ring mode in D-076.
+Only `get_pos_branch_ring` and `set_pos_branch_ring` accept AAL1 in addition to
+AAL2 for this purpose. Both require a non-anonymous account with an active
+organization or restaurant owner membership covering the selected branch.
+Mode changes still check the displayed revision, invalidate existing grants
+and record the actor. Enrollment on each paired till remains explicit.
+
+This change leaves the account's MFA enrollment, separate shift policy and
+approval controls, device pairing, staff PIN and payment authorization intact.

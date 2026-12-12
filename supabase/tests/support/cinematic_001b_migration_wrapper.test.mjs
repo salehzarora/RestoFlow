@@ -100,7 +100,7 @@ const [posDutySuccessor, g1Successor] = excludedSuccessors;
 
 test('the sequence pins #379, payment 001D, product helpers, scene, background clarity and later successors', () => {
   assert.deepEqual(proveMigrationSequence(sources).summary, {
-    migrations: 207, before_target: 183, predecessor: predecessorName, target: migrationName, later_than_target: [followUpName, ...followupMigrations.map(item => item.name), ...successorNames],
+    migrations: 208, before_target: 183, predecessor: predecessorName, target: migrationName, later_than_target: [followUpName, ...followupMigrations.map(item => item.name), ...successorNames],
     prefix_names_sha256: prefixNamesFingerprint, follow_up_sha256: followUpFingerprint, follow_up_statements: 125,
     follow_up_no_embedded_transaction: true,
     visual_followups: followupMigrations.map(pin => ({ ...pin, version: pin.name.slice(0, 14), statements: statements(bytesOf(pin.name).toString('utf8')).length, no_embedded_transaction: true })),
@@ -124,6 +124,7 @@ test('the sequence pins #379, payment 001D, product helpers, scene, background c
       { label: 'POS cashier shift alerts and intake status', name: '20261210180326_bizbot_pos_cashier_shift_ring_002.sql', sha256: '598c525e2361a189934dd98989d807975dc577c8a694bc5bde094fdfeb1ac6d9' },
       { label: 'POS continuous device ring', name: '20261212120000_bizbot_pos_device_ring_003.sql', sha256: '4e0b41f7cb2159accff37139ff557404cbd2956e317490d66494ed0de72b4fc6' },
       { label: 'POS device alert delivery acknowledgement', name: '20261212120100_bizbot_pos_device_ring_ack_003.sql', sha256: '576640a2470cb9fc28a0ca6521217f689eddc0b599bab33801f193ab8d247f2a' },
+      { label: 'Dashboard owner ring settings', name: '20261212125225_bizbot_dashboard_ring_owner_004.sql', sha256: 'a02afb801ec65c5f9eecdc5c75f8bbda49d0b2f37016be9a921277a3414c8c87' },
     ],
   });
 });
@@ -330,6 +331,7 @@ test('pinned successors carry their exact identities and are excluded from both 
     ['POS cashier shift alerts and intake status', '20261210180326_bizbot_pos_cashier_shift_ring_002.sql', '598c525e2361a189934dd98989d807975dc577c8a694bc5bde094fdfeb1ac6d9'],
     ['POS continuous device ring', '20261212120000_bizbot_pos_device_ring_003.sql', '4e0b41f7cb2159accff37139ff557404cbd2956e317490d66494ed0de72b4fc6'],
     ['POS device alert delivery acknowledgement', '20261212120100_bizbot_pos_device_ring_ack_003.sql', '576640a2470cb9fc28a0ca6521217f689eddc0b599bab33801f193ab8d247f2a'],
+    ['Dashboard owner ring settings', '20261212125225_bizbot_dashboard_ring_owner_004.sql', 'a02afb801ec65c5f9eecdc5c75f8bbda49d0b2f37016be9a921277a3414c8c87'],
   ]);
   assert.ok(Object.isFrozen(excludedSuccessors) && excludedSuccessors.every(pin => Object.isFrozen(pin)));
   for (const pin of excludedSuccessors) assert.equal(sha256(bytesOf(pin.name)), pin.sha256);
@@ -538,7 +540,7 @@ test('responsive banner has exactly one raw-byte pin and no embedded transaction
 });
 test('responsive lifecycle appends only the reviewed successor and preserves every older plan', () => {
   const detail = detailOriginalReleaseSources(sources), plan = responsiveBannerReleaseSources(sources);
-  assert.equal(sources.length, 207); assert.equal(detail.length, 190); assert.equal(plan.length, 191);
+  assert.equal(sources.length, 208); assert.equal(detail.length, 190); assert.equal(plan.length, 191);
   assert.deepEqual(plan.map(([name]) => name), [...detail.map(([name]) => name), responsiveBannerSuccessor.name]);
   assert.ok(plan.every(([name, bytes]) => bytes === bytesOf(name)));
   assert.equal(plan.filter(([name]) => name === responsiveBannerSuccessor.name).length, 1);
@@ -580,7 +582,7 @@ test('welcome video has one exact raw-byte identity and no transaction wrapper',
 });
 test('welcome lifecycle appends only welcome video after responsive and preserves every prior plan', () => {
   const before = responsiveBannerReleaseSources(sources), plan = welcomeVideoReleaseSources(sources);
-  assert.equal(sources.length, 207); assert.equal(before.length, 191); assert.equal(plan.length, 192);
+  assert.equal(sources.length, 208); assert.equal(before.length, 191); assert.equal(plan.length, 192);
   assert.deepEqual(plan.map(([name]) => name), [...before.map(([name]) => name), welcomeVideoSuccessor.name]);
   assert.ok(!plan.some(([name]) => name === '20261126170723_bizbot_pos_branch_customer_suggestions_001.sql'));
   assert.ok(!plan.some(([name]) => name === '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql'));
