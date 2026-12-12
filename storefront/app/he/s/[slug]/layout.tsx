@@ -29,7 +29,7 @@ export default async function SlugLayout({
 }) {
   const { slug } = await params;
   return (
-    <CheckoutEntry source={sourceMode()} slug={slug} deliveryCopy={deliveryMessages('he')}>
+    <CheckoutEntry source={sourceMode()} slug={slug} deliveryCopy={sourceMode() === 'live' ? deliveryMessages('he') : undefined}>
       <div className={rubikPreloadHebrew()} data-sf-fonts="">{children}</div>
     </CheckoutEntry>
   );

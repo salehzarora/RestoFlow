@@ -35,7 +35,6 @@ import type { Quote } from '@/money/quote';
 import type { DeliveryZone, MotionMode } from '@/source/types';
 import type { OrderMessages } from '@/i18n/orders';
 import { CheckIcon, ChevronIcon, DeliveryIcon, StoreIcon } from '../icons';
-import { LiveDeliveryFields } from './LiveDeliveryFields';
 import type { DeliveryAddressFields } from './DeliveryAddressFields';
 import { FooterCta, StepHeader } from './flowParts';
 import s from './flow.module.css';
@@ -333,8 +332,18 @@ export function DetailsScreen({
           ) : null}
         </section>
 
-        {isDelivery && pickupCopy && tenant.deliveryEnabled &&
-          <LiveDeliveryFields {...{ m, draft, set, quote, zones, bad, onAddItems }} pickupEnabled={tenant.pickupEnabled} />}
+        {isDelivery && DeliveryFields && (!pickupCopy || tenant.deliveryEnabled) ? (
+          <DeliveryFields
+            m={m}
+            draft={draft}
+            set={set}
+            quote={quote}
+            zones={zones}
+            pickupEnabled={tenant.pickupEnabled}
+            bad={bad}
+            onAddItems={onAddItems}
+          />
+        ) : null}
 
         {pickupCopy ? <section className={s.section}>
           <label className={s.field}>
@@ -347,20 +356,6 @@ export function DetailsScreen({
           <span className={`${s.help} ${bad('orderNotes') ? s.helpBad : ''}`} id="sf-order-notes-help">{pickupCopy.notesLimit}</span>
           {!isDelivery && <p className={s.help}>{pickupCopy.payAtPickup}</p>}
         </section> : null}
-
-        {isDelivery && DeliveryFields ? (
-          <DeliveryFields
-            m={m}
-            draft={draft}
-            set={set}
-            quote={quote}
-            zones={zones}
-            pickupEnabled={tenant.pickupEnabled}
-            bad={bad}
-            onAddItems={onAddItems}
-          />
-
-        ) : null}
       </div>
 
       <FooterCta
