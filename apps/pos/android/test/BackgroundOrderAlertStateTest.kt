@@ -8,6 +8,76 @@ fun main() {
     val b = "20000000-0000-4000-8000-000000000002"
     val rotation = "30000000-0000-4000-8000-000000000003"
     val scope = DutyScope(a, "installation", "principal/branch", "shift", b, rotation, "policy")
+    scenario("device scope permits a fresh cashier only within the same canonical pairing") {
+        val org = a
+        val branch = rotation
+        val pairing = "$org.$b.$branch.$a|$b"
+        check(DeviceRing.pairing("$pairing|$rotation",a) == pairing)
+        check(DeviceRing.pairing("$pairing|$a",a) == pairing)
+        for (wrong in listOf("$pairing|",pairing,"$pairing|$b|$a","$pairing|broken",
+                "$a.$b.$rotation|$b|$a","user.$b.$rotation.$a|$b|$a","$pairing|$b\n")) {
+            check(DeviceRing.pairing(wrong,a) == null)
+        }
+        check(DeviceRing.pairing("$pairing|$b",b) == null)
+        check(DeviceRing.pairing("$org.$b.$branch.$a|$a|$a",a) != pairing)
+        check(DeviceRing.pairing("$org.$b.$a.$a|$b|$a",a) != pairing)
+        check(DeviceRing.pairing("$b.$b.$branch.$a|$b|$a",a) != pairing)
+    }
+    scenario("a cached device status expires in the foreground and cannot survive a clock restart") {
+        check(!DeviceRing.fresh(null,1L))
+        check(!DeviceRing.fresh(300L,299L))
+        check(DeviceRing.fresh(300L,300L))
+        check(DeviceRing.fresh(300L,300L + DutyRecovery.CHECK_INTERVAL_MS - 1))
+        check(!DeviceRing.fresh(300L,300L + DutyRecovery.CHECK_INTERVAL_MS))
+        check(!DeviceRing.fresh(300L,300L + 9 * 3600_000L))
+    }
+    scenario("only PIN changes preserve device mode, OFF, unpair, denial and corrupt inputs still stop") {
+        check(BackgroundOrderAlertRevocationReason.entries.filter(DeviceRing::staffOnly).toSet() == setOf(
+            BackgroundOrderAlertRevocationReason.EXPLICIT_SIGN_OUT,
+            BackgroundOrderAlertRevocationReason.AUTHORITY_EXPIRED,
+            BackgroundOrderAlertRevocationReason.STAFF_SESSION_CHANGED))
+        for (reason in listOf(null,"IDENTITY_OR_PAIRING_CHANGED","USER_NOTIFICATION_OFF","USER_NOTIFICATION_STOP",
+                "SERVER_AUTH_REVOKED","SECURITY_FAILURE","INACTIVITY_UI_LOCK","staff_session_changed")) {
+            check(!DeviceRing.staffOnly(BackgroundOrderAlertRevocationReason.parse(reason)))
+        }
+    }
+    scenario("an accepted device receipt covers only the live generation and pending request set") {
+        val ack = DeviceRingReceipts()
+        val first = mapOf(a to 120L,b to 100L)
+        val batch = ack.begin(scope,first,100L)!!
+        check(batch.requests == listOf(a))
+        check(ack.begin(scope,first,103L) == null)
+        ack.complete(batch,scope,true,scope.consent,b) // wrong generation
+        val retry = ack.begin(scope,first,104L)!!
+        ack.complete(retry,scope,true,scope.consent,scope.transport)
+        check(ack.begin(scope,first,105L) == null)
+        val fresh = first + (b to 140L)
+        val second = ack.begin(scope,fresh,106L)!!
+        check(second.requests == listOf(b))
+        val rotated = scope.copy(transport=b)
+        val afterRotation = ack.begin(rotated,fresh,107L)!!
+        ack.complete(second,scope,true,scope.consent,scope.transport)
+        check(ack.begin(rotated,fresh,108L) == null)
+        ack.complete(afterRotation,rotated,null,null,null)
+        check(ack.begin(rotated,fresh,109L)!!.requests.toSet() == setOf(a,b))
+        ack.clear()
+        check(ack.begin(scope,first,130L) == null)
+        check(ack.begin(scope,mapOf("not-uuid" to 999L),0L) == null)
+        val many = (1..51).associate { java.util.UUID.randomUUID().toString() to 500L }
+        check(ack.begin(scope,many,0L) == null)
+        check(ack.begin(scope,many.entries.take(50).associate { it.toPair() },0L)!!.requests.size == 50)
+    }
+    scenario("a retried delivery after a process restart does not sound the same fallback twice") {
+        val requests = mapOf(a to 910_000L)
+        val heardByService = BackgroundOrderAlertFallback.plan(requests,10_000L,2_000_000_000_000L,2_000L,
+            emptyMap(),false) { error("the service owns its cadence") }.heard
+        val late = BackgroundOrderAlertFallback.plan(requests,170_000L,2_000_000_000_000L,162_000L,
+            heardByService,true) { error("duplicate must be silent") }
+        check(late.timeoutMs > 0 && !late.audible)
+        val fresh = BackgroundOrderAlertFallback.plan(requests + (b to 990_000L),180_000L,2_000_000_000_000L,
+            172_000L,late.heard,true) { true }
+        check(fresh.audible)
+    }
     scenario("scheduled reconnect belongs to exactly the enrolled installation, consent and transport") {
         check(DutyRecovery.matches(scope, scope.installation, a, rotation))
         check(!DutyRecovery.matches(scope.copy(transport = b), scope.installation, a, rotation))
@@ -934,7 +1004,7 @@ fun main() {
     }
     scenario("every explicit security revocation reason remains closed and cannot be mistaken for inactivity") {
         val reasons = BackgroundOrderAlertRevocationReason.entries
-        check(reasons.size == 8)
+        check(reasons.size == 9)
         for (reason in reasons) {
             check(BackgroundOrderAlertRevocationReason.parse(reason.name) == reason)
             val wire = BackgroundOrderAlertObservation.encode(BackgroundOrderAlertObservation.Event.AUTHORITY,

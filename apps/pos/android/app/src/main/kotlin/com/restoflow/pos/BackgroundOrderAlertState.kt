@@ -75,7 +75,7 @@ internal object BackgroundOrderAlertObservation {
     enum class Result { ENTER, RETURN, ACCEPTED, REFUSED, REQUESTED, STARTED, STOPPED, APPLIED,
         DENIED, MALFORMED, UNAVAILABLE_OR_INVALID, STALE, TIMEOUT, FAILED, START_DENIED, SECURITY_DENIED,
         FINISHED, POLICY, FOREGROUND, EXPIRED, EMPTY, INACTIVITY_UI_LOCK, EXPLICIT_SIGN_OUT,
-        USER_NOTIFICATION_OFF, USER_NOTIFICATION_STOP, IDENTITY_OR_PAIRING_CHANGED,
+        USER_NOTIFICATION_OFF, USER_NOTIFICATION_STOP, IDENTITY_OR_PAIRING_CHANGED, STAFF_SESSION_CHANGED,
         SERVER_AUTH_REVOKED, AUTHORITY_EXPIRED, SECURITY_FAILURE }
     enum class Kind { PENDING, CANCEL, OTHER }
     enum class Authority { VALID, FEATURE_OFF, OPTED_OUT, BINDING_MISSING, ENDPOINT_INVALID, BOOT_CHANGED, EXPIRED }
@@ -93,10 +93,10 @@ internal object BackgroundOrderAlertObservation {
     }
 }
 
-/** Only a trusted inactivity proof may retain an EXISTING notification grant. */
+/** Only the staff-bounded grants follow the old PIN lifetime. Unpair is a separate hard stop. */
 internal enum class BackgroundOrderAlertRevocationReason {
     INACTIVITY_UI_LOCK, EXPLICIT_SIGN_OUT, USER_NOTIFICATION_OFF, USER_NOTIFICATION_STOP,
-    IDENTITY_OR_PAIRING_CHANGED, SERVER_AUTH_REVOKED, AUTHORITY_EXPIRED, SECURITY_FAILURE;
+    IDENTITY_OR_PAIRING_CHANGED, STAFF_SESSION_CHANGED, SERVER_AUTH_REVOKED, AUTHORITY_EXPIRED, SECURITY_FAILURE;
 
     companion object {
         fun parse(value: Any?): BackgroundOrderAlertRevocationReason =
@@ -108,6 +108,7 @@ internal enum class BackgroundOrderAlertRevocationReason {
         USER_NOTIFICATION_OFF -> BackgroundOrderAlertObservation.Result.USER_NOTIFICATION_OFF
         USER_NOTIFICATION_STOP -> BackgroundOrderAlertObservation.Result.USER_NOTIFICATION_STOP
         IDENTITY_OR_PAIRING_CHANGED -> BackgroundOrderAlertObservation.Result.IDENTITY_OR_PAIRING_CHANGED
+        STAFF_SESSION_CHANGED -> BackgroundOrderAlertObservation.Result.STAFF_SESSION_CHANGED
         SERVER_AUTH_REVOKED -> BackgroundOrderAlertObservation.Result.SERVER_AUTH_REVOKED
         AUTHORITY_EXPIRED -> BackgroundOrderAlertObservation.Result.AUTHORITY_EXPIRED
         SECURITY_FAILURE -> BackgroundOrderAlertObservation.Result.SECURITY_FAILURE
