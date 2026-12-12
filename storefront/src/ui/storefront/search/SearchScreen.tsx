@@ -22,11 +22,12 @@
  * the divergence is recorded in the Phase C report.
  */
 import { useMemo, useRef, useState } from 'react';
+import { useMenuData } from '../cart/CartContext';
 import { useMenuMessages } from '../MenuRuntime';
 import { fill } from '@/i18n/fill';
 import { formatMoney } from '@/money/format';
 import { searchItems } from '@/source/search';
-import type { CardMode, Category, MenuItem } from '@/source/types';
+import type { CardMode, Category } from '@/source/types';
 import { ChevronIcon, CloseIcon, SearchIcon } from '../icons';
 import { TenantText } from '../TenantText';
 import { GridCard } from '../home/GridCard';
@@ -66,17 +67,16 @@ function NoResultsTitle({ template, query }: { template: string; query: string }
 }
 
 export function SearchScreen({
-  items,
   categories,
   menuHref,
   cardMode = 'list',
 }: {
-  items: readonly MenuItem[];
   categories: readonly Category[];
   menuHref: string;
   cardMode?: CardMode;
 }) {
   const m = useMenuMessages();
+  const { items } = useMenuData();
   const [query, setQuery] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
 

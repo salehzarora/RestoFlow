@@ -6,6 +6,7 @@ import type { CampaignModule, MotionMode, Tenant } from '@/source/types';
 import { storefrontPath } from '@/routes/routes';
 import { Intro } from './Intro';
 import { IntroGate } from './IntroGate';
+import { BrowseOrderDock } from './request/BrowseOrderDock';
 import { ThemeScope } from './ThemeScope';
 import shell from './storefront.module.css';
 import appearance from './siteAppearance.module.css';
@@ -15,6 +16,7 @@ export function StorefrontScreen({
   locale,
   slug,
   campaign,
+  orderEndpointOrigin,
   motion = 'full',
 }: {
   tenant: Tenant;
@@ -25,6 +27,7 @@ export function StorefrontScreen({
   slug: string;
   preset?: Preset;
   campaign?: CampaignModule;
+  orderEndpointOrigin?: string;
   motion?: MotionMode;
 }) {
   const tokens = buildSiteTheme(tenant);
@@ -33,6 +36,7 @@ export function StorefrontScreen({
     <ThemeScope tokens={tokens} scenePreset={tenant.scenePreset} className={`${shell.root} ${appearance[siteThemeClass(tenant.siteTheme)]}`} dir={dirOf(locale)}>
       <IntroGate slug={slug} homeHref={`${storefrontPath(locale, slug)}/menu`}>
         <Intro tenant={tenant} locale={locale} campaign={campaign} motion={motion} />
+        <BrowseOrderDock slug={slug} locale={locale} origin={orderEndpointOrigin} />
       </IntroGate>
     </ThemeScope>
   );

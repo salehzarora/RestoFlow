@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { SYNTH_IDS } from '../support/envelope.mjs';
-import type { ReviewedQuote } from '../../src/orders/contract';
+import type { AcceptanceEta, ReviewedQuote } from '../../src/orders/contract';
 import { orderMessages } from '../../src/i18n/orders';
 import { storefrontMessages } from '../../src/i18n/storefront';
 
@@ -29,7 +29,7 @@ const TOTALS = { currency_code: 'ILS', subtotal_minor: 12345, tax_total_minor: 2
 const PUBLIC_REASONS = { ar: 'الصنف غير متوفر <img src=x onerror="alert(1)">', he: 'הפריט אזל <img src=x onerror="alert(1)">', en: 'Item unavailable <img src=x onerror="alert(1)">' };
 type State = 'pending' | 'accepted' | 'rejected' | 'expired';
 type RequestBody = { reviewed_quote?: ReviewedQuote; action: 'submit' | 'status'; slug: string; request_id: string; status_token: string; order?: { order_type: string; customer: { name: string; phone: string }; items: { menu_item_id: string; quantity: number; modifiers: { modifier_option_id: string; quantity: number }[]; notes?: string }[]; notes: string } };
-type Entry = { body: RequestBody; state: State; expires: string; customerReason?: string };
+type Entry = { body: RequestBody; state: State; expires: string; customerReason?: string; eta?: AcceptanceEta };
 type JsAsset = { path: string; rawBytes: number; brotliBytes: number };
 const jsSizes = new Map<string, JsAsset>();
 const jsBudgets = new Map<string, { route: string; rawBytes: number; brotliBytes: number; assets: JsAsset[] }>();
@@ -136,9 +136,21 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     if (body.action === 'status' && mode === 'unavailable') { await route.fulfill({ status: 503, headers: cors, body: JSON.stringify({ ok: false, error: 'unavailable' }) }); return; }
     const entry = ledger.get(key);
     if (!entry || entry.body.status_token !== body.status_token) { await route.fulfill({ status: 404, headers: cors, body: JSON.stringify({ ok: false, error: 'not_found' }) }); return; }
-    await route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, request_id: body.request_id, status: entry.state, expires_at: entry.expires, totals: TOTALS, replayed: body.action === 'status' || writes > 1, ...(entry.state === 'rejected' && entry.customerReason !== undefined ? { customer_rejection_reason: entry.customerReason } : {}) }) });
+    const showEta = entry.state === 'accepted' && entry.eta && cors[versionHeader] === '2';
+    await route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, request_id: body.request_id, status: entry.state, expires_at: entry.expires, totals: TOTALS, replayed: body.action === 'status' || writes > 1, ...(showEta ? { acceptance_eta: entry.eta } : {}), ...(entry.state === 'rejected' && entry.customerReason !== undefined ? { customer_rejection_reason: entry.customerReason } : {}) }) });
   });
-  return { ledger, submissions, actions, remote, pageErrors, get writes() { return writes; }, setMode(value: typeof mode) { mode = value; }, setState(value: State, customerReason?: string) { for (const entry of ledger.values()) { entry.state = value; entry.customerReason = customerReason; } } };
+  return {
+    ledger, submissions, actions, remote, pageErrors,
+    get writes() { return writes; },
+    setMode(value: typeof mode) { mode = value; },
+    setState(value: State, customerReason?: string) { for (const entry of ledger.values()) { entry.state = value; entry.customerReason = customerReason; } },
+    acceptWithEta(order: RequestBody, minutes: number, acceptedAt: number) {
+      const entry = ledger.get(`${order.slug}:${order.request_id}`);
+      if (!entry) throw new Error('Missing synthetic order');
+      entry.state = 'accepted';
+      entry.eta = { preparation_minutes: minutes, accepted_at: new Date(acceptedAt).toISOString(), ready_at: new Date(acceptedAt + minutes * 60_000).toISOString(), timezone: 'Asia/Jerusalem' };
+    },
+  };
 }
 
 type ViewportWidths = { document: number; viewport: number };
@@ -306,9 +318,9 @@ test.beforeAll(() => {
 });
 
 for (const locale of ['ar', 'he', 'en'] as const) {
-  test(`${locale}: direct cart, contact, payment and tracking pages fit the initial JS budget`, async ({ request }) => {
-    for (const screen of ['cart', 'checkout', 'payment', 'track']) {
-      const route = routeFor(locale, 'sf-browser-direct', screen);
+  test(`${locale}: direct welcome, search, cart, contact, payment and tracking pages fit the initial JS budget`, async ({ request }) => {
+    for (const suffix of ['', '/search', '/cart', '/checkout', '/payment', '/track']) {
+      const route = `${root(locale)}/s/sf-browser-direct${suffix}`;
       const response = await request.get(new URL(route, BASE).href);
       expect(response.status(), route).toBe(200);
       recordInitialJs(await response.text(), route);
@@ -411,6 +423,7 @@ for (const locale of ['ar', 'he', 'en'] as const) {
       edge.setState(terminal, terminal === 'rejected' ? PUBLIC_REASONS[locale] : undefined);
       await page.locator('[data-sf-status-action="refresh"]').click();
       await expect(page.locator(`[data-sf-live-status="${terminal}"]`)).toBeVisible();
+      await expect(page.locator('[data-sf-order-remaining]')).toHaveCount(0);
       await assertPublicContact(page, locale);
       const publicReason = page.locator('[data-sf-customer-rejection-reason]');
       if (terminal === 'rejected') {
@@ -443,7 +456,7 @@ for (const locale of ['ar', 'he', 'en'] as const) {
   }
 }
 
-for (const state of ['pending', 'rejected', 'expired', 'accepted'] as const) {
+for (const state of ['rejected', 'expired'] as const) {
   test(`browse after ${state} keeps a new cart across reload and visits to the previous order`, async ({ page, context }) => {
     const slug = `sf-browser-browse-after-${state}`;
     const menu = routeFor('ar', slug, 'menu');
@@ -454,15 +467,14 @@ for (const state of ['pending', 'rejected', 'expired', 'accepted'] as const) {
     await prepare(page, 'ar', slug, false);
     await page.locator('[data-sf-cta="send"]').click();
     await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
-    if (state !== 'pending') {
-      edge.setState(state);
-      await page.locator('[data-sf-status-action="refresh"]').click();
-    }
     const receipt = page.locator(`[data-sf-live-status="${state}"]`);
-    await expect(receipt).toBeVisible();
-    const browse = receipt.getByRole('link', { name: storefrontMessages('ar').browseMenu });
+    const browse = page.getByRole('link', { name: storefrontMessages('ar').browseMenu });
     await browse.click();
     await expect(page).toHaveURL(BASE + menu);
+    const active = page.locator('[data-sf-active-order-dock]');
+    await expect(active).toHaveAttribute('data-status', 'pending');
+    edge.setState(state);
+    await expect(active).toBeHidden({ timeout: 18_000 });
     await addLine(page, nextNote);
     const openCart = page.locator('[data-sf-dock-cta="cart"]');
     await openCart.click();
@@ -507,6 +519,133 @@ for (const state of ['pending', 'rejected', 'expired', 'accepted'] as const) {
   });
 }
 
+test('an active order stays at the bottom while browsing and requires an explicit restart after acceptance', async ({ page, context }) => {
+  const slug = 'sf-browser-active-pickup';
+  const route = (leaf: string) => routeFor('en', slug, leaf);
+  const dock = page.locator('[data-sf-active-order-dock]');
+  const remaining = dock.locator('[data-sf-order-remaining]');
+  const cartDock = page.locator('[data-sf-dock-cta="cart"]');
+  const startAnother = page.locator('[data-sf-status-action="order-again"]');
+  const browse = page.getByRole('link', { name: storefrontMessages('en').browseMenu });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const edge = await offlineEdge(context, page);
+  await prepare(page, 'en', slug, false);
+  await page.locator('[data-sf-cta="send"]').click();
+  await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
+  await expect(startAnother).toHaveCount(0);
+  await browse.click();
+  await expect(dock).toHaveAttribute('data-status', 'pending');
+  await expect(dock).toHaveAttribute('href', route('track'));
+  await expect(cartDock).toBeHidden();
+  await expect(remaining).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(dock).toBeInViewport({ ratio: 1 });
+  const bottomGap = await dock.evaluate(element => window.innerHeight - element.getBoundingClientRect().bottom);
+  expect(bottomGap).toBeLessThan(80);
+  await page.screenshot({ path: path.join(RUN, 'screenshots', 'en-mobile-active-order-pending.png'), animations: 'disabled' });
+  await dock.click();
+  await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(BASE + route('menu'));
+  await expect(dock).toHaveAttribute('data-status', 'pending');
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(dock).toHaveAttribute('data-status', 'pending');
+
+  // A different restaurant and a newly opened tab cannot discover this tab's receipt.
+  const otherTab = await context.newPage();
+  await otherTab.goto(route('menu'), { waitUntil: 'networkidle' });
+  await expect(otherTab.locator('[data-sf-active-order-dock]')).toHaveCount(0);
+  await otherTab.close();
+  await page.goto(routeFor('en', 'sf-browser-active-neighbour', 'menu'), { waitUntil: 'networkidle' });
+  await expect(dock).toHaveCount(0);
+  await page.goBack();
+  await expect(dock).toHaveAttribute('data-status', 'pending');
+
+  // A draft can be edited while browsing, but direct links cannot submit it.
+  const secondMeal = 'Second pickup after explicit confirmation';
+  await addLine(page, secondMeal);
+  await expect(cartDock).toBeHidden();
+  const expectLocked = async () => {
+    await page.goto(route('review'));
+    await expect(page).toHaveURL(BASE + route('cart'));
+    await expect(page.locator('[data-sf-cart-line]')).toContainText(secondMeal);
+    await expect(page.locator('[data-sf-cta="cart-checkout"]')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.locator('[data-sf-cta="send"]')).toHaveCount(0);
+    expect(edge.writes).toBe(1);
+  };
+  await expectLocked();
+  await page.goto(route('menu'));
+  await expect(dock).toHaveAttribute('data-status', 'pending');
+  const acceptedAt = Date.now() - 6 * 60_000;
+  edge.acceptWithEta(edge.submissions[0], 17, acceptedAt);
+  // The menu itself must pick up restaurant acceptance, without opening the receipt.
+  await expect(dock).toHaveAttribute('data-status', 'accepted', { timeout: 18_000 });
+  await expect(remaining).toHaveText('About 11 min left');
+  await expect(cartDock).toBeHidden();
+  await page.screenshot({ path: path.join(RUN, 'screenshots', 'en-mobile-active-order-accepted.png'), animations: 'disabled' });
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(remaining).toHaveText('About 11 min left');
+  await expectLocked();
+  await page.locator('[data-sf-track-order]').click();
+  await expect(page.locator('[data-sf-live-status="accepted"] [data-sf-order-remaining]')).toHaveText('About 11 min left');
+  await expect(startAnother).toHaveAccessibleName('Add another order');
+  await startAnother.click();
+  await expect(page).toHaveURL(BASE + route('menu'));
+  await expect(dock).toHaveCount(0);
+  await cartDock.click();
+  await page.locator('[data-sf-cta="cart-checkout"]').click();
+  await page.locator('[data-sf-field="fullName"]').fill(NAME);
+  await page.locator('[data-sf-field="phone"]').fill(PHONE);
+  await page.locator('[data-sf-cta="to-review"]').click();
+  expect(edge.writes).toBe(1);
+  await page.locator('[data-sf-cta="send"]').click();
+  await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
+  expect(edge.ledger.size).toBe(2);
+  expect(edge.writes).toBe(2);
+  expect(edge.submissions[1].order?.items.map(item => item.notes)).toEqual([secondMeal]);
+  expect(edge.submissions[1].request_id !== edge.submissions[0].request_id).toBe(true);
+  expect(edge.remote).toEqual([]);
+  expect(edge.pageErrors).toEqual([]);
+});
+
+test('desktop search and menu keep an accepted order visible after its estimated pickup time', async ({ page, context }) => {
+  const slug = 'sf-browser-pickup-elapsed';
+  const route = (leaf: string) => routeFor('en', slug, leaf);
+  const dock = page.locator('[data-sf-active-order-dock]');
+  const edge = await offlineEdge(context, page);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await prepare(page, 'en', slug, false);
+  await page.locator('[data-sf-cta="send"]').click();
+  await expect(page.locator('[data-sf-live-status="pending"]')).toBeVisible();
+  const now = Date.now();
+  edge.acceptWithEta(edge.submissions[0], 5, now - 4 * 60_000);
+  await page.clock.install({ time: new Date(now) });
+  await page.goto(route('search'));
+  await expect(dock).toHaveAttribute('data-status', 'accepted');
+  await expect(dock).toBeInViewport({ ratio: 1 });
+  const remaining = dock.locator('[data-sf-order-remaining]');
+  await expect(remaining).toHaveText('About 1 min left');
+  await page.clock.fastForward(61_000);
+  await expect(remaining).toHaveText('Estimated pickup time reached');
+  await page.goto(route('menu'));
+  await expect(dock).toHaveAttribute('data-status', 'accepted');
+  await expect(remaining).toHaveText('Estimated pickup time reached');
+  await dock.click();
+  await expect(page.locator('[data-sf-live-status="accepted"] [data-sf-order-remaining]')).toHaveText('Estimated pickup time reached');
+  // Chromium automation disables the native back/forward cache. Recreate its
+  // restore event after another document in this tab explicitly released the order.
+  const actionsBeforeRestore = edge.actions.length;
+  await page.evaluate(owner => {
+    sessionStorage.removeItem(`bizbot:web-order:${owner}`);
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  }, slug);
+  await expect(page.locator('[data-sf-live-status="idle"]')).toBeVisible();
+  await expect(page.locator('[data-sf-order-remaining], [data-sf-status-action="order-again"]')).toHaveCount(0);
+  expect(edge.actions).toHaveLength(actionsBeforeRestore);
+  expect(edge.writes).toBe(1);
+  expect(edge.ledger.size).toBe(1);
+});
+
 test('lost acknowledgement and offline status reads recover the same order on reconnect without resubmitting', async ({ page, context }) => {
   const slug = 'sf-browser-offline-after-commit';
   const secondNote = 'Second basket while restaurant status is unavailable';
@@ -520,13 +659,16 @@ test('lost acknowledgement and offline status reads recover the same order on re
   expect(edge.ledger.size).toBe(1);
 
   await page.getByRole('link', { name: storefrontMessages('en').browseMenu }).click();
+  const activeDock = page.locator('[data-sf-active-order-dock]');
+  await expect(activeDock).toBeVisible();
   await addLine(page, secondNote);
-  await page.locator('[data-sf-dock-cta="cart"]').click();
+  await expect(page.locator('[data-sf-dock-cta="cart"]')).toBeHidden();
+  await page.goto(routeFor('en', slug, 'cart'));
   await expect(page.locator('[data-sf-cart-line]').filter({ hasText: secondNote })).toBeVisible();
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.locator('[data-sf-cart-line]').filter({ hasText: secondNote })).toBeVisible();
   await page.goto(routeFor('en', slug, 'menu'));
-  await page.locator('[data-sf-track-order]').click();
+  await activeDock.click();
   await expect(page.locator('[data-sf-live-status="unknown"]')).toBeVisible();
 
   // The server committed the first write. A real browser online transition
@@ -539,7 +681,7 @@ test('lost acknowledgement and offline status reads recover the same order on re
   await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible({ timeout: 6_000 });
   await page.reload({ waitUntil: 'networkidle' });
   await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
-  await page.getByRole('link', { name: storefrontMessages('en').browseMenu }).click();
+  await page.locator('[data-sf-status-action="order-again"]').click();
   await page.locator('[data-sf-dock-cta="cart"]').click();
   const survivingLines = page.locator('[data-sf-cart-line]');
   await expect(survivingLines).toHaveCount(1);

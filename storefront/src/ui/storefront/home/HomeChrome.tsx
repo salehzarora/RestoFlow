@@ -8,7 +8,7 @@ import { useMenuMessages } from '../MenuRuntime';
 import { fill } from '@/i18n/fill';
 import { cartDraftCopy } from '@/i18n/cartDraft';
 import type { Locale } from '@/i18n/locales';
-import type { CampaignModule, CardMode, Category, MenuItem, Tenant } from '@/source/types';
+import type { CampaignModule, CardMode, Category, Tenant } from '@/source/types';
 import { searchItems } from '@/source/search';
 import { cartPath } from '@/routes/routes';
 import { formatMoney } from '@/money/format';
@@ -18,7 +18,7 @@ import { CloseIcon, SearchIcon, TrolleyIcon, StoreIcon, DeliveryIcon } from '../
 import { TenantText } from '../TenantText';
 
 import { RestaurantContact } from '../RestaurantContact';
-import { useCartApi } from '../cart/CartContext';
+import { useCartApi, useMenuData } from '../cart/CartContext';
 import { BrandLockup, CampaignHero } from './HomeParts';
 import { MenuSection } from './MenuParts';
 import { ProductCarousel } from './ProductCarousel';
@@ -42,12 +42,13 @@ const brand = styles;
 
 
 /** Presentation state only. Product/cart/order authority stays in StorefrontRuntime. */
-export function HomeChrome({ tenant, locale, slug, language, categories, items, cardMode, announcement, announcementSegments, heroTitle, heroSubline, heroContent, notice, empty, cart }: {
+export function HomeChrome({ tenant, locale, slug, language, categories, cardMode, announcement, announcementSegments, heroTitle, heroSubline, heroContent, notice, empty, cart }: {
   tenant: Tenant; locale: Locale; slug: string; language: ReactNode;
-  categories: readonly Category[]; items: readonly MenuItem[]; cardMode: CardMode;
+  categories: readonly Category[]; cardMode: CardMode;
   announcement: string | null; announcementSegments?: readonly string[]; heroTitle: string; heroSubline: string; heroContent?: CampaignModule['hero']; notice: ReactNode; empty: ReactNode; cart: ReactNode;
 }) {
   const m = useMenuMessages();
+  const { items } = useMenuData();
   const cartHref = cartNavigationHref(cartPath(locale, slug), usePathname());
   const [active, setActive] = useState(categories[0]?.id ?? '');
   const [query, setQuery] = useState('');

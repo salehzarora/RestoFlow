@@ -198,7 +198,12 @@ test('bounded client choosers split fixture/live entries while preserving server
   for (const file of ['ui/storefront/checkout/LiveFlowBody.tsx', 'ui/storefront/checkout/LiveReviewScreen.tsx', 'ui/storefront/request/LiveRequestRuntime.tsx']) {
     assert.ok(!read(file).includes('orderMessages('), `${file}: the server supplies one locale instead of bundling three dictionaries`);
   }
-  assert.ok(provider.includes('<CartMemoryProvider') && provider.includes('<LiveOrderProvider') && provider.includes('<CheckoutDraftProvider'));
+  assert.ok(checkout.includes('<CartMemoryProvider') && checkout.includes('<LiveOrderProvider') && checkout.includes('<CheckoutDraftProvider'));
+  assert.match(checkout, /if \(source === 'fixture'\) return draft;\s*return \(\s*<CartMemoryProvider/);
+  const browse = read('ui/storefront/request/BrowseOrderStatus.tsx');
+  assert.match(browse, /if \(receipt\?\.slug !== slug \|\| !origin\) return fallback/);
+  assert.ok(!browse.includes('useLiveOrder') && !browse.includes("from '@/orders/controller'"));
+  assert.ok(provider.includes('useLiveOrder(origin)') && provider.includes('useStatusRefresh(controller, snapshot)'));
   for (const locale of ['(root)', 'ar', 'he', 'en']) {
     const layout = readFileSync(new URL(`../app/${locale}/s/[slug]/layout.tsx`, import.meta.url), 'utf8');
     assert.ok(layout.includes('<CheckoutEntry source={sourceMode()}') && !layout.includes('LiveCheckoutProvider'));

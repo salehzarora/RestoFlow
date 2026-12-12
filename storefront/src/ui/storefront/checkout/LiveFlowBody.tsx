@@ -3,12 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { cartDraftCopy } from '@/i18n/cartDraft';
 import { buildQuote } from '@/money/quote';
 import type { OrderMessages } from '@/i18n/orders';
 import { cartPath, checkoutPath, menuPath, reviewPath, trackPath } from '@/routes/routes';
 import { markSubmittedLines } from '@/cart/liveCartStorage';
-import type { OrderSnapshot, ReviewedQuote, WebOrder } from '@/orders/contract';
+import type { ReviewedQuote, WebOrder } from '@/orders/contract';
+import { hasRequest, holdsOrder } from '@/orders/activeOrder';
 import { cartNavigationHref } from '@/routes/cart-navigation';
 import { useCartApi } from '../cart/CartContext';
 import { useCheckoutDraft, EMPTY_DRAFT } from './CheckoutDraftProvider';
@@ -21,10 +21,6 @@ import { LiveReviewScreen } from './LiveReviewScreen';
 import { LiveRequestRuntime } from '../request/LiveRequestRuntime';
 import s from './flow.module.css';
 import tracking from '../request/trackingLink.module.css';
-
-function hasRequest(snapshot: OrderSnapshot) {
-  return snapshot.result !== null || snapshot.recovered || ['submitting', 'reconciling', 'unknown', 'not_found', 'unavailable'].includes(snapshot.phase);
-}
 
 /** Live checkout never reads demo tokens or constructs the fixture gateway. */
 export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
@@ -50,8 +46,8 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
   const details = quote ? validateCheckout(draft, quote, { pickup: tenant.pickupEnabled, delivery: false }, true) : null;
   const withinLimits = cart !== null && cart.state.lines.length <= 20 && cart.summary.itemCount <= 50;
   const reason = orderingReason(orderingBlocker(state, tenant.orderingEnabled), m, tenant.opensAt);
-  const previousActive = hasRequest(snapshot) && (!snapshot.result || snapshot.result.status === 'pending');
-  const blocked = reason ?? (!tenant.pickupEnabled ? copy.orderingUnavailable : controller === null ? copy.unsupported : previousActive ? copy.resolveFirst : null);
+  const blocked = reason ?? (!tenant.pickupEnabled ? copy.orderingUnavailable : controller === null ? copy.unsupported
+    : !recoveryReady ? copy.checking : holdsOrder(snapshot) ? copy.resolveFirst : null);
   const hrefs = {
     menu: cartNavigationHref(menuPath(locale, slug), pathname),
     cart: cartNavigationHref(cartPath(locale, slug), pathname),
@@ -74,7 +70,7 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
     // Old versions bookmarked the receipt at /review. Migrate only an empty
     // review; a visitor carrying a fresh draft always keeps that draft.
     if (screen === 'review' && quote.lines.length === 0 && hasRequest(current)) router.replace(hrefs.track);
-    else if (!tenant.orderingEnabled || !withinLimits || quote.lines.length === 0) router.replace(hrefs.cart);
+    else if (holdsOrder(current) || !tenant.orderingEnabled || !withinLimits || quote.lines.length === 0) router.replace(hrefs.cart);
     else if (screen === 'payment') router.replace(details?.ok ? hrefs.review : hrefs.checkout);
     else if (screen === 'review' && !details?.ok) {
       if (cart?.draftNotice && (!draft.fullName || !draft.phone)) draftApi?.markDetailsMissing();
@@ -92,13 +88,20 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
   const send = async (order: WebOrder, reviewed: ReviewedQuote) => {
     if (!cart || !controller || leaving.current || !recoveryReady || blocked) return;
     const current = controller.getSnapshot();
-    if (current.result && current.result.status !== 'pending' && controller.startNewOrder().phase !== 'idle') return;
+    if (holdsOrder(current)) return;
+    if (current.result && controller.startNewOrder().phase !== 'idle') return;
     leaving.current = true;
     let navigating = false;
     try {
       const ids = cart.state.lines.map(line => line.lineId);
-      const after = await controller.submit(order, reviewed, requestId => markSubmittedLines(slug, requestId, ids));
-      if (hasRequest(after)) {
+      let marked = false;
+      const after = await controller.submit(order, reviewed, requestId => {
+        marked = markSubmittedLines(slug, requestId, ids);
+        return marked;
+      });
+      // Recovery of an existing request can race this click. Only retire the
+      // contact draft and navigate when this click actually created a request.
+      if (marked && hasRequest(after)) {
         draftApi?.resetIfCurrent(draft);
         if (mounted.current) {
           navigating = true;
@@ -114,7 +117,7 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
   const trackLink = hasRequest(snapshot) ? <Link href={hrefs.track} prefetch={false} className={tracking.link} data-sf-track-order="">{snapshot.result?.status === 'pending' ? copy.pendingTrack : copy.trackOrder}</Link> : null;
   if (!ready) return <div className={s.screen} data-sf-screen={screen} data-sf-pending=""><CartHeader m={m} backHref={hrefs.menu} count={0} /><div className={s.body} /></div>;
   if (screen === 'cart' && CartScreen) return <>{trackLink}<CartScreen
-    draftCopy={cartDraftCopy(locale)}
+    draftCopy={props.draftCopy}
     m={m} cart={cart} quote={quote} menuHref={hrefs.menu} state={state} orderingEnabled={tenant.orderingEnabled} opensAt={tenant.opensAt} motion={motion} notice={null} pending={false} onDismissNotice={() => undefined} onCheckout={() => { if (!blocked && withinLimits) router.push(hrefs.checkout); }} checkoutBlock={withinLimits ? blocked : copy.limits} estimateCopy={copy.estimate} /></>;
   if ((screen === 'checkout' || screen === 'payment') && DetailsScreen) return <>{trackLink}<DetailsScreen m={m} draft={draft} set={draftApi?.set ?? (() => undefined)} quote={quote} tenant={tenant} zones={[]} motion={motion} backHref={hrefs.cart} pending={false} blockedReason={blocked} onContinue={() => { if (!blocked && withinLimits && details?.ok) router.push(hrefs.review); }} onAddItems={() => router.push(hrefs.menu)} pickupCopy={copy} /></>;
   return <>{trackLink}<LiveReviewScreen m={m} copy={copy} cart={cart} draft={draft} quote={quote} tenant={tenant} motion={motion} backHref={hrefs.checkout} blockedReason={blocked} submittable={recoveryReady && withinLimits && details?.ok === true && tenant.orderingEnabled && state === 'open'} controller={controller} snapshot={snapshot} onSend={send} onEditCart={() => router.push(hrefs.cart)} onEditDetails={() => router.push(hrefs.checkout)} /></>;

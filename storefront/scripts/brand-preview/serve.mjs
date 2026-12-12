@@ -84,7 +84,7 @@ const gateway = createServer(async (req, res) => {
         <main><h1>تجربة الطلب من المنيو</h1><p>هذه مطاعم تجريبية محلية. استخدم اسمًا تجريبيًا ورقم <bdi>0501234567</bdi> عند إتمام الطلب.</p><ol>
         <li><a href="/ar/s/maps-rejected/menu">Maps Burger · تجربة رفض الطلب</a><p>بعد ظهور الرفض، اضغط «تصفّح القائمة»، أضف وجبة، ثم افتح السلة وحدّث الصفحة.</p></li>
         <li><a href="/ar/s/maps-lost-reply/menu">Maps Burger · تجربة انقطاع الردّ</a><p>يستلم المطعم الطلب، ويتعذّر التحقّق منه لبضع ثوانٍ. انتظر تحديث الحالة أو اضغط زر التحقّق لمتابعة الطلب نفسه.</p></li>
-        <li><a href="/ar/s/maps-preview/menu">Maps Burger · طلب استلام عادي</a></li>
+        <li><a href="/ar/s/maps-preview/menu">Maps Burger · متابعة طلب الاستلام</a><p>أرسل الطلب ثم تصفّح المنيو. يقبل المطعم التجريبي الطلب بعد 25 ثانية ويحدد 15 دقيقة للتجهيز. افتح شريط المتابعة لإضافة طلب آخر.</p></li>
         <li><a href="/ar/s/petal-preview/menu">بتلة للحلويات · طلب استلام عادي</a></li></ol></main></html>`);
     }
     if (!nextPort) { res.writeHead(503, { 'Retry-After': '5' }).end(); return; }

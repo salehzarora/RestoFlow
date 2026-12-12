@@ -21,6 +21,7 @@ import type { FlowProps } from './FlowRuntime';
 import { FlowEntry } from './FlowEntry';
 import { packFlowCatalog } from './flowCatalog';
 import { orderMessages } from '@/i18n/orders';
+import { cartDraftCopy } from '@/i18n/cartDraft';
 import { storefrontMessages } from '@/i18n/storefront';
 import { packStorefrontMessages } from '@/i18n/storefrontValues';
 
@@ -54,6 +55,7 @@ export function FlowScreen({
         copyValues={packStorefrontMessages(storefrontMessages(locale))}
         source={resolution.source}
         orderCopy={resolution.source === 'live' ? orderMessages(locale) : undefined}
+        draftCopy={resolution.source === 'live' && screen === 'cart' ? cartDraftCopy(locale) : undefined}
         locale={locale}
         slug={slug}
         screen={screen}

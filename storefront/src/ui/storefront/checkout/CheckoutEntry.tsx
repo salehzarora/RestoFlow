@@ -3,12 +3,25 @@
 import dynamic from 'next/dynamic';
 import type { ReactNode } from 'react';
 import { CheckoutDraftProvider } from './CheckoutDraftProvider';
+import { CartMemoryProvider } from '@/cart/CartMemoryProvider';
+import { LiveOrderProvider } from './LiveOrderProvider';
+import { ReceiptObserver } from '../request/ReceiptObserver';
+import { ActiveStatusBoundary } from '../request/ActiveStatusBoundary';
+import { ActiveOrderDock } from '../request/ActiveOrderDock';
 
 const LiveProvider = dynamic(() => import('./LiveCheckoutProvider').then((module) => module.LiveCheckoutProvider), { ssr: true });
 
-/** The layout keeps tenant state mounted; only its live variant loads recovery. */
+/** Keep the tenant cart across navigation. Load its private observer on a saved receipt. */
 export function CheckoutEntry({ source, slug, children }: { source: 'fixture' | 'live'; slug: string; children: ReactNode }) {
-  return source === 'live'
-    ? <LiveProvider slug={slug}>{children}</LiveProvider>
-    : <CheckoutDraftProvider slug={slug}>{children}</CheckoutDraftProvider>;
+  const draft = <CheckoutDraftProvider slug={slug}>{children}</CheckoutDraftProvider>;
+  if (source === 'fixture') return draft;
+  return (
+    <CartMemoryProvider slug={slug}>
+      <LiveOrderProvider slug={slug}>
+        <ReceiptObserver.Provider value={LiveProvider}>
+          <ActiveStatusBoundary.Provider value={ActiveOrderDock}>{draft}</ActiveStatusBoundary.Provider>
+        </ReceiptObserver.Provider>
+      </LiveOrderProvider>
+    </CartMemoryProvider>
+  );
 }

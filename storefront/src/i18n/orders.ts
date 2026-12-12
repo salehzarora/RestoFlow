@@ -3,7 +3,7 @@ import { productNoteMessages } from './productNotes';
 
 const en = {
   trackOrder: 'Track my order', pendingTrack: 'Waiting for the restaurant · Track order',
-  startOrder: 'Start a new order', previousTotal: 'Previous request total', lastConfirmed: 'Last confirmed',
+  startOrder: 'Start a new order', addAnotherOrder: 'Add another order', previousTotal: 'Previous request total', lastConfirmed: 'Last confirmed',
   resolveFirst: 'Check your previous request before sending another order.',
   recoveredMissing: 'We could not find this request. Check again or contact the restaurant before placing another order.',
   ...productNoteMessages('en'),
@@ -50,7 +50,7 @@ const en = {
 export type OrderMessages = { readonly [K in keyof typeof en]: string };
 const ar: OrderMessages = {
   trackOrder: 'تابع طلبي', pendingTrack: 'طلبك بانتظار المطعم · متابعة',
-  startOrder: 'ابدأ طلبًا جديدًا', previousTotal: 'قيمة الطلب السابق', lastConfirmed: 'آخر تأكيد',
+  startOrder: 'ابدأ طلبًا جديدًا', addAnotherOrder: 'إضافة طلب آخر', previousTotal: 'قيمة الطلب السابق', lastConfirmed: 'آخر تأكيد',
   resolveFirst: 'تحقّق من طلبك السابق قبل إرسال طلب جديد.',
   recoveredMissing: 'لم نعثر على هذا الطلب. تحقّق مرة أخرى أو تواصل مع المطعم قبل تقديم طلب جديد.',
   ...productNoteMessages('ar'),
@@ -89,7 +89,7 @@ const ar: OrderMessages = {
 };
 const he: OrderMessages = {
   trackOrder: 'מעקב אחר ההזמנה שלי', pendingTrack: 'ממתינים למסעדה · מעקב אחר ההזמנה',
-  startOrder: 'התחלת הזמנה חדשה', previousTotal: 'סכום הבקשה הקודמת', lastConfirmed: 'אימות אחרון',
+  startOrder: 'התחלת הזמנה חדשה', addAnotherOrder: 'הוספת הזמנה נוספת', previousTotal: 'סכום הבקשה הקודמת', lastConfirmed: 'אימות אחרון',
   resolveFirst: 'בדקו את מצב הבקשה הקודמת לפני שליחת הזמנה חדשה.',
   recoveredMissing: 'הבקשה לא נמצאה. בדקו שוב או צרו קשר עם המסעדה לפני הזמנה חדשה.',
   ...productNoteMessages('he'),

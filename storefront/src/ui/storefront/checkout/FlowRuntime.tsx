@@ -11,6 +11,7 @@ import { StorefrontRuntime } from '../StorefrontRuntime';
 import type { StorefrontMessages } from '@/i18n/storefront';
 import type { Locale } from '@/i18n/locales';
 import type { OrderMessages } from '@/i18n/orders';
+import type { cartDraftCopy } from '@/i18n/cartDraft';
 import { buildQuote, type Quote, type QuoteInput } from '@/money/quote';
 import { raceQuoteSource, useQuote, type QuoteSource } from '@/money/useQuote';
 import { zoneFor } from '@/source/lookup';
@@ -46,6 +47,7 @@ export interface FlowProps {
   /** Public display copy for this route's locale; selected by the server entry. */
   readonly m: StorefrontMessages;
   readonly orderCopy?: OrderMessages;
+  readonly draftCopy?: ReturnType<typeof cartDraftCopy>;
   readonly orderEndpointOrigin?: string;
   /**
    * Which source rendered the route. The `?fx=` demo scenario tokens (cart

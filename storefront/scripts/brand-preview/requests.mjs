@@ -60,7 +60,8 @@ export function handleOrder(body, now = Date.now()) {
       if (!record) {
         if (receipts.size >= 500) return error(429, 'capacity_reached');
         const { subtotal_minor, tax_total_minor, grand_total_minor } = quote;
-        record = { proof, fingerprint, decisionAt: now + acceptanceDelayMs, until: now + ttl, totals: { currency_code: 'ILS', subtotal_minor, tax_total_minor, grand_total_minor } };
+        const delay = slug === 'maps-preview' ? 25_000 : acceptanceDelayMs;
+        record = { proof, fingerprint, decisionAt: now + delay, until: now + ttl, totals: { currency_code: 'ILS', subtotal_minor, tax_total_minor, grand_total_minor } };
         receipts.set(key, record);
         if (slug === 'maps-lost-reply') {
           return [503, { ok: false, request_id, error: 'submission_outcome_unknown', uncertain: true }];
@@ -75,6 +76,10 @@ export function handleOrder(body, now = Date.now()) {
     if (now >= record.decisionAt) status = slug === 'maps-rejected' ? 'rejected' : 'accepted';
     return [200, {
       ok: true, request_id, status, expires_at: new Date(record.until).toISOString(), replayed, totals: record.totals,
+      ...(status === 'accepted' && action === 'status' ? { acceptance_eta: {
+        preparation_minutes: 15, accepted_at: new Date(record.decisionAt).toISOString(),
+        ready_at: new Date(record.decisionAt + 15 * 60_000).toISOString(), timezone: 'Asia/Jerusalem',
+      } } : {}),
       ...(status === 'rejected' ? { customer_rejection_reason: 'نفدت الوجبة المختارة لهذا الطلب التجريبي.' } : {}),
     }];
   } catch { return error(400, 'invalid_request'); }

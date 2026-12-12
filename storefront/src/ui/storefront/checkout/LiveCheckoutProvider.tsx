@@ -1,17 +1,15 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import { CartMemoryProvider } from '@/cart/CartMemoryProvider';
-import { CheckoutDraftProvider } from './CheckoutDraftProvider';
-import { LiveOrderProvider } from './LiveOrderProvider';
+import { useEffect } from 'react';
+import type { ObserverProps } from '../request/ReceiptObserver';
+import { useLiveOrder, useStatusRefresh } from './useLiveOrder';
 
-/** Persistent tenant layout for live cart, private recovery and customer draft. */
-export function LiveCheckoutProvider({ slug, children }: { slug: string; children: ReactNode }) {
-  return (
-    <CartMemoryProvider slug={slug}>
-      <LiveOrderProvider slug={slug}>
-        <CheckoutDraftProvider slug={slug}>{children}</CheckoutDraftProvider>
-      </LiveOrderProvider>
-    </CartMemoryProvider>
-  );
+/** Mounted only while browsing with a recoverable request in this tab. */
+export function LiveCheckoutProvider({ origin, onSnapshot }: ObserverProps) {
+  const { controller, snapshot, recoveryReady } = useLiveOrder(origin);
+  useStatusRefresh(controller, snapshot);
+  useEffect(() => {
+    if (controller && recoveryReady) onSnapshot(snapshot);
+  }, [controller, recoveryReady, snapshot, onSnapshot]);
+  return null;
 }

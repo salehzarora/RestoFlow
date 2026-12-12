@@ -4,7 +4,7 @@ import { MENU_ITEMS } from '../src/source/menu-fixture.ts';
 import { MODIFIER_GROUPS } from '../src/source/modifier-fixture.ts';
 import { packFlowCatalog, unpackFlowCatalog } from '../src/ui/storefront/checkout/flowCatalog.ts';
 
-test('checkout catalog round-trip preserves the menu, prices, image variants and modifier rules', () => {
+test('catalog round-trip preserves menu photos, prices, modifier rules and extra published fields', () => {
   const preview = { url: '/test-photo.webp', width: 240, height: 320 };
   const items = [
     ...MENU_ITEMS,
@@ -14,7 +14,8 @@ test('checkout catalog round-trip preserves the menu, prices, image variants and
   const groups = [
     ...MODIFIER_GROUPS,
     { ...MODIFIER_GROUPS[0], id: 'extra', required: false, single: false, min: 1,
-      allowQuantity: true, maxQuantity: 3, max: 2, removal: true },
+      allowQuantity: true, maxQuantity: 3, max: 2, removal: true,
+      options: [{ ...MODIFIER_GROUPS[0].options[0], publishedLabel: 'Special' }] },
   ];
   for (const catalog of [{ items, groups }, { items: [], groups: [] }]) {
     const payload = JSON.stringify(packFlowCatalog(catalog.items, catalog.groups));

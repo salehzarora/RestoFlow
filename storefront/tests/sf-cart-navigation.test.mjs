@@ -19,6 +19,10 @@ test('the whole pre-submit journey preserves the explicit Arabic root, including
     assert.equal(cartNavigationHref(`/s/alpha/${target}`, '/ar/s/alpha/payment'), `/ar/s/alpha/${target}`);
   }
   assert.equal(cartNavigationHref('/s/alpha/checkout', '/ar/s/alpha/search'), '/ar/s/alpha/checkout');
+  for (const page of ['/ar/s/alpha', '/ar/s/alpha/search']) {
+    assert.equal(cartNavigationHref('/s/alpha/track', page), '/ar/s/alpha/track');
+    assert.equal(cartNavigationHref('/s/bravo/track', page), '/s/bravo/track');
+  }
 });
 
 test('public canonical builders remain unchanged in every language', () => {

@@ -1,0 +1,28 @@
+.link, .active {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  border: 1px solid var(--acc);
+  background: var(--sf);
+  color: var(--tx);
+  font: 700 14px / 1.4 var(--font);
+  text-decoration: none;
+}
+
+.link { width: fit-content; margin: 8px auto; padding-inline: 18px; border-radius: 999px; }
+.active {
+  position: fixed;
+  z-index: 31;
+  inset-inline: 12px;
+  inset-block-end: max(12px, env(safe-area-inset-bottom));
+  max-width: 31rem;
+  margin-inline: auto;
+  padding: 7px;
+  gap: 8px;
+  border-radius: 16px;
+  box-shadow: 0 4px 16px var(--scrim);
+}
+.state { flex: 1; display: grid; padding-inline: 6px; }
+.action { display: flex; align-items: center; gap: 6px; padding: 10px; border-radius: 10px; background: var(--acc); color: var(--onacc); }
+.action svg { width: 20px; height: 20px; flex: none; }
+.reserve { min-block-size: calc(76px + env(safe-area-inset-bottom)); }
