@@ -280,6 +280,15 @@ test.beforeAll(() => {
 });
 
 for (const locale of ['ar', 'he', 'en'] as const) {
+  test(`${locale}: direct cart, contact, payment and tracking pages fit the initial JS budget`, async ({ request }) => {
+    for (const screen of ['cart', 'checkout', 'payment', 'track']) {
+      const route = routeFor(locale, 'sf-browser-direct', screen);
+      const response = await request.get(new URL(route, BASE).href);
+      expect(response.status(), route).toBe(200);
+      recordInitialJs(await response.text(), route);
+    }
+  });
+
   test(`${locale}: public restaurant contact stays tenant-scoped and absent or unsafe numbers are not callable`, async ({ page, context }) => {
     const edge = await offlineEdge(context, page);
     await page.setViewportSize({ width: 390, height: 844 });
