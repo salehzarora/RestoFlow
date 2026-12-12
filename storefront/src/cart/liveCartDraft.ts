@@ -1,39 +1,19 @@
 import { MAX_QTY, MIN_QTY, modifierSelectionValid } from '@/money/pricing';
 import { MAX_DISTINCT_MODIFIERS } from '@/orders/modifierLimit';
-import { draftKey, readRecord, record, forgetLiveCartDraft, MAX_DRAFT_LENGTH } from './liveCartStorage';
 import { validOrderNotes } from '@/orders/notes';
 import type { CartLine, CartState, MenuItem, ModifierGroup } from '@/source/types';
 import { isValidSlug } from '@/theme/sanitize';
 import { emptyCart, MAX_LINES } from './cartStorage';
+import { readRecord, record, forgetLiveCartDraft, writeLiveCartDraft, MENU_VERSION } from './liveCartStorage';
 
-export { isSubmittedLine, settleSubmittedLines, markSubmittedLines, forgetLiveCartDraft } from './liveCartStorage';
+export { writeLiveCartDraft, isSubmittedLine, settleSubmittedLines, markSubmittedLines, forgetLiveCartDraft } from './liveCartStorage';
 
 export const LIVE_CART_TTL = 2 * 60 * 60 * 1000;
-const VERSION = /^([0-9]+)\.[0-9]+$/;
 export type DraftNotice = 'restored' | 'adjusted' | null;
 export interface LiveCartDraft {
   readonly cart: CartState;
   readonly expiresAt: number;
   readonly notice: DraftNotice;
-}
-
-/** Only IDs, quantities and per-item kitchen notes belong in this tab's cart. */
-export function writeLiveCartDraft(cart: CartState, expiresAt: number): void {
-  if (!isValidSlug(cart.slug)) return;
-  if (!cart.lines.length || !VERSION.test(cart.menuVersion)) {
-    forgetLiveCartDraft(cart.slug);
-    return;
-  }
-  try {
-    const lines = cart.lines.map(({ lineId, itemId, qty, selections, note }) => ({ lineId, itemId, qty, selections, note }));
-    const text = JSON.stringify({ schema: 1, slug: cart.slug, menuVersion: cart.menuVersion, expiresAt, lines });
-    if (text.length <= MAX_DRAFT_LENGTH) {
-      window.sessionStorage.setItem(draftKey(cart.slug), text);
-      return;
-    }
-  } catch { /* Keep the active cart in memory. */ }
-  // A failed replacement must never restore an older version of the draft.
-  forgetLiveCartDraft(cart.slug);
 }
 
 function restoreLine(raw: unknown, items: readonly MenuItem[], groups: readonly ModifierGroup[]): CartLine | null {
@@ -77,8 +57,8 @@ export function restoreLiveCart(
     forgetLiveCartDraft(slug);
     return empty;
   }
-  const profile = VERSION.exec(menuVersion)?.[1];
-  if (!profile || VERSION.exec(raw.menuVersion)?.[1] !== profile) {
+  const profile = MENU_VERSION.exec(menuVersion)?.[1];
+  if (!profile || MENU_VERSION.exec(raw.menuVersion)?.[1] !== profile) {
     forgetLiveCartDraft(slug);
     return empty;
   }

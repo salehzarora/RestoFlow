@@ -1,9 +1,11 @@
 /** Tab-scoped cart records and submitted line IDs, independent of catalog validation. */
+import type { CartState } from '@/source/types';
 import { RECOVERY_MAX_AGE_MS } from '@/orders/contract';
 import { isValidSlug } from '@/theme/sanitize';
 
-export const MAX_DRAFT_LENGTH = 1024 * 1024;
-export function draftKey(slug: string): string {
+export const MENU_VERSION = /^([0-9]+)\.[0-9]+$/;
+const MAX_DRAFT_LENGTH = 1024 * 1024;
+function draftKey(slug: string): string {
   return 'sf:v1:tab-cart:' + slug;
 }
 
@@ -62,6 +64,25 @@ export function settleSubmittedLines(slug: string, requestId: string, retire: bo
 export function forgetLiveCartDraft(slug: string): void {
   if (!isValidSlug(slug)) return;
   try { window.sessionStorage.removeItem(draftKey(slug)); } catch { /* Storage can be refused. */ }
+}
+
+/** Only IDs, quantities and per-item kitchen notes belong in this tab's cart. */
+export function writeLiveCartDraft(cart: CartState, expiresAt: number): void {
+  if (!isValidSlug(cart.slug)) return;
+  if (!cart.lines.length || !MENU_VERSION.test(cart.menuVersion)) {
+    forgetLiveCartDraft(cart.slug);
+    return;
+  }
+  try {
+    const lines = cart.lines.map(({ lineId, itemId, qty, selections, note }) => ({ lineId, itemId, qty, selections, note }));
+    const text = JSON.stringify({ schema: 1, slug: cart.slug, menuVersion: cart.menuVersion, expiresAt, lines });
+    if (text.length <= MAX_DRAFT_LENGTH) {
+      window.sessionStorage.setItem(draftKey(cart.slug), text);
+      return;
+    }
+  } catch { /* Keep the active cart in memory. */ }
+  // A failed replacement must never restore an older version of the draft.
+  forgetLiveCartDraft(cart.slug);
 }
 
 export function readRecord(slug: string): unknown {

@@ -340,7 +340,7 @@ const CLIPBOARD_MODULE = 'src/ui/storefront/request/clipboard.ts';
 
 /** The store each module owns. Every other file may touch neither. */
 const STORE_OWNERS = [
-  ['sessionStorage', [UI_SESSION_MODULE, ORDER_RECOVERY_MODULE, 'src/cart/liveCartDraft.ts']],
+  ['sessionStorage', [UI_SESSION_MODULE, ORDER_RECOVERY_MODULE, 'src/cart/liveCartStorage.ts']],
   ['localStorage', [CART_STORAGE_MODULE]],
   ['fetch(', [LIVE_CLIENT_MODULE, ORDER_TRANSPORT_MODULE]],
   // Any spelling of the clipboard object - navigator.clipboard, a local alias,
