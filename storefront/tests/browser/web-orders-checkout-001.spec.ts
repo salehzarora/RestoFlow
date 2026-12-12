@@ -141,10 +141,36 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
   return { ledger, submissions, actions, remote, pageErrors, get writes() { return writes; }, setMode(value: typeof mode) { mode = value; }, setState(value: State, customerReason?: string) { for (const entry of ledger.values()) { entry.state = value; entry.customerReason = customerReason; } } };
 }
 
+type ViewportWidths = { document: number; viewport: number };
+declare global {
+  interface Window { sfTestFirstPaintWidths: Promise<ViewportWidths> }
+}
+
+// Capture each document's first painted layout, even when an assertion runs later.
+// Chromium can expose partially styled DOM geometry before any pixels are painted.
+test.beforeEach(async ({ context }) => {
+  await context.addInitScript(() => {
+    window.sfTestFirstPaintWidths = new Promise(resolve => {
+      const observer = new PerformanceObserver(entries => {
+        if (!entries.getEntriesByName('first-contentful-paint').length) return;
+        resolve({ document: document.documentElement.scrollWidth, viewport: window.innerWidth });
+        observer.disconnect();
+      });
+      observer.observe({ type: 'paint', buffered: true });
+    });
+  });
+});
+
 async function assertPage(page: Page, locale: string) {
   await expect(page.locator('html')).toHaveAttribute('lang', locale);
   await expect(page.locator('html')).toHaveAttribute('dir', locale === 'en' ? 'ltr' : 'rtl');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'no horizontal document overflow').toBe(true);
+  const firstPaint = await page.evaluate(() => window.sfTestFirstPaintWidths);
+  expect(firstPaint.document, 'document width at first contentful paint').toBeLessThanOrEqual(firstPaint.viewport + 1);
+  const settled = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return { document: document.documentElement.scrollWidth, viewport: window.innerWidth };
+  });
+  expect(settled.document, 'document width after fonts settle').toBeLessThanOrEqual(settled.viewport + 1);
 }
 /** Inspect the target only. Browser tests must never open the system dialer. */
 async function assertPublicContact(page: Page, locale: 'ar' | 'he' | 'en', raw = '052-000-0000', href = 'tel:0520000000') {
