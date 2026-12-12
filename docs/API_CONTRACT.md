@@ -1749,3 +1749,11 @@ delivery progress and Dashboard reporting. The existing takeaway order is
 identified as delivery by its separate fulfillment field. Receipts preserve a
 zero fee. Amounts use minor units. Only the protected cashier view includes a
 delivery address. Legacy pickup readers retain their prior response shapes.
+
+## Website order progress · BIZBOT-WEB-FULFILLMENT-002
+
+The POS RPC `pos_web_fulfillment_queue` accepts only the inbox device ID, device session token and PIN session ID. It returns server time and branch-scoped accepted orders with a display name, reference, acceptance time, service, phase, payment state, total and optional reminder deadline. Delivery contact details require `get_pos_delivery`. `advance_pos_pickup` and `advance_pos_delivery` require the same credentials plus order ID, expected phase and target phase. On an uncertain response, refresh the queue before a new action. `pos_order_detail` adds nullable `order_note` to the authenticated order object.
+
+The version 2 web-order-submit **status** request can opt into `include_pickup: true` together with `include_delivery: true`. Only this read uses the service-only `get_web_order_request_status_v4` RPC. Accepted pickup responses add `pickup.phase` only. Other readers keep their existing contracts. Driver details and the cashier reminder deadline stay out of browser responses. Submission and quote contracts are unchanged.
+
+See [handoff and rollout](BIZBOT_WEB_DELIVERY_001.md#accepted-orders-and-handoff).

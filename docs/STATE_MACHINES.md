@@ -520,3 +520,7 @@ These are the load-bearing couplings tests must cover (full conflict/sync rules 
 ---
 
 *End of STATE_MACHINES.md. State values are PROPOSED by D-018 (approved into the frozen M0A baseline (RF-004), not frozen); transitions defined here are the M0A candidate frozen as the M0A architecture baseline at RF-004 for RF-001 and are subject to ChatGPT and independent Codex review per D-016 before any freeze.*
+
+## Website handoff · BIZBOT-WEB-FULFILLMENT-002
+
+After acceptance, pickup follows `preparing → ready → picked_up`. A kitchen transition to ready also records readiness. Printing, accepting a payment or closing the balance alone does not mark pickup ready. Cancellation or void overrides collection. The new POS delivery flow follows `preparing → ready → out_for_delivery`. The orange reminder expires after five minutes with no change to the dispatch phase. Older delivered and failed states remain readable. See [branch behavior](BIZBOT_WEB_DELIVERY_001.md#accepted-orders-and-handoff).
