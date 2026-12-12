@@ -22,6 +22,7 @@ export function ThemeScope({
   children,
   dir,
   menuImageDim,
+  bannerArt,
   scenePreset,
 }: {
   tokens: ThemeTokens;
@@ -30,6 +31,8 @@ export function ThemeScope({
   dir: 'rtl' | 'ltr';
   /** Only Home supplies this presentation value; other screens stay unchanged. */
   menuImageDim?: number | null;
+  /** Validated public image, consumed only by the responsive phone header. */
+  bannerArt?: string | null;
   /** Explicit opt-in, independent of the merchant's stored colour palette. */
   scenePreset?: 'reference_dark' | null;
 }) {
@@ -44,7 +47,9 @@ export function ThemeScope({
     if (typeof menuImageDim === 'number' && Number.isInteger(menuImageDim) && menuImageDim >= 0 && menuImageDim <= 80) {
       el.style.setProperty('--menu-image-dim', String(menuImageDim / 100));
     } else el.style.removeProperty('--menu-image-dim');
-  }, [tokens, menuImageDim]);
+    if (bannerArt) el.style.setProperty('--bannerArt', `url(${JSON.stringify(bannerArt)})`);
+    else el.style.removeProperty('--bannerArt');
+  }, [tokens, menuImageDim, bannerArt]);
 
   return (
     <div ref={host} className={className} dir={dir} data-sf-root="" data-sf-scene={scenePreset === 'reference_dark' ? scenePreset : undefined}>

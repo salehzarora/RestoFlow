@@ -4,10 +4,12 @@ import { useLayoutEffect, useRef } from 'react';
 import type { Tenant } from '@/source/types';
 
 const point = (n: number | null | undefined) => Number.isInteger(n) && n! >= 0 && n! <= 100 ? n! : 50;
-function height(value: number | null | undefined, width: number | null | undefined, naturalHeight: number | null | undefined, low: number, high: number, autoHigh: number) {
+function height(value: number | null | undefined, width: number | null | undefined, naturalHeight: number | null | undefined, phone: boolean) {
+  // The manual slider bounds are independent of the mobile photo's natural ratio.
+  const low = phone ? 320 : 240, high = phone ? 640 : 560;
   if (Number.isInteger(value) && value! >= low && value! <= high) return `${value}px`;
   return width && naturalHeight && width > 0 && naturalHeight > 0
-    ? `clamp(${low}px,calc(100vw * ${naturalHeight} / ${width}),${autoHigh}px)` : `${low}px`;
+    ? `clamp(${phone ? 0 : low}px,calc(100vw * ${naturalHeight} / ${width}),${phone ? 640 : 480}px)` : `${low}px`;
 }
 
 /** Published editorial media only. Legacy merchants retain their existing overlay. */
@@ -23,8 +25,8 @@ export function MenuBanner({ banner, className }: { banner: Tenant['menuBanner']
     const media = window.matchMedia('(min-width:651px)'), ownDesktop = !!banner?.desktopImage;
     const apply = () => {
       el.style.height = media.matches
-        ? height(banner?.desktopHeightPx, ownDesktop ? banner?.desktopWidth : banner?.width, ownDesktop ? banner?.desktopHeight : banner?.height, 240, 560, 480)
-        : height(banner?.mobileHeightPx, banner?.width, banner?.height, 320, 640, 640);
+        ? height(banner?.desktopHeightPx, ownDesktop ? banner?.desktopWidth : banner?.width, ownDesktop ? banner?.desktopHeight : banner?.height, false)
+        : height(banner?.mobileHeightPx, banner?.width, banner?.height, true);
       if (photo.current) photo.current.style.objectPosition = media.matches
         ? `${point(banner?.desktopFocalX)}% ${point(banner?.desktopFocalY)}%` : focus;
     };

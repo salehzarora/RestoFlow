@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:math' as math;
 import 'dart:ui_web' as ui_web;
@@ -138,6 +139,17 @@ class _FrameState extends State<StorefrontBannerPreviewFrame> {
     final generation = _generation;
     for (final entry in storefrontBannerPreviewColours(widget.data).entries) {
       _style(root, entry.key, entry.value);
+    }
+    // Reuse the preview document's validated public photo, never the raw draft URL.
+    final banner = doc.querySelector('#banner-photo');
+    if (banner != null &&
+        widget.data['layout'] == 'responsive' &&
+        _width <= 650) {
+      _style(
+        root,
+        '--bannerArt',
+        'url(${jsonEncode(BannerPreviewImage(banner).src)})',
+      );
     }
     _style(
       root,

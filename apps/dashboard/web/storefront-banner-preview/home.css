@@ -9,18 +9,18 @@
 .inner{margin-inline:auto}
 .page svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .header{position:sticky;inset-block-start:0;z-index:30;background:var(--bg)}
-.headerInner{composes:flexRow;justify-content:space-between;gap:28px}
+.headerInner{composes:flexRow;justify-content:space-between;gap:28px;height:82px}
 .brandLink{color:inherit;text-decoration:none;min-width:0}
 .lockup{composes:flexRow;gap:11px;min-width:0}
-.brandLogo{object-fit:contain;flex:none}
+.brandLogo{object-fit:contain;flex:none;width:42px;height:45px}
 .compactLogo{composes:brandLogo}
 .lockupText{min-width:0;display:flex;flex-direction:column}
-.brandName{max-width:240px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.brandCity{letter-spacing:.6px;margin-block-start:7px}
+.brandName{font-size:20px;line-height:1.35;font-weight:750;letter-spacing:normal;max-width:240px;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.brandCity{color:var(--tx2);font-size:11px;letter-spacing:.6px;margin-block-start:7px}
 .headerNav{composes:flexRow;gap:34px;font-size:13px;font-weight:500}
 .headerNav a,.headerNav button{color:inherit;text-decoration:none;background:none;border:0;font:inherit;cursor:pointer;padding:10px 0}
 .headerNav a:first-child{position:relative}.headerNav a:first-child::before{content:'';position:absolute;width:5px;height:5px;border-radius:50%;background:var(--acc);inset-inline-start:-12px;inset-block-start:18px}
-.headerActions{composes:flexRow}
+.headerActions{composes:flexRow;gap:12px}
 .headerPhone{composes:gridCenter;font-size:10px;color:inherit;text-decoration:none;width:44px;height:44px;flex:none}
 .headerPhone svg{width:20px;height:20px}
 /* Native language disclosure: shared flat header controls, 44px targets. */
@@ -78,7 +78,6 @@
 .menuHeading{display:flex;justify-content:space-between;gap:28px}
 .menuHeading h2{line-height:1.45;margin:0}
 .searchBox{composes:flexRow;gap:10px;margin-block-end:5px}
-.searchBox:focus-within{border-color:var(--ring)}
 .searchBox>svg{width:18px;height:18px;flex:none}
 .searchBox input{min-width:0;width:100%;border:0;background:none;color:var(--tx);font:400 14px var(--font);padding-block:12px;appearance:none}
 .searchBox input:focus-visible{outline:0}
@@ -202,7 +201,7 @@
 
 /* BIZBOT-STOREFRONT-CINEMATIC-001 — photographic mobile presentation.
    All content, colours and existing interaction hooks remain tenant-driven. */
-.page{position:relative;isolation:isolate;--header-height:82px;min-height:100svh;background:transparent}
+.page{position:relative;isolation:isolate;min-height:100svh;background:transparent}
 .page[data-sf-screen="home"]{min-height:100dvh}
 .sceneBackdrop{position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--bg)}
 .sceneBackdrop>img{position:fixed;inset:0;width:100%;height:100svh;object-fit:cover;object-position:center 58%;opacity:.18;filter:blur(22px);transform:scale(1.08)}
@@ -232,10 +231,6 @@
 .page[data-sf-screen="intro"] .sceneBackdrop::after{background:linear-gradient(180deg,rgba(0,0,0,.45),rgba(0,0,0,.04) 38%,rgba(0,0,0,.03) 62%,rgba(0,0,0,.8))}
 .inner{width:min(1240px,calc(100% - 80px))}
 .header{background:color-mix(in srgb,var(--bg) 94%,transparent);border:0;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-.headerInner{height:var(--header-height)}
-.brandName{font-size:20px;line-height:1.35}
-.brandLogo{width:42px;height:45px}.brandCity{color:var(--tx2);font-size:11px}
-.headerActions{gap:12px}
 .headerActions>.promoCta{padding:8px;min-width:44px;min-height:44px;background:transparent;color:var(--tx);box-shadow:none}
 .hero{position:relative;min-height:520px;padding-block:60px;grid-template-columns:1fr 1fr;gap:48px}
 .heroCopy{display:flex;flex-direction:column;align-items:flex-start}
@@ -255,7 +250,7 @@
 .menu{padding-block:0 36px;scroll-margin-block-start:0}
 .menuHeading{align-items:center}.menuIntro{min-width:0}.menuHeading h2{font-size:40px;font-weight:800;letter-spacing:normal}
 .menuHeading .eyebrow{font-size:12px;margin-block-end:10px}.menuHeading .eyebrow::before,.menuHeading .eyebrow>span{display:none}
-.searchBox{min-height:48px;padding-inline:16px;border:1px solid var(--hair);border-radius:17px;background:color-mix(in srgb,var(--sf2) 80%,transparent)}
+.searchBox{min-height:48px;padding-inline:16px;border:1px solid var(--hair);border-radius:24px;background:color-mix(in srgb,var(--sf2) 80%,transparent)}
 .searchBox kbd{display:none}.searchBox>svg{color:var(--tx)}
 .section{scroll-margin-block-start:158px}.sectionHead{padding-block:18px 15px}.sectionHead h3{font-size:15px;font-weight:500}.sectionHead>span{font-size:11px}
 .card{position:relative;border:1px solid color-mix(in srgb,var(--hair) 35%,transparent);border-radius:24px;background:linear-gradient(145deg,color-mix(in srgb,var(--acc) 7%,var(--sf)),var(--sf));overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.08)}
@@ -298,7 +293,7 @@
  .footer .servicePanel{grid-template-columns:1fr 1fr;gap:20px 35px}.footer .findUs{max-width:950px}
 }
 @media(max-width:650px){
- .page{--header-height:74px}.inner{width:calc(100% - 36px)}.brandName{max-width:155px}.brandCity{margin-block-start:5px}.lockup{gap:7px}.langControl{font-size:13px}
+ .inner{width:calc(100% - 36px)}.brandName{max-width:155px}.brandCity{margin-block-start:5px}.lockup{gap:7px}.langControl{font-size:13px}
  .hero,.hero[data-sf-hero-mode="editorial"]{display:flex;flex-direction:column;min-height:390px;padding:30px 0;gap:22px}
  .heroCopy{width:100%;align-self:auto}
  .hero .eyebrow{margin:0;font-size:11px}.heroTitle{font-size:48px;line-height:1.32;margin:12px 0 16px;align-self:auto}
@@ -334,16 +329,16 @@
 
 /* Final orbital menu: source-ordered categories stay mounted and browsable. */
 .menuSections[hidden]{display:none}
-.menuSections>.section{margin-block:24px 42px;scroll-margin-block-start:80px}
-.menuSections>.section:last-child{margin-block-end:38px}
-.menuSections .sectionHead{display:flex;flex-wrap:wrap;padding:0;margin:0 auto 10px;max-width:820px;gap:3px}
-.menuSections .sectionHead h3{margin:0;font-size:20px;font-weight:750;line-height:1.5;color:var(--tx)}
+.menuSections>.section{margin-block:16px 28px;scroll-margin-block-start:72px}
+.menuSections .sectionHead{flex-wrap:wrap;padding:0;margin:0 auto 4px;max-width:820px;gap:3px}
+.menuSections .sectionHead h3{flex:1;margin:0;font-size:20px;font-weight:750;line-height:1.5;color:var(--tx)}
 .categoryTitle{display:flex;align-items:center;gap:8px}
+.categoryTitle:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,var(--acc))}
+.categoryTitle:dir(ltr):after{transform:scaleX(-1)}
 .menuSections .sectionBlurb{display:block;width:100%;font-size:14px;line-height:1.8;margin:0;color:var(--tx2)}
 .searchControls{display:flex;align-items:center;gap:10px;min-width:0}.searchControls .searchBox{flex:1;min-width:0}
 .suggestionSlot .suggest{font-size:0;display:grid;place-items:center;min-width:44px;min-height:48px;padding:10px;border:1px solid var(--hair);border-radius:16px;background:color-mix(in srgb,var(--sf2) 80%,transparent);color:var(--acc)}
 .suggestionSlot .suggest svg{width:22px;height:22px}
-.brandName{font-weight:750;letter-spacing:normal}
 .promoCta{font-weight:750}.heroSub{font-weight:600}
 .footerInner{align-items:center;text-align:center}.footerInner .brandName{font-weight:800}
 .contactLine{justify-content:center;border:1px solid color-mix(in srgb,var(--acc) 28%,var(--hair));border-radius:26px;background:linear-gradient(125deg,color-mix(in srgb,var(--acc) 13%,var(--sf)),color-mix(in srgb,var(--sf2) 92%,transparent));padding:9px 18px;font-weight:650}
@@ -381,8 +376,8 @@
  .headerInner{min-height:76px;height:auto;padding-block:10px}.headerActions button,.headerActions a{min-block-size:44px}
  .brandName{font-size:19px}.brandLogo{width:40px;height:44px}
  .menuHeading{gap:16px}.menuHeading h2{font-size:29px;line-height:1.6}
- .searchBox{border-color:var(--hair2)}.searchBox input{font-size:16px}.menuSections>.section{margin-block:12px 44px}
- .menuSections .sectionHead h3{font-size:17px}.menuSections .sectionHead{margin-block-end:10px}
+ .searchBox{border-color:var(--hair2)}.searchBox input{font-size:16px}.menuSections>.section{margin-block:4px 12px}
+ .menuSections>.section+.section{padding-block-start:12px;border-block-start:1px solid var(--hair2)}
  .cartClose{width:46px;height:46px;inset-inline-start:calc(100% - 60px)}
  .cartDialog .asideLines{max-height:none;overflow:visible}.cartDialog{max-height:100dvh;scroll-padding-block:18px}
  .asideStepper{height:46px}.asideStepper button{min-width:44px;min-height:44px}
@@ -403,11 +398,11 @@
 
 /* Home-only feedback clearance; no flow/payment selector enters this scope. */
 :global([data-sf-root]):has(.page .dock) :global([data-sf-toast="product"]){inset-block-end:calc(120px + env(safe-area-inset-bottom))}
-@media(max-width:650px){.menuBanner[data-sf-phone-empty]{display:none}.page[data-sf-screen="home"]{--header-height:70px}.page[data-sf-screen="home"] .headerInner{min-height:70px;padding-block:7px}}
+@media(max-width:650px){.menuBanner[data-sf-phone-empty]{display:none}.page[data-sf-screen="home"] .headerInner{min-height:70px;padding-block:7px}}
 
 /* Home-only: search and payment never import this module. */
 .cartGlyph{position:relative;display:grid;place-items:center;width:36px;height:36px}
-.headerTotal{font-size:16px;font-weight:800;white-space:nowrap}.headerTotal.headerTotal{display:block}
+.headerTotal{font-size:16px;font-weight:800;white-space:nowrap}
 .orderStatus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;margin-block:0 8px;border:1px solid var(--hair);border-radius:24px;background:var(--sf);color:var(--tx);font:600 12px/1.4 var(--font)}
 .orderStatus>span{display:flex;align-items:center;justify-content:center;gap:5px;text-align:center;min-height:28px;overflow-wrap:anywhere}.orderStatus>span+span{border-inline-start:1px solid var(--hair2)}.orderStatus svg{width:18px;height:18px;flex:none;color:var(--acct)}.orderStatus>[data-state]{color:var(--tx)}.orderStatus .stateOpen i{color:var(--ok)}.orderStatus .stateClosed i{color:var(--badText)}.orderStatus .statePaused i{color:var(--warn)}
 .cartTrigger{display:flex;align-items:center;border:0;font:500 13px var(--font);cursor:pointer;background:transparent;color:var(--tx);padding:8px;min-height:48px;gap:12px;border-radius:22px;transition:transform .12s,background .12s}
@@ -418,12 +413,12 @@
 .chipActive{background:var(--acc);background:linear-gradient(135deg in srgb,var(--menuActiveFrom,var(--acc)),var(--menuActiveTo,var(--acc)));color:var(--onacc);border-color:var(--acc);font-weight:750;box-shadow:0 4px 12px #0002}
 .chip:hover:not(.chipActive):not(:disabled){background:var(--sf2);color:var(--tx)}.chip:disabled{cursor:default;border-style:dashed}.chip svg,.chip img{display:block;flex:none;width:24px;height:24px;color:var(--acct)}.chip small{display:none}.chipActive svg{color:inherit}
 @media (max-width:650px){
- .orderStatus{font-size:11px;padding:4px;gap:4px}.orderStatus svg{width:16px;height:16px}.orderStatus>span{gap:4px}
+ .orderStatus{font-size:11px}.orderStatus svg{width:16px;height:16px}.orderStatus>span{gap:4px}
  .headerTotal{font-size:14px}
- .cartTrigger{min-width:46px;min-height:46px;border:1px solid var(--hair2);border-radius:50%;gap:5px}.cartTrigger>span{display:none}.cartGlyph.cartGlyph{display:grid}
+ .cartTrigger{min-width:46px;min-height:46px;border:1px solid var(--hair2);border-radius:50%;gap:5px}
  .categoryWrap{margin-inline:-18px;padding:8px 18px 12px}.rail{gap:5px}.chip{font-size:13px;min-height:44px;padding:8px 14px;gap:7px;border-radius:24px}
 }
-@media (max-width:365px){.headerTotal.headerTotal{font-size:12px}.orderStatus{font-size:10px}.cartTrigger{gap:7px}.chip{font-size:12px}}
+@media (max-width:365px){.headerTotal{font-size:12px}.orderStatus{font-size:10px}.cartTrigger{gap:7px}.chip{font-size:12px}}
 
 /* UX-003: the selected banner paints only the scrolling top section. */
 .topScene{position:relative;z-index:21;padding-block-end:14px}.topScene .header{position:relative}
@@ -432,14 +427,26 @@
 .topScene[data-sf-has-banner] .searchBox,.topScene[data-sf-has-banner] .suggestionSlot .suggest,.topScene[data-sf-has-banner] .menuIntro,.topScene[data-sf-has-banner] .announce{background:var(--sf);color:var(--tx)}
 .topScene[data-sf-has-banner] .menuIntro{padding:12px;border-radius:16px}
 
-/* Image height stays independent; real identity/status overlay its first row. */
+/* Desktop overlays the artwork. On phones the chrome gets its own extension
+   of the same picture, so neither an announcement nor a wrapped name hides it. */
 .topScene:has(>.responsiveBanner){display:grid;grid:auto/100%}
 .topScene:has(>.responsiveBanner)>:first-child,.responsiveBanner{grid-area:1/1}
-.topScene:has(>.responsiveBanner:not([data-sf-phone-empty])) .header{background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}
 @media(min-width:651px){.topScene:has(>.responsiveBanner) .header{background:color-mix(in srgb,var(--bg) 55%,transparent);backdrop-filter:none;-webkit-backdrop-filter:none}}
 .responsiveBanner{position:relative;height:320px;mask-image:linear-gradient(#000 80%,transparent)}
+@media(max-width:650px){
+ .topScene:has(>.responsiveBanner:not([data-sf-phone-empty])){
+  display:block;padding-bottom:7px;overflow-x:clip;
+  &>[data-sf-banner-chrome]{position:relative;display:flow-root}
+  &>[data-sf-banner-chrome]:before{content:"";position:absolute;z-index:-2;inset:-8px 0 -14px;transform:scale(1.12,-1);background:linear-gradient(color-mix(in srgb,var(--bg) 45%,transparent),color-mix(in srgb,var(--bg) 76%,transparent)),var(--bannerArt,none) top/cover var(--bg);filter:blur(7px)}
+  & .header{background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+  & .orderStatus{width:calc(100% - 24px);grid-template-columns:.85fr 1.15fr 1fr;margin-bottom:4px;background:color-mix(in srgb,var(--bg) 66%,transparent);border-color:var(--hair2)}
+  & .announce{min-height:40px;padding-block:2px;margin-top:0;border:none;background:none}
+  & .topControls{padding-top:0}
+ }
+ .responsiveBanner{height:auto;max-height:640px;mask-image:linear-gradient(#000 90%,transparent)}
+ .responsiveBanner img{mask-image:linear-gradient(transparent,#000 4%)}
+}
 
 /* Shared by the menu and the Dashboard's real-size banner preview. */
-.topControls .searchBox{border-radius:24px}
 .topControls .searchBox:focus-within{border-color:var(--ring)}
 .chip img{border-radius:50%;object-fit:cover}

@@ -389,7 +389,7 @@ export async function verifyResponsiveBannerSettings(page: Page, menu: Page, d: 
       const custom = index ? current.appearance.menu_banner_desktop_height_px : current.appearance.menu_banner_mobile_height_px;
       const iw = index && appearance.menu_banner_desktop_url ? appearance.menu_banner_desktop_width : appearance.menu_banner_width;
       const ih = index && appearance.menu_banner_desktop_url ? appearance.menu_banner_desktop_height : appearance.menu_banner_height;
-      const expectedHeight = custom ?? Math.max(index ? 240 : 320, Math.min(index ? 480 : 640, width * ih / iw));
+      const expectedHeight = custom ?? Math.max(index ? 240 : 0, Math.min(index ? 480 : 640, width * ih / iw));
       const safeHeight = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10000 ? value : null;
       const safeFocus = (value: unknown) => {
         const points = typeof value === 'string' ? /^(\d+(?:\.\d+)?)% (\d+(?:\.\d+)?)%$/.exec(value) : null;
@@ -502,13 +502,26 @@ export async function verifyResponsiveBannerSettings(page: Page, menu: Page, d: 
       for (const key of comparisonKeys)
         expect(draft[key], `Real Dashboard preview and actual Storefront match ${key} at ${width}`).toEqual(site[key]);
       expect(site.bannerWidth).toBe(width); expect(site.borderWidth).toBe('0px'); expect(site.borderRadius).toBe('0px');
-      // Owner-requested scene: real identity/status overlay the photo; search and
-      // categories remain below it. Image height and focal assertions above stay exact.
-      expect(Math.abs(site.bannerTop), 'The banner starts at the top of the scene').toBeLessThan(.02);
-      expect(site.headerTop).toBeGreaterThanOrEqual(site.bannerTop);
-      expect(site.headerBottom).toBeLessThanOrEqual(site.bannerBottom);
+      expect(Math.abs(site.headerTop), 'Identity starts at the top of the scene').toBeLessThan(.02);
       expect(site.statusTop).toBeGreaterThanOrEqual(site.headerBottom);
-      expect(site.statusBottom).toBeLessThanOrEqual(site.bannerBottom);
+      if (width <= 650) {
+        expect(site.bannerTop, 'The entire artwork follows identity and service status').toBeGreaterThanOrEqual(site.statusBottom);
+        expect(site.maxControlOverlapArea, 'No phone control covers the artwork').toBe(0);
+        expect(draft.maxControlOverlapArea).toBe(0);
+        for (const target of [surface.locator('[data-sf-menu-top]'), preview(index)]) {
+          const extension = await target.locator('[data-sf-banner-chrome]').evaluate(el => {
+            const css = getComputedStyle(el, '::before');
+            const image = el.ownerDocument.querySelector<HTMLImageElement>('[data-sf-menu-banner] img')!;
+            return css.backgroundImage.includes(image.currentSrc) && css.backgroundImage.includes('linear-gradient') && css.filter.includes('blur(');
+          });
+          expect(extension, 'Both phone headers extend the selected published image').toBe(true);
+        }
+      } else {
+        expect(Math.abs(site.bannerTop), 'Desktop artwork starts at the top').toBeLessThan(.02);
+        expect(site.headerTop).toBeGreaterThanOrEqual(site.bannerTop);
+        expect(site.headerBottom).toBeLessThanOrEqual(site.bannerBottom);
+        expect(site.statusBottom).toBeLessThanOrEqual(site.bannerBottom);
+      }
       expect(site.searchTop).toBeGreaterThanOrEqual(site.bannerBottom);
       expect(site.categoriesTop).toBeGreaterThanOrEqual(site.bannerBottom);
       expect(site.headerBackdrop, 'Header chrome does not blur away the underlying artwork').toBe('none');
