@@ -9,6 +9,7 @@ import 'package:restoflow_printing/restoflow_printing.dart'
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
     show runtimeConfigProvider;
 
+import '../format/delivery_copy.dart';
 import '../data/payment.dart';
 import '../format/money_format.dart';
 import '../format/payment_method_label.dart';
@@ -66,6 +67,8 @@ class ReceiptPrintPreview extends ConsumerWidget {
     final logoAsset = ref.watch(posReceiptLogoAssetProvider);
     final typeLabel = dineIn
         ? l10n.posOrderTypeDineIn
+        : order.deliveryFeeMinor != null
+        ? l10n.deliveryLabel
         : l10n.posOrderTypeTakeaway;
 
     return Dialog(
@@ -200,7 +203,8 @@ class ReceiptPrintPreview extends ConsumerWidget {
                           ],
                           const _Rule(),
                           // RF-117: subtotal/discount/tax breakout when present.
-                          if (order.discountTotalMinor > 0 ||
+                          if (order.deliveryFeeMinor != null ||
+                              order.discountTotalMinor > 0 ||
                               order.taxTotalMinor > 0) ...[
                             _Line(
                               label: l10n.posCartSubtotal,
@@ -217,6 +221,17 @@ class ReceiptPrintPreview extends ConsumerWidget {
                                   currency,
                                 ),
                               ),
+                            if (order.deliveryFeeMinor case final fee?)
+                              _Line(
+                                label: l10n.deliveryFee,
+                                value: MoneyFormatter.formatMinor(
+                                  fee,
+                                  currency,
+                                ),
+                                valueKey: const Key('preview-delivery-fee'),
+                              ),
+                            if (order.deliveryFeeMinor != null)
+                              Text(l10n.deliveryTaxInclusive),
                             if (order.taxTotalMinor > 0)
                               _Line(
                                 label: taxLineLabel(l10n, order.taxRateBp),
@@ -468,7 +483,11 @@ PrintDocument _buildCustomerDocument(
       PrintLine.rule(),
       // Service details grouped + centered: type, table, customer, date/time.
       PrintLine.center(
-        dineIn ? l10n.posOrderTypeDineIn : l10n.posOrderTypeTakeaway,
+        dineIn
+            ? l10n.posOrderTypeDineIn
+            : order.deliveryFeeMinor != null
+            ? l10n.deliveryLabel
+            : l10n.posOrderTypeTakeaway,
       ),
       if (dineIn && order.tableLabel != null)
         PrintLine.center('${l10n.posTableLabel} ${order.tableLabel}'),
@@ -509,7 +528,9 @@ PrintDocument _buildCustomerDocument(
       // is emphasised so it reads stronger than the other money rows.
       // RF-117: subtotal/discount/tax breakout only when there's a discount or
       // tax; otherwise the single Total line keeps the plain receipt unchanged.
-      if (order.discountTotalMinor > 0 || order.taxTotalMinor > 0) ...[
+      if (order.deliveryFeeMinor != null ||
+          order.discountTotalMinor > 0 ||
+          order.taxTotalMinor > 0) ...[
         PrintLine.kv(
           l10n.posCartSubtotal,
           MoneyFormatter.formatMinor(order.subtotalMinor, currency),
@@ -522,6 +543,13 @@ PrintDocument _buildCustomerDocument(
               currency,
             ),
           ),
+        if (order.deliveryFeeMinor case final fee?) ...[
+          PrintLine.kv(
+            l10n.deliveryFee,
+            MoneyFormatter.formatMinor(fee, currency),
+          ),
+          PrintLine.note(l10n.deliveryTaxInclusive),
+        ],
         if (order.taxTotalMinor > 0)
           PrintLine.kv(
             taxLineLabel(l10n, order.taxRateBp),

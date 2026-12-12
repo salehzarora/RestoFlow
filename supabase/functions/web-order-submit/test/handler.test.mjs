@@ -628,3 +628,65 @@ test("Supabase's exact injected local gateway is allowed while other HTTP networ
     assert.equal(calls.length, 0);
   }
 });
+
+function deliveryOrder(fee = 1000) {
+  const body = submission();
+  body.order.delivery = {zone_id: REQUEST_ID, address: "Synthetic street 1", instructions: "Door B"};
+  body.reviewed_quote = {profile_version: "3", lines: [{base_minor: 4900, option_minor: [100], line_total_minor: 10000}],
+    subtotal_minor: 10000, tax_total_minor: 0, delivery_fee_minor: fee, grand_total_minor: 10000 + fee};
+  return body;
+}
+function deliverySuccess(fee = 1000) {
+  return success({totals: {currency_code: "ILS", subtotal_minor: 10000, tax_total_minor: 0,
+    delivery_fee_minor: fee, grand_total_minor: 10000 + fee},
+    delivery: {phase: "pending", transit_minutes: 20}});
+}
+for (const fee of [1000, 0]) {
+  test("delivery admission • exact inclusive price, no private projection, fee " + fee, async () => {
+    const data = deliverySuccess(fee);
+    const order = deliveryOrder(fee);
+    const {handler, calls} = harness({fetchImpl: async () => Response.json({
+      ...data, delivery: {...data.delivery, ...order.order.delivery}
+    })});
+    assert.deepEqual((await result(handler, order)).body, data);
+    assert.equal(calls.length, 1);
+    assert.ok(calls[0].url.endsWith("/submit_web_delivery_request"));
+    assert.deepEqual(calls[0].args.p_order.delivery, order.order.delivery);
+    assert.deepEqual(calls[0].args.p_order.reviewed_quote, order.reviewed_quote);
+  });
+}
+test("delivery quote consent is mandatory and fee changes require fresh review", async () => {
+  const quote = deliveryOrder(1200).reviewed_quote;
+  const {handler, calls} = harness({fetchImpl: async () => Response.json({ok: false, error: "price_changed", quote})});
+  const order = deliveryOrder();
+  const response = await result(handler, order);
+  assert.equal(response.response.status, 409);
+  assert.deepEqual(response.body.quote, quote);
+  for (const invalid of [
+    {...order, reviewed_quote: undefined},
+    {...order, reviewed_quote: {...order.reviewed_quote, tax_total_minor: 1800, grand_total_minor: 12800}},
+    {...order, reviewed_quote: {...order.reviewed_quote, delivery_fee_minor: 0}},
+    ...["x", "  ", "a".repeat(241), "abc\u202e", "xyz\nabc"].map(address =>
+      ({...order, order: {...order.order, delivery: {...order.order.delivery, address}}}))
+  ]) assert.equal((await result(handler, invalid)).response.status, 400);
+  assert.equal(calls.length, 1);
+  const pilot = harness({enabled: "false", env: {WEB_ORDERS_PILOT_ENABLED: "true"}});
+  assert.equal((await result(pilot.handler, {...order, slug: "mapsburger"})).response.status, 503);
+  assert.equal(pilot.calls.length, 0);
+});
+test("delivery status requires opt-in, never echoes address and rejects impossible progress", async () => {
+  const response = {...deliverySuccess(), status: "accepted", delivery: {
+    phase: "out_for_delivery", transit_minutes: 16, address: "private", instructions: "private"}};
+  const {handler, calls} = harness({fetchImpl: async () => Response.json(response)});
+  const status = {...statusRequest(), include_delivery: true};
+  const options = {headers: {"X-BIZBOT-Order-Response-Version": "2"}};
+  assert.equal((await result(handler,status)).response.status, 400);
+  assert.equal(calls.length,0);
+  const output = await result(handler,status,options);
+  assert.deepEqual(output.body.delivery,{phase: "out_for_delivery", transit_minutes: 16});
+  assert.ok(calls[0].url.endsWith("/get_web_order_request_status_v3"));
+  response.delivery.phase = "pending";
+  assert.notEqual((await result(handler,status,options)).response.status, 200);
+  response.status = "rejected";
+  assert.equal(Object.hasOwn((await result(handler,status,options)).body,"delivery"),false);
+});

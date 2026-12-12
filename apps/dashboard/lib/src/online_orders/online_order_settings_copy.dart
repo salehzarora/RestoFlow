@@ -17,19 +17,39 @@ class OnlineOrderSettingsCopy {
   String _text(String ar, String he, String en) => [ar, he, en][_language];
 
   String get ringTitle => _text(
-    "تنبيهات المناوبة على الكاشير",
-    "התראות משמרת בקופה",
-    "Cashier shift alerts",
+    'رنّة طلبات الموقع على الكاشير',
+    'צלצול הזמנות מהאתר בקופה',
+    'Website order alerts on the POS',
   );
   String get ringPurpose => _text(
-    "يمكن لمالك المطعم أو المؤسسة السماح لكل كاشير في هذا الفرع بتفعيل رنّة طلبات الموقع مرة لكل مناوبة.",
-    "בעלי המסעדה או הארגון יכולים לאפשר לכל קופה בסניף להפעיל את צלצול ההזמנות מהאתר פעם במשמרת.",
-    "Restaurant and organization owners can let each cashier enable website order alerts once per shift at this branch.",
+    'اختر مدة الرنّ لهذا الفرع. يفعّل الموظف التنبيهات من كل جهاز على حدة.',
+    'בחרו כמה זמן ההתראות יישארו פעילות בסניף. יש להפעיל אותן בנפרד בכל קופה.',
+    'Choose how long alerts stay active for this branch. Staff opt in separately on each till.',
   );
-  String get ringDelegate => _text(
-    "السماح للكاشير بتفعيل رنّة المناوبة",
-    "לאפשר לקופאים להפעיל צלצול למשמרת",
-    "Allow cashiers to enable shift ringing",
+  String get ringTemporary => _text('مؤقتة', 'זמני', 'Temporary');
+  String get ringTemporaryHelp => _text(
+    'حتى انتهاء جلسة الموظف أو تسجيل الدخول مجددًا، وبحد أقصى ٨ ساعات.',
+    'עד סיום החיבור או כניסה מחדש, לכל היותר 8 שעות.',
+    'Until the staff session ends or the next sign-in, up to 8 hours.',
+  );
+  String get ringDelegate =>
+      _text('طوال المناوبة', 'במהלך המשמרת', 'During a shift');
+  String get ringShiftHelp => _text(
+    'تُحسب المدة من وقت فتح مناوبة الكاشير وتنتهي عند إغلاقها أو بلوغ الحد المحدد.',
+    'הזמן נספר מפתיחת המשמרת בקופה ועד סגירתה או עד למגבלה שנקבעה.',
+    'Time starts when the cashier opens the shift and ends at shift close or the time limit.',
+  );
+  String get ringDevice =>
+      _text('مستمرة على الجهاز', 'רציף במכשיר', 'Continuous on this device');
+  String get ringDeviceHelp => _text(
+    'يستمر الرنّ عند قفل الشاشة وتبديل الموظفين ما دام الجهاز مقترنًا ومصرّحًا له. فتح الطلبات يتطلب تسجيل الدخول.',
+    'הקופה המורשית ממשיכה לצלצל גם כשהמסך נעול או כשעובדים מתחלפים. צפייה בהזמנות מחייבת כניסה.',
+    'A paired, authorized till can ring while locked and between staff sign-ins. Viewing orders still requires sign-in.',
+  );
+  String get ringChangeHint => _text(
+    'بعد الحفظ، فعّل الوضع الجديد من صفحة طلبات الموقع على كل كاشير. لا يتغيّر استقبال الطلبات على الموقع.',
+    'לאחר השמירה, הפעילו את המצב החדש במסך הזמנות מהאתר בכל קופה. קבלת הזמנות באתר אינה משתנה.',
+    'After saving, activate the new mode in Website orders on each till. This leaves website ordering unchanged.',
   );
   String get ringCapHours => _text(
     "الحد الأقصى لمدة المناوبة بالساعات",
@@ -41,31 +61,10 @@ class OnlineOrderSettingsCopy {
     "משך מרבי בדקות $minutes",
     "Maximum duration in minutes $minutes",
   );
-  String get ringNoFactor => _text(
-    "لم يُفعَّل تطبيق مصادقة لهذا الحساب. أكمل إعداد المصادقة الثنائية لحساب المالك ثم أعد التحقق.",
-    "לא מוגדרת אפליקציית אימות מאומתת לחשבון. יש להגדיר אימות דו־שלבי לחשבון הבעלים ולבדוק שוב.",
-    "This owner account has no verified authenticator app. Complete account MFA setup, then check again.",
-  );
-  String get ringVerify => _text(
-    "أكّد حساب المالك باستخدام تطبيق المصادقة لعرض إعدادات هذا الفرع.",
-    "יש לאמת את חשבון הבעלים באפליקציית האימות כדי להציג את הגדרות הסניף.",
-    "Verify your owner account using your authenticator app to view this branch’s settings.",
-  );
-  String get ringCode => _text(
-    "رمز تطبيق المصادقة",
-    "קוד מאפליקציית האימות",
-    "Authenticator code",
-  );
-  String get ringConfirm => _text("تحقّق", "אימות", "Verify");
-  String get ringInvalidCode => _text(
-    "تعذّر إكمال التحقق. تحقق من الاتصال وأدخل رمزًا جديدًا.",
-    "האימות לא הושלם. בדקו את החיבור והזינו קוד חדש.",
-    "Verification failed. Check your connection and enter a fresh code.",
-  );
-  String get ringPolicyOff => _text(
-    "سياسة تنبيهات المناوبة معطلة لهذا الفرع.",
-    "מדיניות התראות המשמרת כבויה בסניף זה.",
-    "The branch shift alert policy is disabled.",
+  String get ringDenied => _text(
+    'إعدادات الرنّ متاحة فقط للمالك المخوّل بإدارة هذا الفرع.',
+    'הגדרות הצלצול זמינות רק לבעלים שמורשה לנהל סניף זה.',
+    'Only an owner authorized for this branch can access the alert settings.',
   );
   String get ringReadAgain => _text(
     "تعذّر تأكيد حالة إعداد الرنّة. أعد قراءة الإعداد قبل أي محاولة حفظ.",

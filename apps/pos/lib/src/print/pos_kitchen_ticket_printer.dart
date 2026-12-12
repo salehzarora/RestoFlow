@@ -1065,6 +1065,7 @@ KdsTicketView _kdsTicketViewFromKitchenLines({
   required String orderCode,
   required OrderType orderType,
   required List<_KitchenTicketLine> lines,
+  bool delivery = false,
   String? tableLabel,
   String? customerName,
   String? customerPhone,
@@ -1109,7 +1110,7 @@ KdsTicketView _kdsTicketViewFromKitchenLines({
     items: items,
     status: KitchenTicketStatus.newTicket,
     orderNumber: orderCode,
-    orderType: _orderTypeWire(orderType),
+    orderType: delivery ? 'delivery' : _orderTypeWire(orderType),
     tableLabel: tableLabel,
     customerName: customerName,
     customerPhone: customerPhone,
@@ -1143,9 +1144,10 @@ KdsTicketView kdsTicketViewFromSubmittedOrder(SubmittedOrderView order) {
     createdAt: order.createdAt,
     orderCode: order.orderNumber,
     orderType: order.orderType,
+    delivery: order.deliveryFeeMinor != null,
     tableLabel: order.tableLabel,
-    customerName: order.customerName,
-    customerPhone: order.customerPhone,
+    customerName: order.deliveryFeeMinor == null ? order.customerName : null,
+    customerPhone: order.deliveryFeeMinor == null ? order.customerPhone : null,
     lines: [
       for (final line in sortedLines)
         _KitchenTicketLine(

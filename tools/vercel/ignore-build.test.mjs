@@ -1980,6 +1980,20 @@ test('24 misspelled storefront selector is an invalid selector', () => {
 test('checkout literal loaders: exact paths only, never computed or other files', () => {
   const flow = 'storefront/src/ui/storefront/checkout/FlowEntry.tsx';
   const provider = 'storefront/src/ui/storefront/checkout/CheckoutEntry.tsx';
+  const menu = 'storefront/src/ui/storefront/home/HomeChrome.tsx';
+  const steps = 'storefront/src/ui/storefront/checkout/LiveFlowBody.tsx';
+  const screens = ['./CartScreen', './DetailsScreen', './LiveReviewScreen'];
+  assert.deepEqual(checkoutLiteralImports(steps, screens.map(name => `import('${name}')`).join(';')), screens);
+  for (const code of ["import('./Other')", "import('./' + name)", "import('./CartScreen');import('./CartScreen')"]) {
+    assert.equal(checkoutLiteralImports(steps, code), null, code);
+  }
+  assert.equal(checkoutLiteralImports(provider, "import('./CartScreen')"), null);
+  const picker = "import('../checkout/DeliveryPicker')";
+  assert.deepEqual(checkoutLiteralImports(menu, picker), ['../checkout/DeliveryPicker']);
+  assert.equal(checkoutLiteralImports(provider, picker), null);
+  for (const code of ["import('../checkout/Other')", "import('../checkout/' + name)", picker + ';' + picker]) {
+    assert.equal(checkoutLiteralImports(menu, code), null, code);
+  }
   assert.deepEqual(checkoutLiteralImports(flow, "const a=()=>import('./FlowRuntime');const b=()=>import('./LiveFlowRuntime');"), ['./FlowRuntime', './LiveFlowRuntime']);
   assert.deepEqual(checkoutLiteralImports(provider, "const p=()=>import('./LiveCheckoutProvider');"), ['./LiveCheckoutProvider']);
   for (const code of [

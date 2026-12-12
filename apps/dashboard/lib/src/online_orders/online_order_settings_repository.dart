@@ -104,6 +104,32 @@ class SupabaseOnlineOrderSettingsRepository
   final String restaurantId;
   final String branchId;
 
+  Future<Map<String, dynamic>> deliverySettings({
+    Map<String, dynamic>? config,
+    String? revision,
+    String? pause,
+  }) async {
+    final write = pause != null;
+    final response = await _transport.invoke(
+      write ? 'set_web_delivery_settings' : 'get_web_delivery_settings',
+      {
+        'p_org': organizationId,
+        'p_restaurant': restaurantId,
+        'p_branch': branchId,
+        if (write) ...{
+          'p_revision': revision,
+          'p_pause': pause,
+          'p_config': config,
+        },
+      },
+    );
+    if (response is! Map<String, dynamic> ||
+        (response['ok'] == true && response['branch_id'] != branchId)) {
+      throw const FormatException('invalid delivery scope');
+    }
+    return response;
+  }
+
   Map<String, dynamic> get _scope => {
     'p_organization_id': organizationId,
     'p_restaurant_id': restaurantId,

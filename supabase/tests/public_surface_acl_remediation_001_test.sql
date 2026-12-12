@@ -48,7 +48,7 @@ select plan(62);
 -- literal, so any further anon-callable or DEFINER public function fails here
 -- until it is enumerated in its own migration + suite (D-037 point 2).
 create temp table sec001_allowlist (identity text primary key);
-insert into sec001_allowlist values ('storefront_menu(text)'), ('storefront_menu_v2(text)'), ('storefront_menu_v3(text)'), ('storefront_menu_v4(text)'), ('storefront_menu_v5(text)'), ('storefront_menu_v6(text)'), ('storefront_menu_v7(text)'), ('storefront_menu_v8(text)'), ('storefront_menu_v9(text)'), ('storefront_menu_v10(text)'), ('storefront_menu_v11(text)'), ('storefront_menu_v12(text)'),
+insert into sec001_allowlist values ('storefront_menu(text)'), ('storefront_menu_v2(text)'), ('storefront_menu_v3(text)'), ('storefront_menu_v4(text)'), ('storefront_menu_v5(text)'), ('storefront_menu_v6(text)'), ('storefront_menu_v7(text)'), ('storefront_menu_v8(text)'), ('storefront_menu_v9(text)'), ('storefront_menu_v10(text)'), ('storefront_menu_v11(text)'), ('storefront_menu_v12(text)'), ('storefront_menu_v13(text)'),
   ('storefront_seo_page_v1(text)'), ('storefront_seo_discovery_v1(text,integer,integer)');
 
 -- ----------------------------------------------------------------------------
@@ -171,13 +171,15 @@ select is(
     -- UX-002 v8, UX003 v9/v10 and responsive v11 explicitly grant anon AND authenticated.
     -- Older readers remain anon-only; keep the denied set exact by identity.
     select identity from sec001_allowlist
-      where identity not in ('storefront_menu_v8(text)', 'storefront_menu_v9(text)', 'storefront_menu_v10(text)', 'storefront_menu_v11(text)', 'storefront_menu_v12(text)')
+      where identity not in ('storefront_menu_v8(text)', 'storefront_menu_v9(text)', 'storefront_menu_v10(text)', 'storefront_menu_v11(text)', 'storefront_menu_v12(text)', 'storefront_menu_v13(text)')
     union all select 'submit_web_order_request(text,uuid,text,jsonb)'
     union all select 'submit_web_order_live_request(text,uuid,text,jsonb)'
     union all select 'submit_web_order_platform_request(text,uuid,text,jsonb)'
+    union all select 'submit_web_delivery_request(text,uuid,text,jsonb)'
     union all select 'submit_web_order_pilot_request(text,uuid,text,jsonb)'
     union all select 'get_web_order_request_status(text,uuid,text)'
     union all select 'get_web_order_request_status_v2(text,uuid,text)'
+    union all select 'get_web_order_request_status_v3(text,uuid,text)'
     union all select 'pos_order_alert_status(uuid,text)'
     union all select 'pos_disable_order_alert(uuid,text)'
     union all select 'pos_claim_order_alert_deliveries(integer)'
@@ -186,6 +188,7 @@ select is(
     union all select 'pos_shift_order_alert_status(uuid,uuid,text)'
     union all select 'pos_refresh_shift_order_alert_token(uuid,uuid,text,text,uuid)'
     union all select 'pos_revoke_shift_order_alert(uuid,uuid,text)'
+    union all select 'pos_ack_device_order_alert(uuid,uuid,text,uuid,uuid[])'
     union all select regexp_replace(
       'public.submit_web_order_test_request(text,uuid,text,jsonb,uuid,uuid,uuid,uuid,timestamptz,timestamptz)'::regprocedure::text,
       '^public.', '')
@@ -198,7 +201,7 @@ select is(
     union all select 'card_attempt_mark_recording_result(uuid,uuid,text,text,text,uuid)'
     union all select 'card_attempt_mark_release_requested(uuid,uuid,text,text,uuid)'
   ) denied),
-  'D1. authenticated excludes anon-only readers, twelve web-request/notification wrappers, three shift-alert wrappers and seven card-attempt wrappers by exact signature');
+  'D1. authenticated excludes anon-only readers, fourteen web-request/notification wrappers, four shift/device-alert wrappers and seven card-attempt wrappers by exact signature');
 
 -- device / pairing
 select ok(has_function_privilege('authenticated', 'public.redeem_device_pairing(text, text)', 'EXECUTE'),

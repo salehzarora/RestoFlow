@@ -263,9 +263,16 @@ final class KitchenDispatchDocument {
     final serverPayloadVersion = r.requirePositiveInt('v');
     final kind = _dispatchKind(r.requireString('kind'));
     final orderCode = r.requireString('order_code');
-    final orderType = r.requireString('order_type');
+    final service = r.requireString('order_type');
+    final fulfillment = r.optionalString('fulfillment');
+    if (fulfillment != null &&
+        (fulfillment != 'delivery' || service != 'takeaway')) {
+      throw const KitchenSpoolPayloadFormatException('invalid fulfillment');
+    }
+    final orderType = fulfillment ?? service;
     final tableLabel = r.optionalString('table_label');
-    final customerDisplayName = r.optionalString('customer_display_name');
+    final name = r.optionalString('customer_display_name');
+    final customerDisplayName = orderType == 'delivery' ? null : name;
     final orderNote = r.optionalString('order_note');
     final createdAt = r.optionalString('created_at');
     // ORDER-EDIT-001C: the kind decides WHICH keys are consumed; finish()

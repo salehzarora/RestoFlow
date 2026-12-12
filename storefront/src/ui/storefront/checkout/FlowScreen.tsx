@@ -30,13 +30,12 @@ export function FlowScreen({
   locale,
   slug,
   screen,
-  CartView,
-  DetailsView,
 }: {
   resolution: StorefrontResolution;
   locale: Locale;
   slug: string;
-} & Pick<FlowProps, 'screen' | 'CartView' | 'DetailsView'>) {
+  screen: FlowProps['screen'];
+}) {
   const { tenant } = resolution.view;
   const preset: Preset = resolution.preset;
   const motion: MotionMode = resolution.view.motion;
@@ -50,8 +49,6 @@ export function FlowScreen({
   return (
     <JourneyAppearance tenant={tenant} legacyTokens={tokens} dir={dirOf(locale)} payment={screen === 'payment'} source={resolution.source}>
       <FlowEntry
-        CartView={resolution.source === 'live' ? CartView : undefined}
-        DetailsView={resolution.source === 'live' ? DetailsView : undefined}
         copyValues={packStorefrontMessages(storefrontMessages(locale))}
         source={resolution.source}
         orderCopy={resolution.source === 'live' ? orderMessages(locale) : undefined}

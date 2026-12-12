@@ -25,6 +25,59 @@ fun main(args: Array<String>) {
     check(DutyJournal.bind(staged,bind + ("policy_revision" to 10),200,unarmed) == null)
     check(DutyJournal.bind(staged,bind + ("consent_id" to install),200,unarmed) == null)
     val active = DutyJournal.bind(staged,bind,200,unarmed)!!
+    check(!DutyJournal.isDevice(active))
+    check(!DutyJournal.matchesIdentity(active,"new-pin"))
+    check(DutyJournal.afterDeviceBoot(active,6,1_000) == null)
+    check(DutyJournal.bind(staged,bind + ("device_mode" to true),200,unarmed) == null)
+    val device = bind.getValue("shift_id")
+    val session = bind.getValue("registration_id")
+    val key = "$install.$install.$session.$device|$session"
+    val identity = "$key|$install"
+    val nextPin = "$key|$session"
+    val deviceStage = JSONObject(staged.toString()).put("identity",identity)
+    val deviceBind = bind + mapOf("identity" to identity,"device_mode" to true,
+        "authority_expires_at" to "2099-01-01T00:00:00.000000+00:00")
+    check(DutyJournal.bind(deviceStage,deviceBind + ("shift_id" to session),200,unarmed) == null)
+    check(DutyJournal.bind(deviceStage,deviceBind + ("device_mode" to "true"),200,unarmed) == null)
+    check(DutyJournal.bind(deviceStage,deviceBind + ("authority_expires_at" to bind.getValue("authority_expires_at")),200,unarmed) == null)
+    val deviceRecord = DutyJournal.bind(deviceStage,deviceBind,200,unarmed)!!
+    check(DutyJournal.isDevice(deviceRecord))
+    check(deviceRecord.getString("identity") == key)
+    check(deviceRecord.getLong("authority_deadline") > Int.MAX_VALUE.toLong())
+    val process = JSONObject(deviceRecord.toString())
+    check(DutyJournal.matchesIdentity(process,nextPin))
+    check(!DutyJournal.matchesIdentity(process,identity.replace("|$session|","|$device|")))
+    check(!DutyJournal.matchesIdentity(process,key))
+    check(!DutyJournal.matchesIdentity(process,null))
+    check(!DutyJournal.matchesIdentity(process,identity.replace("$install.","$session.")))
+    check(DutyJournal.afterDeviceBoot(process,-1,1_000) == null)
+    val boot = DutyJournal.afterDeviceBoot(process.put("fallback_heard",JSONObject().put(install,900_000)),6,1_000)!!
+    check(boot.getBoolean("duty_status_unknown") && boot.getBoolean(DutyJournal.CLOCK_UNKNOWN))
+    check(!boot.has("fallback_heard") && boot.getInt("boot_count")==6)
+    check(DutyJournal.scope(boot)==DutyJournal.scope(process))
+    check(!BackgroundOrderAlertDuty.ready(boot.opt("enabled"),boot.opt("opt_in"),boot.opt("duty_status_unknown"),boot.opt("token_refresh_unconfirmed")))
+    val deviceStatus = JSONObject(wire.getJSONObject("status").toString())
+        .put("authority_expires_at",deviceBind.getValue("authority_expires_at"))
+    val receiptAfterBoot = DutyJournal.snapshot(deviceStatus,DutyJournal.scope(boot)!!,boot,1_011,1_020)
+    check(receiptAfterBoot.verifiedAt == deviceStatus.getString("server_time"))
+    check(receiptAfterBoot.deadline > Int.MAX_VALUE && receiptAfterBoot.deadline <= boot.getLong("authority_deadline"))
+    check(runCatching {
+        val wrongEnd = JSONObject(deviceStatus.toString()).put("authority_expires_at",bind.getValue("authority_expires_at"))
+        DutyJournal.snapshot(wrongEnd,DutyJournal.scope(boot)!!,boot,1_011,1_020)
+    }.isFailure)
+    val uncertain = JSONObject(boot.toString()).put("token_refresh_unconfirmed",true)
+    val rotatedDevice = DutyJournal.rotated(uncertain,DutyJournal.scope(uncertain)!!,
+        JSONObject(deviceStatus.toString()).put("generation",install),1_011,1_020)
+    check(DutyJournal.isDevice(rotatedDevice) && DutyJournal.matchesIdentity(rotatedDevice,nextPin))
+    check(rotatedDevice.getBoolean("duty_status_unknown") && DutyJournal.scope(rotatedDevice)!!.transport == install)
+    check(runCatching {
+        DutyJournal.snapshot(deviceStatus.put("generation",install),DutyJournal.scope(boot)!!,boot,1_011,1_020)
+    }.isFailure)
+    val deviceOff = DutyJournal.stopped(boot,false,false)
+    check(!DutyJournal.isDevice(deviceOff) && !deviceOff.has(DutyJournal.VERIFIED))
+    check(DutyJournal.afterDeviceBoot(deviceOff,7,0) == null)
+    check(DutyJournal.queue(deviceOff).single() == DutyJournal.proof(boot))
+    println("PASS device authority survives same pairing, process and token rotation, requires verification on reboot, OFF removes the grant")
     val scope = DutyJournal.scope(active)!!
     check(scope.policy == issued.getString("policy_revision"))
     check(active.getLong("authority_deadline") == 100L + BackgroundOrderAlertProtocol.timestamp(bind.getValue("authority_expires_at"))!! -

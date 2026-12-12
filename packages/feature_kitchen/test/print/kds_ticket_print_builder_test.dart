@@ -95,6 +95,26 @@ KdsTicketView _ticket({DateTime? submittedAt}) => KdsTicketView(
 );
 
 void main() {
+  test('delivery prints its own service badge and never a name or phone', () {
+    final doc = buildKdsTicketPrintDocument(
+      ticket: KdsTicketView(
+        kitchenTicketId: 'o1',
+        orderNumber: '#100',
+        stationId: 'grill',
+        status: KitchenTicketStatus.newTicket,
+        orderType: 'delivery',
+        customerPhone: '00000000',
+        customerName: 'Synthetic',
+        items: [KdsItemView(name: 'Food', quantity: 1, modifiers: [])],
+      ),
+      labels: _labels(),
+    );
+    final text = doc.lines.map((line) => line.left).join(' ');
+    expect(text, contains('>>> Delivery >>>'));
+    expect(text, isNot(contains('Synthetic')));
+    expect(text, isNot(contains('00000000')));
+  });
+
   group('the shared kitchen-ticket document (canonical detail)', () {
     test('carries every operational field for both items', () {
       final doc = buildKdsTicketPrintDocument(

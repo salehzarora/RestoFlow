@@ -585,7 +585,10 @@ class RealOutboxRepository
   }
 
   @override
-  Future<OutboxEntry> push(String entryId) async {
+  Future<OutboxEntry> push(
+    String entryId, {
+    void Function()? onPinOnlyRefusal,
+  }) async {
     _ensureReady();
     await _ensureLoaded();
     final transport = _transport!;
@@ -622,6 +625,16 @@ class RealOutboxRepository
       });
       updated = _applyPushResult(entry, raw);
     } on SyncTransportException catch (e) {
+      // D-076: only these exact sync_push refusals identify the staff PIN
+      // alone. Forward that distinction in memory for this attempt only.
+      // Device, mixed and unknown failures retain the hard alert stop.
+      if (e.kind == SyncTransportErrorKind.auth &&
+          e.code == '42501' &&
+          (e.message == 'sync_push: PIN session not found' ||
+              e.message ==
+                  'sync_push: PIN session is not valid (inactive/ended/expired)')) {
+        onPinOnlyRefusal?.call();
+      }
       // A whole-batch TRANSPORT failure. Carry only the error code, never raw
       // backend text.
       //

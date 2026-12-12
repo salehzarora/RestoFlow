@@ -20,8 +20,10 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../analytics/analytics_labels.dart';
 import '../data/active_orders_models.dart';
+import '../data/active_orders_repository.dart' show DeliveryFilterUnavailable;
 import '../data/audit_log_models.dart' show AuditBranchOption;
 import '../data/order_history_models.dart';
+import '../orders/delivery_labels.dart';
 import '../format/money_format.dart';
 import '../state/active_orders_providers.dart';
 import 'order_detail_sheet.dart';
@@ -481,6 +483,7 @@ class _FilterBar extends StatelessWidget {
                 OrderTypeFilter.all: l10n.ordersTypeAll,
                 OrderTypeFilter.dineIn: l10n.posOrderTypeDineIn,
                 OrderTypeFilter.takeaway: l10n.posOrderTypeTakeaway,
+                OrderTypeFilter.delivery: deliveryLabel(l10n),
               },
               onChanged: (v) => onApply((q) => q.copyWith(orderType: v)),
             ),
@@ -656,6 +659,20 @@ class _Board extends ConsumerWidget {
         ],
       );
     }
+    if (state.error is DeliveryFilterUnavailable) {
+      return RestoflowNoticeBanner(
+        key: const Key('delivery-filter-unavailable'),
+        icon: Icons.info_outline,
+        body: switch (l10n.localeName.split('_').first) {
+          'ar' =>
+            'فلتر التوصيل غير متاح على الخادم بعد. اختر «كل الأنواع» لعرض الطلبات.',
+          'he' =>
+            'סינון משלוחים עדיין לא זמין בשרת. בחרו בכל הסוגים כדי להציג הזמנות.',
+          _ =>
+            'The delivery filter is not available on the server yet. Select all types to see orders.',
+        },
+      );
+    }
     if (state.error != null) {
       return RestoflowStateView(
         key: const Key('active-orders-error'),
@@ -761,6 +778,8 @@ class ActiveOrderTile extends ConsumerWidget {
     final age = activeAgeText(l10n, openMinutes(row, now));
     final meta = <String>[
       orderTypeLabel(l10n, row.orderType),
+      if (row.deliveryFeeMinor case final fee?)
+        '${deliveryFeeLabel(l10n)} ${MoneyFormatter.formatMinor(fee, row.currencyCode)}',
       if (row.tableLabel != null && row.tableLabel!.isNotEmpty)
         '${l10n.posTableLabel} ${row.tableLabel}',
       if (row.branchName != null && row.branchName!.isNotEmpty) row.branchName!,

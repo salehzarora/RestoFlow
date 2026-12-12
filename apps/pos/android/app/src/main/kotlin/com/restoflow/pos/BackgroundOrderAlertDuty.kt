@@ -5,6 +5,67 @@ package com.restoflow.pos
 internal data class DutyScope(val consent: String, val installation: String, val identity: String,
     val shift: String, val registration: String, val transport: String, val policy: String)
 
+/** A device registration is created once under the cashier PIN. Only the validated
+ * tenant, restaurant, branch, till and pairing session enter the sealed device scope.
+ * The complete authenticated identity stays in memory for foreground ownership. */
+internal object DeviceRing {
+    // A live cashier can stay in the Inbox for hours. A cached success must
+    // periodically yield to the same authenticated check used after a PIN change.
+    fun fresh(verified: Long?, now: Long) = verified != null && verified >= 0L && now >= verified &&
+        now - verified < DutyRecovery.CHECK_INTERVAL_MS
+
+    fun pairing(identity: String?, device: String): String? {
+        if (identity == null || identity.length > 512) return null
+        val fields = identity.split('|')
+        if (fields.size != 3 || !BackgroundOrderAlertProtocol.uuid(fields[2])) return null
+        val key = identity.substringBeforeLast('|')
+        return key.takeIf { validPairing(it, device) }
+    }
+
+    fun validPairing(key: String, device: String): Boolean {
+        if (key.length > 512) return false
+        val pair = key.split('|')
+        if (pair.size != 2 || !BackgroundOrderAlertProtocol.uuid(pair[1])) return false
+        val scope = pair[0].split('.')
+        return scope.size == 4 && scope.last() == device && scope.all(BackgroundOrderAlertProtocol::uuid)
+    }
+
+    fun staffOnly(reason: BackgroundOrderAlertRevocationReason) = when (reason) {
+        BackgroundOrderAlertRevocationReason.STAFF_SESSION_CHANGED,
+        BackgroundOrderAlertRevocationReason.EXPLICIT_SIGN_OUT,
+        BackgroundOrderAlertRevocationReason.AUTHORITY_EXPIRED -> true
+        else -> false
+    }
+}
+
+/** Main-thread bounded acknowledgement lane. The server owns retry scheduling. An
+ * unanswered POST can be repeated on the next verified read, never as a new alert. */
+internal class DeviceRingReceipts {
+    class Batch(val scope: DutyScope, val requests: List<String>)
+    private var scope: DutyScope? = null
+    private var inFlight: Batch? = null
+    private val confirmed = mutableSetOf<String>()
+
+    fun clear() { scope = null; inFlight = null; confirmed.clear() }
+    fun begin(owner: DutyScope, pending: Map<String, Long>, serverNow: Long): Batch? {
+        if (pending.size > 50 || !pending.keys.all(BackgroundOrderAlertProtocol::uuid)) return null
+        if (scope != owner) { clear(); scope = owner }
+        if (inFlight != null) return null
+        val live = pending.filterValues { it > serverNow }.keys
+        confirmed.retainAll(live)
+        val unseen = live.filterNot { it in confirmed }
+        if (unseen.isEmpty()) return null
+        return Batch(owner, unseen).also { inFlight = it }
+    }
+
+    fun complete(batch: Batch, current: DutyScope?, ok: Any?, consent: Any?, transport: Any?) {
+        if (inFlight !== batch) return
+        inFlight = null
+        if (current == batch.scope && ok == true && consent == current.consent && transport == current.transport)
+            confirmed.addAll(batch.requests)
+    }
+}
+
 /** Only grants created by real shift enrollment arm recovery. Monotonic deadlines
  * never move forward as a result of a scheduled wake. */
 internal object DutyRecovery {

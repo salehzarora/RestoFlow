@@ -415,9 +415,11 @@ OrderChangeSlipView? buildOrderEditChangeSlipFromLines({
   return OrderChangeSlipView(
     orderCode: orderCode,
     editNumber: editNumber,
-    orderType: fresh.orderType,
+    orderType: fresh.deliveryFeeMinor == null ? fresh.orderType : 'delivery',
     tableLabel: fresh.tableLabel,
-    customerName: _pgText(fresh.customerName, 80),
+    customerName: fresh.deliveryFeeMinor == null
+        ? _pgText(fresh.customerName, 80)
+        : null,
     editedAt: edit.createdAt?.toLocal(),
     reasonCode: edit.reasonCode,
     reasonText: _pgText(edit.reasonText, 200),
@@ -442,9 +444,11 @@ OrderChangeSlipView? orderNowSlipFromDetail(PosOrderDetail detail) {
   return OrderChangeSlipView(
     orderCode: detail.orderCode,
     editNumber: number,
-    orderType: detail.orderType,
+    orderType: detail.deliveryFeeMinor == null ? detail.orderType : 'delivery',
     tableLabel: detail.tableLabel,
-    customerName: _pgText(detail.customerName, 80),
+    customerName: detail.deliveryFeeMinor == null
+        ? _pgText(detail.customerName, 80)
+        : null,
     editedAt: latest?.createdAt?.toLocal(),
     reasonCode: latest?.reasonCode,
     reasonText: _pgText(latest?.reasonText, 200),

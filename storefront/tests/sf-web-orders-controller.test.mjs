@@ -114,7 +114,7 @@ test('public rejection reason survives capability-only recovery without persiste
   const reloaded = setup(fetchImpl, { storage }).controller;
   assert.equal((await reloaded.recover()).result.customer_rejection_reason, reason);
   assert.equal(actions.filter((body) => body.action === 'submit').length, 1);
-  assert.ok(actions.filter((body) => body.action === 'status').every((body) => Object.keys(body).sort().join(',') === 'action,request_id,slug,status_token'));
+  assert.ok(actions.filter((body) => body.action === 'status').every((body) => Object.keys(body).sort().join(',') === 'action,include_delivery,request_id,slug,status_token'));
   assert.equal([...storage.map.values()].some((value) => value.includes(reason)), false);
 });
 test('confirmed terminal status never regresses and known requests never become write retries', async () => {

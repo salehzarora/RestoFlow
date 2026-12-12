@@ -362,6 +362,10 @@ void main() {
           RestoflowSemanticColors.dark.success,
           RestoflowSemanticColors.light.success,
         );
+        final amber = anyOf(
+          RestoflowSemanticColors.dark.warning,
+          RestoflowSemanticColors.light.warning,
+        );
         expect(color(), red);
         await alerts.setEnabled(true);
         await tester.pumpAndSettle();
@@ -384,14 +388,14 @@ void main() {
           base.copyWith(branchStatus: OnlineInboxBranchStatus.unknown),
         );
         await tester.pumpAndSettle();
-        expect(color(), red);
+        expect(color(), amber);
         inbox.replace(
           base.copyWith(
             branchStatusReadAt: inboxNow.subtract(const Duration(minutes: 1)),
           ),
         );
         await tester.pumpAndSettle();
-        expect(color(), red);
+        expect(color(), amber);
         audible = false;
         inbox.replace(base);
         await tester.pumpAndSettle();
@@ -406,12 +410,21 @@ void main() {
         expect(color(), green);
         container.read(posOfflineModeProvider.notifier).recordSetupRequired();
         await tester.pumpAndSettle();
-        expect(color(), red);
+        expect(color(), amber);
         container.read(posOfflineModeProvider.notifier).recordOnlineFetch();
         await tester.pumpAndSettle();
         expect(color(), green);
         holdOldRead = true;
         inbox.replace(base);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pump();
+        expect(color(), amber, reason: 'an unconfirmed native read is not OFF');
+        inbox.replace(
+          base.copyWith(
+            branchStatusReadAt: inboxNow.subtract(const Duration(seconds: 1)),
+          ),
+        );
         await tester.pump();
         container.read(scope.notifier).state = 'scope-b';
         await tester.pump();
@@ -649,6 +662,49 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+    'delivery shows address and includes transit in arrival, only prep is committed',
+    (tester) async {
+      final raw = requestJson();
+      raw['fulfillment'] = 'delivery';
+      raw['delivery'] = {
+        'zone_name': 'Zone A',
+        'address': 'Street 23',
+        'instructions': 'Side gate',
+        'transit_minutes': 15,
+        'phase': 'pending',
+      };
+      raw['totals']['tax_total_minor'] = 0;
+      raw['totals']['delivery_fee_minor'] = 1000;
+      raw['totals']['grand_total_minor'] = 3800;
+      final controller = await pumpInbox(
+        tester,
+        state: OnlineOrderInboxState(
+          requests: [OnlineOrderRequest.fromJson(raw)],
+          serverTime: inboxNow,
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('online-request-$requestId')));
+      await tester.pump();
+      expect(find.text('Street 23'), findsOneWidget);
+      expect(find.text('Side gate'), findsOneWidget);
+      final accept = find.byKey(const Key('online-inbox-accept'));
+      await tester.ensureVisible(accept);
+      await tester.tap(accept);
+      await tester.pumpAndSettle();
+      final prep = find.byKey(const Key('online-inbox-preparation-20'));
+      await tester.ensureVisible(prep);
+      await tester.tap(prep);
+      await tester.pump();
+      expect(find.textContaining('Arrival in 35 min'), findsOneWidget);
+      final confirm = find.byKey(const Key('online-inbox-accept-confirm'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(controller.preparationMinutes, 20);
+      expect(controller.decisions, [OnlineOrderDecision.accept]);
+    },
+  );
   for (final minutes in [10, 15, 20, 30, 45, 60]) {
     testWidgets('explicit quick choice $minutes accepts once, never defaults', (
       tester,

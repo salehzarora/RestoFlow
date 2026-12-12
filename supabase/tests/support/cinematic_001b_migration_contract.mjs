@@ -206,6 +206,12 @@ export const excludedSuccessors = Object.freeze([
   Object.freeze({ label: 'POS order board page', name: '20261208232003_bizbot_pos_order_usability_002_board_page.sql', sha256: 'c4a7f2b599185e32f3dc5bf827391e5c99ebba39ff5748a5c70d707f99187fe5' }),
   Object.freeze({ label: 'Dashboard overview order and payment reads', name: '20261209120330_bizbot_dashboard_owner_overview_001_contributors.sql', sha256: '4876994f104c38e389010936640d8aeb417d669bbd974669abb796b3751e2e70' }),
   Object.freeze({ label: 'POS cashier shift alerts and intake status', name: '20261210180326_bizbot_pos_cashier_shift_ring_002.sql', sha256: '598c525e2361a189934dd98989d807975dc577c8a694bc5bde094fdfeb1ac6d9' }),
+  Object.freeze({ label: 'POS continuous device ring', name: '20261212120000_bizbot_pos_device_ring_003.sql', sha256: '4e0b41f7cb2159accff37139ff557404cbd2956e317490d66494ed0de72b4fc6' }),
+  Object.freeze({ label: 'POS device alert delivery acknowledgement', name: '20261212120100_bizbot_pos_device_ring_ack_003.sql', sha256: '576640a2470cb9fc28a0ca6521217f689eddc0b599bab33801f193ab8d247f2a' }),
+  Object.freeze({ label: 'Dashboard owner ring settings', name: '20261212125225_bizbot_dashboard_ring_owner_004.sql', sha256: 'a02afb801ec65c5f9eecdc5c75f8bbda49d0b2f37016be9a921277a3414c8c87' }),
+  Object.freeze({ label: 'Web delivery settings', name: '20261212142758_bizbot_web_delivery_settings_001.sql', sha256: 'cd6af5660cba2945b5e0181ece0bffe60237a48787e4d070cd1a840a6e7a3e22' }),
+  Object.freeze({ label: 'Web delivery lifecycle', name: '20261212142814_bizbot_web_delivery_lifecycle_001.sql', sha256: 'dadf8407bc2bb4f6a408ad7f3e33eaff27b191c8b589d9a62859cc78695b4478' }),
+  Object.freeze({ label: 'Web delivery reporting', name: '20261212143612_bizbot_web_delivery_reporting_001.sql', sha256: 'd854b2493a2c9b2e9476aeaca6f76f73079e8365c4ab574d8be9d999f525cda1' }),
 ]);
 
 export const targetFunctions = [

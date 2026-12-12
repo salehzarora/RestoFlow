@@ -42,12 +42,12 @@ test('video accepts only the complete bounded published projection, never origin
 test('only exact missing v12 negotiates v11 with the same deadline and public request',async()=>{
  const prior=globalThis.fetch,calls=[];
  try{
-  globalThis.fetch=async(url,init)=>{calls.push({url,init});return calls.length===1?Response.json({code:'PGRST202',message:'Could not find the function public.storefront_menu_v12(p_slug) in the schema cache'},{status:404}):Response.json(legacy());};
+  globalThis.fetch=async(url,init)=>{calls.push({url,init});return calls.length<=2?Response.json({code:'PGRST202',message:'Could not find the function public.storefront_menu_v'+(14-calls.length)+'(p_slug) in the schema cache'},{status:404}):Response.json(legacy());};
   const result=await fetchStorefrontMenu('sf-synth-a',{url:origin,anonKey:'synthetic-publishable-key'});
-  assert.equal(result.ok,true);assert.deepEqual(calls.map(c=>c.url),[origin+'/rest/v1/rpc/storefront_menu_v12',origin+'/rest/v1/rpc/storefront_menu_v11']);
-  assert.equal(calls[0].init.signal,calls[1].init.signal);assert.equal(calls[0].init.body,calls[1].init.body);
+  assert.equal(result.ok,true);assert.deepEqual(calls.map(c=>c.url),[origin+'/rest/v1/rpc/storefront_menu_v13',origin+'/rest/v1/rpc/storefront_menu_v12',origin+'/rest/v1/rpc/storefront_menu_v11']);
+  assert.equal(calls[2].init,calls[0].init);assert.equal(calls[0].init.signal,calls[1].init.signal);assert.equal(calls[0].init.body,calls[1].init.body);
   for(const reply of [Response.json({code:'PGRST202',message:'unrelated missing function'},{status:404}),Response.json({}, {status:503}),Response.json(menu('video',{...media,url:'https://private.invalid/raw.mp4'}))]){
-   let count=0;globalThis.fetch=async()=>{count++;return reply;};await assert.rejects(()=>fetchStorefrontMenu('sf-synth-a',{url:origin,anonKey:'synthetic-publishable-key'}));assert.equal(count,1);
+   let count=0;globalThis.fetch=async()=>{count++;return count===1?Response.json({code:'PGRST202',message:'Could not find the function public.storefront_menu_v13(p_slug) in the schema cache'},{status:404}):reply;};await assert.rejects(()=>fetchStorefrontMenu('sf-synth-a',{url:origin,anonKey:'synthetic-publishable-key'}));assert.equal(count,2);
   }
  }finally{globalThis.fetch=prior;}
 });

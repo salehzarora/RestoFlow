@@ -10,6 +10,8 @@ import '../data/discount.dart';
 import '../data/discount_repository.dart';
 import '../data/staff_capabilities.dart';
 import '../format/cash_input.dart';
+import '../format/delivery_copy.dart';
+import '../format/money_format.dart';
 import '../format/order_action_reason.dart';
 import '../format/tax_math.dart';
 import '../state/cart_controller.dart';
@@ -36,6 +38,7 @@ class DiscountSheet extends ConsumerStatefulWidget {
     required this.taxTotalMinor,
     required this.currencyCode,
     this.expectedRevision,
+    this.deliveryFeeMinor,
     super.key,
   });
 
@@ -43,6 +46,7 @@ class DiscountSheet extends ConsumerStatefulWidget {
   final String orderId;
   final int subtotalMinor;
   final int taxTotalMinor;
+  final int? deliveryFeeMinor;
   final String currencyCode;
 
   /// The order revision for optimistic concurrency, or null when the client
@@ -54,6 +58,7 @@ class DiscountSheet extends ConsumerStatefulWidget {
     required String orderId,
     required int subtotalMinor,
     required int taxTotalMinor,
+    int? deliveryFeeMinor,
     required String currencyCode,
     int? expectedRevision,
   }) {
@@ -69,6 +74,7 @@ class DiscountSheet extends ConsumerStatefulWidget {
         orderId: orderId,
         subtotalMinor: subtotalMinor,
         taxTotalMinor: taxTotalMinor,
+        deliveryFeeMinor: deliveryFeeMinor,
         currencyCode: currencyCode,
         expectedRevision: expectedRevision,
       ),
@@ -303,6 +309,12 @@ class _DiscountSheetState extends ConsumerState<DiscountSheet> {
               ],
             ),
             const SizedBox(height: RestoflowSpacing.md),
+            if (widget.deliveryFeeMinor case final fee?)
+              Text(
+                l10n.deliveryFixedFee(
+                  MoneyFormatter.formatMinor(fee, widget.currencyCode),
+                ),
+              ),
             // Fixed ₪ amount vs. percentage.
             Wrap(
               spacing: RestoflowSpacing.sm,

@@ -26,6 +26,7 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.messaging.FirebaseMessaging
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
@@ -85,6 +86,8 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     private val context = context.applicationContext
     private val handler = Handler(Looper.getMainLooper())
     private val network = Executors.newSingleThreadExecutor()
+    // A slow receipt must not queue behind (or block) a live status read or stop.
+    private val receiptNetwork = Executors.newSingleThreadExecutor()
     private val vault = BackgroundOrderAlertVault(context)
     private val state = BackgroundOrderAlertState()
     private val ownership = BackgroundOrderAlertOwnership()
@@ -104,6 +107,9 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     private var fallbackWanted = false
     private var readSequence = 0L
     private val dutyReads = DutyReadFence()
+    private val deviceReceipts = DeviceRingReceipts()
+    private var deviceUiIdentity: String? = null
+    private var deviceVerifiedAt: Long? = null
     private var validatingDuty: DutyReadFence.Read? = null
     private var revokeInFlight = false
     private var dutyTokenLookup: String? = null
@@ -164,13 +170,22 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         if (unreadableVault) {
             // Never replace unidentified ciphertext with a fresh apparently OFF installation.
             try { vault.latchDutyStop() } catch (_: Exception) {}
-        } else if (record.has(DutyJournal.STAGED) || vault.dutyStopRequested() ||
-            (record.has("consent_id") && record.optInt("boot_count", -1) != vault.bootCount())) {
+        } else if (record.has(DutyJournal.STAGED) || vault.dutyStopRequested()) {
             clearAuthority(reason = AlertRevocation.SECURITY_FAILURE)
         } else {
             if (record.has("consent_id")) {
-                record.put("duty_status_unknown",true) // A past process cannot vouch for current pending truth.
-                try { persist() } catch (_: Exception) { durableStopUncertain = true }
+                // Only a previously bound device may ask for a new server reading after a
+                // reboot. A shift still ends at the original monotonic boot boundary.
+                val boot = vault.bootCount()
+                if (record.optInt("boot_count", -1) != boot) {
+                    val restored = DutyJournal.afterDeviceBoot(record,boot,SystemClock.elapsedRealtime())
+                    if (restored == null) clearAuthority(reason = AlertRevocation.SECURITY_FAILURE)
+                    else record = restored
+                }
+                if (dutyBound) {
+                    record.put("duty_status_unknown",true) // A past process cannot vouch for current pending truth.
+                    try { persist() } catch (_: Exception) { durableStopUncertain = true }
+                }
             }
             if (record.has(DutyJournal.QUEUE)) DutyRevokeJob.enqueue(context)
         }
@@ -196,7 +211,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         }
         if (!online) {
             // A stale successful read must never publish after connectivity was lost.
-            suspendDutyEffects(mapOf("identity" to scope.identity))
+            suspendBoundEffects()
         } else {
             recoverDutyToken()
             if (!foreground && authorityValid()) fallbackNotification()
@@ -211,8 +226,11 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         if (!foreground && authorityValid()) fallbackNotification()
     }
 
+    private fun deviceUiReady(identity: String?) = identity != null && deviceUiIdentity == identity &&
+        DeviceRing.fresh(deviceVerifiedAt,SystemClock.elapsedRealtime())
+
     fun ringReady(identity: String?): Boolean = try {
-        !identity.isNullOrBlank() && record.opt("identity") == identity && authorityValid() &&
+        DutyJournal.matchesIdentity(record, identity) && (!DutyJournal.isDevice(record) || deviceUiReady(identity)) && authorityValid() &&
             (!dutyBound || dutyReady()) && record.opt("token_refresh_unconfirmed") != true &&
             channelAllowed() && audioAllowed()
     } catch (_: Exception) { false }
@@ -252,7 +270,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
 
     fun dutyState(args: Map<*, *>): Map<String, Any?> {
         val identity = args["identity"] as? String
-        val matches = !identity.isNullOrBlank() && identity == record.optString("identity")
+        val matches = DutyJournal.matchesIdentity(record, identity)
         val active = record.has("consent_id")
         // An absent UI identity is normal behind the PIN screen. It may neither expose the
         // bound grant nor turn a null projection into a sign-out. Explicit logout uses disable.
@@ -261,7 +279,9 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             val expired = observedAuthority() == AlertAuthority.EXPIRED
             clearAuthority(retainOptIn = expired, reason = if (expired) AlertRevocation.AUTHORITY_EXPIRED else AlertRevocation.SECURITY_FAILURE)
         }
-        val ready = matches && record.has("consent_id") && authorityValid() && dutyReady()
+        val device = DutyJournal.isDevice(record)
+        val ready = matches && record.has("consent_id") && authorityValid() && dutyReady() &&
+            (!device || deviceUiReady(identity))
         val phase = when {
             ready -> "active"
             record.has(DutyJournal.STAGED) || record.has("consent_id") -> "pending"
@@ -276,6 +296,10 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
                 !durableStopUncertain && !vault.dutyStopRequested() && record.opt("enabled") != true &&
                 !record.has("consent_id") && !record.has(DutyJournal.STAGED) &&
                 DutyJournal.queue(record).size < BackgroundOrderAlertDuty.MAX_PENDING_REVOKES))
+        if (matches && device) {
+            result[DutyJournal.DEVICE] = true
+            if (record.has(DutyJournal.VERIFIED)) result[DutyJournal.VERIFIED] = record.getString(DutyJournal.VERIFIED)
+        }
         if (ready) {
             result["consent_id"] = record.getString("consent_id")
             result["registration_generation"] = record.getString("registration_generation")
@@ -289,7 +313,11 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         record.opt("duty_status_unknown"),record.opt("token_refresh_unconfirmed"))
 
     fun suspendDutyEffects(args: Map<*,*>): Boolean {
-        if (!dutyBound || args["identity"] != record.opt("identity")) return false
+        if (!dutyBound || !DutyJournal.matchesIdentity(record,args["identity"])) return false
+        return suspendBoundEffects()
+    }
+
+    private fun suspendBoundEffects(): Boolean {
         dutyReads.invalidate()
         state.clear()
         stopBackground()
@@ -300,20 +328,29 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     private fun restoreVerified(receipt: DutyJournal.Snapshot) {
         check(authorityValid())
         if (record.opt("duty_status_unknown") != false || record.getLong("authority_deadline") != receipt.deadline ||
-            record.optString("duty_end") != receipt.absoluteEnd) {
+            record.optString("duty_end") != receipt.absoluteEnd ||
+            (DutyJournal.isDevice(record) && record.optString(DutyJournal.VERIFIED) != receipt.verifiedAt)) {
             val next = JSONObject(record.toString()).put("duty_status_unknown",false)
                 .put("authority_deadline",receipt.deadline).put("duty_end",receipt.absoluteEnd)
+            if (DutyJournal.isDevice(next)) {
+                next.put(DutyJournal.VERIFIED,receipt.verifiedAt)
+                next.remove(DutyJournal.CLOCK_UNKNOWN)
+            }
             vault.write(next)
             record = next
         }
+        if (DutyJournal.isDevice(record)) deviceVerifiedAt = SystemClock.elapsedRealtime()
     }
 
     fun revalidateDuty(args: Map<*,*>, done: (Boolean)->Unit) {
         val scope = DutyJournal.scope(record)
-        if (scope == null || args["identity"] != scope.identity || !authorityValid() || !uiLock.activityForeground ||
+        val identity = args["identity"] as? String
+        if (scope == null || !DutyJournal.matchesIdentity(record,identity) || !authorityValid() || !uiLock.activityForeground ||
             record.opt("token_refresh_unconfirmed") != false) { done(false); return }
         if (validatingDuty?.let { dutyReads.current(it, scope) } == true) { done(false); return }
-        reconciliation.cancel() // A superseded background watchdog cannot clear a newer foreground read.
+        // The cashier UI cannot own native sound until its matching device binding is
+        // freshly verified. An earlier staff member's delayed read cannot hand it back.
+        reconciliation.cancel()
         val read = dutyReads.begin(scope)
         validatingDuty = read
         val captured = JSONObject(record.toString())
@@ -331,6 +368,16 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
                 try {
                     check(body != null)
                     restoreVerified(DutyJournal.snapshot(body,scope,record,started,SystemClock.elapsedRealtime()))
+                    if (DutyJournal.isDevice(record)) {
+                        if (!uiLock.activityForeground || channel == null) {
+                            fallbackNotification()
+                            done(false)
+                            return@completion
+                        }
+                        deviceUiIdentity = identity
+                        uiLock.confirmedBind()
+                        applyForeground()
+                    }
                     done(true)
                 } catch (_: Exception) { suspendDutyEffects(args); done(false) }
             }
@@ -356,7 +403,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     }
 
     private fun matchesDuty(value: JSONObject, args: Map<*, *>): Boolean =
-        value.has("consent_id") && value.optString("consent_id") == args["consent_id"] && value.optString("identity") == args["identity"] &&
+        value.has("consent_id") && value.optString("consent_id") == args["consent_id"] && DutyJournal.matchesIdentity(value,args["identity"]) &&
             (args["generation"] as? Number)?.toLong() == generation
 
     fun stagedDuty(args: Map<*, *>, requireForeground: Boolean = true): Boolean = record.optJSONObject(DutyJournal.STAGED)?.let {
@@ -409,6 +456,8 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         tokenLane.finishPreparation()
         record = next
         dutyBound = true
+        deviceUiIdentity = if (DutyJournal.isDevice(record)) args["identity"] as String else null
+        deviceVerifiedAt = deviceUiIdentity?.let { SystemClock.elapsedRealtime() }
         optIn.prepare(true)
         uiLock.confirmedBind()
         armDutyRecovery()
@@ -501,7 +550,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     fun detach() {
         channel?.setMethodCallHandler(null)
         channel = null
-        uiLock.detachUi()
+        detachDeviceUi()
         applyForeground()
     }
     fun bridge(): MethodChannel? = channel
@@ -604,9 +653,41 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
 
     private fun retainedGrantValid(): Boolean = try { retainedScopeMatches() && authorityBound() } catch (_: Exception) { false }
 
+    private fun detachDeviceUi() {
+        if (DutyJournal.isDevice(record)) {
+            deviceUiIdentity = null
+            if (validatingDuty?.let { dutyReads.current(it,DutyJournal.scope(record)) } == true) {
+                dutyReads.invalidate()
+                validatingDuty = null
+                if (!foreground && (service != null || fallbackWanted)) scheduleReconcile()
+            }
+        }
+        uiLock.detachUi()
+    }
+
+    /** Only an already enrolled, locally valid device can outlive the cashier.
+     * Explicit OFF, unpair, branch change, denial and malformed reasons always stop. */
+    fun revokeFromUi(args: Map<*,*>, suspend: Boolean): Boolean {
+        val reason = AlertRevocation.parse(args["reason"])
+        if (DeviceRing.staffOnly(reason) && DutyJournal.isDevice(record) && authorityBound()) {
+            detachDeviceUi()
+            applyForeground()
+            return true
+        }
+        return if (suspend) clearAuthority(args["retain_opt_in"] == true,reason) else disable(reason)
+    }
+
     /** Called only for the exact identity from the trusted Dart inactivity transition. */
     fun retainInactivity(args: Map<*, *>): Boolean {
         if (AlertRevocation.parse(args["reason"]) != AlertRevocation.INACTIVITY_UI_LOCK) return false
+        if (DutyJournal.isDevice(record)) {
+            // An offline check or an in-flight transport rotation may fence effects.
+            // Staff lock cannot turn that temporary condition into a device opt-out.
+            if (!authorityBound() || !DutyJournal.matchesIdentity(record,args["identity"])) return false
+            detachDeviceUi()
+            applyForeground()
+            return true
+        }
         val grant = confirmedInactivityGrant() ?: return false
         val validAuthority = try { authorityValid() } catch (_: Exception) { false }
         val alreadyRetained = uiLock.inactivityLocked && retainedGrantValid()
@@ -646,6 +727,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     // Same short-circuit order as the original guard. No vault contents leave this method.
     private fun authorityState(): AlertAuthority = when {
         durableStopUncertain || vault.dutyStopRequested() -> AlertAuthority.OPTED_OUT
+        record.has(DutyJournal.DEVICE) && !DutyJournal.isDevice(record) -> AlertAuthority.BINDING_MISSING
         dutyBound && !BackgroundOrderAlertDuty.boundFlagsValid(record.opt("enabled"),record.opt("opt_in"),
             record.opt("duty_status_unknown"),record.opt("token_refresh_unconfirmed")) -> AlertAuthority.BINDING_MISSING
         !BuildConfig.BIZBOT_BACKGROUND_ORDER_ALERTS -> AlertAuthority.FEATURE_OFF
@@ -659,10 +741,13 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     }
 
     fun pending(args: Map<*, *>): Boolean {
-        // This foreground Inbox projection has no consent/generation/read sequence. It must
-        // never seed duty audio or notifications after a handoff; only its own status read may.
-        if (dutyBound) return false
-        if (!foreground || !authorityValid() || args["identity"] != record.optString("identity")) return false
+        // The fresh authenticated foreground Inbox may acknowledge receipt on this
+        // exact device. It cannot grant authority or seed any background duty effects.
+        val device = DutyJournal.isDevice(record)
+        if (dutyBound && (!device || args[DutyJournal.DEVICE] != true ||
+                !deviceUiReady(args["identity"] as? String) || !dutyReady())) return false
+        if (!dutyBound && args.containsKey(DutyJournal.DEVICE)) return false
+        if (!foreground || !authorityValid() || !DutyJournal.matchesIdentity(record,args["identity"])) return false
         val serverTime = parseTime(args["server_time"] as? String ?: return false) ?: return false
         val requests = args["requests"] as? List<*> ?: return false
         val values = linkedMapOf<String, Long>()
@@ -673,6 +758,10 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             val expiry = parseTime(row["expires_at"] as? String ?: return false) ?: return false
             if (!uuid(id) || values.put(id, expiry) != null) return false
         }
+        if (device) {
+            acknowledgePending(values,serverTime)
+            return true
+        }
         state.clear() // Foreground projection seeds a new bounded handoff; shared playback cadence remains retained.
         state.replace(values, serverTime, record.optLong("authority_deadline") - SystemClock.elapsedRealtime(), SystemClock.elapsedRealtime())
         return true
@@ -680,6 +769,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
 
     fun foreground(value: Boolean) {
         if (value) { drainDutyRevokes(); recoverDutyToken() }
+        if (!value && DutyJournal.isDevice(record)) detachDeviceUi()
         uiLock.activity(value)
         // A persisted lock is meaningful only for the exact still-valid original grant.
         if (uiLock.inactivityLocked && !retainedGrantValid()) clearAuthority(reason = AlertRevocation.SECURITY_FAILURE)
@@ -694,6 +784,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         visibilityEpoch++
         playback.setForeground(true) // Shared clip eligibility; audio policy and ownership remain independently fenced.
         if (effective) {
+            if (DutyJournal.isDevice(record)) state.clear()
             handler.removeCallbacks(tick)
             reconciliation.cancel()
             cancelFallback()
@@ -741,6 +832,9 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             dutyBound = false
         }
         observe(AlertEvent.AUTHORITY, revocation.observation)
+        deviceUiIdentity = null
+        deviceVerifiedAt = null
+        deviceReceipts.clear()
         uiLock.revoke()
         tokenLane.finishPreparation()
         ownership.invalidate()
@@ -953,6 +1047,13 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
                 return@handoff
             }
             val now = SystemClock.elapsedRealtime()
+            if (record.opt(DutyJournal.CLOCK_UNKNOWN) == true) {
+                // The previous boot's timestamps cannot filter current FCM hints.
+                // Use an exact wake only to reconcile. A new full status must authorize effects.
+                val owner = DutyJournal.scope(record) ?: return@handoff
+                if (DutyRecovery.matchesHint(owner,data)) fallbackNotification()
+                return@handoff
+            }
             val serverNow = if (dutyBound) {
                 val end = parseTime(record.optString("duty_end")) ?: return@handoff
                 DutyRecovery.estimatedServerTime(end, record.optLong("authority_deadline"), now)
@@ -961,6 +1062,13 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             observe(AlertEvent.HINT, if (accepted) AlertResult.ACCEPTED else AlertResult.REFUSED,
                 authority = authority, channel = channelState(), foreground = foreground)
             if (!accepted) return@handoff
+            // A delivery retry may arrive after a successful sound and a process
+            // restart. Reconcile the full set without starting a second ringing cycle.
+            if (!foreground && service == null && DutyJournal.isDevice(record) &&
+                record.optJSONObject("fallback_heard")?.optLong(data.getValue("request_id"),0L)?.let { it > now } == true) {
+                fallbackNotification()
+                return@handoff
+            }
             // Cancellation is only a reason to read the FULL set, including when no FGS exists.
             if (!foreground && service == null && data["kind"] == "cancel") {
                 fallbackNotification()
@@ -1087,6 +1195,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
                             val receipt = DutyJournal.snapshot(response, dutyRead.scope, record, startedAt, now)
                             restoreVerified(receipt)
                             applyStatus(receipt.values, receipt.serverNow, receipt.deadline - now, ordinal)
+                            acknowledgePending(receipt.values,receipt.serverNow)
                             return@completion
                         }
                         check(response.getString("registration_id") == record.optString("registration_id"))
@@ -1128,6 +1237,11 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         observe(AlertEvent.STATUS_COMPLETE, AlertResult.ACCEPTED, read = ordinal)
         if (service == null) showVerifiedFallback(values, conservativeServerNow, remaining)
         else {
+            if (DutyJournal.isDevice(record)) {
+                // A process restart must preserve the same one-shot notification
+                // fence as OS fallback. The running service keeps its one cadence.
+                rememberPending(values,conservativeServerNow,remaining)
+            }
             state.replace(values, conservativeServerNow, remaining, SystemClock.elapsedRealtime())
             observe(AlertEvent.PENDING_APPLIED, AlertResult.APPLIED,
                 pendingCount = state.count(SystemClock.elapsedRealtime()), read = ordinal)
@@ -1136,8 +1250,24 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         }
     }
 
+    private fun acknowledgePending(values: Map<String,Long>, serverTime: Long) {
+        if (!DutyJournal.isDevice(record) || !authorityValid() || !dutyReady()) return
+        val scope = DutyJournal.scope(record) ?: return
+        val batch = deviceReceipts.begin(scope,values,serverTime) ?: return
+        val snapshot = JSONObject(record.toString())
+        receiptNetwork.execute {
+            val reply = try {
+                request(snapshot,false,3_000,ack=batch.requests,cancelled={ currentDutyWake != scope })
+            } catch (_: Exception) { null }
+            handler.post {
+                deviceReceipts.complete(batch,DutyJournal.scope(record),reply?.opt("ok"),
+                    reply?.opt("consent_id"),reply?.opt("generation"))
+            }
+        }
+    }
+
     private fun request(snapshot: JSONObject, disable: Boolean, timeoutMs: Int = 7_000, token: String? = null,
-        cancelled: () -> Boolean = { false }, opened: (HttpURLConnection) -> Unit = {}): JSONObject? {
+        ack: List<String>? = null, cancelled: () -> Boolean = { false }, opened: (HttpURLConnection) -> Unit = {}): JSONObject? {
         if (cancelled()) return null
         val endpoint = snapshot.optString("endpoint")
         val duty = snapshot.has("consent_id")
@@ -1146,8 +1276,11 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             (duty && !uuid(snapshot.optString("consent_id")))) return null
         if (token != null && (disable || !uuid(snapshot.optString("registration_generation")) ||
             !BackgroundOrderAlertTokenRefresh.validToken(token))) return null
+        if (ack != null && (!DutyJournal.isDevice(snapshot) || disable || token != null ||
+            ack.size !in 1..50 || !ack.all(::uuid) || !uuid(snapshot.optString("registration_generation")))) return null
         val path = if (duty) {
-            if (disable) "/duty/revoke" else if (token != null) "/duty/token/refresh" else "/duty/status"
+            if (disable) "/duty/revoke" else if (token != null) "/duty/token/refresh"
+            else if (ack != null) "/duty/ack" else "/duty/status"
         } else if (disable) "/disable" else if (token != null) "/token/refresh" else ""
         val connection = URL(endpoint + path).openConnection() as HttpURLConnection
         val startedAt = SystemClock.elapsedRealtime()
@@ -1163,6 +1296,8 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             connection.setRequestProperty("Content-Type", "application/json")
             val input = JSONObject().put("installation_id", snapshot.getString("installation_id"))
             if (duty) input.put("consent_id",snapshot.getString("consent_id"))
+            if (ack != null) input.put("generation",snapshot.getString("registration_generation"))
+                .put("request_ids",JSONArray(ack))
             if (token != null) input.put("fcm_token", token).put("generation", snapshot.getString("registration_generation"))
             val body = input.toString().toByteArray(Charsets.UTF_8)
             connection.setFixedLengthStreamingMode(body.size)
@@ -1224,8 +1359,8 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         notifications().cancel(FALLBACK_NOTIFICATION_ID)
     }
 
-    private fun showVerifiedFallback(values: Map<String, Long>, serverTime: Long, authorityRemaining: Long) {
-        if (foreground || service != null || !authorityValid() || !channelAllowed()) { cancelFallback(); return }
+    private fun rememberPending(values: Map<String, Long>, serverTime: Long, authorityRemaining: Long,
+                                fallback: Boolean = false): BackgroundOrderAlertFallback.Plan {
         val now = SystemClock.elapsedRealtime()
         val saved = if (record.has("fallback_heard")) record.getJSONObject("fallback_heard") else JSONObject()
         check(saved.length() <= BackgroundOrderAlertFallback.MAX_HEARD)
@@ -1234,13 +1369,21 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             saved.getLong(id).also { check(it <= now + BackgroundOrderAlertState.HARD_TIMEOUT_MS) }
         }
         val plan = BackgroundOrderAlertFallback.plan(values, serverTime, authorityRemaining, now, heard,
-            audioAllowed(), { ownership.reservePlayback(now) })
+            fallback && audioAllowed(), { ownership.reservePlayback(now) })
+        // Durable fence BEFORE asking the OS to alert. An uncertain notify must not replay audibly.
+        if (plan.heard != heard) {
+            record.put("fallback_heard", JSONObject(plan.heard))
+            persist()
+        }
+        return plan
+    }
+
+    private fun showVerifiedFallback(values: Map<String, Long>, serverTime: Long, authorityRemaining: Long) {
+        if (foreground || service != null || !authorityValid() || !channelAllowed()) { cancelFallback(); return }
+        val plan = rememberPending(values,serverTime,authorityRemaining,fallback=true)
         observe(AlertEvent.PENDING_APPLIED, AlertResult.APPLIED,
             pendingCount = if (authorityRemaining > 0) values.values.count { it > serverTime } else 0)
         if (plan.timeoutMs == 0L) { cancelFallback(); return }
-        // Durable fence BEFORE asking the OS to alert. A failed/uncertain notify is never retried audibly.
-        record.put("fallback_heard", JSONObject(plan.heard))
-        persist()
         handler.removeCallbacks(expireFallback)
         notifications().notify(FALLBACK_NOTIFICATION_ID, notification(false, plan.audible, plan.timeoutMs))
         observe(AlertEvent.NOTIFY_REQUESTED, AlertResult.REQUESTED)

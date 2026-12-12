@@ -20,6 +20,7 @@ class SubmittedOrderView {
     required this.lines,
     this.discountTotalMinor = 0,
     this.taxTotalMinor = 0,
+    this.deliveryFeeMinor,
     this.taxRateBp = 0,
     this.tableLabel,
     this.customerName,
@@ -47,16 +48,23 @@ class SubmittedOrderView {
   /// default), keeping grand == subtotal for the existing demo/e2e flows.
   final int taxTotalMinor;
 
+  /// Null for pickup/dine-in. Zero is an explicit free delivery.
+  final int? deliveryFeeMinor;
+
   /// The tax rate in integer BASIS POINTS captured at submit (0 when disabled),
   /// so the confirmation/receipt can render a "Tax (17.00%)"-style line. No
   /// float — the percent is formatted from this integer.
   final int taxRateBp;
 
-  /// The authoritative order total: `subtotal − discount + tax`, integer minor
+  /// The authoritative order total: `subtotal − discount + tax + delivery fee`, integer minor
   /// units, never negative (the discount is clamped to the subtotal server-side
   /// and demo-side). This is the amount the customer pays.
   int get grandTotalMinor {
-    final grand = subtotalMinor - discountTotalMinor + taxTotalMinor;
+    final grand =
+        subtotalMinor -
+        discountTotalMinor +
+        taxTotalMinor +
+        (deliveryFeeMinor ?? 0);
     return grand < 0 ? 0 : grand;
   }
 
@@ -78,6 +86,7 @@ class SubmittedOrderView {
     int? subtotalMinor,
     int? discountTotalMinor,
     int? taxTotalMinor,
+    int? deliveryFeeMinor,
     String? tableLabel,
   }) => SubmittedOrderView(
     orderNumber: orderNumber,
@@ -87,6 +96,7 @@ class SubmittedOrderView {
     lines: lines,
     discountTotalMinor: discountTotalMinor ?? this.discountTotalMinor,
     taxTotalMinor: taxTotalMinor ?? this.taxTotalMinor,
+    deliveryFeeMinor: deliveryFeeMinor ?? this.deliveryFeeMinor,
     taxRateBp: taxRateBp,
     tableLabel: tableLabel ?? this.tableLabel,
     customerName: customerName,

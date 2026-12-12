@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:restoflow_data_local/restoflow_data_local.dart';
 import 'package:test/test.dart';
+import 'package:restoflow_printing/restoflow_printing.dart' as pp;
 
 Map<String, Object?> _dispatchJson() => {
   'v': 1,
@@ -43,6 +44,26 @@ Map<String, Object?> _payloadJson({
 };
 
 void main() {
+  test('delivery dispatch survives spool without customer data', () {
+    final dispatch = KitchenDispatchDocument.fromJson({
+      ..._dispatchJson(),
+      'order_type': 'takeaway',
+      'fulfillment': 'delivery',
+    });
+    expect(dispatch.orderType, 'delivery');
+    expect(dispatch.customerDisplayName, isNull);
+    final cached = KitchenDispatchDocument.fromJson(dispatch.toJson());
+    expect(cached.orderType, 'delivery');
+    expect(cached.customerDisplayName, isNull);
+    const renderer = KitchenTicketRenderer(labels: KitchenTicketLabels.ar);
+    final lines = renderer
+        .buildDocument(cached, customerPhoneOverride: '00000000')
+        .lines
+        .whereType<pp.PrintTextLine>()
+        .map((l) => l.text);
+    expect(lines, contains('توصيل'));
+    expect(lines.join(' '), isNot(contains('00000000')));
+  });
   group('KitchenSpoolLocalPayload (KITCHEN-MODE-001C2A §9)', () {
     test('network destination round trip', () {
       final payload = KitchenSpoolLocalPayload.fromJson(_payloadJson());

@@ -23,7 +23,7 @@
 import type { Quote } from '@/money/quote';
 import type { CheckoutDraft } from './draft';
 import { validCustomerName, normalizeCheckoutPhone } from '@/orders/customer';
-import { validOrderNotes } from '@/orders/notes';
+import { validHandoffText, validOrderNotes } from '@/orders/notes';
 
 /**
  * The prototype's phone shape: a local number beginning 0, then 1-2 digits, an
@@ -40,6 +40,7 @@ export type CheckoutField =
   | 'orderNotes'
   | 'zoneId'
   | 'street'
+  | 'deliveryNotes'
   | 'building';
 
 /** A whole-form problem that is not attached to one input. */
@@ -79,17 +80,18 @@ const FIELD_ORDER: readonly CheckoutField[] = [
   'service',
   'fullName',
   'phone',
-  'orderNotes',
   'zoneId',
   'street',
+  'deliveryNotes',
   'building',
+  'orderNotes',
 ];
 
 export function validateCheckout(
   draft: CheckoutDraft,
   quote: Quote,
   available: ServiceAvailability,
-  livePickup = false,
+  live = false,
 ): CheckoutValidation {
   const invalid = new Set<CheckoutField>();
   const blockers: CheckoutBlocker[] = [];
@@ -109,10 +111,10 @@ export function validateCheckout(
    * before this can fire; this is what remains when NEITHER is available.
    */
   if (!isServiceAvailable(draft.service, available)) blockers.push('service-unavailable');
-  if (livePickup ? !validCustomerName(draft.fullName) : draft.fullName.trim() === '') invalid.add('fullName');
-  if (livePickup ? normalizeCheckoutPhone(draft.phone) === null : !PHONE.test(draft.phone.trim())) invalid.add('phone');
-  if (livePickup && !validOrderNotes(draft.orderNotes)) invalid.add('orderNotes');
-  if (livePickup && draft.service !== 'pickup') invalid.add('service');
+  if (live ? !validCustomerName(draft.fullName) : draft.fullName.trim() === '') invalid.add('fullName');
+  if (live ? normalizeCheckoutPhone(draft.phone) === null : !PHONE.test(draft.phone.trim())) invalid.add('phone');
+  if (live && !validOrderNotes(draft.orderNotes)) invalid.add('orderNotes');
+  if (live && draft.service !== quote.service) invalid.add('service');
 
   if (draft.service === 'delivery') {
     if (quote.blockers.includes('no-zone')) invalid.add('zoneId');
@@ -120,8 +122,14 @@ export function validateCheckout(
     // chosen town is a real answer, it just cannot be delivered to.
     if (quote.blockers.includes('outside-zone')) blockers.push('outside-zone');
     if (quote.blockers.includes('below-minimum')) blockers.push('below-minimum');
-    if (draft.street.trim() === '') invalid.add('street');
-    if (draft.building.trim() === '') invalid.add('building');
+    if (live) {
+      if (!draft.zoneId || draft.zoneId !== quote.zone?.id) invalid.add('zoneId');
+      if (!validHandoffText(draft.street, 3, 240)) invalid.add('street');
+      if (!validHandoffText(draft.deliveryNotes, 0, 140)) invalid.add('deliveryNotes');
+    } else {
+      if (draft.street.trim() === '') invalid.add('street');
+      if (draft.building.trim() === '') invalid.add('building');
+    }
   }
 
   const ordered = FIELD_ORDER.filter((f) => invalid.has(f));

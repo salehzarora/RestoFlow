@@ -62,7 +62,7 @@ const gateway = createServer(async (req, res) => {
   try {
     if (req.headers.host !== `${host}:${port}`) { res.writeHead(403).end(); return; }
     const pathname = new URL(req.url, origin).pathname;
-    if (pathname === '/rest/v1/rpc/storefront_menu_v12' && req.method === 'POST') {
+    if (pathname === '/rest/v1/rpc/storefront_menu_v13' && req.method === 'POST') {
       if (req.headers.apikey !== env.STOREFRONT_SUPABASE_ANON_KEY) { res.writeHead(403).end(); return; }
       return json(res, 200, menus.get((await body(req)).p_slug) ?? NOT_FOUND_ENVELOPE);
     }

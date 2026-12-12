@@ -131,7 +131,7 @@ export function DetailsScreen({
   set: (patch: Partial<CheckoutDraft>) => void;
   quote: Quote;
   tenant: FlowTenant;
-  /** The zones the route's source served (the fixture's; empty for a live tenant). */
+  /** The zones the route's source served. */
   zones: readonly DeliveryZone[];
   motion: MotionMode;
   backHref: string;
@@ -146,7 +146,7 @@ export function DetailsScreen({
   onContinue: () => void;
   /** "add items" leaves the step for the menu; the draft survives the move. */
   onAddItems: () => void;
-  /** Present only for the real pickup checkout; it has no payment step. */
+  /** Present only for the live checkout; it has no payment step. */
   pickupCopy?: OrderMessages;
   DeliveryFields?: typeof DeliveryAddressFields;
 }) {
@@ -225,8 +225,8 @@ export function DetailsScreen({
   const noServiceAvailable = v.blockers.includes('service-unavailable');
   useEffect(() => {
     if (draft.service === 'pickup' && pickupOff && !deliveryOff) set({ service: 'delivery' });
-    else if (draft.service === 'delivery' && deliveryOff && !pickupOff) set({ service: 'pickup' });
-  }, [deliveryOff, draft.service, pickupOff, set]);
+    else if (!pickupCopy && draft.service === 'delivery' && deliveryOff && !pickupOff) set({ service: 'pickup' });
+  }, [deliveryOff, draft.service, pickupOff, set, pickupCopy]);
 
 
   return (
@@ -260,7 +260,7 @@ export function DetailsScreen({
               onPick={() => set({ service: 'pickup' })}
               testId="pickup"
             />
-            {pickupCopy === undefined ? <ServiceCard
+            {pickupCopy === undefined || tenant.deliveryEnabled || isDelivery ? <ServiceCard
               on={draft.service === 'delivery'}
               off={deliveryOff}
               icon={<DeliveryIcon />}
@@ -332,19 +332,7 @@ export function DetailsScreen({
           ) : null}
         </section>
 
-        {pickupCopy ? <section className={s.section}>
-          <label className={s.field}>
-            <span className={s.label}>{pickupCopy.orderNotes} · {m.optional}</span>
-            <textarea className={s.textarea} rows={3} value={draft.orderNotes}
-              onChange={(e) => set({ orderNotes: e.target.value })}
-              aria-invalid={bad('orderNotes') ? 'true' : undefined}
-              aria-describedby="sf-order-notes-help" data-sf-field="orderNotes" />
-          </label>
-          <span className={`${s.help} ${bad('orderNotes') ? s.helpBad : ''}`} id="sf-order-notes-help">{pickupCopy.notesLimit}</span>
-          <p className={s.help}>{pickupCopy.payAtPickup}</p>
-        </section> : null}
-
-        {isDelivery && DeliveryFields ? (
+        {isDelivery && DeliveryFields && (!pickupCopy || tenant.deliveryEnabled) ? (
           <DeliveryFields
             m={m}
             draft={draft}
@@ -355,8 +343,19 @@ export function DetailsScreen({
             bad={bad}
             onAddItems={onAddItems}
           />
-
         ) : null}
+
+        {pickupCopy ? <section className={s.section}>
+          <label className={s.field}>
+            <span className={s.label}>{pickupCopy.orderNotes} · {m.optional}</span>
+            <textarea className={s.textarea} rows={3} value={draft.orderNotes}
+              onChange={(e) => set({ orderNotes: e.target.value })}
+              aria-invalid={bad('orderNotes') ? 'true' : undefined}
+              aria-describedby="sf-order-notes-help" data-sf-field="orderNotes" />
+          </label>
+          <span className={`${s.help} ${bad('orderNotes') ? s.helpBad : ''}`} id="sf-order-notes-help">{pickupCopy.notesLimit}</span>
+          {!isDelivery && <p className={s.help}>{pickupCopy.payAtPickup}</p>}
+        </section> : null}
       </div>
 
       <FooterCta

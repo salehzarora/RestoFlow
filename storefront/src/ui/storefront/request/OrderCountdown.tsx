@@ -1,19 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useDeliveryCopy } from '../checkout/DeliveryCopy';
 import type { Locale } from '@/i18n/locales';
 import type { AcceptanceEta } from '@/orders/contract';
 
-const labels = {
-  ar: ['متبقي حوالي {minutes} د', 'حلّ موعد الاستلام التقديري'],
-  he: ['נותרו כ־{minutes} דקות', 'הגיע זמן האיסוף המשוער'],
-  en: ['About {minutes} min left', 'Estimated pickup time reached'],
-} as const;
-
 /** The POS owns the estimate. Reaching it does not confirm that food is ready. */
-export function OrderCountdown({ eta, locale }: { eta: AcceptanceEta; locale: Locale }) {
+export function OrderCountdown({ eta, locale, transit = 0 }: { eta: AcceptanceEta; locale: Locale; transit?: number }) {
+  const d = useDeliveryCopy();
   const [now, setNow] = useState<number | null>(null);
-  const readyAt = Date.parse(eta.ready_at);
+  const readyAt = Date.parse(eta.ready_at) + transit * 60_000;
   useEffect(() => {
     let timer: number;
     const update = () => {
@@ -28,9 +24,8 @@ export function OrderCountdown({ eta, locale }: { eta: AcceptanceEta; locale: Lo
     return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', update); };
   }, [readyAt]);
   if (now === null) return null;
-  const minutes = Math.min(eta.preparation_minutes, Math.ceil((readyAt - now) / 60_000));
-  const [remaining, reached] = labels[locale];
+  const minutes = Math.min(eta.preparation_minutes + transit, Math.ceil((readyAt - now) / 60_000));
   return <span data-sf-order-remaining="">{minutes > 0
-    ? remaining.replace('{minutes}', new Intl.NumberFormat(locale).format(minutes))
-    : reached}</span>;
+    ? d.remaining.replace('{minutes}', new Intl.NumberFormat(locale).format(minutes))
+    : transit ? d.reached : d.pickupReached}</span>;
 }

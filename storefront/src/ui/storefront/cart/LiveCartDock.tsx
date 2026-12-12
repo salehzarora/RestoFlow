@@ -32,6 +32,7 @@ import { fill } from '@/i18n/fill';
 import { formatMoney } from '@/money/format';
 import type { CartSummary } from '@/cart/cartModel';
 import type { MotionMode, ServiceState } from '@/source/types';
+import { useCartAmount } from './useCartAmount';
 import { TrolleyIcon } from '../icons';
 import { orderingBlocker, orderingReason } from '../checkout/eligibility';
 import styles from '../home/home.module.css';
@@ -59,6 +60,7 @@ export function LiveCartDock({
   cartHref: string;
 }) {
   const count = summary.itemCount;
+  const amount = useCartAmount(summary.subtotalMinor);
   const cartHref = cartNavigationHref(canonicalCartHref, usePathname());
   const [bump, setBump] = useState(false);
   const previous = useRef(count);
@@ -84,7 +86,7 @@ export function LiveCartDock({
   const contents = <>
     <span className={styles.dockText}>
       <span className={`${styles.dockItems} ${bump && motion !== 'calm' ? styles.dockBump : ''}`}>{countLabel(count, m)}</span>
-      <span className={`${styles.dockTotal} ${styles.ltr}`} dir="ltr">{formatMoney(summary.subtotalMinor)}</span>
+      <span className={`${styles.dockTotal} ${styles.ltr}`} dir="ltr">{formatMoney(amount)}</span>
     </span>
     <span className={`${styles.dockCta} ${reason ? styles.dockDisabled : ''}`} data-sf-dock-cta={reason ? 'blocked' : 'cart'}><TrolleyIcon />{reason ?? m.viewCart}</span>
   </>;

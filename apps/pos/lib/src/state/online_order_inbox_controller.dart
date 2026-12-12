@@ -38,12 +38,14 @@ class OnlineInboxIntent {
     required this.decision,
     this.reason,
     this.preparationMinutes,
+    this.delivery = false,
   });
   final String requestId;
   final String decisionId;
   final OnlineOrderDecision decision;
   final String? reason;
   final int? preparationMinutes;
+  final bool delivery;
 }
 
 class OnlineOrderInboxState {
@@ -215,10 +217,28 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
 
   void onPaused() {
     _foreground = false;
+    if (!_disposed && state.requests.any((r) => r.delivery != null)) {
+      state = state.copyWith(requests: _liveRequests(state.requests));
+    }
     _timer?.cancel();
     _timer = null;
     _stopAlerts();
     _cancelPendingPrint();
+  }
+
+  /// A decision intent contains only IDs and the chosen preparation time.
+  /// Never retain a delivery address across the expiry or pause boundary.
+  List<OnlineOrderRequest> _liveRequests(Iterable<OnlineOrderRequest> rows) {
+    final current = now();
+    return List.unmodifiable(
+      rows.where(
+        (r) =>
+            r.delivery == null ||
+            (_foreground &&
+                !r.expiredAt(current) &&
+                !_confirmedExpiredAlertIds.contains(r.id)),
+      ),
+    );
   }
 
   void _cancelPendingPrint() {
@@ -323,7 +343,10 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
       if (!_current(gen)) return;
       // Re-evaluate expiry and update the existing badge/detail clock. This
       // timer never performs another RPC or starts another polling loop.
-      state = state.copyWith(serverTime: now());
+      state = state.copyWith(
+        serverTime: now(),
+        requests: _liveRequests(state.requests),
+      );
     });
   }
 
@@ -334,7 +357,10 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
     if (interval == null) return;
     _timer = Timer.periodic(interval, (_) {
       // Expiry/age continue advancing even while an RPC is slow or fails.
-      state = state.copyWith(serverTime: now());
+      state = state.copyWith(
+        serverTime: now(),
+        requests: _liveRequests(state.requests),
+      );
       if (state.intent != null && !state.deciding) {
         unawaited(recoverDecision());
       } else {
@@ -384,7 +410,7 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
         for (final row in page.requests) row.id: row,
       };
       state = state.copyWith(
-        requests: List.unmodifiable(rows.values),
+        requests: _liveRequests(rows.values),
         loading: false,
         serverTime: now(),
         branchStatus: page.branchStatus,
@@ -425,6 +451,7 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
         loading: false,
         deciding: false,
         failure: failure,
+        requests: _liveRequests(state.requests),
         branchStatus: OnlineInboxBranchStatus.unknown,
         serverTime: now(),
       );
@@ -475,6 +502,7 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
       decision: decision,
       reason: trimmedReason,
       preparationMinutes: preparationMinutes,
+      delivery: request.delivery != null,
     );
     _revision++; // an older list response cannot overwrite this decision
     state = state.copyWith(
@@ -501,6 +529,7 @@ class OnlineOrderInboxController extends Notifier<OnlineOrderInboxState> {
             decision: intent.decision,
             reason: intent.reason,
             preparationMinutes: intent.preparationMinutes,
+            delivery: intent.delivery,
           );
       if (!_current(gen)) return;
       final expected = intent.decision == OnlineOrderDecision.accept

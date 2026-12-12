@@ -60,7 +60,8 @@ test('all product media roles consume the same closed presentation helper, witho
   const dock = readFileSync(new URL('cart/LiveCartDock.tsx', root), 'utf8');
   const dockWithoutProductImage = source => assert.doesNotMatch(source, /<img\b|productImageClass\(/);
   dockWithoutProductImage(dock);
-  assert.match(dock, /formatMoney\(summary\.subtotalMinor\)/);
+  assert.match(dock, /useCartAmount\(summary\.subtotalMinor\)/);
+  assert.match(dock, /formatMoney\(amount\)/);
   assert.match(dock, /countLabel\(count, m\)/);
   assert.throws(() => dockWithoutProductImage(dock + '<img src="unreviewed.webp" />'));
   for (const file of roles) assert.throws(() => assert.match(readFileSync(new URL(file, root), 'utf8').replaceAll('productImageClass(', 'unreviewed('), /productImageClass\(/), file);

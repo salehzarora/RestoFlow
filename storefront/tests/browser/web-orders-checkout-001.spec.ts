@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { brotliCompressSync, constants } from 'node:zlib';
 import { SYNTH_IDS } from '../support/envelope.mjs';
-import type { AcceptanceEta, ReviewedQuote } from '../../src/orders/contract';
+import type { AcceptanceEta, DeliveryDetails, DeliveryPhase, ReviewedQuote } from '../../src/orders/contract';
 import { orderMessages } from '../../src/i18n/orders';
 import { storefrontMessages } from '../../src/i18n/storefront';
 
@@ -28,7 +28,7 @@ const ORDER_NOTE = 'Synthetic pickup note ملاحظة הערה';
 const TOTALS = { currency_code: 'ILS', subtotal_minor: 12345, tax_total_minor: 2222, grand_total_minor: 14567 };
 const PUBLIC_REASONS = { ar: 'الصنف غير متوفر <img src=x onerror="alert(1)">', he: 'הפריט אזל <img src=x onerror="alert(1)">', en: 'Item unavailable <img src=x onerror="alert(1)">' };
 type State = 'pending' | 'accepted' | 'rejected' | 'expired';
-type RequestBody = { reviewed_quote?: ReviewedQuote; action: 'submit' | 'status'; slug: string; request_id: string; status_token: string; order?: { order_type: string; customer: { name: string; phone: string }; items: { menu_item_id: string; quantity: number; modifiers: { modifier_option_id: string; quantity: number }[]; notes?: string }[]; notes: string } };
+type RequestBody = { include_delivery?: true; reviewed_quote?: ReviewedQuote; action: 'submit' | 'status'; slug: string; request_id: string; status_token: string; order?: { delivery?: DeliveryDetails; order_type: string; customer: { name: string; phone: string }; items: { menu_item_id: string; quantity: number; modifiers: { modifier_option_id: string; quantity: number }[]; notes?: string }[]; notes: string } };
 type Entry = { body: RequestBody; state: State; expires: string; customerReason?: string; eta?: AcceptanceEta };
 type JsAsset = { path: string; rawBytes: number; brotliBytes: number };
 const jsSizes = new Map<string, JsAsset>();
@@ -82,6 +82,7 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
   const pageErrors: string[] = [];
   let mode = initial;
   let writes = 0;
+  let phase: DeliveryPhase = 'pending';
   page.on('pageerror', (error) => pageErrors.push(error.message));
   await context.route('**/*', async (route) => {
     const request = route.request();
@@ -101,12 +102,13 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     expect(headers.authorization).toBeUndefined(); expect(headers.apikey).toBeUndefined(); expect(headers.cookie).toBeUndefined(); expect(headers.referer).toBeUndefined();
     const body = request.postDataJSON() as RequestBody;
     if (body.action === 'status' && headers[versionHeader] !== undefined) {
+      expect(body.include_delivery).toBe(true);
       expect(headers[versionHeader]).toBe('2');
       cors[versionHeader] = '2';
     } else {
       expect(headers[versionHeader]).toBeUndefined();
     }
-    expect(Object.keys(body).sort()).toEqual((body.action === 'submit' ? ['action', 'slug', 'request_id', 'status_token', 'order', 'reviewed_quote'] : ['action', 'slug', 'request_id', 'status_token']).sort());
+    expect(Object.keys(body).sort()).toEqual((body.action === 'submit' ? ['action', 'slug', 'request_id', 'status_token', 'order', 'reviewed_quote'] : ['action', 'slug', 'request_id', 'status_token', ...(headers[versionHeader] ? ['include_delivery'] : [])]).sort());
     expect(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug)).toBe(true);
     expect(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(body.request_id)).toBe(true);
     expect(/^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/.test(body.status_token)).toBe(true);
@@ -136,12 +138,15 @@ async function offlineEdge(context: BrowserContext, page: Page, initial: 'normal
     if (body.action === 'status' && mode === 'unavailable') { await route.fulfill({ status: 503, headers: cors, body: JSON.stringify({ ok: false, error: 'unavailable' }) }); return; }
     const entry = ledger.get(key);
     if (!entry || entry.body.status_token !== body.status_token) { await route.fulfill({ status: 404, headers: cors, body: JSON.stringify({ ok: false, error: 'not_found' }) }); return; }
+    const delivery = entry.body.order?.delivery;
+    const totals = delivery ? { currency_code: 'ILS', subtotal_minor: 4000, tax_total_minor: 0, delivery_fee_minor: 1000, grand_total_minor: 5000 } : TOTALS;
     const showEta = entry.state === 'accepted' && entry.eta && cors[versionHeader] === '2';
-    await route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, request_id: body.request_id, status: entry.state, expires_at: entry.expires, totals: TOTALS, replayed: body.action === 'status' || writes > 1, ...(showEta ? { acceptance_eta: entry.eta } : {}), ...(entry.state === 'rejected' && entry.customerReason !== undefined ? { customer_rejection_reason: entry.customerReason } : {}) }) });
+    await route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ ok: true, request_id: body.request_id, status: entry.state, expires_at: entry.expires, totals, ...(delivery ? { delivery: { phase, transit_minutes: 15 } } : {}), replayed: body.action === 'status' || writes > 1, ...(showEta ? { acceptance_eta: entry.eta } : {}), ...(entry.state === 'rejected' && entry.customerReason !== undefined ? { customer_rejection_reason: entry.customerReason } : {}) }) });
   });
   return {
     ledger, submissions, actions, remote, pageErrors,
     get writes() { return writes; },
+    setDeliveryPhase(value: DeliveryPhase) { phase = value; },
     setMode(value: typeof mode) { mode = value; },
     setState(value: State, customerReason?: string) { for (const entry of ledger.values()) { entry.state = value; entry.customerReason = customerReason; } },
     acceptWithEta(order: RequestBody, minutes: number, acceptedAt: number) {
@@ -318,6 +323,51 @@ test.beforeAll(() => {
 });
 
 for (const locale of ['ar', 'he', 'en'] as const) {
+  test(`${locale}: mobile delivery keeps the selected area, inclusive fee and private handoff through tracking`, async ({ page, context }) => {
+    const edge = await offlineEdge(context, page);
+    const slug = 'sf-browser-delivery-' + locale;
+    await page.setViewportSize({ width: { ar: 360, he: 320, en: 390 }[locale], height: 790 });
+    await page.goto(routeFor(locale, slug, 'menu'), { waitUntil: 'networkidle' });
+    await page.locator('[data-sf-delivery-picker]').click();
+    await page.locator('[data-sf-zone]').first().click();
+    await page.locator(`[data-sf-item="${SYNTH_IDS.burger}"]`).first().click();
+    const sheet = page.locator('[data-sf-sheet="product"]');
+    await sheet.getByRole('radio', { name: /Synth Classic/ }).click();
+    await sheet.locator('[data-sf-cta="product"]').click();
+    await page.locator('[data-sf-dock-cta="cart"]').click();
+    await expect(page.locator('[data-sf-fee-row]')).toBeVisible();
+    await page.locator('[data-sf-cta="cart-checkout"]').click();
+    await expect(page.locator('[data-sf-address]')).toBeVisible();
+    await page.locator('[data-sf-field="fullName"]').fill(NAME);
+    await page.locator('[data-sf-field="phone"]').fill(LOCAL_PHONE);
+    const areas = page.locator('[data-sf-field="zoneId"]');
+    await areas.selectOption({ index: 2 });
+    await page.locator('[data-sf-field="street"]').fill('Private QA address');
+    await page.locator('[data-sf-field="deliveryNotes"]').fill('Private QA directions');
+    await expect(page.locator('[data-sf-cta="to-review"]')).toHaveAttribute('aria-disabled', 'true');
+    await areas.selectOption({ index: 1 });
+    await page.locator('[data-sf-cta="to-review"]').click();
+    await expect(page.locator('[data-sf-block="receive"]')).toContainText('Private QA address');
+    await assertPage(page, locale);
+    await page.locator('[data-sf-cta="send"]').click();
+    await expect(page.locator('[data-sf-delivery-phase="pending"]')).toBeVisible();
+    const sent = edge.submissions[0];
+    expect(sent.reviewed_quote).toMatchObject({ subtotal_minor: 4000, delivery_fee_minor: 1000, tax_total_minor: 0, grand_total_minor: 5000 });
+    expect(sent.order?.delivery).toEqual({ zone_id: 'aaaaaaa1-0000-4000-8000-000000000001', address: 'Private QA address', instructions: 'Private QA directions' });
+    expect(sent.order?.notes).toBe('');
+    edge.acceptWithEta(sent, 15, Date.now());
+    edge.setDeliveryPhase('out_for_delivery');
+    await page.locator('[data-sf-status-action="refresh"]').click();
+    await expect(page.locator('[data-sf-delivery-phase="out_for_delivery"] [data-sf-order-remaining]')).toBeVisible();
+    edge.setDeliveryPhase('delivered');
+    await page.locator('[data-sf-status-action="refresh"]').click();
+    await expect(page.locator('[data-sf-delivery-phase]')).toHaveCount(0);
+    await assertPrivateStorage(page, slug);
+    expect(await page.evaluate(() => JSON.stringify([sessionStorage, localStorage, history.state, location.href]).includes('Private QA'))).toBe(false);
+    expect(edge.writes).toBe(1);
+    expect(edge.pageErrors).toEqual([]);
+  });
+
   test(`${locale}: direct welcome, search, cart, contact, payment and tracking pages fit the initial JS budget`, async ({ request }) => {
     for (const suffix of ['', '/search', '/cart', '/checkout', '/payment', '/track']) {
       const route = `${root(locale)}/s/sf-browser-direct${suffix}`;

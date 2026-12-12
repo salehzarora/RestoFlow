@@ -1,4 +1,4 @@
-/** Private pickup checkout contract. Customer fields and capability stay out of URLs/logs. */
+/** Private checkout contract. Customer fields and capability stay out of URLs/logs. */
 export const WEB_ORDER_ORIGIN = 'https://oqmevrndtivqxgyvcmwy.supabase.co';
 export const WEB_ORDER_ENDPOINT = `${WEB_ORDER_ORIGIN}/functions/v1/web-order-submit`;
 export const RECOVERY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -14,7 +14,13 @@ export interface WebOrderItem {
   readonly modifiers: readonly WebOrderModifier[];
   readonly notes?: string;
 }
+export interface DeliveryDetails {
+  readonly zone_id: string;
+  readonly address: string;
+  readonly instructions: string;
+}
 export interface WebOrder {
+  readonly delivery?: DeliveryDetails;
   readonly order_type: 'takeaway';
   readonly customer: { readonly name: string; readonly phone: string };
   readonly items: readonly WebOrderItem[];
@@ -29,6 +35,7 @@ export interface ReviewedQuote {
     readonly line_total_minor: number;
   }[];
   readonly subtotal_minor: number;
+  readonly delivery_fee_minor?: number;
   readonly tax_total_minor: number;
   readonly grand_total_minor: number;
 }
@@ -46,6 +53,7 @@ export type WebOrderStatus = 'pending' | 'accepted' | 'rejected' | 'expired';
 export interface WebOrderTotals {
   readonly currency_code: 'ILS';
   readonly subtotal_minor: number;
+  readonly delivery_fee_minor?: number;
   readonly tax_total_minor: number;
   readonly grand_total_minor: number;
 }
@@ -56,7 +64,14 @@ export interface AcceptanceEta {
   readonly ready_at: string;
   readonly timezone: string;
 }
+export const DELIVERY_PHASES = ['pending', 'preparing', 'ready', 'out_for_delivery', 'delivered', 'failed'] as const;
+export type DeliveryPhase = typeof DELIVERY_PHASES[number];
+export interface DeliveryStatus {
+  readonly phase: DeliveryPhase;
+  readonly transit_minutes: number;
+}
 export interface WebOrderResult {
+  readonly delivery?: DeliveryStatus;
   readonly ok: true;
   readonly request_id: string;
   readonly status: WebOrderStatus;

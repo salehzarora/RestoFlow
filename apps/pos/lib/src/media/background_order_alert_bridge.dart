@@ -10,6 +10,7 @@ enum BackgroundAlertRevocationReason {
   explicitSignOut,
   userNotificationOff,
   userNotificationStop,
+  staffSessionChanged,
   identityOrPairingChanged,
   serverAuthRevoked,
   authorityExpired,
@@ -20,6 +21,7 @@ enum BackgroundAlertRevocationReason {
     explicitSignOut => 'EXPLICIT_SIGN_OUT',
     userNotificationOff => 'USER_NOTIFICATION_OFF',
     userNotificationStop => 'USER_NOTIFICATION_STOP',
+    staffSessionChanged => 'STAFF_SESSION_CHANGED',
     identityOrPairingChanged => 'IDENTITY_OR_PAIRING_CHANGED',
     serverAuthRevoked => 'SERVER_AUTH_REVOKED',
     authorityExpired => 'AUTHORITY_EXPIRED',
@@ -108,8 +110,9 @@ abstract interface class BackgroundAlertDutyBridge {
 
 /// Current effective audio and grant for this exact cashier session. The
 /// foreground indicator never prompts for permission or refreshes a grant.
+/// Null means the platform could not confirm the current state.
 abstract interface class BackgroundOrderAlertRingReadiness {
-  Future<bool> ringReady(String identity);
+  Future<bool?> ringReady(String identity);
 }
 
 /// Read-only readiness and own-app Android settings. Neither grants authority.
@@ -209,8 +212,8 @@ class MethodChannelBackgroundOrderAlertBridge
   }
 
   @override
-  Future<bool> ringReady(String identity) async =>
-      await _call<bool>('ringReady', {'identity': identity}) ?? false;
+  Future<bool?> ringReady(String identity) =>
+      _call<bool>('ringReady', {'identity': identity});
 
   @override
   Future<bool> openNotificationSettings({required bool channel}) async =>

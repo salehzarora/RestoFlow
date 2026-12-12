@@ -9475,7 +9475,7 @@ class AppLocalizationsHe extends AppLocalizations {
 
   @override
   String get storefrontPickupHelp =>
-      'הפעלת איסוף עצמי מאפשרת קבלת בקשות מקוונות כשהתפריט ודף החנות מפורסמים, מוכנים ובשעות הפעילות. כבו את האפשרות או השתמשו בהשהיה זמנית כדי לעצור בקשות חדשות.';
+      'איסוף עצמי ומשלוח נפרדים. הגדירו אזורי משלוח בהגדרות. השהיית האתר עוצרת את שני השירותים.';
 
   @override
   String get storefrontPauseTitle => 'השהיה זמנית';

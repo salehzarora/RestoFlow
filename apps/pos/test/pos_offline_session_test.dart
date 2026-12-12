@@ -29,7 +29,9 @@ import 'package:restoflow_pos/src/data/durable_outbox_store.dart';
 import 'package:restoflow_pos/src/data/order_submission.dart';
 import 'package:restoflow_pos/src/data/outbox_repository.dart';
 import 'package:restoflow_pos/src/data/secure_session_store.dart';
+import 'package:restoflow_pos/src/media/background_order_alert_bridge.dart';
 import 'package:restoflow_pos/src/state/outbox_controller.dart';
+import 'package:restoflow_pos/src/state/pos_device_context.dart';
 import 'package:restoflow_pos/src/state/pos_offline_session_policy.dart';
 import 'package:restoflow_pos/src/state/pos_session.dart';
 
@@ -82,6 +84,23 @@ Object? _appliedEnvelope(Map<String, dynamic> params) {
       },
     ],
   };
+}
+
+class _Alerts extends Fake
+    implements
+        BackgroundOrderAlertBridge,
+        BackgroundOrderAlertReasonedRevocation {
+  final reasons = <BackgroundAlertRevocationReason>[];
+
+  @override
+  Future<bool> revokeForReason(
+    BackgroundAlertRevocationReason reason, {
+    bool suspend = false,
+    bool retainOptIn = false,
+  }) async {
+    reasons.add(reason);
+    return true;
+  }
 }
 
 class _MemoryStore implements DurableOutboxStore {
@@ -591,6 +610,65 @@ void main() {
 
   group('C6/C8 — a batch 42501 ends the session, holds the queue '
       '(spec test 14)', () {
+    for (final (message, pinOnly) in [
+      ('sync_push: PIN session not found', true),
+      ('sync_push: PIN session is not valid (inactive/ended/expired)', true),
+      ('sync_push: backing device session not found', false),
+      ('sync_push: device_id does not match the PIN session device', false),
+      ('sync_push: PIN session not found and device revoked', false),
+      (null, false),
+    ]) {
+      test(
+        'only explicit PIN refusals detach staff alerts for $message',
+        () async {
+          final alerts = _Alerts();
+          final store = _MemoryStore();
+          final c = realContainer(
+            transport: _ScriptedTransport(
+              onSyncPush: (_) => throw SyncTransportException(
+                SyncTransportErrorKind.auth,
+                code: '42501',
+                message: message,
+              ),
+            ),
+            extra: [
+              durableOutboxStoreProvider.overrideWithValue(store),
+              backgroundOrderAlertBridgeProvider.overrideWithValue(alerts),
+            ],
+          );
+          c.read(posDeviceContextProvider.notifier).set(_device);
+          c.read(backgroundOrderAlertBridgeProvider);
+          final controller = c.read(posSessionControllerProvider.notifier);
+          expect(
+            await controller.signInWithPin(
+              device: _device,
+              deviceId: 'dev-1',
+              deviceSessionId: 'ds-1',
+              employeeProfileId: 'emp-1',
+              pin: '4321',
+            ),
+            isNull,
+          );
+          await settle();
+          alerts.reasons.clear();
+          await c.read(outboxRepositoryProvider).enqueue(_orderEntry());
+          await c.read(outboxControllerProvider.notifier).pushEntry('e-op-1');
+          await settle();
+          expect(c.read(posSyncSessionProvider), isNull);
+          expect(c.read(posSessionReauthNoticeProvider), isTrue);
+          expect(secure.containsKey(_sessionKey), isFalse);
+          expect(alerts.reasons, [
+            pinOnly
+                ? BackgroundAlertRevocationReason.staffSessionChanged
+                : BackgroundAlertRevocationReason.serverAuthRevoked,
+          ]);
+          if (message != null) {
+            expect(store.saved.toString(), isNot(contains(message)));
+          }
+        },
+      );
+    }
+
     test('session ends + notice raised + record destroyed; entries stay '
         'AUTH_HOLD verbatim across restart and are never swept', () async {
       // Establish ONLINE first (so a record exists), then the server starts

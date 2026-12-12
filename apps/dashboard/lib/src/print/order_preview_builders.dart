@@ -14,6 +14,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../analytics/analytics_labels.dart';
 import '../data/order_history_models.dart';
+import '../orders/delivery_labels.dart';
 import '../format/money_format.dart';
 import 'print_document.dart';
 
@@ -21,6 +22,7 @@ import 'print_document.dart';
 String _orderTypeLabel(AppLocalizations l10n, String type) => switch (type) {
   'dine_in' => l10n.posOrderTypeDineIn,
   'takeaway' => l10n.posOrderTypeTakeaway,
+  'delivery' => deliveryLabel(l10n),
   _ => type,
 };
 
@@ -111,6 +113,8 @@ PrintDocument buildOrderReceiptPreview(
       ),
     );
   }
+  if (detail.deliveryFeeMinor case final fee?)
+    lines.add(PrintLine.kv(deliveryFeeLabel(l10n), money(fee)));
   if (detail.taxTotalMinor > 0) {
     lines.add(PrintLine.kv(l10n.ordersTaxLabel, money(detail.taxTotalMinor)));
   }
@@ -167,6 +171,8 @@ PrintDocument buildOrderKitchenTicketPreview(
   // mirrors the shared composer's dine-in marker — a full-width star band
   // opening and closing a DINE-IN ticket. The cancelled banner (when present)
   // stays the topmost line: a void marker must never be pushed off the top.
+  final showCustomer =
+      detail.orderType != 'delivery' && detail.deliveryFeeMinor == null;
   final dineIn = detail.orderType == 'dine_in';
   final lines = <PrintLine>[
     if (_isCancelled(detail))
@@ -179,9 +185,13 @@ PrintDocument buildOrderKitchenTicketPreview(
     ),
     if (detail.tableLabel != null && detail.tableLabel!.isNotEmpty)
       PrintLine.kv(l10n.posTableLabel, detail.tableLabel!),
-    if (detail.customerName != null && detail.customerName!.isNotEmpty)
+    if (showCustomer &&
+        detail.customerName != null &&
+        detail.customerName!.isNotEmpty)
       PrintLine.kv(l10n.ordersCustomerLabel, detail.customerName!),
-    if (detail.customerPhone != null && detail.customerPhone!.isNotEmpty)
+    if (showCustomer &&
+        detail.customerPhone != null &&
+        detail.customerPhone!.isNotEmpty)
       PrintLine.kv(l10n.customerPhoneReceiptLabel, detail.customerPhone!),
   ];
 

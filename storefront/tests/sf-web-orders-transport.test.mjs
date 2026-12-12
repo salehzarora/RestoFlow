@@ -17,11 +17,11 @@ test('transport uses the exact Edge endpoint, no ambient credentials and only tw
   assert.deepEqual(JSON.parse(init.body), { action: 'submit', ...identity(), order: order() });
   assert.equal(calls.length, 1);
 });
-test('status sends only identity and capability in body and negotiates v2 without URL changes', async () => {
+test('status sends identity, capability and delivery opt-in in body and negotiates v2 without URL changes', async () => {
   let captured;
   const transport = createOrderTransport({ origin: WEB_ORDER_ORIGIN, fetchImpl: async (url, init) => { captured = { url, init }; return response(result('accepted')); } });
   assert.equal((await transport.status(identity())).result.status, 'accepted');
-  assert.deepEqual(JSON.parse(captured.init.body), { action: 'status', ...identity() });
+  assert.deepEqual(JSON.parse(captured.init.body), { action: 'status', include_delivery: true, ...identity() });
   assert.deepEqual(captured.init.headers, { 'Content-Type': 'application/json', Accept: 'application/json', 'X-BIZBOT-Order-Response-Version': '2' });
   assert.equal(captured.url.includes(identity().status_token), false); assert.equal(captured.url.includes(REQUEST_ID), false);
 });

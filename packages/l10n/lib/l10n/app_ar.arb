@@ -2878,7 +2878,7 @@
   "storefrontMotionFull": "قياسية",
   "storefrontMotionLively": "حيوية",
   "storefrontPickupLabel": "الاستلام متاح",
-  "storefrontPickupHelp": "فعّل الاستلام لتلقي الطلبات عبر الإنترنت عندما تكون قائمتك وواجهة متجرك منشورتين وجاهزتين وفي ساعات العمل. عطّله أو استخدم الإيقاف المؤقت لإيقاف الطلبات الجديدة.",
+  "storefrontPickupHelp": "الاستلام والتوصيل مستقلّان. حدّد مناطق التوصيل في الإعدادات. الإيقاف المؤقت للموقع يوقف الخدمتين.",
   "storefrontPauseTitle": "إيقاف مؤقت",
   "storefrontPausedUntilLabel": "متوقف حتى",
   "storefrontNotPaused": "غير متوقف",

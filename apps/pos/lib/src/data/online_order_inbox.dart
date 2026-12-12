@@ -137,6 +137,129 @@ class OnlineOrderItem {
   }
 }
 
+/// Held only in the signed-in cashier's live view. No serialization to the
+/// recent order store, kitchen spool, receipts, or diagnostics.
+class OnlineDelivery {
+  const OnlineDelivery({
+    required this.zoneName,
+    required this.address,
+    required this.instructions,
+    required this.transitMinutes,
+    required this.phase,
+  });
+  final String zoneName;
+  final String address;
+  final String? instructions;
+  final int transitMinutes;
+  final String phase;
+
+  List<String> get nextPhases => switch (phase) {
+    'preparing' => const ['ready'],
+    'ready' => const ['out_for_delivery', 'failed'],
+    'out_for_delivery' => const ['delivered', 'failed'],
+    _ => const [],
+  };
+
+  factory OnlineDelivery.fromJson(Object? raw, {bool active = true}) {
+    final delivery = _object(raw);
+    final phase = _text(delivery['phase']);
+    if (!const {
+      'pending',
+      'preparing',
+      'ready',
+      'out_for_delivery',
+      'delivered',
+      'failed',
+    }.contains(phase))
+      _malformed();
+    // Terminal lookups are used for decision reconciliation only. Discard
+    // private fields even if an older backend still returns them.
+    final visible = active && phase != 'delivered' && phase != 'failed';
+    final instructions = visible
+        ? _optionalText(delivery['instructions'])
+        : null;
+    final transit = _integer(delivery['transit_minutes'], minimum: 1);
+    if (transit > 240) _malformed();
+    return OnlineDelivery(
+      zoneName: _deliveryText(delivery['zone_name']),
+      address: visible ? _deliveryText(delivery['address']) : '',
+      instructions: instructions == null || instructions.trim().isEmpty
+          ? null
+          : _deliveryText(instructions),
+      transitMinutes: transit,
+      phase: phase,
+    );
+  }
+}
+
+String _deliveryText(Object? value) {
+  // Untrusted customer copy must not reorder labels or printer commands.
+  final raw = _text(value).trim();
+  if (raw.isEmpty || raw.runes.length > 1000) _malformed();
+  final text = raw
+      .replaceAll(
+        RegExp(r'[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]'),
+        ' ',
+      )
+      .trim();
+  if (text.isEmpty) _malformed();
+  return text;
+}
+
+class PosDeliveryDetail {
+  const PosDeliveryDetail({
+    required this.orderId,
+    required this.delivery,
+    required this.feeMinor,
+    required this.grandTotalMinor,
+    required this.paymentStatus,
+    required this.customerName,
+    required this.customerPhone,
+  });
+  final String orderId;
+  final OnlineDelivery delivery;
+  final int feeMinor;
+  final int grandTotalMinor;
+  final String paymentStatus;
+  final String customerName;
+  final String customerPhone;
+
+  bool get canHandoff =>
+      (paymentStatus != 'not_chargeable' || grandTotalMinor == 0) &&
+      (delivery.phase == 'ready' || delivery.phase == 'out_for_delivery');
+
+  factory PosDeliveryDetail.fromJson(Object? raw, String expectedId) {
+    final json = _success(raw);
+    if (_id(json['order_id']) != expectedId) _malformed();
+    final result = PosDeliveryDetail(
+      orderId: expectedId,
+      delivery: OnlineDelivery.fromJson(json['delivery']),
+      feeMinor: _integer(json['delivery_fee_minor']),
+      grandTotalMinor: _integer(json['grand_total_minor']),
+      paymentStatus: _text(json['payment_status']),
+      customerName: _deliveryText(json['customer_name']),
+      customerPhone: _deliveryText(json['customer_phone']),
+    );
+    if (!const {
+          'paid',
+          'unpaid',
+          'not_chargeable',
+        }.contains(result.paymentStatus) ||
+        result.delivery.phase == 'pending' ||
+        result.feeMinor > result.grandTotalMinor)
+      _malformed();
+    return result;
+  }
+}
+
+abstract interface class PosDeliveryRepository {
+  Future<PosDeliveryDetail> getDelivery(String orderId);
+  Future<PosDeliveryDetail> advanceDelivery(
+    PosDeliveryDetail current,
+    String phase,
+  );
+}
+
 class OnlineOrderRequest {
   const OnlineOrderRequest({
     required this.id,
@@ -152,6 +275,8 @@ class OnlineOrderRequest {
     required this.grandTotalMinor,
     required this.items,
     this.canonicalOrderId,
+    this.delivery,
+    this.deliveryFeeMinor,
   });
   final String id;
   final OnlineOrderStatus status;
@@ -165,6 +290,8 @@ class OnlineOrderRequest {
   final int taxTotalMinor;
   final int grandTotalMinor;
   final List<OnlineOrderItem> items;
+  final OnlineDelivery? delivery;
+  final int? deliveryFeeMinor;
   final String? canonicalOrderId;
 
   bool expiredAt(DateTime now) => !expiresAt.isAfter(now);
@@ -179,7 +306,20 @@ class OnlineOrderRequest {
     if (status == null) _malformed();
     final currency = _text(totals['currency_code']);
     if (!RegExp(r'^[A-Z]{3}$').hasMatch(currency)) _malformed();
+    final delivery = json['fulfillment'] == 'delivery';
+    if (!delivery &&
+        (totals['delivery_fee_minor'] != null || json['delivery'] != null))
+      _malformed();
     final request = OnlineOrderRequest(
+      delivery: delivery
+          ? OnlineDelivery.fromJson(
+              json['delivery'],
+              active: status == OnlineOrderStatus.pending,
+            )
+          : null,
+      deliveryFeeMinor: delivery
+          ? _integer(totals['delivery_fee_minor'])
+          : null,
       id: _id(json['request_id']),
       status: status,
       customerName: _text(customer['name']),
@@ -205,7 +345,10 @@ class OnlineOrderRequest {
               (sum, item) => sum + item.lineTotalMinor,
             ) ||
         request.grandTotalMinor !=
-            request.subtotalMinor + request.taxTotalMinor ||
+            request.subtotalMinor +
+                request.taxTotalMinor +
+                (request.deliveryFeeMinor ?? 0) ||
+        (delivery && request.taxTotalMinor != 0) ||
         !request.expiresAt.isAfter(request.createdAt) ||
         (status == OnlineOrderStatus.accepted) !=
             (request.canonicalOrderId != null)) {
@@ -348,10 +491,12 @@ abstract class OnlineOrderInboxRepository {
     required OnlineOrderDecision decision,
     String? reason,
     int? preparationMinutes,
+    bool delivery = false,
   });
 }
 
-class RealOnlineOrderInboxRepository implements OnlineOrderInboxRepository {
+class RealOnlineOrderInboxRepository
+    implements OnlineOrderInboxRepository, PosDeliveryRepository {
   const RealOnlineOrderInboxRepository({
     required SyncRpcTransport transport,
     required SyncSession session,
@@ -416,14 +561,52 @@ class RealOnlineOrderInboxRepository implements OnlineOrderInboxRepository {
   Future<OnlineInboxPage> fetch({
     String? requestId,
     OnlineInboxCursor? cursor,
-  }) async => OnlineInboxPage.fromJson(
-    await _invoke('pos_web_order_inbox', {
+  }) async {
+    final params = <String, dynamic>{
       'p_request_id': requestId,
       'p_before_created_at': cursor?.createdAt.toIso8601String(),
       'p_before_id': cursor?.id,
       'p_limit': 50,
-    }),
-  );
+    };
+    try {
+      return OnlineInboxPage.fromJson(
+        await _invoke('pos_web_order_inbox_v2', params),
+      );
+    } on OnlineInboxException catch (error) {
+      if (error.failure != OnlineInboxFailure.unavailable) rethrow;
+      // During a staggered rollout a backend without v2 can serve pickup only.
+      return OnlineInboxPage.fromJson(
+        await _invoke('pos_web_order_inbox', params),
+      );
+    }
+  }
+
+  @override
+  Future<PosDeliveryDetail> getDelivery(String orderId) async {
+    final raw = await _invoke('get_pos_delivery', {'p_order_id': _id(orderId)});
+    if (isCurrent?.call() == false)
+      throw const OnlineInboxException(OnlineInboxFailure.invalidSession);
+    return PosDeliveryDetail.fromJson(raw, orderId);
+  }
+
+  @override
+  Future<PosDeliveryDetail> advanceDelivery(
+    PosDeliveryDetail current,
+    String phase,
+  ) async {
+    if (!current.delivery.nextPhases.contains(phase))
+      throw const OnlineInboxException(OnlineInboxFailure.invalidRequest);
+    final raw = await _invoke('advance_pos_delivery', {
+      'p_order_id': _id(current.orderId),
+      'p_expected_status': current.delivery.phase,
+      'p_status': phase,
+    });
+    if (isCurrent?.call() == false)
+      throw const OnlineInboxException(OnlineInboxFailure.invalidSession);
+    final result = PosDeliveryDetail.fromJson(raw, current.orderId);
+    if (result.delivery.phase != phase) _malformed();
+    return result;
+  }
 
   @override
   Future<OnlineInboxDecisionResult> decide({
@@ -432,7 +615,13 @@ class RealOnlineOrderInboxRepository implements OnlineOrderInboxRepository {
     required OnlineOrderDecision decision,
     String? reason,
     int? preparationMinutes,
+    bool delivery = false,
   }) async {
+    if (delivery &&
+        decision == OnlineOrderDecision.accept &&
+        preparationMinutes == null) {
+      throw const OnlineInboxException(OnlineInboxFailure.invalidRequest);
+    }
     if (preparationMinutes != null &&
         (decision != OnlineOrderDecision.accept ||
             preparationMinutes < 1 ||
@@ -449,6 +638,8 @@ class RealOnlineOrderInboxRepository implements OnlineOrderInboxRepository {
     return OnlineInboxDecisionResult.fromJson(
       await _invoke('pos-web-order-decision', {
         'action': decision.name,
+        if (delivery && decision == OnlineOrderDecision.accept)
+          'fulfillment': 'delivery',
         'request_id': requestId,
         'decision_id': decisionId,
         if (preparationMinutes != null)
@@ -474,6 +665,7 @@ class UnavailableOnlineOrderInboxRepository
     required OnlineOrderDecision decision,
     String? reason,
     int? preparationMinutes,
+    bool delivery = false,
   }) => throw const OnlineInboxException(OnlineInboxFailure.unavailable);
 }
 

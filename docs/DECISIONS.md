@@ -1623,3 +1623,48 @@ See [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) for owners, blocking milestones, and 
   - (v) Rows written before the migration carry NULL. The hosted project holds no LIVE attempt, and the application's PRE check confirms it.
   - (vi) Unbounded and TEST revisions keep the configuration check of 001D, on the transaction's start: a claim of such a revision that waited on a lock across the window's end can still create its attempt (unchanged). Only the bounded revision is checked again on the database clock, at the admission and when the insert ends (point 7).
 - **Related:** **D-053** point 1, **D-054**, **D-056** point 9, **D-057** points 4 and 6, **D-058** point 6, **D-060** point 2, **D-073** point 5, **D-074**; [API_CONTRACT](API_CONTRACT.md) §4.33, §4.55.4, §4.55.9 and §4.55.10; [DOMAIN_MODEL](DOMAIN_MODEL.md) §8.4, §8.6 and §8.7; [SECURITY_AND_THREAT_MODEL](SECURITY_AND_THREAT_MODEL.md); [RUNBOOKS](RUNBOOKS.md) §8; [DEPLOYMENT](DEPLOYMENT.md) §18.1 step 9 and §18.3; the [execution record](BIZBOT_PAYMENTS_ZCREDIT_PILOT_001F_LIVE_ATTEMPT_CAP_001_EXECUTION.md); `supabase/migrations/20261205140000_bizbot_zcredit_001f_live_attempt_cap_001.sql`; `supabase/tests/bizbot_zcredit_001f_live_attempt_cap_test.sql`; the concurrency scenario C44 in `supabase/tests/support/run_bizbot_zcredit_001d_concurrency.mjs`.
+
+## DECISION D-076 — BIZBOT-POS-DEVICE-RING-003 — Owner-enabled continuous alerts on a paired till
+
+Saleh approved the device alert design on 2026-12-12 after the idle and PIN
+investigation. A restaurant or organization owner can select a device mode for
+their branch. A cashier must explicitly opt in at that paired POS. The capability
+can receive pending-order alerts, acknowledge receipt, refresh delivery and stop.
+It cannot authenticate a cashier, view an order, submit a decision or affect a
+financial shift. Activation needs a valid staff session. Device authority survives
+the cashier screen locking and PIN or employee changes within the same pairing.
+It remains subject to the live branch policy, global gate, device, installation
+and pairing session. Disabling the policy, unpairing, switching scope or opting
+out ends the old authority. A new enrollment needs fresh confirmation.
+Existing temporary and shift agreements are never converted implicitly.
+
+The server rechecks eligibility before dispatch and on device status. A bounded
+retry of a missing delivery acknowledgement can wake a till for a still pending
+request. The client reconciles current pending IDs and suppresses repeated sound
+for the same request. No customer data is sent to the lock screen. The owner
+can continue using shift alerts or temporary alerts on other branches.
+
+## DECISION D-077 — BIZBOT-DASHBOARD-RING-OWNER-004 — Sign-in for branch ring settings
+
+On 2026-12-12 the owner requested that the Dashboard accept an ordinary
+signed-in owner session to view or change the branch ring mode in D-076.
+Only `get_pos_branch_ring` and `set_pos_branch_ring` accept AAL1 in addition to
+AAL2 for this purpose. Both require a non-anonymous account with an active
+organization or restaurant owner membership covering the selected branch.
+Mode changes still check the displayed revision, invalidate existing grants
+and record the actor. Enrollment on each paired till remains explicit.
+
+This change leaves the account's MFA enrollment, separate shift policy and
+approval controls, device pairing, staff PIN and payment authorization intact.
+
+## DECISION D-078 — BIZBOT-WEB-DELIVERY-001 — Restaurant-managed website delivery
+
+On 2026-12-12 Saleh chose branch-managed delivery zones and tax-inclusive
+food and delivery prices for this flow. The invoice shows the fee separately
+and includes it once in the total. Dashboard sales exclude the fee while
+collections reflect actual payments. A free delivery is still a delivery.
+Payment is due on handoff. The existing card and pickup contracts stay in place.
+
+The branch owner configures delivery. Managers may pause and resume it.
+The rollout starts disabled and preserves old readers. See the
+[delivery contract and rollout](BIZBOT_WEB_DELIVERY_001.md).

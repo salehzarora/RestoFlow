@@ -25,7 +25,7 @@ const featuredOnly = process.argv.includes('--featured-only');
 const availabilityOnly = process.argv.includes('--availability-only');
 assert.ok(!(availabilityOnly && featuredOnly), 'Choose one browser suite');
 const PROJECT = 'https://oqmevrndtivqxgyvcmwy.supabase.co';
-const RPC = `${PROJECT}/rest/v1/rpc/storefront_menu_v12`;
+const RPC = `${PROJECT}/rest/v1/rpc/storefront_menu_v13`;
 const SYNTHETIC_KEY = 'sb_publishable_SYNTHETIC_browser_local_only_000000';
 const GATE = path.join(ROOT, 'src/source/live/ordering.ts');
 const gateSource = readFileSync(GATE, 'utf8');
@@ -128,7 +128,7 @@ try {
     req.on('end', () => {
       let input;
       try { input = JSON.parse(body); } catch { res.writeHead(400).end(); return; }
-      if (req.method !== 'POST' || req.url !== '/rest/v1/rpc/storefront_menu_v12' || Object.keys(input).join(',') !== 'p_slug' || req.headers.apikey !== SYNTHETIC_KEY || req.headers.authorization !== `Bearer ${SYNTHETIC_KEY}`) { res.writeHead(400).end(); return; }
+      if (req.method !== 'POST' || req.url !== '/rest/v1/rpc/storefront_menu_v13' || Object.keys(input).join(',') !== 'p_slug' || req.headers.apikey !== SYNTHETIC_KEY || req.headers.authorization !== `Bearer ${SYNTHETIC_KEY}`) { res.writeHead(400).end(); return; }
       const slug = input.p_slug;
       rpcCalls.push(slug);
       if (typeof slug !== 'string' || !/^sf-browser-[a-z0-9-]+$/.test(slug)) { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(NOT_FOUND_ENVELOPE)); return; }
@@ -138,6 +138,14 @@ try {
       if (slug.endsWith('-contact-invalid')) envelope.restaurant.phone = 'javascript:alert(1)';
       envelope.home_content = { hero_headline: null, hero_subline: null, announcement_text: null };
       envelope.featured_item_ids = [];
+      envelope.delivery_zones = [];
+      if (slug.startsWith('sf-browser-delivery-')) {
+        Object.assign(envelope.service, { delivery_enabled: true, pickup_enabled: !slug.endsWith('-he') });
+        envelope.delivery_zones = [
+          { id: 'aaaaaaa1-0000-4000-8000-000000000001', name: 'Test area', fee_minor: 1000, minimum_minor: 3000, free_from_minor: 5000, transit_minutes: 15 },
+          { id: 'aaaaaaa1-0000-4000-8000-000000000002', name: 'Far area', fee_minor: 1900, minimum_minor: 8200, free_from_minor: null, transit_minutes: 25 },
+        ];
+      }
       envelope.content_v1 = defaultContentV1();
       Object.assign(envelope.restaurant, { city: null, welcome_media_type: 'image', welcome_video: null });
       if (['-scheduled', '-paused', '-unknown'].some(suffix => slug.endsWith(suffix))) {
@@ -168,7 +176,7 @@ try {
   });
   const stubPort = await listen(stub);
   const nextPort = await sparePort();
-  writeFileSync(preload, `// Generated offline-only process boundary. No real service is contacted.\nconst originalFetch = globalThis.fetch;\nglobalThis.fetch = (input, init) => {\n const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;\n if (url === ${JSON.stringify(RPC)}) return originalFetch(${JSON.stringify(`http://127.0.0.1:${stubPort}/rest/v1/rpc/storefront_menu_v12`)}, init);\n const parsed = new URL(url);\n if (parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1') return originalFetch(input, init);\n throw new Error('offline_verification_remote_fetch_blocked');\n};\n`);
+  writeFileSync(preload, `// Generated offline-only process boundary. No real service is contacted.\nconst originalFetch = globalThis.fetch;\nglobalThis.fetch = (input, init) => {\n const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;\n if (url === ${JSON.stringify(RPC)}) return originalFetch(${JSON.stringify(`http://127.0.0.1:${stubPort}/rest/v1/rpc/storefront_menu_v13`)}, init);\n const parsed = new URL(url);\n if (parsed.protocol === 'http:' && parsed.hostname === '127.0.0.1') return originalFetch(input, init);\n throw new Error('offline_verification_remote_fetch_blocked');\n};\n`);
   if (featuredOnly) writeFileSync(preload, `import { installLoopbackBoundary } from ${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts/offline-loopback-boundary.mjs')).href)};\ninstallLoopbackBoundary(${JSON.stringify(boundarySettings)});\n` + readFileSync(preload, 'utf8'));
   const env = { NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', STOREFRONT_SOURCE: 'live', STOREFRONT_SUPABASE_URL: PROJECT, STOREFRONT_SUPABASE_ANON_KEY: SYNTHETIC_KEY, NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` };
   console.log(`Offline browser evidence: ${run}`);

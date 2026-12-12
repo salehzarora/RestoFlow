@@ -113,7 +113,7 @@ test('AR/HE/EN show approximate duration and absolute stored-zone date across mi
 
 // Preserve and actually instantiate the old transport/strict decoder. It stays
 // alive across the synthetic backend update, without reload/new request/body.
-const original = readFileSync(new URL('./support/legacy-transport-v1.ts.txt', import.meta.url), 'utf8');
+const original = readFileSync(new URL('./support/legacy-transport-v1.ts.txt', import.meta.url), 'utf8').replaceAll('\r\n', '\n');
 assert.equal(createHash('sha256').update(original).digest('hex'), '63c078473211d3deb9d1d522533205343acdd69cb0ee606d3faf37ad5d87f288');
 const oldUrl = new URL('../src/orders/pre-eta-transport.ts', import.meta.url).href;
 registerHooks({
@@ -166,12 +166,12 @@ test('retained old tab and new consumer cross the actual new customer/decision h
     activeBackend = customerHandler({ getEnv: key => ({ SUPABASE_URL: 'https://synthetic-project.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'synthetic-service' })[key], cryptoImpl: webcrypto,
       fetchImpl: async (url, init) => {
         const name = url.split('/').at(-1); rpcCalls.push(name);
-        assert.ok(['get_web_order_request_status', 'get_web_order_request_status_v2'].includes(name));
+        assert.ok(['get_web_order_request_status', 'get_web_order_request_status_v3'].includes(name));
         const args = JSON.parse(init.body);
         assert.equal(args.p_client_request_id, identity().request_id);
         assert.equal(args.p_slug, identity().slug);
         assert.equal(args.p_status_token_hash, createHash('sha256').update(identity().status_token).digest('hex'));
-        return Response.json(result(state, name.endsWith('_v2') && estimate ? { acceptance_eta: estimate } : {}));
+        return Response.json(result(state, name.endsWith('_v3') && estimate ? { acceptance_eta: estimate } : {}));
       } });
     const decisionId = '36600000-0000-4000-8000-000000000004';
     const internalRequestId = '36600000-0000-4000-8000-000000000003';
@@ -195,7 +195,7 @@ test('retained old tab and new consumer cross the actual new customer/decision h
     assert.equal(oldView.result.status, 'accepted'); assert.equal(Object.hasOwn(oldView.result, 'acceptance_eta'), false);
     assert.equal(newView.result.status, 'accepted'); assert.equal(Object.hasOwn(newView.result, 'acceptance_eta'), posEta);
     if (posEta) assert.deepEqual(newView.result.acceptance_eta, eta());
-    assert.equal(decisionWrites, 1); assert.deepEqual(rpcCalls, ['get_web_order_request_status', 'get_web_order_request_status_v2']);
+    assert.equal(decisionWrites, 1); assert.deepEqual(rpcCalls, ['get_web_order_request_status', 'get_web_order_request_status_v3']);
     assert.ok(browserCalls.every(call => call.action === 'status'));
     assert.ok(browserCalls.every(call => call.request_id === identity().request_id && call.status_token === identity().status_token));
   }

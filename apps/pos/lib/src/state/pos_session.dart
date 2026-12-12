@@ -360,8 +360,7 @@ class PosSessionController extends AsyncNotifier<SyncSession?> {
     final bridge = ref.exists(backgroundOrderAlertBridgeProvider)
         ? ref.read(backgroundOrderAlertBridgeProvider)
         : null;
-    if (_restoredOffline ||
-        session == null ||
+    if (session == null ||
         binding == null ||
         device == null ||
         !device.isPaired ||
@@ -376,6 +375,16 @@ class PosSessionController extends AsyncNotifier<SyncSession?> {
       endSession(
         clearStoredSession: false,
         reason: BackgroundAlertRevocationReason.securityFailure,
+      );
+      return;
+    }
+    if (_restoredOffline) {
+      // An offline staff record cannot authorize an idle grant. Lock the
+      // cashier and drop legacy alerts, leaving only an independent native
+      // subscription already authorized for this same paired POS.
+      endSession(
+        clearStoredSession: false,
+        reason: BackgroundAlertRevocationReason.staffSessionChanged,
       );
       return;
     }
@@ -721,15 +730,21 @@ class PosSessionController extends AsyncNotifier<SyncSession?> {
     required String pin,
     String? employeeDisplayName,
   }) async {
-    // A new authentication attempt cannot inherit an idle predecessor's grant,
-    // even if the PIN is wrong or the network is unavailable. Real sign-in may
-    // obtain new authority later through the normal authenticated path only.
+    // A new sign-in clears the previous staff grant before authentication.
+    // Android retains only independently authorized device alerts on this
+    // same paired POS. A change of pairing is handled by the device gate.
     final hadIdleProof =
         ref.read(backgroundAlertInactivityLockProvider) != null;
     if (hadIdleProof || state.valueOrNull != null) {
+      final samePairing =
+          sameAlertPairing(ref.read(posDeviceContextProvider), device) &&
+          device.deviceId == deviceId &&
+          device.deviceSessionId == deviceSessionId;
       endSession(
         clearStoredSession: false,
-        reason: BackgroundAlertRevocationReason.identityOrPairingChanged,
+        reason: samePairing
+            ? BackgroundAlertRevocationReason.staffSessionChanged
+            : BackgroundAlertRevocationReason.identityOrPairingChanged,
       );
     }
     final transport = ref.read(posAuthTransportProvider);
@@ -1108,7 +1123,7 @@ class PosSessionController extends AsyncNotifier<SyncSession?> {
   /// raises the gate's re-auth notice. Queued entries are already AUTH_HOLD
   /// and stay exactly where they are. Idempotent: with no live session this
   /// is a no-op, so one failing batch signals the seam once.
-  void handleServerAuthRefusal() {
+  void handleServerAuthRefusal({bool pinOnly = false}) {
     if (state.valueOrNull == null &&
         ref.read(backgroundAlertInactivityLockProvider) == null) {
       return;
@@ -1116,7 +1131,20 @@ class PosSessionController extends AsyncNotifier<SyncSession?> {
     try {
       ref.read(posSessionReauthNoticeProvider.notifier).set();
     } catch (_) {}
-    endSession(reason: BackgroundAlertRevocationReason.serverAuthRevoked);
+    final device = ref.read(posDeviceContextProvider);
+    final staffOnly =
+        pinOnly &&
+        device != null &&
+        device.isPaired &&
+        device.deviceType == 'pos' &&
+        state.valueOrNull?.deviceId == device.deviceId &&
+        _scopeOfBinding(_binding) != null &&
+        _binding?.matchesContext(device) == true;
+    endSession(
+      reason: staffOnly
+          ? BackgroundAlertRevocationReason.staffSessionChanged
+          : BackgroundAlertRevocationReason.serverAuthRevoked,
+    );
   }
 }
 

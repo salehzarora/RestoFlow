@@ -215,7 +215,7 @@ select is(
 
 -- ===== (23) unknown order_type -> 22023 ======================================
 select throws_ok(
-  $$ select app.owner_active_orders('00000000-0000-0000-0000-0000000a0000','00000000-0000-0000-0000-0000000a1000','00000000-0000-0000-0000-0000000a1a00',null,'delivery') $$,
+  $$ select app.owner_active_orders('00000000-0000-0000-0000-0000000a0000','00000000-0000-0000-0000-0000000a1000','00000000-0000-0000-0000-0000000a1a00',null,'courier_parcel') $$,
   '22023', NULL, 'an unmodelled order_type -> 22023');
 reset role;
 

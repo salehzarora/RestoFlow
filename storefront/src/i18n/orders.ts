@@ -11,7 +11,7 @@ const en = {
   reviewPrices: 'Review the updated prices before sending your request.',
   previousPrice: 'Previous', currentPrice: 'Current', confirmPrice: 'Accept prices and send', editCart: 'Edit cart',
   editMeals: 'Edit items',
-  detailsMissing: 'Your cart is saved in this tab. Enter your pickup details again to continue.',
+  detailsMissing: 'Your cart is saved in this tab. Enter your details again to continue.',
   payAtPickup: 'Pay at pickup',
   sendInfo: 'Send a pickup request to the restaurant. Your order is confirmed only when the restaurant accepts it.',
   estimate: 'Estimated total. The restaurant server calculates the final total when you submit.',
@@ -19,7 +19,7 @@ const en = {
   orderNotes: 'Order notes',
   notesLimit: 'Use up to 500 characters for order notes.',
   phoneError: 'Enter a complete, valid phone number.',
-  limits: 'Pickup requests allow up to 20 lines and 50 items. Adjust your cart to continue.',
+  limits: 'Orders allow up to 20 lines and 50 items. Adjust your cart to continue.',
   pending: 'Waiting for the restaurant',
   pendingBody: 'Your request was saved. It is awaiting acceptance by the restaurant.',
   accepted: 'Accepted by the restaurant',
@@ -45,7 +45,7 @@ const en = {
   serviceUnavailable: 'The request could not be processed. Check its status before trying again.',
   rateLimited: 'Too many requests. Please wait before checking again.',
   recoveryUnavailable: 'Secure request recovery is unavailable. Keep this tab open and check the status before trying again.',
-  unsupported: 'Pickup checkout is unavailable in this browser. Keep this tab open and check any existing request status before trying again.',
+  unsupported: 'Checkout is unavailable in this browser. Keep this tab open and check any existing request status before trying again.',
 };
 export type OrderMessages = { readonly [K in keyof typeof en]: string };
 const ar: OrderMessages = {
@@ -58,14 +58,14 @@ const ar: OrderMessages = {
   reviewPrices: 'راجع الأسعار المحدّثة قبل إرسال طلبك.',
   previousPrice: 'السابق', currentPrice: 'الحالي', confirmPrice: 'أوافق على الأسعار وأرسل الطلب', editCart: 'تعديل السلة',
   editMeals: 'تعديل الوجبات',
-  detailsMissing: 'احتفظنا بسلّتك في هذا التبويب. أدخل بيانات الاستلام مجددًا للمتابعة.',
+  detailsMissing: 'احتفظنا بسلّتك في هذا التبويب. أدخل بياناتك مجددًا للمتابعة.',
   payAtPickup: 'الدفع عند الاستلام',
   sendInfo: 'أرسل طلب استلام إلى المطعم. يتم تأكيد الطلب فقط بعد قبول المطعم له.',
   estimate: 'المجموع تقديري. يحسب خادم المطعم المجموع النهائي عند إرسال الطلب.',
   taxTotal: 'الضريبة',
   orderNotes: 'ملاحظات الطلب', notesLimit: 'استخدم حتى 500 حرف لملاحظات الطلب.',
   phoneError: 'أدخل رقم هاتف كاملًا وصحيحًا.',
-  limits: 'يُسمح حتى 20 سطرًا و50 قطعة في طلب الاستلام. عدّل السلة للمتابعة.',
+  limits: 'يُسمح حتى 20 سطرًا و50 قطعة في الطلب. عدّل السلة للمتابعة.',
   pending: 'بانتظار المطعم', pendingBody: 'تم حفظ طلبك وهو بانتظار قبول المطعم.',
   accepted: 'قَبِل المطعم الطلب', acceptedBody: 'قَبِل المطعم طلب الاستلام. الدفع عند الاستلام.',
   etaDuration: 'وقت التحضير التقريبي: {minutes} دقيقة.',
@@ -85,7 +85,7 @@ const ar: OrderMessages = {
   serviceUnavailable: 'تعذّرت معالجة الطلب. تحقّق من حالته قبل المحاولة مجددًا.',
   rateLimited: 'طلبات كثيرة. يُرجى الانتظار قبل التحقق مجددًا.',
   recoveryUnavailable: 'استعادة الطلب الآمنة غير متاحة. أبقِ علامة التبويب هذه مفتوحة وتحقّق من حالة الطلب قبل المحاولة مجددًا.',
-  unsupported: 'طلب الاستلام غير متاح في هذا المتصفح. أبقِ علامة التبويب هذه مفتوحة وتحقّق من حالة أي طلب موجود قبل المحاولة مجددًا.',
+  unsupported: 'إرسال الطلب غير متاح في هذا المتصفح. أبقِ علامة التبويب هذه مفتوحة وتحقّق من حالة أي طلب موجود قبل المحاولة مجددًا.',
 };
 const he: OrderMessages = {
   trackOrder: 'מעקב אחר ההזמנה שלי', pendingTrack: 'ממתינים למסעדה · מעקב אחר ההזמנה',
@@ -97,14 +97,14 @@ const he: OrderMessages = {
   reviewPrices: 'בדקו את המחירים המעודכנים לפני שליחת הבקשה.',
   previousPrice: 'קודם', currentPrice: 'עדכני', confirmPrice: 'אישור המחירים ושליחת הבקשה', editCart: 'עריכת הסל',
   editMeals: 'עריכת הפריטים',
-  detailsMissing: 'הסל שלך נשמר בלשונית הזו. כדי להמשיך, יש להזין שוב את פרטי האיסוף.',
+  detailsMissing: 'הסל שלך נשמר בלשונית הזו. כדי להמשיך, יש להזין שוב את הפרטים.',
   payAtPickup: 'תשלום באיסוף',
   sendInfo: 'שלחו בקשת איסוף למסעדה. ההזמנה מאושרת רק לאחר שהמסעדה מקבלת אותה.',
   estimate: 'הסכום משוער. שרת המסעדה מחשב את הסכום הסופי בעת שליחת הבקשה.',
   taxTotal: 'מס',
   orderNotes: 'הערות להזמנה', notesLimit: 'ניתן להזין עד 500 תווים בהערות להזמנה.',
   phoneError: 'הזינו מספר טלפון מלא ותקין.',
-  limits: 'בקשת איסוף יכולה לכלול עד 20 שורות ו־50 פריטים. עדכנו את הסל כדי להמשיך.',
+  limits: 'הזמנה יכולה לכלול עד 20 שורות ו־50 פריטים. עדכנו את הסל כדי להמשיך.',
   pending: 'ממתינים למסעדה', pendingBody: 'הבקשה נשמרה וממתינה לאישור המסעדה.',
   accepted: 'המסעדה קיבלה את ההזמנה', acceptedBody: 'המסעדה קיבלה את הזמנת האיסוף. התשלום באיסוף.',
   etaDuration: 'זמן הכנה משוער: {minutes} דקות.',
@@ -124,7 +124,7 @@ const he: OrderMessages = {
   serviceUnavailable: 'לא ניתן לעבד את הבקשה. בדקו את מצבה לפני ניסיון נוסף.',
   rateLimited: 'יותר מדי בקשות. המתינו לפני בדיקה נוספת.',
   recoveryUnavailable: 'שחזור הבקשה המאובטח אינו זמין. השאירו את הלשונית הזו פתוחה ובדקו את מצב הבקשה לפני ניסיון נוסף.',
-  unsupported: 'הזמנת איסוף אינה זמינה בדפדפן זה. השאירו את הלשונית הזו פתוחה ובדקו את מצב הבקשה הקיימת לפני ניסיון נוסף.',
+  unsupported: 'שליחת הזמנה אינה זמינה בדפדפן זה. השאירו את הלשונית הזו פתוחה ובדקו את מצב הבקשה הקיימת לפני ניסיון נוסף.',
 };
 export function orderMessages(locale: Locale): OrderMessages { return locale === 'ar' ? ar : locale === 'he' ? he : en; }
 export { orderStatusCopy, orderErrorCopy, orderSnapshotCopy } from './orderCopy';

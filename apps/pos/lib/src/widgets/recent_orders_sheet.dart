@@ -8,6 +8,7 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
     show runtimeConfigProvider;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../format/delivery_copy.dart';
 import '../data/kitchen_mode_readiness.dart'
     show posVerifiedKitchenModeProvider;
 import '../data/order_actions.dart';
@@ -1036,6 +1037,8 @@ class _OrderCard extends ConsumerWidget {
       if (order.orderType case final t?)
         t == OrderType.dineIn
             ? l10n.posOrderTypeDineIn
+            : order.deliveryFeeMinor != null
+            ? l10n.deliveryLabel
             : l10n.posOrderTypeTakeaway,
       if (order.tableLabel case final t? when t.trim().isNotEmpty)
         '${l10n.posTableLabel} $t',
@@ -1159,6 +1162,7 @@ class _OrderCard extends ConsumerWidget {
                           keySuffix: order.orderNumber,
                           // A takeaway's `served` reads "Picked up" - same state machine,
                           // honest operational words (RESTAURANT-OPERATIONS-V1-001).
+                          delivery: order.deliveryFeeMinor != null,
                           orderType: order.orderType,
                           // ORDER-EDIT-001E: ...unless a round is still active, when
                           // it reads "In kitchen" (STATE_MACHINES §1).

@@ -1,7 +1,6 @@
 import { notFound } from 'next/navigation';
 import { getStorefront, storefrontSlugs } from '@/source/storefront';
 import { FlowScreen } from '@/ui/storefront/checkout/FlowScreen';
-import { CartScreen } from '@/ui/storefront/checkout/CartScreen';
 
 /*
  * STOREFRONT-READ-001 route contract (owner decisions D2 / D13):
@@ -26,5 +25,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const { slug } = await params;
   const resolved = await getStorefront(slug);
   if (resolved === null) notFound();
-  return <FlowScreen resolution={resolved} locale="en" slug={slug} CartView={CartScreen} screen="cart" />;
+  return <FlowScreen resolution={resolved} locale="en" slug={slug} screen="cart" />;
 }

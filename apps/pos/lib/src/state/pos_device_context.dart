@@ -24,6 +24,23 @@ final posDeviceContextProvider =
       PosDeviceContextController.new,
     );
 
+/// Only a staff change within this same paired till can leave an independent
+/// device notification grant in place. The PIN identity is checked separately.
+bool sameAlertPairing(DeviceContext? a, DeviceContext? b) =>
+    a != null &&
+    b != null &&
+    a.isPaired &&
+    a.deviceType == 'pos' &&
+    a.deviceType == b.deviceType &&
+    a.organizationId == b.organizationId &&
+    a.restaurantId != null &&
+    a.restaurantId == b.restaurantId &&
+    a.branchId == b.branchId &&
+    a.deviceId == b.deviceId &&
+    a.deviceSessionId != null &&
+    a.deviceSessionId!.isNotEmpty &&
+    a.deviceSessionId == b.deviceSessionId;
+
 class PosDeviceContextController extends Notifier<DeviceContext?> {
   @override
   DeviceContext? build() => null;
@@ -45,7 +62,9 @@ class PosDeviceContextController extends Notifier<DeviceContext?> {
                 old.deviceType != device.deviceType));
     if (changed) {
       ref.read(backgroundAlertInactivityLockProvider.notifier).clear();
-      if (ref.exists(backgroundOrderAlertBridgeProvider)) {
+      // A cold-start unpair can precede the first authenticated Inbox.
+      if (ref.exists(backgroundOrderAlertBridgeProvider) ||
+          old != null && ref.read(backgroundOrderAlertsBuildEnabledProvider)) {
         unawaited(
           revokeBackgroundAlertBridge(
             ref.read(backgroundOrderAlertBridgeProvider),

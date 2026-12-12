@@ -135,6 +135,7 @@ class OrderDetailPreviewModel {
     this.subtotalMinor,
     this.discountTotalMinor,
     this.taxTotalMinor,
+    this.deliveryFeeMinor,
     this.grandTotalMinor,
     this.amountDueMinor,
     this.payment,
@@ -179,6 +180,7 @@ class OrderDetailPreviewModel {
   final int? subtotalMinor;
   final int? discountTotalMinor;
   final int? taxTotalMinor;
+  final int? deliveryFeeMinor;
   final int? grandTotalMinor;
 
   /// What is still owed. Only ever set from an AUTHORITATIVE source, and only
@@ -289,6 +291,7 @@ class OrderDetailPreviewModel {
       subtotalMinor: detail.subtotalMinor,
       discountTotalMinor: detail.discountTotalMinor,
       taxTotalMinor: detail.taxTotalMinor,
+      deliveryFeeMinor: detail.deliveryFeeMinor,
       grandTotalMinor: detail.grandTotalMinor,
       amountDueMinor: payment == null && detail.grandTotalMinor > 0
           ? detail.grandTotalMinor
@@ -344,6 +347,7 @@ class OrderDetailPreviewModel {
       subtotalMinor: order.subtotalMinor,
       discountTotalMinor: order.snapshot?.discountTotalMinor,
       taxTotalMinor: order.taxTotalMinor,
+      deliveryFeeMinor: order.deliveryFeeMinor,
       grandTotalMinor: order.grandTotalMinor,
       // Amount due is an AUTHORITATIVE claim about what is still owed; a local
       // copy is not entitled to make it.

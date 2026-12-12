@@ -42,8 +42,6 @@ import s from './flow.module.css';
 export type FlowScreenName = 'cart' | 'checkout' | 'payment' | 'review' | 'track';
 
 export interface FlowProps {
-  readonly CartView?: typeof CartScreen;
-  readonly DetailsView?: typeof DetailsScreen;
   /** Public display copy for this route's locale; selected by the server entry. */
   readonly m: StorefrontMessages;
   readonly orderCopy?: OrderMessages;

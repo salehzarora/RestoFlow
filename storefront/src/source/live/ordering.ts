@@ -4,7 +4,7 @@ import type { WireService } from './decode';
 export function liveOrderingEnabled(service: WireService): boolean {
   return service.ordering_enabled
     && service.state === 'open'
-    && service.pickup_enabled;
+    && (service.pickup_enabled || service.delivery_enabled);
 }
 
 /** Public origin only. Credentials and endpoint paths never cross this seam. */

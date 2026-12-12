@@ -60,9 +60,10 @@ test('detail manifest rejects private/signed/unknown URLs, dimensions, duplicate
   }
 });
 
-test('only exact missing v12 then v11 and v10 falls back to strict v9 with one body, public authority and shared deadline', async () => {
+test('only exact missing v13, v12 then v11 and v10 falls back to strict v9 with one body, public authority and shared deadline', async () => {
   const old = globalThis.fetch, calls = [];
   const responses = (...queue) => {
+    queue.unshift([404, missing(13)]);
     calls.length = 0;
     globalThis.fetch = async (url, init) => {
       calls.push({ url, init }); assert.ok(queue.length, 'no unplanned request');
@@ -72,17 +73,17 @@ test('only exact missing v12 then v11 and v10 falls back to strict v9 with one b
   try {
     responses([200, withWelcomeMedia(menu())]);
     assert.deepEqual((await fetchStorefrontMenu('sf-synth-a', config))[field], [row()]);
-    assert.equal(calls.length, 1); assert.equal(calls[0].url, origin + '/rest/v1/rpc/storefront_menu_v12');
+    assert.equal(calls.length, 2); assert.equal(calls[1].url, origin + '/rest/v1/rpc/storefront_menu_v12');
     for (const unavailable of [missing(12), { code: '42883', message: 'function public.storefront_menu_v12(text) does not exist' }]) {
       responses([404, unavailable], [200, menu()]);
       assert.deepEqual(await fetchStorefrontMenu('sf-synth-a', config), decoders.decodeStorefrontMenuV11(menu()));
-      assert.deepEqual(calls.map(c => c.url), [12, 11].map(v => origin + '/rest/v1/rpc/storefront_menu_v' + v));
+      assert.deepEqual(calls.map(c => c.url), [13, 12, 11].map(v => origin + '/rest/v1/rpc/storefront_menu_v' + v));
       assert.ok(calls.every(c => c.init === calls[0].init), 'Exact missing v12 preserves the strict v11 request, credentials and deadline');
     }
     for (const error of [missing(10), { code: '42883', message: 'function public.storefront_menu_v10(text) does not exist' }]) {
       responses([404, missing(12)], [404, missing(11)], [404, error], [200, syntheticV4Envelope()]);
       assert.deepEqual(await fetchStorefrontMenu('sf-synth-a', config), decoders.decodeStorefrontMenuV9(syntheticV4Envelope()));
-      assert.deepEqual(calls.map(c => c.url), [12, 11, 10, 9].map(v => origin + '/rest/v1/rpc/storefront_menu_v' + v));
+      assert.deepEqual(calls.map(c => c.url), [13, 12, 11, 10, 9].map(v => origin + '/rest/v1/rpc/storefront_menu_v' + v));
       assert.ok(calls.every(c => c.init === calls[0].init)); assert.equal(calls[0].init, calls[1].init);
       assert.equal(calls[0].init.body, JSON.stringify({ p_slug: 'sf-synth-a' }));
       assert.equal(calls[0].init.headers.apikey, config.anonKey);
@@ -90,10 +91,10 @@ test('only exact missing v12 then v11 and v10 falls back to strict v9 with one b
       assert.equal(calls[0].init.signal.aborted, false);
     }
     for (const [status, value] of [[404, missing(9)], [403, missing(10)], [500, missing(10)], [404, { ...missing(10), code: '42501' }], [404, '<html>missing</html>'], [200, withWelcomeMedia(menu([{ ...row(), width: 0 }]))]]) {
-      responses([status, value]); await assert.rejects(() => fetchStorefrontMenu('sf-synth-a', config)); assert.equal(calls.length, 1);
+      responses([status, value]); await assert.rejects(() => fetchStorefrontMenu('sf-synth-a', config)); assert.equal(calls.length, 2);
     }
     responses([404, missing(12)], [404, missing(11)], [404, missing(10)], [200, menu()]);
     await assert.rejects(() => fetchStorefrontMenu('sf-synth-a', config), EnvelopeError, 'v9 never silently accepts the v10-only field');
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
   } finally { globalThis.fetch = old; }
 });

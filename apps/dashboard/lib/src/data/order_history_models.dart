@@ -55,7 +55,8 @@ enum OrderHistoryRange {
 enum OrderTypeFilter {
   all(null),
   dineIn('dine_in'),
-  takeaway('takeaway');
+  takeaway('takeaway'),
+  delivery('delivery');
 
   const OrderTypeFilter(this.wire);
   final String? wire;
@@ -218,6 +219,7 @@ class OrderHistoryRow {
     required this.createdAtLabel,
     required this.itemCount,
     required this.grandTotalMinor,
+    this.deliveryFeeMinor,
     required this.currencyCode,
     required this.settlement,
     this.receiptNumber,
@@ -247,6 +249,7 @@ class OrderHistoryRow {
   final String createdAtLabel;
   final int itemCount;
   final int grandTotalMinor;
+  final int? deliveryFeeMinor;
   final String currencyCode;
 
   /// Does this order still owe money? THE canonical settlement state — never a
@@ -403,6 +406,7 @@ class OrderDetail {
     required this.discountTotalMinor,
     required this.taxTotalMinor,
     required this.grandTotalMinor,
+    this.deliveryFeeMinor,
     this.createdAtLabel,
     this.customerName,
     this.customerPhone,
@@ -428,6 +432,7 @@ class OrderDetail {
   final int discountTotalMinor;
   final int taxTotalMinor;
   final int grandTotalMinor;
+  final int? deliveryFeeMinor;
   final String? createdAtLabel;
   final String? customerName;
   final String? customerPhone;

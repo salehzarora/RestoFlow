@@ -43,6 +43,11 @@ class ActiveOrdersException implements Exception {
   String toString() => 'ActiveOrdersException: $message';
 }
 
+/// A prior server can still serve all existing queries during a staged rollout.
+class DeliveryFilterUnavailable extends ActiveOrdersException {
+  const DeliveryFilterUnavailable() : super('delivery filter unavailable');
+}
+
 /// Serves the active board from the shared deterministic demo dataset — honest
 /// demo data, no backend. Filters in memory with the SAME rules as the RPC
 /// (canonical active set, scope-only summary, FIFO order, capped page) so the UI

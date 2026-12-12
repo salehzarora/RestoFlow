@@ -595,7 +595,10 @@ class OutboxController extends Notifier<List<OutboxEntry>> {
         else
           e,
     ];
-    await repo.push(entryId);
+    var pinOnly = false;
+    final pushed = repo is RealOutboxRepository
+        ? await repo.push(entryId, onPinOnlyRefusal: () => pinOnly = true)
+        : await repo.push(entryId);
     if (!_isCurrent(generation)) return;
     final entries = await repo.recentEntries();
     if (!_isCurrent(generation)) return;
@@ -611,7 +614,9 @@ class OutboxController extends Notifier<List<OutboxEntry>> {
         try {
           ref
               .read(posSessionControllerProvider.notifier)
-              .handleServerAuthRefusal();
+              .handleServerAuthRefusal(
+                pinOnly: pinOnly && identical(e, pushed),
+              );
         } catch (_) {
           // Contained: a torn-down container mid-push must not throw here.
         }

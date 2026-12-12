@@ -73,6 +73,8 @@ export interface Quote {
 }
 
 export interface QuoteInput {
+  /** Live delivery prices already include tax in both the food and zone fee. */
+  readonly source?: 'fixture' | 'live';
   readonly cart: CartState;
   readonly items: readonly MenuItem[];
   readonly groups: readonly ModifierGroup[];
@@ -99,11 +101,15 @@ export function quoteKey(input: QuoteInput): string {
       return `${l.itemId}x${l.qty}[${sel}]`;
     })
     .join('|');
-  return `${input.cart.slug}/${input.cart.menuVersion}/${input.service}/${input.zone?.id ?? '-'}/${input.taxRateBp}/${lines}`;
+  const zone = input.zone;
+  const terms = input.source === 'live' && input.service === 'delivery'
+    ? '/' + [zone?.feeMinor, zone?.minimumMinor, zone?.freeFromMinor, zone?.transitMinutes].join(',') : '';
+  return `${input.cart.slug}/${input.cart.menuVersion}/${input.service}/${input.zone?.id ?? '-'}/${input.taxRateBp}${terms}/${lines}`;
 }
 
 export function buildQuote(input: QuoteInput): Quote {
-  const { cart, items, groups, service, zone, taxRateBp } = input;
+  const { cart, items, groups, service, zone } = input;
+  const taxRateBp = service === 'delivery' && input.source === 'live' ? 0 : input.taxRateBp;
   assertMinor(taxRateBp, 'tax rate (basis points)');
 
   const lines: QuoteLine[] = [];
@@ -126,9 +132,10 @@ export function buildQuote(input: QuoteInput): Quote {
   const subtotal = subtotalMinor(lines.map((l) => l.lineTotalMinor));
   const served = isServed(zone);
   const feeApplies = service === 'delivery' && served;
-  const fee: Minor = feeApplies ? assertMinor(zone!.feeMinor!, 'delivery fee') : 0;
+  const waived = zone?.freeFromMinor != null && subtotal >= zone.freeFromMinor;
+  const fee: Minor = feeApplies && !waived ? assertMinor(zone!.feeMinor!, 'delivery fee') : 0;
 
-  // The tax base is subtotal PLUS fee - the prototype's rule - on an integer
+  // For fixture deliveries the tax base is subtotal PLUS fee - the prototype's rule - on an integer
   // basis-point rate: (subtotal + fee) * rate_bp is an exact integer, and the
   // one division rounds once.
   const tax: Minor = Math.round(((subtotal + fee) * taxRateBp) / 10000);
