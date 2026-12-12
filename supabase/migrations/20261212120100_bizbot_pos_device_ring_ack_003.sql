@@ -30,6 +30,22 @@ begin
   for update of r;
   if not found then return jsonb_build_object('ok',false,'error','unauthorized'); end if;
 
+  -- Foreground polling or a reconnect check may see a new request before
+  -- the first dispatcher claim. Keep coverage for its terminal wake while
+  -- suppressing the redundant initial send. Only real eligible rows qualify.
+  insert into app.pos_order_alert_deliveries
+    (registration_id,generation,request_id,kind,state,received_at)
+  select reg.id,reg.generation,w.id,'pending','abandoned',seen_at
+    from public.web_order_requests w
+    join app.online_order_notification_requests live on live.request_id=w.id
+    join app.pos_order_alert_settings g on g.revision=reg.setting_revision
+   where w.id=any(p_request_ids) and w.organization_id=reg.organization_id
+     and w.restaurant_id=reg.restaurant_id and w.branch_id=reg.branch_id
+     and w.created_at>=reg.registered_at and w.created_at>=g.created_at
+     and w.status='pending' and w.expires_at>seen_at
+     and exists(select 1 from public.web_order_request_events e where e.request_id=w.id and e.event_type='received')
+  on conflict (registration_id,generation,request_id,kind) do nothing;
+
   -- A wake can beat the sender's finish call. Preserve its lease, and never
   -- report matching counts (including for unrelated or already handled IDs).
   update app.pos_order_alert_deliveries d set received_at=seen_at,

@@ -248,6 +248,25 @@ select is((select count(*) from app.pos_order_alert_deliveries where kind='pendi
 select ok(not exists(select 1 from public.web_order_decisions),'delivery never changes restaurant decisions');
 select ok(not exists(select 1 from public.web_order_print_attempts),'receipt and retries cannot print');
 
+-- Roll back the extra submission inside the helper before testing rotation.
+create function pg_temp.early_device_check() returns boolean language plpgsql as $$
+declare ack jsonb; claimed jsonb; verified boolean:=false;
+begin
+ begin
+   if pg_temp.tc_submit(2)->'ok' is distinct from 'true'::jsonb then return false; end if;
+   ack:=pg_temp.receive_on_a(array[pg_temp.tc_request(2)]);
+   claimed:=public.pos_claim_order_alert_deliveries();
+   verified:=ack->'ok'='true'::jsonb and jsonb_array_length(claimed->'deliveries')=1
+     and claimed#>>'{deliveries,0,consent_id}'=pg_temp.tc_id('duty-B')::text
+     and claimed#>>'{deliveries,0,request_id}'=pg_temp.tc_request(2)::text;
+   raise exception sqlstate 'ZX201' using message='undo test-only submission';
+ exception when sqlstate 'ZX201' then null;
+ end;
+ return verified;
+end $$;
+select ok(pg_temp.early_device_check(),'early device receipt before dispatch still leaves the peer eligible');
+
+
 
 -- New PIN on the same paired device, now for the peer cashier. It can
 -- operate a normal inbox with its own credential but gets no new grant.

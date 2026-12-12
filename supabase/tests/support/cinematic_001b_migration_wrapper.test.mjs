@@ -123,7 +123,7 @@ test('the sequence pins #379, payment 001D, product helpers, scene, background c
       { label: 'Dashboard overview order and payment reads', name: '20261209120330_bizbot_dashboard_owner_overview_001_contributors.sql', sha256: '4876994f104c38e389010936640d8aeb417d669bbd974669abb796b3751e2e70' },
       { label: 'POS cashier shift alerts and intake status', name: '20261210180326_bizbot_pos_cashier_shift_ring_002.sql', sha256: '598c525e2361a189934dd98989d807975dc577c8a694bc5bde094fdfeb1ac6d9' },
       { label: 'POS continuous device ring', name: '20261212120000_bizbot_pos_device_ring_003.sql', sha256: '4e0b41f7cb2159accff37139ff557404cbd2956e317490d66494ed0de72b4fc6' },
-      { label: 'POS device alert delivery acknowledgement', name: '20261212120100_bizbot_pos_device_ring_ack_003.sql', sha256: '31955e85156d5e7a2fe38e759cb0400b85c74204777842c7457fea6410a8997d' },
+      { label: 'POS device alert delivery acknowledgement', name: '20261212120100_bizbot_pos_device_ring_ack_003.sql', sha256: '576640a2470cb9fc28a0ca6521217f689eddc0b599bab33801f193ab8d247f2a' },
     ],
   });
 });
@@ -329,7 +329,7 @@ test('pinned successors carry their exact identities and are excluded from both 
     ['Dashboard overview order and payment reads', '20261209120330_bizbot_dashboard_owner_overview_001_contributors.sql', '4876994f104c38e389010936640d8aeb417d669bbd974669abb796b3751e2e70'],
     ['POS cashier shift alerts and intake status', '20261210180326_bizbot_pos_cashier_shift_ring_002.sql', '598c525e2361a189934dd98989d807975dc577c8a694bc5bde094fdfeb1ac6d9'],
     ['POS continuous device ring', '20261212120000_bizbot_pos_device_ring_003.sql', '4e0b41f7cb2159accff37139ff557404cbd2956e317490d66494ed0de72b4fc6'],
-    ['POS device alert delivery acknowledgement', '20261212120100_bizbot_pos_device_ring_ack_003.sql', '31955e85156d5e7a2fe38e759cb0400b85c74204777842c7457fea6410a8997d'],
+    ['POS device alert delivery acknowledgement', '20261212120100_bizbot_pos_device_ring_ack_003.sql', '576640a2470cb9fc28a0ca6521217f689eddc0b599bab33801f193ab8d247f2a'],
   ]);
   assert.ok(Object.isFrozen(excludedSuccessors) && excludedSuccessors.every(pin => Object.isFrozen(pin)));
   for (const pin of excludedSuccessors) assert.equal(sha256(bytesOf(pin.name)), pin.sha256);
