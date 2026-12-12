@@ -1,50 +1,18 @@
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:supabase/supabase.dart';
 
-typedef RingFactor = ({String id, String? name});
-
+/// The RPC checks the caller's owner membership for the selected branch.
+/// Bind requests and results to the Dashboard identity that opened this card.
 abstract interface class RingOwnerAuthentication {
   String? get subject;
-  bool get elevated;
-  Future<List<RingFactor>> verifiedTotpFactors();
-  Future<void> verify(String owner, String factor, String code);
 }
 
-/// Uses the same dashboard session as the RPC transport. No token or TOTP is
-/// stored by the feature. Enrollment and factor removal are separate flows.
 class SupabaseRingOwnerAuthentication implements RingOwnerAuthentication {
   const SupabaseRingOwnerAuthentication(this.client);
   final SupabaseClient client;
-  @override
-  String? get subject => client.auth.currentUser?.id;
-  @override
-  bool get elevated =>
-      client.auth.mfa.getAuthenticatorAssuranceLevel().currentLevel ==
-      AuthenticatorAssuranceLevels.aal2;
-  @override
-  Future<List<RingFactor>> verifiedTotpFactors() async {
-    // listFactors refreshes the session and reopens the Dashboard auth gate
-    // while the owner is scrolling through Settings.
-    final owner = subject;
-    if (owner == null) throw RingPolicyFailure.unauthorized;
-    final user = (await client.auth.getUser()).user;
-    if (user == null || user.id != owner || subject != owner) {
-      throw RingPolicyFailure.unauthorized;
-    }
-    return [
-      for (final factor in user.factors ?? <Factor>[])
-        if (factor.factorType == FactorType.totp &&
-            factor.status == FactorStatus.verified)
-          (id: factor.id, name: factor.friendlyName),
-    ];
-  }
 
   @override
-  Future<void> verify(String owner, String factor, String code) async {
-    if (subject != owner) throw RingPolicyFailure.unauthorized;
-    await client.auth.mfa.challengeAndVerify(factorId: factor, code: code);
-    if (subject != owner || !elevated) throw RingPolicyFailure.unauthorized;
-  }
+  String? get subject => client.auth.currentUser?.id;
 }
 
 enum RingPolicyFailure { unauthorized, stale, unavailable, invalid }
@@ -76,12 +44,12 @@ class CashierShiftRingRepository {
   bool get currentOwner => owner != null && auth.subject == owner;
 
   Future<Map> _invoke(String name, Map<String, dynamic> extra) async {
-    if (!currentOwner || !auth.elevated) throw RingPolicyFailure.unauthorized;
+    if (!currentOwner) throw RingPolicyFailure.unauthorized;
     final raw = await transport.invoke(name, {
       'p_branch_id': branchId,
       ...extra,
     });
-    if (!currentOwner || !auth.elevated) throw RingPolicyFailure.unauthorized;
+    if (!currentOwner) throw RingPolicyFailure.unauthorized;
     if (raw is! Map) throw RingPolicyFailure.unavailable;
     if (raw['ok'] != true) {
       throw switch (raw['error']) {

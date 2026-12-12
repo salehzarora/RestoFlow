@@ -61,26 +61,10 @@ class OnlineOrderSettingsCopy {
     "משך מרבי בדקות $minutes",
     "Maximum duration in minutes $minutes",
   );
-  String get ringNoFactor => _text(
-    "لم يُفعَّل تطبيق مصادقة لهذا الحساب. أكمل إعداد المصادقة الثنائية لحساب المالك ثم أعد التحقق.",
-    "לא מוגדרת אפליקציית אימות מאומתת לחשבון. יש להגדיר אימות דו־שלבי לחשבון הבעלים ולבדוק שוב.",
-    "This owner account has no verified authenticator app. Complete account MFA setup, then check again.",
-  );
-  String get ringVerify => _text(
-    "أكّد حساب المالك باستخدام تطبيق المصادقة لعرض إعدادات هذا الفرع.",
-    "יש לאמת את חשבון הבעלים באפליקציית האימות כדי להציג את הגדרות הסניף.",
-    "Verify your owner account using your authenticator app to view this branch’s settings.",
-  );
-  String get ringCode => _text(
-    "رمز تطبيق المصادقة",
-    "קוד מאפליקציית האימות",
-    "Authenticator code",
-  );
-  String get ringConfirm => _text("تحقّق", "אימות", "Verify");
-  String get ringInvalidCode => _text(
-    "تعذّر إكمال التحقق. تحقق من الاتصال وأدخل رمزًا جديدًا.",
-    "האימות לא הושלם. בדקו את החיבור והזינו קוד חדש.",
-    "Verification failed. Check your connection and enter a fresh code.",
+  String get ringDenied => _text(
+    'إعدادات الرنّ متاحة فقط للمالك المخوّل بإدارة هذا الفرع.',
+    'הגדרות הצלצול זמינות רק לבעלים שמורשה לנהל סניף זה.',
+    'Only an owner authorized for this branch can access the alert settings.',
   );
   String get ringReadAgain => _text(
     "تعذّر تأكيد حالة إعداد الرنّة. أعد قراءة الإعداد قبل أي محاولة حفظ.",
