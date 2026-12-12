@@ -6,6 +6,7 @@ import 'package:restoflow_domain/restoflow_domain.dart';
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 
 import '../data/customer_phone.dart';
+import '../data/order_note.dart';
 import '../data/durable_outbox_store.dart';
 import '../data/ids.dart';
 import '../data/order_identity.dart';
@@ -284,6 +285,7 @@ class OutboxController extends Notifier<List<OutboxEntry>> {
     int taxTotalMinor = 0,
     String? customerName,
     String? customerPhone,
+    String? orderNote,
     OrderDispatchMode dispatchMode = OrderDispatchMode.kds,
     Map<String, List<KitchenPrepComponent>>? prepByItemId,
     Future<bool> Function(
@@ -305,6 +307,7 @@ class OutboxController extends Notifier<List<OutboxEntry>> {
       taxTotalMinor: taxTotalMinor,
       customerName: customerName,
       customerPhone: customerPhone,
+      orderNote: orderNote,
       dispatchMode: dispatchMode,
       prepByItemId: prepByItemId,
       beforeDispatch: beforeDispatch,
@@ -330,6 +333,7 @@ class OutboxController extends Notifier<List<OutboxEntry>> {
     int taxTotalMinor = 0,
     String? customerName,
     String? customerPhone,
+    String? orderNote,
     OrderDispatchMode dispatchMode = OrderDispatchMode.kds,
     Map<String, List<KitchenPrepComponent>>? prepByItemId,
     Future<bool> Function(
@@ -494,6 +498,7 @@ class OutboxController extends Notifier<List<OutboxEntry>> {
       clientCreatedAt: createdAt,
       customerName: normalizedCustomerName,
       customerPhone: normalizedCustomerPhone,
+      notes: normalizeOrderNote(orderNote),
       dispatchMode: dispatchMode,
     );
 

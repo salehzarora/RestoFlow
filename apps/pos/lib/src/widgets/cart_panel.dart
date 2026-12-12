@@ -531,7 +531,7 @@ class _CartPanelContentState extends ConsumerState<CartPanelContent> {
                           .retryRefresh(),
                     )
                   else
-                    const OrderSetupSection(),
+                    OrderSetupSection(submitting: _submitting),
                   // A softer edge than a full-width divider — the dark header
                   // above already does the separating (spec §6).
                   const Divider(height: 1, color: kPosSetupEdge),
@@ -1145,6 +1145,7 @@ Future<void> submitOrderFromCart({
             tableLabel: payload.tableLabel,
             customerName: payload.customerName,
             customerPhone: payload.customerPhone,
+            orderNote: payload.orderNote,
             roundId: payload.roundId,
             roundNumber: payload.roundNumber,
           ),
@@ -1273,6 +1274,7 @@ Future<void> submitOrderFromCart({
       // POS-CUSTOMER-PHONE-DINEIN-CLOSE-001: the optional customer phone + the
       // resolved dispatch mode (direct_print for a verified printer_only branch).
       customerPhone: customerPhoneBefore,
+      orderNote: draftBefore.orderNote,
       dispatchMode: dispatchModeBefore,
       // The ONE immutable prep snapshot (captured above, pre-await) — the same
       // map the POS kitchen ticket reuses below.
@@ -1428,6 +1430,7 @@ Future<void> submitOrderFromCart({
       tableLabel: tableBefore?.label,
       customerName: customerNameBefore,
       customerPhone: customerPhoneBefore,
+      submittedDraft: draftBefore,
       orderNumber: result.orderNumber,
       outboxEntryId: result.entry.id,
       localOperationId: result.entry.localOperationId,
@@ -1545,6 +1548,7 @@ Future<void> submitOrderFromCart({
             tableLabel: tableBefore?.label,
             customerName: customerNameBefore,
             customerPhone: customerPhoneBefore,
+            orderNote: draftBefore.orderNote,
           ),
           labels: kitchenTicketPrintLabelsFromL10n(l10n),
         ),
@@ -1576,6 +1580,7 @@ Future<void> submitOrderFromCart({
             tableLabel: tableBefore?.label,
             customerName: customerNameBefore,
             customerPhone: customerPhoneBefore,
+            orderNote: draftBefore.orderNote,
           ),
           labels: kitchenTicketPrintLabelsFromL10n(l10n),
         ),

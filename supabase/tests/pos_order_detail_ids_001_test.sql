@@ -193,9 +193,9 @@ select is(
   -- and kitchen_channel (order_edit_001b_pos_order_detail_test pins them).
   array['created_at','currency_code','customer_name','customer_phone','discount_total_minor',
         'dispatch_mode','edit_count','grand_total_minor','has_active_round','kitchen_channel',
-        'order_code','order_id','order_type','receipt_number','revision',
+        'order_code','order_id','order_note','order_type','receipt_number','revision',
         'status','subtotal_minor','table_label','tax_total_minor','updated_at'],
-  '12 the order header keys are byte-unchanged');
+  '12 the order header has exactly the original keys plus order_note');
 
 select is(
   (select array_agg(k order by k) from _d, jsonb_object_keys(res) k),

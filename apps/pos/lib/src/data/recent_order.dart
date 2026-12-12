@@ -563,6 +563,7 @@ Map<String, Object?> _orderToJson(SubmittedOrderView o) => <String, Object?>{
   if (o.tableLabel != null) 'table_label': o.tableLabel,
   if (o.customerName != null) 'customer_name': o.customerName,
   if (o.customerPhone != null) 'customer_phone': o.customerPhone,
+  if (o.orderNote != null) 'order_note': o.orderNote,
   if (o.orderId != null) 'order_id': o.orderId,
   if (o.outboxEntryId != null) 'outbox_entry_id': o.outboxEntryId,
   if (o.localOperationId != null) 'local_operation_id': o.localOperationId,
@@ -616,6 +617,7 @@ SubmittedOrderView _orderFromJson(Map<String, Object?> j) {
     tableLabel: _strOrNull(j['table_label']),
     customerName: _strOrNull(j['customer_name']),
     customerPhone: _strOrNull(j['customer_phone']),
+    orderNote: _optionalString(j['order_note'], 'order', 'order_note'),
     // F7: IDENTITY, not display text — these reach the D-022 idempotency key,
     // the order-targeting lookups and the reprint path.
     orderId: _optionalString(j['order_id'], 'order', 'order_id'),

@@ -101,6 +101,7 @@ class AdditionPrintPayload {
     this.tableLabel,
     this.customerName,
     this.customerPhone,
+    this.orderNote,
   });
 
   /// The ORIGINAL order — the addition's parent, never a new order.
@@ -124,6 +125,7 @@ class AdditionPrintPayload {
   final String? tableLabel;
   final String? customerName;
   final String? customerPhone;
+  final String? orderNote;
 
   /// The parent's type as the POS domain enum, or null when the wire value is
   /// missing/unrecognized. FAIL-CLOSED on purpose: an unknown type is never
@@ -565,6 +567,7 @@ class AdditionController extends Notifier<AdditionState> {
         tableLabel: target.tableLabel,
         customerName: target.customerName,
         customerPhone: target.customerPhone,
+        orderNote: target.orderNote,
         attemptCount:
             (existing[attempt.localOperationId]?.attemptCount ?? 0) + 1,
       );
@@ -1402,6 +1405,7 @@ class AdditionController extends Notifier<AdditionState> {
       tableLabel: target.tableLabel,
       customerName: target.customerName,
       customerPhone: target.customerPhone,
+      orderNote: target.orderNote,
     );
     // APPLIED — but NOT closed. The journal records the round identity and stays
     // open until the authoritative refresh proves the new state; closing here

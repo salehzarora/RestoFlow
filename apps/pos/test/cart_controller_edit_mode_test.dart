@@ -455,6 +455,10 @@ void main() {
     test('clear, restore, submit and new order refuse with lockedByEdit', () {
       load(baseline());
       final before = state();
+      expect(
+        cart().updateOrderNote('Do not replace'),
+        CartMutationResult.lockedByEdit,
+      );
       expect(cart().clear(), CartMutationResult.lockedByEdit);
       expect(
         cart().restoreDraft(

@@ -25,6 +25,7 @@ class SubmittedOrderView {
     this.tableLabel,
     this.customerName,
     this.customerPhone,
+    this.orderNote,
     this.outboxEntryId,
     this.localOperationId,
     this.orderId,
@@ -101,6 +102,7 @@ class SubmittedOrderView {
     tableLabel: tableLabel ?? this.tableLabel,
     customerName: customerName,
     customerPhone: customerPhone,
+    orderNote: orderNote,
     outboxEntryId: outboxEntryId,
     localOperationId: localOperationId,
     orderId: orderId,
@@ -126,6 +128,7 @@ class SubmittedOrderView {
   /// order time (already trimmed/validated + empty->null). Shown on the
   /// confirmation + printed on the receipt and kitchen ticket. Non-money.
   final String? customerPhone;
+  final String? orderNote;
 
   /// The client-generated order id (a UUID in real mode) this order was
   /// submitted with — `OutboxEntry.targetId` (RF-129). A real `payment.create`
