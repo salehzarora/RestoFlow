@@ -99,6 +99,44 @@
   },
   "previousOfficialReleases": [
     {
+      "versionName": "0.0.93",
+      "versionCode": 93,
+      "signing": "restoflow-production",
+      "status": "BUILT / PRODUCTION-SIGNED / VERIFIED / CONSUMED",
+      "sourceSha": "7709ccdde43571237a6d1fd1566ecc4ed04f7ec7",
+      "applicationSourceSha": "a6f58ba462934aecff3cae9aacd40f60252ee03d",
+      "buildDate": "2026-12-13",
+      "versionSymmetrySatisfied": true,
+      "certificateSha256": "4E:E0:03:49:AD:BD:65:24:49:6A:04:96:0B:AE:63:33:36:EE:BC:87:CB:6B:82:DF:7D:07:5C:F8:C4:7E:FA:E7",
+      "artifacts": {
+        "pos": {
+          "filename": "RestoFlow-POS-official-v93-7709ccd.apk",
+          "packageId": "com.restoflow.pos",
+          "sizeBytes": 78295221,
+          "sha256": "3c8a0cf6fdf6199f08bcd6ff29d7e807ae2cf8b9741b415b4d937848153b2281"
+        },
+        "kds": {
+          "filename": "RestoFlow-KDS-official-v93-7709ccd.apk",
+          "packageId": "com.restoflow.kds",
+          "sizeBytes": 57971662,
+          "sha256": "a5c6b5a824121f7de6219632c17860dfb6bac658ccf09ca3c63057ed9989303e"
+        }
+      },
+      "reservationAsRecorded": {
+        "versionName": "0.0.93",
+        "versionCode": 93,
+        "signing": "restoflow-production",
+        "status": "RESERVED / BUILD PENDING",
+        "intendedSource": "Application code a6f58ba462934aecff3cae9aacd40f60252ee03d with only this version ledger updated.",
+        "notes": [
+          "Accepted website orders, collection and dispatch progress, kitchen and receipt printing, whole-order POS notes and existing background alerts. Field verification pending."
+        ]
+      },
+      "notes": [
+        "Local official pair for web fulfillment and order notes with POS background alerts. Device installation and physical receipt acceptance are pending."
+      ]
+    },
+    {
       "versionName": "0.0.92",
       "versionCode": 92,
       "signing": "restoflow-production",
@@ -1373,13 +1411,13 @@
     }
   ],
   "nextOfficialRelease": {
-    "versionName": "0.0.93",
-    "versionCode": 93,
+    "versionName": "0.0.94",
+    "versionCode": 94,
     "signing": "restoflow-production",
-    "status": "RESERVED / BUILD PENDING",
-    "intendedSource": "Application code a6f58ba462934aecff3cae9aacd40f60252ee03d with only this version ledger updated.",
+    "status": "RESERVED - NOT PLANNED / NOT BUILT / NOT INSTALLED",
+    "intendedSource": "Bookkeeping only. Confirm the next free version against the shared field claims before another build.",
     "notes": [
-      "Accepted website orders, collection and dispatch progress, kitchen and receipt printing, whole-order POS notes and existing background alerts. Field verification pending."
+      "No installation, build, distribution or payment activity is authorized by this placeholder."
     ]
   },
   "ownerReportedAcceptanceRecords": [
