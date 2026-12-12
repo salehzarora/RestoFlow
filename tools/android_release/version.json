@@ -99,6 +99,44 @@
   },
   "previousOfficialReleases": [
     {
+      "versionName": "0.0.92",
+      "versionCode": 92,
+      "signing": "restoflow-production",
+      "status": "BUILT / PRODUCTION-SIGNED / VERIFIED / CONSUMED",
+      "sourceSha": "d72b7632866ae096e1578e284b76f350a134ee84",
+      "applicationSourceSha": "ad19441a4639ccc36e6b173406759bf23c6750d7",
+      "buildDate": "2026-12-12",
+      "versionSymmetrySatisfied": true,
+      "certificateSha256": "4E:E0:03:49:AD:BD:65:24:49:6A:04:96:0B:AE:63:33:36:EE:BC:87:CB:6B:82:DF:7D:07:5C:F8:C4:7E:FA:E7",
+      "artifacts": {
+        "pos": {
+          "filename": "RestoFlow-POS-official-v92-d72b763.apk",
+          "packageId": "com.restoflow.pos",
+          "sizeBytes": 78114709,
+          "sha256": "72e17761255198d046ca5f0f9ed5ec9705bab52f7ff53e43d2982b048ddf7dc9"
+        },
+        "kds": {
+          "filename": "RestoFlow-KDS-official-v92-d72b763.apk",
+          "packageId": "com.restoflow.kds",
+          "sizeBytes": 57971662,
+          "sha256": "310aa3a8ab57d6d4a272d3df5d236289e44109376b60e889a9b455148ce2ab6b"
+        }
+      },
+      "reservationAsRecorded": {
+        "versionName": "0.0.92",
+        "versionCode": 92,
+        "signing": "restoflow-production",
+        "status": "RESERVED / BUILD PENDING",
+        "intendedSource": "Application code ad19441a4639ccc36e6b173406759bf23c6750d7 with only this version ledger updated.",
+        "notes": [
+          "The owner requested a synchronized POS and KDS delivery release with POS background alerts. Field testing and receipt verification are pending."
+        ]
+      },
+      "notes": [
+        "Local official pair with web delivery and POS background alerts. Device installation and physical receipt acceptance are pending."
+      ]
+    },
+    {
       "versionName": "0.0.87",
       "versionCode": 87,
       "signing": "restoflow-production",
@@ -1218,6 +1256,17 @@
         "All earlier build-time release objects and currentOfficialRelease remain unchanged. The owner subsequently reported v67 installed on salehtablet without ADB verification or formal acceptance; v68 remains NOT INSTALLED / NOT UPLOADED / NOT DISTRIBUTED.",
         "This reservation authorizes no hosted, notification/Cron, order, device or printing action. Physical Accept/Reject and two-device background cancellation remain pending; uncertain outcomes require reconciliation, not replay/reset."
       ]
+    },
+    {
+      "versionName": "0.0.88",
+      "versionCode": 88,
+      "signing": "restoflow-production",
+      "status": "RESERVED - NOT PLANNED / NOT BUILT / NOT INSTALLED",
+      "intendedSource": "Bookkeeping reservation only. The source and the scope need a separate owner approval.",
+      "notes": [
+        "This reservation authorizes no build, signing, installation, upload, card-payment activation or charge.",
+        "Read the shared package and version claims before a build is planned: field tests use the same package id and may take code 88 first."
+      ]
     }
   ],
   "consumedLocalQaReleases": [
@@ -1277,17 +1326,60 @@
         "POS only, built for the customer suggestions above the Android keyboard (POS-CUSTOMER-SUGGEST-IME-001) from a commit of PR #425 before that pull request was merged. No KDS artifact carries code 86. No rebuild under code 86.",
         "The owner reported on 2026-12-07 that the field test on the register passed. The installed package was not checked through ADB."
       ]
+    },
+    {
+      "versionName": "0.0.88",
+      "versionCode": 88,
+      "packageId": "com.restoflow.pos",
+      "status": "BUILT / PRODUCTION-SIGNED / FIELD TEST / CONSUMED",
+      "sourceSha": "3667a0c4a8f290c685395f23a31bcd122d10cf36",
+      "apkSha256": "553180f8e7b61b07e973f297622cb760b5fdfe6a21cc84daa60a7aa64a505f5f",
+      "notes": [
+        "BIZBOT-POS-OPEN-SYNC-001 used this code on the official POS package."
+      ]
+    },
+    {
+      "versionName": "0.0.89",
+      "versionCode": 89,
+      "packageId": "com.restoflow.pos",
+      "status": "BUILT / PRODUCTION-SIGNED / FIELD TEST / CONSUMED",
+      "sourceSha": "1fc0fb04318c785e1a65ba934be8472778060935",
+      "apkSha256": "b89619ff5377bd2f2700e0b447eec4fbb1c35f6444c68f0ec43dd32643d4b979",
+      "notes": [
+        "BIZBOT-POS-ORDER-USABILITY-002 used this code on the official POS package."
+      ]
+    },
+    {
+      "versionName": "0.0.90",
+      "versionCode": 90,
+      "packageId": "com.restoflow.pos",
+      "status": "BUILT / PRODUCTION-SIGNED / FIELD TEST / CONSUMED",
+      "sourceSha": "effd14289b7f9552e3127d82d9d163f5f721f8ef",
+      "apkSha256": "e66a5e3a84141ad2eb4bfe51d95917d6a3cf5d1832975af349e932b9a2811254",
+      "notes": [
+        "BIZBOT-POS-SHIFT-RING-002 used this code on the official POS package."
+      ]
+    },
+    {
+      "versionName": "0.0.91",
+      "versionCode": 91,
+      "packageId": "com.restoflow.pos",
+      "status": "BUILT / PRODUCTION-SIGNED / FIELD TEST / CONSUMED",
+      "sourceSha": "89b0014a4f985ec7608699cdd3f2ad510596a7d0",
+      "apkSha256": "9aded206d926f721788653bb77cf7dbc4f469caf9240d63a1ddf6de8a72d48e5",
+      "notes": [
+        "BIZBOT-POS-DEVICE-RING-003 used this code on the official POS package."
+      ]
     }
   ],
   "nextOfficialRelease": {
-    "versionName": "0.0.88",
-    "versionCode": 88,
+    "versionName": "0.0.93",
+    "versionCode": 93,
     "signing": "restoflow-production",
-    "status": "RESERVED - NOT PLANNED / NOT BUILT / NOT INSTALLED",
-    "intendedSource": "Bookkeeping reservation only. The source and the scope need a separate owner approval.",
+    "status": "RESERVED / BUILD PENDING",
+    "intendedSource": "Application code a6f58ba462934aecff3cae9aacd40f60252ee03d with only this version ledger updated.",
     "notes": [
-      "This reservation authorizes no build, signing, installation, upload, card-payment activation or charge.",
-      "Read the shared package and version claims before a build is planned: field tests use the same package id and may take code 88 first."
+      "Accepted website orders, collection and dispatch progress, kitchen and receipt printing, whole-order POS notes and existing background alerts. Field verification pending."
     ]
   },
   "ownerReportedAcceptanceRecords": [
