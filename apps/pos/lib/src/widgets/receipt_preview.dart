@@ -116,6 +116,11 @@ class ReceiptPreview extends ConsumerWidget {
                   value: '',
                 ),
             ],
+            if (order.orderNote?.trim() case final note?
+                when note.isNotEmpty) ...[
+              const _DashedRule(),
+              Text('${l10n.kdsNoteLabel}: $note'),
+            ],
             const _DashedRule(),
             // RF-117: when there's a discount or tax, break out subtotal /
             // discount / tax above the grand total; otherwise the single Total

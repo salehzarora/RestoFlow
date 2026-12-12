@@ -152,11 +152,12 @@ OrderChangeSlipView? kdsChangeChitView({
     orderType: header.orderType,
     tableLabel: header.tableLabel,
     customerName: header.customerName,
+    orderNote: header.notes,
     editedAt: edit?.createdAt?.toLocal(),
     reasonCode: edit?.reasonCode,
     reasonText: edit?.reasonText,
     changes: List.unmodifiable(changes),
-    // The chit path: no staff line (never plucked), no order note, no ORDER
+    // The chit path: no staff line (never plucked), no ORDER
     // NOW and no "replaces earlier tickets" footer — it replaces nothing.
   );
 }

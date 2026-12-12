@@ -1146,8 +1146,9 @@ KdsTicketView kdsTicketViewFromSubmittedOrder(SubmittedOrderView order) {
     orderType: order.orderType,
     delivery: order.deliveryFeeMinor != null,
     tableLabel: order.tableLabel,
-    customerName: order.deliveryFeeMinor == null ? order.customerName : null,
+    customerName: order.customerName,
     customerPhone: order.deliveryFeeMinor == null ? order.customerPhone : null,
+    orderNote: order.orderNote,
     lines: [
       for (final line in sortedLines)
         _KitchenTicketLine(

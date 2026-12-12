@@ -881,11 +881,11 @@ create temp table t_l4 as
     null) as res;
 select ok(
   (select (res ->> 'ok')::boolean from t_l4)
-  and (select not (money_free_payload ? 'order_note')
+  and (select money_free_payload ->> 'order_note' = 'standing table note'
            and jsonb_array_length(money_free_payload -> 'items') = 1
        from kitchen_print_dispatches d, t_l4 t
        where d.service_round_id = (t.res ->> 'round_id')::uuid),
-  'L4: the ROUND delta ticket does NOT repeat the standing order note (KDS shows it on the order card)');        -- 90
+  'L4: the ROUND delta ticket carries the standing note and only the added item');        -- 90
 
 -- ===== M. STICKY possibly_printed hold (on the d01 VOID dispatch from H) ====
 create temp table t_m0 as

@@ -44,17 +44,17 @@ Map<String, Object?> _payloadJson({
 };
 
 void main() {
-  test('delivery dispatch survives spool without customer data', () {
+  test('delivery spool retains name and note, never a phone override', () {
     final dispatch = KitchenDispatchDocument.fromJson({
       ..._dispatchJson(),
       'order_type': 'takeaway',
       'fulfillment': 'delivery',
     });
     expect(dispatch.orderType, 'delivery');
-    expect(dispatch.customerDisplayName, isNull);
+    expect(dispatch.customerDisplayName, 'Layla');
     final cached = KitchenDispatchDocument.fromJson(dispatch.toJson());
     expect(cached.orderType, 'delivery');
-    expect(cached.customerDisplayName, isNull);
+    expect(cached.customerDisplayName, 'Layla');
     const renderer = KitchenTicketRenderer(labels: KitchenTicketLabels.ar);
     final lines = renderer
         .buildDocument(cached, customerPhoneOverride: '00000000')
@@ -62,6 +62,8 @@ void main() {
         .whereType<pp.PrintTextLine>()
         .map((l) => l.text);
     expect(lines, contains('توصيل'));
+    expect(lines, contains('Layla'));
+    expect(lines.join(' '), contains('no onions please'));
     expect(lines.join(' '), isNot(contains('00000000')));
   });
   group('KitchenSpoolLocalPayload (KITCHEN-MODE-001C2A §9)', () {

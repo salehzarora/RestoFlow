@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:restoflow_printing/restoflow_printing.dart'
-    show BridgeSubmitOutcome;
+    show BridgeSubmitOutcome, formatReceiptCustomerPhone;
 
 import '../data/online_order_inbox.dart';
 import '../format/delivery_copy.dart';
@@ -29,7 +29,7 @@ PrintDocument buildDriverHandoff(
       PrintLine.title(l10n.deliveryDriver),
       PrintLine.subtitle(l10n.posReceiptOrderHeading(orderCode)),
       PrintLine.center(detail.customerName),
-      PrintLine.center(detail.customerPhone),
+      PrintLine.center(formatReceiptCustomerPhone(detail.customerPhone)),
       PrintLine.rule(),
       PrintLine.center(delivery.zoneName),
       PrintLine.note(delivery.address),
@@ -264,7 +264,7 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
             if (detail != null) ...[
               Text(detail.customerName),
               SelectableText(
-                detail.customerPhone,
+                formatReceiptCustomerPhone(detail.customerPhone),
                 textDirection: TextDirection.ltr,
               ),
               const Divider(),

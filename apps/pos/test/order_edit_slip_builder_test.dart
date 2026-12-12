@@ -266,8 +266,15 @@ void main() {
       expect(hand.orderNow.last.name, server.orderNow.last.name);
     });
 
-    test('GAP G1: an order note never reaches the hand-built slip (the read '
-        'surface lacks it); every other field is identical', () {
+    test('a standing order note reaches changes and manual reprints', () {
+      final c = _Case('c_order_note');
+      final order = _map(_map(c.raw['after'])['order']);
+      order['order_note'] = '  allergy: nuts  ';
+      expect(_dump(c.handBuilt()!), _dump(c.server));
+      expect(orderNowSlipFromDetail(c.after)!.orderNote, 'allergy: nuts');
+    });
+
+    test('legacy detail without an order note keeps every other field', () {
       final c = _Case('c_order_note');
       final hand = c.handBuilt()!;
       final server = c.server;

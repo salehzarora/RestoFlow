@@ -89,7 +89,7 @@ from _p353_staff where n=1;
 
 create function pg_temp.destination_order(qty integer default 10,fee integer default 1000)
 returns jsonb language sql stable security definer set search_path='' as $$
-  select jsonb_build_object('order_type','takeaway','notes','',
+  select jsonb_build_object('order_type','takeaway','notes','Sauce separately',
     'customer',jsonb_build_object('name','Synthetic Guest','phone','+972520000001'),
     'items',jsonb_build_array(jsonb_build_object('menu_item_id',pg_temp.p353_id('item-a1'),
       'quantity',qty,'modifiers','[]'::jsonb,'notes','')),
@@ -182,13 +182,21 @@ select is((select count(*) from orders where fulfillment='delivery' and delivery
 select is((select count(*) from web_order_print_attempts where request_id=pg_temp.p353_request(1)),1::bigint,
   'one print target after replay');
 select ok(money_free_payload->>'fulfillment'='delivery'
-  and not money_free_payload ?| array['customer_display_name','customer_phone','delivery_fee_minor']
-  and money_free_payload::text !~ 'Synthetic Street|Ring once|Synthetic Guest',
-  'kitchen ticket marked for delivery without any address, contact or fee')
+  and money_free_payload->>'customer_display_name'='Synthetic Guest'
+  and money_free_payload->>'order_note'='Sauce separately'
+  and not money_free_payload ?| array['customer_phone','delivery_fee_minor','address','instructions']
+  and money_free_payload::text !~ 'Synthetic Street|Ring once|9725200',
+  'delivery ticket carries the name and general note without phone, address, driver instructions or fee')
  from kitchen_print_dispatches where order_id=(select canonical_order_id from web_order_requests where id=pg_temp.p353_request(1));
-select ok(not app.redact_money(to_jsonb(o)) ?| array['customer_name','customer_phone','delivery_fee_minor','grand_total_minor']
-  and app.redact_money(to_jsonb(o))->>'fulfillment'='delivery','kitchen projection is private and money free')
+select ok(not app.redact_money(to_jsonb(o)) ?| array['customer_phone','delivery_fee_minor','grand_total_minor']
+  and app.redact_money(to_jsonb(o))->>'customer_name'='Synthetic Guest'
+  and app.redact_money(to_jsonb(o))->>'fulfillment'='delivery','KDS can print the name without phone or money')
  from orders o where o.fulfillment='delivery';
+select ok(doc->>'customer_display_name'='Synthetic Guest' and doc->>'order_note'='Sauce separately'
+  and doc::text !~ 'Synthetic Street|Ring once|9725200|_minor',
+  'void notices retain the delivery label, name and general note, without confidential fields')
+ from orders o cross join lateral (select app.kitchen_dispatch_payload_void(o.organization_id,o.id,null) as doc) v
+ where o.fulfillment='delivery';
 set local role service_role;
 insert into _eta_results values ('tracked',pg_temp.eta_status(1));
 select ok(r#>>'{delivery,phase}'='preparing' and r#>>'{delivery,transit_minutes}'='15'

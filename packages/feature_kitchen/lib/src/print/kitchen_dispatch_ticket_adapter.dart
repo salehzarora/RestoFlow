@@ -93,7 +93,9 @@ KdsTicketView kdsTicketViewFromKitchenDispatch(
     orderType: dispatch.orderType,
     tableLabel: dispatch.tableLabel,
     customerName: dispatch.customerDisplayName,
-    customerPhone: customerPhoneOverride ?? dispatch.customerPhone,
+    customerPhone: dispatch.orderType == 'delivery'
+        ? null
+        : customerPhoneOverride ?? dispatch.customerPhone,
     notes: dispatch.orderNote,
     // KIOSK-PRINT-114B.6: the ORDER CREATION instant the server stamped on the
     // dispatch (`created_at`, ISO-8601), in local time for the ticket header;

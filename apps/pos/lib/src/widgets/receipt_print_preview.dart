@@ -201,6 +201,11 @@ class ReceiptPrintPreview extends ConsumerWidget {
                                 value: '',
                               ),
                           ],
+                          if (order.orderNote?.trim() case final note?
+                              when note.isNotEmpty) ...[
+                            const _Rule(),
+                            _Centered(text: '${l10n.kdsNoteLabel}: $note'),
+                          ],
                           const _Rule(),
                           // RF-117: subtotal/discount/tax breakout when present.
                           if (order.deliveryFeeMinor != null ||
@@ -522,6 +527,10 @@ PrintDocument _buildCustomerDocument(
         for (final modifier in items[i].modifiers) PrintLine.sub('+ $modifier'),
         if (items[i].note != null)
           PrintLine.sub('${l10n.posItemNoteLabel}: ${items[i].note}'),
+      ],
+      if (order.orderNote?.trim() case final note? when note.isNotEmpty) ...[
+        PrintLine.rule(),
+        PrintLine.note('${l10n.kdsNoteLabel}: $note'),
       ],
       PrintLine.rule(),
       // Totals — money/tax formatting is UNCHANGED (MoneyFormatter); the TOTAL

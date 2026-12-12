@@ -249,13 +249,15 @@ PrintDocument buildKdsTicketPrintDocument({
         PrintLine.center(dineIn ? labels.dineIn : labels.takeaway),
       if (ticket.tableLabel case final table?)
         PrintLine.center('${labels.tableLabel} $table'),
-      if (ticket.customerName case final customer? when !delivery)
+      if (ticket.customerName case final customer?)
         PrintLine.center('${labels.customerLabel}: $customer'),
       // POS-CUSTOMER-PHONE-DINEIN-CLOSE-001: the OPTIONAL phone, directly BELOW the
       // name. Absent => nothing printed (byte-identical ticket). Money-free header
       // text (T-003 holds); rasterized for ar/he downstream so `+`/digits render.
       if (ticket.customerPhone case final phone? when !delivery)
-        PrintLine.center('${labels.customerPhoneLabel}: $phone'),
+        PrintLine.center(
+          '${labels.customerPhoneLabel}: ${pp.formatReceiptCustomerPhone(phone)}',
+        ),
       if (showStation)
         PrintLine.center('${labels.stationLabel}: ${ticket.stationId}'),
       // KIOSK-PRINT-114B.6: the ORDER CREATION date + time (never the print
@@ -453,7 +455,7 @@ PrintDocument buildOrderChangeSlipPrintDocument({
         PrintLine.center(dineIn ? labels.dineIn : labels.takeaway),
       if (slip.tableLabel case final table?)
         PrintLine.center('${labels.tableLabel} $table'),
-      if (slip.customerName case final customer? when !delivery)
+      if (slip.customerName case final customer?)
         PrintLine.center('${labels.customerLabel}: $customer'),
       if (slip.editedAt case final editedAt?)
         PrintLine.center(formatKitchenTicketTimestamp(editedAt)),

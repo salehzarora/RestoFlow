@@ -26,6 +26,7 @@ Map<String, Object?> _order(int fee) => {
   'currency_code': 'ILS',
   'fulfillment': 'delivery',
   'customer_name': 'Synthetic customer',
+  'order_note': 'Sauce separately',
   'customer_phone': '00000000',
   'subtotal_minor': 10000,
   'discount_total_minor': 0,
@@ -61,6 +62,7 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
       PosDeliveryDetail.fromJson({
         'ok': true,
         ..._order(1000),
+        'customer_phone': '+972520000001',
         'payment_status': paymentStatus,
         'delivery': {
           'zone_name': 'Zone A',
@@ -128,6 +130,10 @@ void main() {
             expect(rows, contains(l10n.deliveryLabel));
             expect(rows, contains(l10n.deliveryTaxInclusive));
             expect(
+              rows.where((s) => s.contains('Sauce separately')),
+              hasLength(1),
+            );
+            expect(
               rows.where(
                 (s) =>
                     s.contains(l10n.deliveryFee) &&
@@ -149,7 +155,8 @@ void main() {
         final ticket = kdsTicketViewFromSubmittedOrder(order);
         expect(ticket.orderType, 'delivery');
         expect(ticket.customerPhone, isNull);
-        expect(ticket.customerName, isNull);
+        expect(ticket.customerName, 'Synthetic customer');
+        expect(ticket.notes, 'Sauce separately');
       }
     },
   );
@@ -252,6 +259,8 @@ void main() {
       repo.phase = 'ready';
       final detail = await repo.getDelivery(canonicalId);
       final driver = buildDriverHandoff(l10n, detail, '#100', 'ILS');
+      expect(driver.lines.map((line) => line.left), contains('0520000001'));
+      expect(detail.customerPhone, '+972520000001');
       expect(
         driver.lines.map((l) => l.left),
         contains(detail.delivery.address),

@@ -250,7 +250,7 @@ final class KitchenTicketRenderer implements KitchenDispatchBytesRenderer {
           alignment: pp.PrintAlignment.center,
           style: pp.PrintLineStyle.centered,
         ),
-      if (!delivery && dispatch.customerDisplayName != null)
+      if (dispatch.customerDisplayName != null)
         pp.PrintTextLine(
           dispatch.customerDisplayName!,
           alignment: pp.PrintAlignment.center,
@@ -262,7 +262,7 @@ final class KitchenTicketRenderer implements KitchenDispatchBytesRenderer {
       // KitchenDispatchDocument); null => nothing printed.
       if (customerPhone != null)
         pp.PrintTextLine(
-          customerPhone,
+          pp.formatReceiptCustomerPhone(customerPhone),
           alignment: pp.PrintAlignment.center,
           style: pp.PrintLineStyle.centered,
         ),
