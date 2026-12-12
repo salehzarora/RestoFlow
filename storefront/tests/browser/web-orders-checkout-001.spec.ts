@@ -634,6 +634,10 @@ test('desktop search and menu keep an accepted order visible after its estimated
   await expect(page.locator('[data-sf-live-status="accepted"] [data-sf-order-remaining]')).toHaveText('Estimated pickup time reached');
   // Chromium automation disables the native back/forward cache. Recreate its
   // restore event after another document in this tab explicitly released the order.
+  // Let this document finish its legitimate status read before counting requests
+  // made by the restore. A warm route can paint the cached acceptance immediately.
+  await page.reload({ waitUntil: 'networkidle' });
+  await expect(page.locator('[data-sf-live-status="accepted"]')).toBeVisible();
   const actionsBeforeRestore = edge.actions.length;
   await page.evaluate(owner => {
     sessionStorage.removeItem(`bizbot:web-order:${owner}`);
