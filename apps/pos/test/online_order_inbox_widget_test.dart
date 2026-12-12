@@ -220,6 +220,7 @@ Future<_Controller> pumpInbox(
   Size size = const Size(390, 844),
   double scale = 1,
   OnlineOrderInboxState? state,
+  OnlineOrderInboxRepository? orders,
   bool button = false,
   bool compact = false,
   PosMenuData? menu,
@@ -244,6 +245,8 @@ Future<_Controller> pumpInbox(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (orders != null)
+          onlineOrderInboxRepositoryProvider.overrideWithValue(orders),
         if (backgroundBridge != null) ...[
           backgroundOrderAlertsBuildEnabledProvider.overrideWithValue(true),
           backgroundOrderAlertBridgeProvider.overrideWithValue(
@@ -319,7 +322,71 @@ Future<_Controller> pumpInbox(
   return controller;
 }
 
+class _AcceptedOrders extends UnavailableOnlineOrderInboxRepository
+    implements FulfillmentRepository {
+  @override
+  Future<List<FulfillmentOrder>> acceptedOrders() async =>
+      FulfillmentOrder.decodeQueue({
+        'ok': true,
+        'server_now': '2026-12-12T13:00:00Z',
+        'orders': [
+          {
+            'order_id': canonicalId,
+            'order_number': '#123456',
+            'customer_name': 'Synthetic pickup',
+            'phase': 'ready',
+            'fulfillment': 'pickup',
+            'payment_status': 'paid',
+            'grand_total_minor': 4000,
+            'accepted_at': '2026-12-12T12:55:00Z',
+          },
+        ],
+      });
+  @override
+  Future<void> advanceAccepted(FulfillmentOrder order) async =>
+      fail('navigation never changes an order');
+}
+
 void main() {
+  for (final locale in ['ar', 'he', 'en']) {
+    testWidgets(
+      'accepted tab in $locale keeps pending independent and clears on cashier change',
+      (t) async {
+        final scope = StateProvider<String?>((_) => 'scope-one');
+        await pumpInbox(
+          t,
+          locale: locale,
+          size: const Size(800, 540),
+          orders: _AcceptedOrders(),
+          authority: scope,
+        );
+        final accepted = find.byKey(const Key('site-accepted-tab'));
+        expect(find.text('Synthetic pickup'), findsNothing);
+        await t.tap(accepted);
+        await t.pumpAndSettle();
+        expect(find.text('Synthetic pickup'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('advance-$canonicalId')),
+          findsOneWidget,
+        );
+        await t.tap(find.byKey(const Key('site-pending-tab')));
+        await t.pumpAndSettle();
+        expect(find.text('Synthetic pickup'), findsNothing);
+        await t.tap(accepted);
+        await t.pumpAndSettle();
+        final container = ProviderScope.containerOf(
+          t.element(accepted),
+          listen: false,
+        );
+        container.read(scope.notifier).state = null;
+        await t.pumpAndSettle();
+        expect(find.text('Synthetic pickup'), findsNothing);
+        expect(accepted, findsNothing);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   for (final compact in [false, true]) {
     testWidgets(
       'home pickup icon tracks intake and the current device grant, compact=$compact',

@@ -136,6 +136,9 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
     setState(() {
       _busy = true;
       _printStatus = null;
+      // Never leave a dispatched address on screen while its refresh or a
+      // second handoff print waits on the network.
+      if (_detail?.delivery.phase == 'out_for_delivery') _detail = null;
     });
     try {
       if (next != null) {
@@ -161,10 +164,25 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
         );
         if (confirmed != true || !_current(token)) return;
       }
+      final requestAge = Stopwatch()..start();
       final detail = next == null
           ? await widget.repository.getDelivery(widget.orderId)
           : await widget.repository.advanceDelivery(_detail!, next);
       if (!_current(token)) return;
+      if (detail.delivery.phase == 'out_for_delivery' &&
+          detail.reminderRemaining != null &&
+          detail.delivery.address.isNotEmpty) {
+        final left = detail.reminderRemaining! - requestAge.elapsed;
+        if (left <= Duration.zero) {
+          _detail = null;
+          return;
+        }
+        _refreshTimer = Timer(left, () {
+          if (!_current(token)) return;
+          setState(() => _detail = null);
+          if (!_busy) unawaited(_read());
+        });
+      }
       _detail = detail;
       if (handoff && detail.canHandoff) {
         if (!mounted) return;
@@ -184,16 +202,7 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
         setState(() => _busy = false);
         // Only while this panel is visible, learn about kitchen readiness or
         // a handoff on the other till. A terminal read clears private fields.
-        final remaining = _detail?.reminderRemaining;
-        if (remaining != null &&
-            remaining > Duration.zero &&
-            _detail?.delivery.phase == 'out_for_delivery') {
-          _refreshTimer = Timer(remaining, () {
-            if (!_current(token)) return;
-            setState(() => _detail = null);
-            unawaited(_read());
-          });
-        } else if (_detail?.delivery.nextPhases.isNotEmpty == true) {
+        if (_detail?.delivery.nextPhases.isNotEmpty == true) {
           _refreshTimer = Timer(const Duration(seconds: 15), () {
             if (_current(token)) unawaited(_read());
           });
@@ -214,7 +223,7 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
       if (readiness != ReceiptReadiness.configured)
         return l10n.printStatusNotConfigured;
       final bridge = await ref.read(posActivePrintBridgeReadyProvider.future);
-      if (!_current(token) || bridge == null)
+      if (!_current(token) || !identical(_detail, detail) || bridge == null)
         return l10n.printStatusNotConfigured;
       final result = await bridge.submit(
         buildDriverHandoff(l10n, detail, widget.orderCode, widget.currency),

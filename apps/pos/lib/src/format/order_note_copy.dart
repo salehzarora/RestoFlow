@@ -1,6 +1,12 @@
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 extension OrderNoteCopy on AppLocalizations {
+  String get orderNoteButton => switch (localeName.split('_').first) {
+    'ar' => 'ملاحظة الطلب',
+    'he' => 'הערה להזמנה',
+    _ => 'Order note',
+  };
+
   String get orderNoteTitle => switch (localeName.split('_').first) {
     'ar' => 'ملاحظة للطلب كاملًا',
     'he' => 'הערה לכל ההזמנה',

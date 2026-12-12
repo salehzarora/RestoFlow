@@ -57,6 +57,7 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
   String phase = 'preparing';
   String paymentStatus = 'unpaid';
   int transitions = 0;
+  bool dispatchedAddress = false;
   @override
   Future<PosDeliveryDetail> getDelivery(String orderId) async =>
       PosDeliveryDetail.fromJson({
@@ -64,6 +65,10 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
         ..._order(1000),
         'customer_phone': '+972520000001',
         'payment_status': paymentStatus,
+        if (dispatchedAddress) ...{
+          'server_now': '2026-12-12T10:00:00Z',
+          'reminder_until': '2026-12-12T10:00:03Z',
+        },
         'delivery': {
           'zone_name': 'Zone A',
           'address': 'Synthetic street 23',
@@ -85,6 +90,45 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
 }
 
 void main() {
+  testWidgets(
+    'a dispatched driver slip expires while the order panel stays open',
+    (tester) async {
+      final repo = _Repo()
+        ..phase = 'out_for_delivery'
+        ..dispatchedAddress = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            onlineOrderInboxRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: restoflowLocalizationsDelegates,
+            supportedLocales: kSupportedLocales,
+            home: Scaffold(
+              body: DeliveryPanel(
+                repository: repo,
+                orderId: canonicalId,
+                orderCode: '#100',
+                currency: 'ILS',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.text('Synthetic street 23'), findsOneWidget);
+      expect(find.text('Driver handoff'), findsOneWidget);
+      expect(find.text('Delivered'), findsNothing);
+      repo.dispatchedAddress = false;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Synthetic street 23'), findsNothing);
+      expect(find.text('Driver handoff'), findsNothing);
+      expect(repo.transitions, 0);
+    },
+  );
   test(
     '100 + 10 gives 110 on the closed bill, receipt, reprint and board; explicit zero stays visible',
     () async {

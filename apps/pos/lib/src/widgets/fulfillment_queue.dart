@@ -242,8 +242,11 @@ class _QueueState extends State<FulfillmentQueue> with WidgetsBindingObserver {
               final time = TimeOfDay.fromDateTime(
                 row.acceptedAt.toLocal(),
               ).format(context);
-              final paid =
-                  row.paymentStatus == 'paid' || row.grandTotalMinor == 0;
+              final payment = row.grandTotalMinor == 0
+                  ? l.posTableOrderNotChargeable
+                  : row.paymentStatus == 'paid'
+                  ? l.posPaidChip
+                  : l.posUnpaidChip;
               final money = MoneyFormatter.formatMinor(
                 row.grandTotalMinor,
                 'ILS',
@@ -307,7 +310,7 @@ class _QueueState extends State<FulfillmentQueue> with WidgetsBindingObserver {
                             ),
                           ),
                           Text(
-                            '${paid ? l.posPaidChip : l.posUnpaidChip} · $money',
+                            '$payment · $money',
                             style: theme.textTheme.labelLarge,
                           ),
                         ],

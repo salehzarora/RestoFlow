@@ -21,6 +21,11 @@ class OrderSetupSection extends ConsumerWidget {
 
   final bool submitting;
 
+  void _directory(BuildContext context) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    CustomerDirectorySheet.show(context);
+  }
+
   Future<void> _editNote(BuildContext context, WidgetRef ref) async {
     FocusManager.instance.primaryFocus?.unfocus();
     final draft = ref.read(cartControllerProvider);
@@ -107,42 +112,66 @@ class OrderSetupSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(
-            width: double.infinity,
-            child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l10n.posOrderTypeLabel,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                Tooltip(
-                  message: l10n.orderNoteTitle,
-                  child: TextButton.icon(
-                    key: const Key('pos-order-note'),
-                    onPressed: editNote,
-                    icon: Icon(
-                      note == null ? Icons.edit_note : Icons.sticky_note_2,
-                      size: 20,
+          // Keep actions on the original header row so short till screens
+          // still show totals without scrolling when the note is empty.
+          LayoutBuilder(
+            builder: (context, bounds) {
+              final compact =
+                  bounds.maxWidth < MediaQuery.textScalerOf(context).scale(380);
+              return Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.posOrderTypeLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                    label: Text(l10n.posItemNoteLabel),
                   ),
-                ),
-                TextButton.icon(
-                  key: const Key('pos-open-customer-directory'),
-                  onPressed: () {
-                    FocusManager.instance.primaryFocus?.unfocus();
-                    CustomerDirectorySheet.show(context);
-                  },
-                  icon: const Icon(Icons.contacts_outlined, size: 18),
-                  label: Text(l10n.posCustomerDirectoryTitle),
-                ),
-              ],
-            ),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: bounds.maxWidth * .52,
+                    ),
+                    child: Tooltip(
+                      message: l10n.orderNoteTitle,
+                      child: TextButton.icon(
+                        key: const Key('pos-order-note'),
+                        onPressed: editNote,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        icon: Icon(
+                          note == null ? Icons.edit_note : Icons.sticky_note_2,
+                          size: 20,
+                        ),
+                        label: Text(
+                          l10n.orderNoteButton,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (compact)
+                    IconButton(
+                      key: const Key('pos-open-customer-directory'),
+                      tooltip: l10n.posCustomerDirectoryTitle,
+                      onPressed: () => _directory(context),
+                      icon: const Icon(Icons.contacts_outlined, size: 20),
+                    )
+                  else
+                    TextButton.icon(
+                      key: const Key('pos-open-customer-directory'),
+                      onPressed: () => _directory(context),
+                      icon: const Icon(Icons.contacts_outlined, size: 18),
+                      label: Text(l10n.posCustomerDirectoryTitle),
+                    ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: RestoflowSpacing.xs),
           // POS-DESIGN-HANDOFF-IMPLEMENTATION-004: the approved SLIDING-THUMB
