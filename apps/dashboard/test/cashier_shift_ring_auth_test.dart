@@ -3,38 +3,38 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_dashboard/src/online_orders/cashier_shift_ring_repository.dart';
+import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:supabase/supabase.dart';
 
 void main() {
   test(
-    'reading verified TOTP factors at AAL1 preserves the owner session',
+    'an AAL1 owner with an enrolled factor reads and saves only through the branch RPCs',
     () async {
       const owner = 'synthetic-owner';
       const createdAt = '2026-01-01T00:00:00Z';
-      Map<String, String> factor(String id, String type, String status) => {
-        'id': id,
-        'friendly_name': id,
-        'factor_type': type,
-        'status': status,
-        'created_at': createdAt,
-        'updated_at': createdAt,
-      };
-
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
       final requests = <String>[];
+      final payloads = <Map<String, dynamic>>[];
       server.listen((request) async {
         requests.add('${request.method} ${request.uri.path}');
         request.response.headers.contentType = ContentType.json;
-        if (request.method == 'GET' && request.uri.path == '/auth/v1/user') {
+        final read = request.uri.path == '/rest/v1/rpc/get_pos_branch_ring';
+        final save = request.uri.path == '/rest/v1/rpc/set_pos_branch_ring';
+        if (request.method == 'POST' && (read || save)) {
+          final args =
+              jsonDecode(await utf8.decoder.bind(request).join())
+                  as Map<String, dynamic>;
+          payloads.add(args);
           request.response.write(
             jsonEncode({
-              'id': owner,
-              'factors': [
-                factor('owner-app', 'totp', 'verified'),
-                factor('pending-app', 'totp', 'unverified'),
-                factor('owner-phone', 'phone', 'verified'),
-              ],
+              'ok': true,
+              'mode': save ? args['p_mode'] : 'temporary',
+              'configured': save,
+              'revision': save ? 'synthetic-revision' : null,
+              'enabled': false,
+              'policy_enabled': false,
+              'cap_minutes': null,
             }),
           );
         } else {
@@ -68,7 +68,18 @@ void main() {
           'access_token': 'test.$claims.test',
           'refresh_token': 'test-refresh',
           'token_type': 'bearer',
-          'user': {'id': owner},
+          'user': {
+            'id': owner,
+            'factors': [
+              {
+                'id': 'owner-app',
+                'factor_type': 'totp',
+                'status': 'verified',
+                'created_at': createdAt,
+                'updated_at': createdAt,
+              },
+            ],
+          },
         }),
       );
       final events = <AuthChangeEvent>[];
@@ -81,12 +92,24 @@ void main() {
       events.clear();
 
       final auth = SupabaseRingOwnerAuthentication(client);
-      expect(auth.elevated, isFalse);
-      expect(await auth.verifiedTotpFactors(), [
-        (id: 'owner-app', name: 'owner-app'),
+      final repo = CashierShiftRingRepository(
+        SupabaseSyncRpcTransport(client),
+        'synthetic-branch',
+        auth,
+      );
+      final seen = await repo.read();
+      expect(seen.mode, BranchRingMode.temporary);
+      await repo.save(seen, BranchRingMode.device, null);
+      expect(payloads.map((p) => p['p_branch_id']), [
+        'synthetic-branch',
+        'synthetic-branch',
       ]);
+      expect(payloads.last['p_mode'], 'device');
       await Future<void>.delayed(Duration.zero);
-      expect(requests, ['GET /auth/v1/user']);
+      expect(requests, [
+        'POST /rest/v1/rpc/get_pos_branch_ring',
+        'POST /rest/v1/rpc/set_pos_branch_ring',
+      ]);
       expect(events, isEmpty);
       expect(auth.subject, owner);
     },

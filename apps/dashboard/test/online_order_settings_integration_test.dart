@@ -40,17 +40,6 @@ class _Repo implements OnlineOrderSettingsRepository {
 class _RingAuth implements RingOwnerAuthentication {
   @override
   String? subject = 'synthetic-owner';
-  @override
-  bool elevated = false;
-  List<RingFactor> factors = [(id: 'verified', name: 'Owner app')];
-  @override
-  Future<List<RingFactor>> verifiedTotpFactors() async => factors;
-  @override
-  Future<void> verify(String owner, String factor, String code) async {
-    if (owner != subject || factor != 'verified' || code != '123456')
-      throw StateError('invalid');
-    elevated = true;
-  }
 }
 
 class _RingRpc implements SyncRpcTransport {
@@ -145,7 +134,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
-      final auth = _RingAuth()..elevated = true;
+      final auth = _RingAuth();
       final rpc = _RingRpc();
       Future<void> open(String branch, bool support) async {
         final m = MembershipContext(
@@ -219,7 +208,7 @@ void main() {
   );
 
   testWidgets(
-    'owner verifies an existing TOTP then delegates once on the selected branch',
+    'signed-in restaurant owner reads and saves shift mode without a second prompt',
     (tester) async {
       final rpc = _RingRpc(), auth = _RingAuth();
       final repo = CashierShiftRingRepository(rpc, 'synthetic-branch', auth);
@@ -232,12 +221,9 @@ void main() {
         find.byKey(const Key('cashier-shift-ring-section')),
         findsOneWidget,
       );
-      expect(rpc.calls, isEmpty);
-      const input = Key('ring-owner-code');
-      await tester.enterText(find.byKey(input), '123456');
-      await tester.pump();
-      await tester.tap(find.text('Verify'));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ring-owner-code')), findsNothing);
+      expect(find.byKey(const Key('cashier-ring-device')), findsOneWidget);
+      expect(find.byKey(const Key('cashier-ring-temporary')), findsOneWidget);
       expect(rpc.calls.single.$1, 'get_pos_branch_ring');
       expect(rpc.calls.single.$2, {'p_branch_id': 'synthetic-branch'});
       final toggle = find.byKey(const Key('cashier-ring-shift')),
@@ -287,7 +273,7 @@ void main() {
   testWidgets(
     'owner selects continuous alerts without a shift cap and switches back',
     (tester) async {
-      final rpc = _RingRpc(), auth = _RingAuth()..elevated = true;
+      final rpc = _RingRpc(), auth = _RingAuth();
       final repo = CashierShiftRingRepository(rpc, 'branch-pos', auth);
       await _pump(
         tester,
@@ -338,7 +324,7 @@ void main() {
   test(
     'unknown mode, inconsistent enable and stale owner fail closed',
     () async {
-      final rpc = _RingRpc(), auth = _RingAuth()..elevated = true;
+      final rpc = _RingRpc(), auth = _RingAuth();
       final repo = CashierShiftRingRepository(rpc, 'branch-pos', auth);
       final seen = await repo.read();
       rpc.states['branch-pos']!['mode'] = 'other';
@@ -355,9 +341,9 @@ void main() {
   );
 
   testWidgets(
-    'restricted readers and owner without TOTP do not read or write shift policy',
+    'non-owners and wrong-branch or inactive owners cannot access alert settings',
     (tester) async {
-      final rpc = _RingRpc(), auth = _RingAuth()..factors = [];
+      final rpc = _RingRpc(), auth = _RingAuth();
       final repo = CashierShiftRingRepository(rpc, 'synthetic-branch', auth);
       for (final role in [MembershipRole.manager, MembershipRole.cashier]) {
         await _pump(tester, role: role, ringRepository: repo);
@@ -373,12 +359,52 @@ void main() {
         branch: 'other-branch',
       );
       expect(find.byKey(const Key('cashier-shift-ring-section')), findsNothing);
-      await _pump(tester, role: MembershipRole.orgOwner, ringRepository: repo);
-      expect(find.byKey(const Key('ring-owner-code')), findsNothing);
-      expect(find.textContaining('no verified authenticator'), findsOneWidget);
+      await _pump(
+        tester,
+        role: MembershipRole.orgOwner,
+        ringRepository: repo,
+        status: 'inactive',
+      );
+      expect(find.byKey(const Key('cashier-shift-ring-section')), findsNothing);
       expect(rpc.calls, isEmpty);
     },
   );
+
+  testWidgets(
+    'owner access denied by the server hides controls without prompting for a code',
+    (tester) async {
+      final rpc = _RingRpc();
+      rpc.states['synthetic-branch'] = {'ok': false, 'error': 'unauthorized'};
+      await _pump(
+        tester,
+        role: MembershipRole.orgOwner,
+        ringRepository: CashierShiftRingRepository(
+          rpc,
+          'synthetic-branch',
+          _RingAuth(),
+        ),
+      );
+      expect(rpc.calls.single.$1, 'get_pos_branch_ring');
+      expect(find.textContaining('Only an owner'), findsOneWidget);
+      expect(find.byKey(const Key('ring-owner-code')), findsNothing);
+      expect(find.byKey(const Key('cashier-shift-ring-save')), findsNothing);
+    },
+  );
+
+  test('sign-out blocks new requests and discards pending responses', () async {
+    final rpc = _RingRpc(), auth = _RingAuth();
+    final repo = CashierShiftRingRepository(rpc, 'branch-pos', auth);
+    final pending = repo.read();
+    auth.subject = null;
+    await expectLater(pending, throwsA(RingPolicyFailure.unauthorized));
+    await expectLater(repo.read(), throwsA(RingPolicyFailure.unauthorized));
+    final signedOut = CashierShiftRingRepository(rpc, 'branch-pos', auth);
+    await expectLater(
+      signedOut.read(),
+      throwsA(RingPolicyFailure.unauthorized),
+    );
+    expect(rpc.calls.single.$1, 'get_pos_branch_ring');
+  });
 
   for (final role in [
     MembershipRole.orgOwner,
