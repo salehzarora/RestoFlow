@@ -33,7 +33,9 @@ export function Home({ resolution, locale, slug, hrefFor }: {
   const tokens = buildMenuBrand(tenant, buildSiteTheme(tenant));
   const background = menuBackground(tenant, tenant.scenePreset);
   return (
-    <ThemeScope tokens={tokens} menuImageDim={background.dim} scenePreset={tenant.scenePreset} className={`${shell.root} ${appearance[siteThemeClass(tenant.siteTheme)]} ${MOTION_CLASS[view.motion]}`} dir={dirOf(locale)}>
+    <ThemeScope tokens={tokens} menuImageDim={background.dim} scenePreset={tenant.scenePreset}
+      bannerArt={tenant.menuBanner?.enabled && tenant.menuBanner.layout === 'responsive' ? tenant.menuBanner.image : null}
+      className={`${shell.root} ${appearance[siteThemeClass(tenant.siteTheme)]} ${MOTION_CLASS[view.motion]}`} dir={dirOf(locale)}>
       <MenuRuntime copyValues={packStorefrontMessages(m)} source={resolution.source} slug={slug} menuVersion={menuVersion} catalog={packFlowCatalog(items, groups)} zones={zones} taxRateBp={taxRateBp} orderingEnabled={tenant.service.orderingEnabled} locale={locale} motion={view.motion} state={tenant.service.state} opensAt={opensAt}>
         <main className={styles.page} data-sf-screen="home">
           {tenant.siteTheme === 'light' ? null : <MenuBackdrop background={background} sectionCount={categories.length} itemCount={items.length} />}

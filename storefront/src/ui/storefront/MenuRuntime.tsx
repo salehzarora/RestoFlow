@@ -5,6 +5,8 @@ import type { StorefrontMessages } from '@/i18n/storefront';
 import { unpackStorefrontMessages, type StorefrontMessageValues } from '@/i18n/storefrontValues';
 import { unpackFlowCatalog, type packFlowCatalog } from './checkout/flowCatalog';
 import { StorefrontRuntime } from './StorefrontRuntime';
+import { observeCutout } from './home/cutoutBounds';
+import { MenuPhotoFit } from './product/DetailImage';
 
 const MenuMessages = createContext<StorefrontMessages | null>(null);
 
@@ -16,7 +18,9 @@ export function MenuRuntime({ copyValues, catalog, ...props }: Omit<ComponentPro
   const messages = useMemo(() => unpackStorefrontMessages(copyValues), [copyValues]);
   const menu = useMemo(() => unpackFlowCatalog(catalog), [catalog]);
   return <MenuMessages.Provider value={messages}>
-    <StorefrontRuntime {...props} {...menu} m={messages} />
+    <MenuPhotoFit.Provider value={observeCutout}>
+      <StorefrontRuntime {...props} {...menu} m={messages} />
+    </MenuPhotoFit.Provider>
   </MenuMessages.Provider>;
 }
 

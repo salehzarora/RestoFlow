@@ -24,7 +24,7 @@ export function swipeIntent(dx: number, dy: number): 'horizontal' | 'vertical' |
 
 /** Mirrors the existing CSS orbit, including its mobile override. */
 export function carouselOrbit(viewportWidth: number): number {
-  return viewportWidth <= 650 ? viewportWidth * .31 : Math.min(230, Math.max(100, viewportWidth * .3));
+  return viewportWidth <= 650 ? viewportWidth * .41 : Math.min(230, Math.max(100, viewportWidth * .3));
 }
 
 /** Finger-follow is transient presentation; product selection changes on release. */

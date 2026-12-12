@@ -20,7 +20,12 @@ double storefrontResponsiveBannerHeight({
           imageHeight > 0
       ? viewportWidth * imageHeight / imageWidth
       : low.toDouble();
-  return (customHeight?.toDouble() ?? ratioHeight).clamp(low, high).toDouble();
+  // Wide phone artwork can use its full width below the header. The slider's
+  // original bounds still apply when the merchant sets a custom height.
+  final minimum = phone && customHeight == null ? 0 : low;
+  return (customHeight?.toDouble() ?? ratioHeight)
+      .clamp(minimum, high)
+      .toDouble();
 }
 
 /// Physical CSS image-fit geometry. X is measured from the left even in RTL.

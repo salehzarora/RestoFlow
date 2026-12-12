@@ -35,6 +35,7 @@ extension type BannerPreviewFrame(JSObject _) implements BannerPreviewElement {
 }
 
 extension type BannerPreviewImage(JSObject _) implements BannerPreviewElement {
+  external String get src;
   external int get naturalWidth;
   external int get naturalHeight;
   external bool get complete;

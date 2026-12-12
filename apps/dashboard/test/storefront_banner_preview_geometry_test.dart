@@ -62,7 +62,11 @@ void main() {
             imageHeight: ih,
             customHeight: custom,
           );
-      expect(h(true, 390, 960, 536), 320);
+      for (final width in [320, 360, 390, 430, 650]) {
+        expect(h(true, width, 960, 536), closeTo(width * 536 / 960, .001));
+      }
+      expect(h(true, 390, 960, 536, 320), 320);
+      expect(h(true, 390, 960, 536, 100), 320);
       expect(h(true, 390, 600, 1000), 640);
       expect(h(false, 1280, 2560, 640), 320);
       expect(h(false, 1920, 960, 536), 480);
@@ -73,7 +77,7 @@ void main() {
     },
   );
   test(
-    'responsive preview overlays real chrome in the image row without changing image height or slider document',
+    'responsive preview keeps real chrome independent of image height and slider document',
     () {
       final responsive = {
         ...data(),

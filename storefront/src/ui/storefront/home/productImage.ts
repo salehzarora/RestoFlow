@@ -18,14 +18,12 @@ export function carouselImageSources(item: MenuItem, selected: boolean, single =
     : `min(calc(${number(69 * scale)}vw - ${number(55.2 * scale)}px), ${number(565.8 * scale)}px)`;
   const desktopWidth = full ? '492px' : `${number(339.48 * scale)}px`;
   const fit = item.carouselCrop ? 'max' : 'min';
-  // Match the carousel's stage heights minus the vertical insets of the slide.
-  // An authored single fill-photo occupies the full stage, including those insets.
-  const slot = (width: string, stage: number, inset: number) => `${fit}(${width}, ${px(stage - (full ? 0 : inset))})`;
+  // Match the CSS photo slot before any transparent margins are measured.
+  const phone = `clamp(${px(150)}, ${number(47 * ratio * scale)}vw, ${px(220)})`;
   const sizes = [
-    `(max-width:650px) and (max-height:760px) ${slot(mobileWidth, 146, 26)}`,
-    `(max-width:650px) ${slot(mobileWidth, 202, 26)}`,
-    `(max-width:900px) ${slot(tabletWidth, 262, 34)}`,
-    slot(desktopWidth, 260, 34),
+    `(max-width:650px) ${fit}(${mobileWidth}, ${phone})`,
+    `(max-width:900px) ${fit}(${tabletWidth}, ${px(228)})`,
+    `${fit}(${desktopWidth}, ${px(226)})`,
   ].join(', ');
   return { srcSet, sizes };
 }

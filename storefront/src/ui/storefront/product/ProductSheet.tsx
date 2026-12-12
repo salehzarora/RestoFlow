@@ -77,6 +77,32 @@ function deltaText(group: ModifierGroup, deltaMinor: number, m: StorefrontMessag
   return group.removal === true ? '' : m.included;
 }
 
+function MealDescription({ text, locale }: { text: string; locale: Locale }) {
+  const paragraph = useRef<HTMLParagraphElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [truncated, setTruncated] = useState(false);
+  const id = useId();
+  useLayoutEffect(() => {
+    const node = paragraph.current;
+    if (!node || expanded) return;
+    const measure = () => setTruncated(node.scrollHeight > node.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [expanded, text]);
+  const labels = {
+    ar: ['عرض الوصف كاملًا', 'عرض أقل'],
+    he: ['הצגת התיאור המלא', 'הצגת פחות'],
+    en: ['Show full description', 'Show less'],
+  }[locale];
+  return <div className={styles.desc}>
+    <p ref={paragraph} id={id} data-expanded={expanded || undefined}><TenantText>{text}</TenantText></p>
+    {truncated && <button type="button" aria-expanded={expanded} aria-controls={id}
+      onClick={() => setExpanded(!expanded)}>{labels[expanded ? 1 : 0]}</button>}
+  </div>;
+}
+
 export function ProductSheet({
   item,
   groups,
@@ -335,13 +361,13 @@ export function ProductSheet({
             <span className={`${styles.basePrice} ${shell.ltr}`} dir="ltr">
               {formatMoney(item.priceMinor)}
             </span>
-            {item.description ? <p className={styles.desc}><TenantText>{item.description}</TenantText></p> : null}
           </div>
           <div className={`${styles.media} ${productFrameClass(item, contentStyles.wholeFrame)}`}>
             <DetailImage key={`${item.id}:${item.detailImage?.url ?? ''}:${item.image ?? ''}`} item={item}
               className={`${styles.mediaImg} ${productImageClass(item, contentStyles.wholeImage)}`}
               placeholderClassName={styles.mediaNone} />
           </div>
+          {item.description ? <MealDescription key={item.id} text={item.description} locale={locale} /> : null}
           <button className={styles.close} type="button" aria-label={m.close} onClick={onClose}>
             <CloseIcon />
           </button>

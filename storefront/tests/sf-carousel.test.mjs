@@ -59,8 +59,8 @@ test('drag tracks the finger continuously before release and brings the correct 
 });
 
 test('drag is bounded to one selection and keeps single-neighbour geometry and hidden slides finite', () => {
-  assert.equal(carouselOrbit(320), 99.2);
-  assert.equal(carouselOrbit(390), 120.9);
+  assert.equal(carouselOrbit(320), 320 * .41);
+  assert.equal(carouselOrbit(390), 390 * .41);
   assert.equal(carouselOrbit(1440), 230);
   const orbit = carouselOrbit(390);
   assert.equal(carouselDragPosition(1, 0, 2, 0, orbit, false).x, -orbit);

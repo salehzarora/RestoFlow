@@ -9,6 +9,7 @@ import { TenantText } from '../TenantText';
 import { Price } from './HomeParts';
 import { carouselDragPosition, carouselOrbit, carouselPosition, cycleIndex, swipeIntent, swipeStep } from './carousel';
 import { carouselImageSources } from './productImage';
+import { observeCutout } from './cutoutBounds';
 import styles from './carousel.module.css';
 
 const COPY = {
@@ -17,6 +18,26 @@ const COPY = {
   en: { previous: 'Previous product', next: 'Next product', swipe: 'Swipe to explore', customize: 'Customise item', view: 'View item', gallery: 'Product carousel' },
 } as const;
 type SlideAnimation = { animations: Animation[]; dragging: boolean };
+
+function SlidePhoto({ item, selected, single, lazy }: {
+  item: MenuItem; selected: boolean; single: boolean; lazy: boolean;
+}) {
+  const ref = useRef<HTMLImageElement>(null);
+  const [plain, setPlain] = useState(false);
+  const [fitted, setFitted] = useState<number>();
+  const measure = !plain && !item.carouselCrop;
+  useLayoutEffect(() => {
+    if (measure) return observeCutout(ref.current, setFitted);
+  }, [measure]);
+  const sources = carouselImageSources(item, selected, single);
+  // Only the published media bucket guarantees anonymous canvas access.
+  const anonymous = measure && item.image?.includes('/storage/v1/object/public/storefront-media/');
+  return <img ref={ref} key={String(plain)} crossOrigin={anonymous ? 'anonymous' : undefined}
+    onError={anonymous ? () => setPlain(true) : undefined} alt="" width={600} height={600} draggable={false}
+    loading={lazy ? 'lazy' : 'eager'} decoding="async"
+    sizes={sources.srcSet && fitted ? Math.ceil(fitted * (selected ? 1 : .57)) + 'px' : sources.sizes}
+    srcSet={sources.srcSet} src={item.image!} />;
+}
 
 /** One selection per mounted category; the existing runtime owns product opening. */
 export function ProductCarousel({ items, m, locale, label }: {
@@ -159,8 +180,7 @@ export function ProductCarousel({ items, m, locale, label }: {
           aria-label={item.name} aria-hidden={position === 'away' ? true : undefined}
           tabIndex={position === 'away' ? -1 : 0} disabled={selected && item.soldOut}
           onClick={selected ? undefined : () => setSelectedId(item.id)}>
-          {item.image ? <img src={item.image} {...carouselImageSources(item, selected, items.length === 1)} alt="" width={600} height={600} draggable={false}
-            loading={position === 'away' ? 'lazy' : 'eager'} decoding="async" />
+          {item.image ? <SlidePhoto key={item.image} item={item} selected={selected} single={items.length === 1} lazy={position === 'away'} />
             : <span className={styles.noImage}>{item.name.slice(0, 1)}</span>}
         </button>;
       })}
@@ -168,7 +188,12 @@ export function ProductCarousel({ items, m, locale, label }: {
         <button className={styles.previous} type="button" aria-label={copy.previous} onClick={() => move(-1)} data-sf-carousel-prev="">
           <svg viewBox="0 0 76 42" aria-hidden="true"><path d="m43 10-15 11 15 11" /></svg>
         </button>
-        <p className={styles.hint}>{copy.swipe}<bdi dir="ltr">{active + 1} / {items.length}</bdi></p>
+        <div className={styles.hint}>
+          {items.length <= 9 && <span className={styles.dots} aria-hidden="true">
+            {items.map((item, index) => <i key={item.id} data-current={index === active || undefined} />)}
+          </span>}
+          <span>{copy.swipe} <bdi dir="ltr">{active + 1} / {items.length}</bdi></span>
+        </div>
         <button className={styles.next} type="button" aria-label={copy.next} onClick={() => move(1)} data-sf-carousel-next="">
           <svg viewBox="0 0 76 42" aria-hidden="true"><path d="m43 10-15 11 15 11" /></svg>
         </button>
@@ -177,9 +202,10 @@ export function ProductCarousel({ items, m, locale, label }: {
     <div className={styles.selection}>
       <div className={styles.details} aria-live="polite" aria-atomic="true">
         <p className={styles.name}><TenantText>{current.name}</TenantText></p>
-        {current.description ? <p className={styles.description}><TenantText>{current.description}</TenantText></p> : null}
         <Price minor={current.priceMinor} from={current.hasOptions ? m.from : undefined} />
-        {current.soldOut ? <span className={styles.hint}>{m.soldOut}</span> : null}
+        {current.soldOut && current.description ? <details className={styles.unavailable} key={current.id}>
+          <summary>{copy.view}</summary><TenantText>{current.description}</TenantText>
+        </details> : null}
       </div>
       {/* A tap before hydration can still open the existing item deep link. */}
       <form method="get" className={styles.itemAction}>
