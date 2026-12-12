@@ -11,7 +11,7 @@ test('direct cart and menu links retain an explicit Arabic root and tenant', () 
 });
 
 test('the whole pre-submit journey preserves the explicit Arabic root, including returns', () => {
-  const journey = ['menu', 'cart', 'checkout', 'review'];
+  const journey = ['menu', 'cart', 'checkout', 'review', 'track'];
   for (const current of journey) for (const target of journey) {
     assert.equal(cartNavigationHref(`/s/alpha/${target}`, `/ar/s/alpha/${current}`), `/ar/s/alpha/${target}`);
   }
@@ -19,6 +19,10 @@ test('the whole pre-submit journey preserves the explicit Arabic root, including
     assert.equal(cartNavigationHref(`/s/alpha/${target}`, '/ar/s/alpha/payment'), `/ar/s/alpha/${target}`);
   }
   assert.equal(cartNavigationHref('/s/alpha/checkout', '/ar/s/alpha/search'), '/ar/s/alpha/checkout');
+  for (const page of ['/ar/s/alpha', '/ar/s/alpha/search']) {
+    assert.equal(cartNavigationHref('/s/alpha/track', page), '/ar/s/alpha/track');
+    assert.equal(cartNavigationHref('/s/bravo/track', page), '/s/bravo/track');
+  }
 });
 
 test('public canonical builders remain unchanged in every language', () => {
@@ -47,17 +51,16 @@ test('canonical, non-Arabic and unrelated destinations are not rewritten', () =>
   ]) assert.equal(cartNavigationHref(href, current), href, `${current} -> ${href}`);
 });
 
-test('live pre-submit navigation uses the root-preserving helper without changing recovery', () => {
+test('live checkout and private tracking navigate within the same locale and tenant', () => {
   const aside = readFileSync(new URL('../src/ui/storefront/cart/LiveCartAside.tsx', import.meta.url), 'utf8');
   const flow = readFileSync(new URL('../src/ui/storefront/checkout/LiveFlowBody.tsx', import.meta.url), 'utf8');
   assert.match(aside, /const checkoutHref = cartNavigationHref\(canonicalCheckoutHref, pathname\)/);
   assert.match(aside, /if \(!blocked\) router\.push\(checkoutHref\)/);
-  for (const kind of ['menu', 'cart', 'checkout', 'review']) {
+  for (const kind of ['menu', 'cart', 'checkout', 'review', 'track']) {
     assert.ok(flow.includes(`${kind}: cartNavigationHref(${kind}Path(locale, slug), pathname)`));
   }
   assert.match(flow, /router\.replace\(hrefs\.cart\)/);
   assert.match(flow, /details\?\.ok \? hrefs\.review : hrefs\.checkout/);
-  assert.match(flow, /screen === 'review' && !details\?\.ok\) router\.replace\(hrefs\.checkout\)/);
-  assert.match(flow, /screen !== 'review'\) router\.replace\(reviewPath\(locale, slug\)\)/);
-  assert.match(flow, /router\.push\(menuPath\(locale, slug\)\)/);
+  assert.match(flow, /screen === 'review' && quote\.lines\.length === 0 && hasRequest\(current\)\) router\.replace\(hrefs\.track\)/);
+  assert.match(flow, /router\.push\(hrefs\.menu\)/);
 });

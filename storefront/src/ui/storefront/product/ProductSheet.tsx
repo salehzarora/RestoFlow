@@ -185,6 +185,8 @@ export function ProductSheet({
   const blocked = overLimit || unmet.length > 0 || invalidNote;
   const unitMinor = unitPriceMinor(item, groups, selections);
   const totalMinor = unitMinor * qty;
+  const variantGroup = groups.find(group => group.required && group.single);
+  const variantName = variantGroup?.options.find(option => selections[variantGroup.id]?.includes(option.id))?.name;
 
   // --- focus: trap inside the sheet, restore to the opener on close ---------
   useLayoutEffect(() => {
@@ -519,7 +521,10 @@ export function ProductSheet({
             onClick={submit}
             data-sf-cta="product"
           >
-            <span>{ctaLabel}</span>
+            <span className={styles.ctaLabel}>
+              {ctaLabel}
+              {live && !blocked && variantName ? <small className={styles.variant} data-sf-chosen-variant=""><TenantText>{variantName}</TenantText></small> : null}
+            </span>
             <span className={`${styles.ctaPrice} ${shell.ltr}`} dir="ltr">
               {formatMoney(totalMinor)}
             </span>

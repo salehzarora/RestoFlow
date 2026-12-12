@@ -20,7 +20,7 @@ export function orderSnapshotCopy(snapshot: OrderSnapshot, m: OrderMessages): st
   switch (snapshot.phase) {
     case 'submitting': case 'reconciling': return m.checking;
     case 'unknown': return m.unknown;
-    case 'not_found': return snapshot.canRetry ? m.notFound : m.noRecovery;
+    case 'not_found': return snapshot.canRetry ? m.notFound : m.recoveredMissing;
     case 'unavailable': return m.unavailable;
     case 'failure': return orderErrorCopy(snapshot.error, m);
     default: return null;

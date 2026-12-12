@@ -21,3 +21,5 @@
 .row .price { margin: 0; align-self: baseline; color: var(--acct); font-weight: 750; font-variant-numeric: tabular-nums; }
 .row .description { font-size: 13px; }
 .row .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.drawerActions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-inline-start: clamp(16px,4vw,28px); }
+.browse { min-block-size: 44px; padding: 4px 0; border: 0; background: transparent; color: var(--acct); font: 600 14px/1.5 var(--font); cursor: pointer; }

@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { CartApi } from '@/cart/useCart';
 import { optionSummary } from '@/cart/cartModel';
-import type { OrderController, OrderSnapshot } from '@/orders';
+import type { OrderController, OrderSnapshot, WebOrder, ReviewedQuote } from '@/orders/contract';
 import { displayedQuote } from '@/orders/displayedQuote';
 import { PriceChangeReview } from './PriceChangeReview';
 import { orderFromCart } from '@/orders';
@@ -21,13 +21,14 @@ import { InfoIcon, PersonIcon, PinIcon } from '../icons';
 import { Banner, Bidi, FooterCta, ReviewBlock, StepHeader, Totals } from './flowParts';
 import s from './flow.module.css';
 
-export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, backHref, blockedReason, submittable, controller, snapshot, onEditDetails, onEditCart }: {
+export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, backHref, blockedReason, submittable, controller, snapshot, onSend, onEditDetails, onEditCart }: {
   m: StorefrontMessages; copy: OrderMessages; cart: CartApi; draft: CheckoutDraft; quote: Quote; tenant: FlowTenant; motion: MotionMode; backHref: string; blockedReason: string | null; submittable: boolean; controller: OrderController | null; snapshot: OrderSnapshot; onEditDetails: () => void; onEditCart: () => void;
+  onSend: (order: WebOrder, reviewed: ReviewedQuote) => Promise<void>;
 }) {
   const [invalid, setInvalid] = useState(false);
   const locked = useRef(false);
   const busy = snapshot.phase === 'submitting' || snapshot.phase === 'reconciling';
-  const unresolved = ['unknown', 'not_found', 'unavailable'].includes(snapshot.phase);
+  const unresolved = !snapshot.result && ['unknown', 'not_found', 'unavailable'].includes(snapshot.phase);
   const review = useMemo(() => {
     try {
       const order = orderFromCart(cart.state, { name: draft.fullName, phone: draft.phone }, draft.orderNotes);
@@ -41,16 +42,21 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
     locked.current = true;
     setInvalid(false);
     try {
-      await controller.submit(review.order, change?.current ?? review.shown);
+      await onSend(review.order, change?.current ?? review.shown);
     } catch { setInvalid(true); }
     finally { locked.current = false; }
   };
   const message = invalid ? copy.invalid : orderSnapshotCopy(snapshot, copy);
+  const needsCartEdit = snapshot.phase === 'failure' &&
+    (snapshot.error === 'item_unavailable' || snapshot.error === 'modifier_selection_invalid' || snapshot.error === 'menu_unavailable');
   return <div className={`${s.screen} ${motion === 'calm' ? '' : s.motionFull}`} data-sf-screen="review" data-sf-live-checkout="" data-sf-web-order="review">
     <StepHeader m={m} title={m.review} backHref={backHref} step={2} pickupOnly />
     <div className={`${s.body} ${s.bodySteps}`}>
       {change && review ? <PriceChangeReview order={review.order} summary={cart.summary} previous={change.previous} current={change.current} copy={copy} m={m} onEdit={onEditCart} /> : null}
       <div className={s.summary} data-sf-review-lines="">
+        {!change ? <div className={s.reviewEdit}>
+          <button type="button" className={s.blockEdit} disabled={busy} onClick={onEditCart} data-sf-edit-items="">{copy.editMeals}</button>
+        </div> : null}
         <ul className={s.summaryList}>{cart.summary.lines.map((line, i) => <li className={s.summaryLine} key={line.line.lineId}>
           <span className={`${s.qtyChip} ${s.ltr}`} dir="ltr">{line.line.qty}×</span>
           <span className={`${s.summaryText} ${s.liveSummaryText}`}><span className={s.summaryName}><TenantText>{line.item.name}</TenantText></span>
@@ -66,7 +72,7 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
       </div>
       {draft.orderNotes ? <section className={s.section} data-sf-order-notes=""><h2 className={s.sectionTitle}>{copy.orderNotes}</h2><TenantText>{draft.orderNotes}</TenantText></section> : null}
       <Banner tone="info" alert={false} smallIcon icon={<InfoIcon />} title={copy.payAtPickup} body={copy.sendInfo} testId="truth-notice" />
-      {message ? <Banner tone="warn" icon={<InfoIcon />} title={message} testId={`order-${snapshot.phase}`} action={controller && !busy && unresolved ? { label: snapshot.canRetry ? copy.retry : copy.refresh, onAction: () => { void (snapshot.canRetry ? controller.retry() : controller.refresh()); } } : undefined} /> : null}
+      {message ? <Banner tone="warn" icon={<InfoIcon />} title={message} testId={`order-${snapshot.phase}`} action={needsCartEdit ? { label: copy.editMeals, onAction: onEditCart } : undefined} /> : null}
     </div>
     <FooterCta label={busy ? m.sending : blockedReason ?? (change ? copy.confirmPrice : m.sendRequest)} onActivate={() => { void send(); }} busy={busy} blocked={busy || unresolved || blockedReason !== null || !submittable} dim={blockedReason !== null} centred testId="send" />
   </div>;

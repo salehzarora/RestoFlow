@@ -2,9 +2,9 @@
 
 /** Resolve the visitor's cart only after hydration, against the active menu. */
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { addLine, removeLine, summarise, updateLine, type CartSummary } from './cartModel';
+import { addLine, newLineId, removeLine, summarise, updateLine, type CartSummary } from './cartModel';
 import { clearPersistedCart, emptyCart, loadCart, saveCart } from './cartStorage';
-import { LIVE_CART_TTL, restoreLiveCart, writeLiveCartDraft, type DraftNotice } from './liveCartDraft';
+import { LIVE_CART_TTL, isSubmittedLine, restoreLiveCart, writeLiveCartDraft, type DraftNotice } from './liveCartDraft';
 import { useMemoryCart } from './CartMemoryProvider';
 import type { CartState, MenuItem, ModifierGroup, ModifierSelections } from '@/source/types';
 
@@ -70,7 +70,12 @@ export function useCart(
         if (event.persisted) window.location.reload();
       };
       window.addEventListener('pageshow', refreshFrozenPage);
-      return () => window.removeEventListener('pageshow', refreshFrozenPage);
+      const unsubscribe = memory?.onRetire(draft => {
+        stateRef.current = draft.cart;
+        setState(draft.cart);
+        setDraftNotice(null);
+      });
+      return () => { window.removeEventListener('pageshow', refreshFrozenPage); unsubscribe?.(); };
     }
   }, [slug, menuVersion, items, groups, persist, memory]);
 
@@ -90,9 +95,15 @@ export function useCart(
   const add = useCallback((draft: CartDraft) => commit(addLine(stateRef.current, draft)), [commit]);
 
   const update = useCallback(
-    (lineId: string, draft: Omit<CartDraft, 'itemId'>) =>
-      commit(updateLine(stateRef.current, lineId, draft)),
-    [commit],
+    (lineId: string, draft: Omit<CartDraft, 'itemId'>) => {
+      const next = updateLine(stateRef.current, lineId, draft);
+      if (next === stateRef.current || persist || !isSubmittedLine(slug, lineId)) return commit(next);
+      // This edit belongs to the new draft, even if the earlier send is
+      // confirmed a moment later with the same item and modifiers.
+      const replacement = newLineId(next.lines);
+      commit({ ...next, lines: next.lines.map(line => line.lineId === lineId ? { ...line, lineId: replacement } : line) });
+    },
+    [commit, persist, slug],
   );
 
   const remove = useCallback(

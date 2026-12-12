@@ -4,57 +4,16 @@ import { validOrderNotes } from '@/orders/notes';
 import type { CartLine, CartState, MenuItem, ModifierGroup } from '@/source/types';
 import { isValidSlug } from '@/theme/sanitize';
 import { emptyCart, MAX_LINES } from './cartStorage';
+import { readRecord, record, forgetLiveCartDraft, writeLiveCartDraft, MENU_VERSION } from './liveCartStorage';
+
+export { writeLiveCartDraft, isSubmittedLine, settleSubmittedLines, markSubmittedLines, forgetLiveCartDraft } from './liveCartStorage';
 
 export const LIVE_CART_TTL = 2 * 60 * 60 * 1000;
-const MAX_DRAFT_LENGTH = 1024 * 1024;
-const VERSION = /^([0-9]+)\.[0-9]+$/;
 export type DraftNotice = 'restored' | 'adjusted' | null;
 export interface LiveCartDraft {
   readonly cart: CartState;
   readonly expiresAt: number;
   readonly notice: DraftNotice;
-}
-
-function draftKey(slug: string): string {
-  return 'sf:v1:tab-cart:' + slug;
-}
-
-export function forgetLiveCartDraft(slug: string): void {
-  if (!isValidSlug(slug)) return;
-  try { window.sessionStorage.removeItem(draftKey(slug)); } catch { /* Storage can be refused. */ }
-}
-
-/** Only IDs, quantities and per-item kitchen notes belong in this tab's cart. */
-export function writeLiveCartDraft(cart: CartState, expiresAt: number): void {
-  if (!isValidSlug(cart.slug)) return;
-  if (!cart.lines.length || !VERSION.test(cart.menuVersion)) {
-    forgetLiveCartDraft(cart.slug);
-    return;
-  }
-  try {
-    const lines = cart.lines.map(({ lineId, itemId, qty, selections, note }) => ({ lineId, itemId, qty, selections, note }));
-    const text = JSON.stringify({ schema: 1, slug: cart.slug, menuVersion: cart.menuVersion, expiresAt, lines });
-    if (text.length <= MAX_DRAFT_LENGTH) {
-      window.sessionStorage.setItem(draftKey(cart.slug), text);
-      return;
-    }
-  } catch { /* Keep the active cart in memory. */ }
-  // A failed replacement must never restore an older version of the draft.
-  forgetLiveCartDraft(cart.slug);
-}
-
-function readRecord(slug: string): unknown {
-  try {
-    const text = window.sessionStorage.getItem(draftKey(slug));
-    if (!text) return null;
-    if (text.length <= MAX_DRAFT_LENGTH) return JSON.parse(text);
-  } catch { /* Ignore malformed or unavailable storage. */ }
-  forgetLiveCartDraft(slug);
-  return null;
-}
-
-function record(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function restoreLine(raw: unknown, items: readonly MenuItem[], groups: readonly ModifierGroup[]): CartLine | null {
@@ -98,8 +57,8 @@ export function restoreLiveCart(
     forgetLiveCartDraft(slug);
     return empty;
   }
-  const profile = VERSION.exec(menuVersion)?.[1];
-  if (!profile || VERSION.exec(raw.menuVersion)?.[1] !== profile) {
+  const profile = MENU_VERSION.exec(menuVersion)?.[1];
+  if (!profile || MENU_VERSION.exec(raw.menuVersion)?.[1] !== profile) {
     forgetLiveCartDraft(slug);
     return empty;
   }

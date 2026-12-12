@@ -78,7 +78,14 @@ const gateway = createServer(async (req, res) => {
     }
     if (pathname === '/') {
       res.writeHead(200, { 'Content-Type': 'text/html;charset=utf-8', 'Cache-Control': 'no-store' });
-      return res.end('<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>معاينة المنيو</title><main style="max-width:36rem;margin:12vh auto;padding:1rem;font:1.2rem/1.9 system-ui"><h1>معاينة المنيو</h1><p>جرّب الطلب ببيانات وهمية. استخدم رقم الاختبار 0501234567. ستظهر موافقة المطعم التجريبية بعد بضع ثوانٍ.</p><ul><li><a href="/ar/s/maps-preview/menu">Maps Burger</a></li><li><a href="/ar/s/petal-preview/menu">بتلة للحلويات</a></li></ul></main></html>');
+      return res.end(`<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>تجربة الطلب من المنيو</title>
+        <style>body{margin:0;background:#fffaf3;color:#302219;font:1.05rem/1.65 system-ui}main{max-width:37rem;margin:6vh auto;padding:1.3rem}h1{font-size:1.8rem}a{color:#723609;text-decoration-thickness:.12em}li{margin-block:1.2rem}li p{margin:.2rem 0}</style>
+        <main><h1>تجربة الطلب من المنيو</h1><p>هذه مطاعم تجريبية محلية. استخدم اسمًا تجريبيًا ورقم <bdi>0501234567</bdi> عند إتمام الطلب.</p><ol>
+        <li><a href="/ar/s/maps-rejected/menu">Maps Burger · تجربة رفض الطلب</a><p>بعد ظهور الرفض، اضغط «تصفّح القائمة»، أضف وجبة، ثم افتح السلة وحدّث الصفحة.</p></li>
+        <li><a href="/ar/s/maps-lost-reply/menu">Maps Burger · تجربة انقطاع الردّ</a><p>يستلم المطعم الطلب، ويتعذّر التحقّق منه لبضع ثوانٍ. انتظر تحديث الحالة أو اضغط زر التحقّق لمتابعة الطلب نفسه.</p></li>
+        <li><a href="/ar/s/maps-preview/menu">Maps Burger · متابعة طلب الاستلام</a><p>أرسل الطلب ثم تصفّح المنيو. يقبل المطعم التجريبي الطلب بعد 25 ثانية ويحدد 15 دقيقة للتجهيز. افتح شريط المتابعة لإضافة طلب آخر.</p></li>
+        <li><a href="/ar/s/petal-preview/menu">بتلة للحلويات · طلب استلام عادي</a></li></ol></main></html>`);
     }
     if (!nextPort) { res.writeHead(503, { 'Retry-After': '5' }).end(); return; }
     const upstream = request({ hostname: host, port: nextPort, path: req.url, method: req.method, headers: req.headers }, answer => {

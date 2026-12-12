@@ -34,11 +34,11 @@ const browser = await chromium.launch({ executablePath: process.env.SF_BROWSER_E
 const rows = [];
 const photoRows = [];
 try {
-  for (const viewport of [360, 390, 650, 651, 1440]) for (const dpr of [1, 2, 3]) for (const [shape, dimensions] of [
+  for (const [viewport, height] of [[360, 740], [360, 844], [390, 844], [650, 844], [651, 844], [1440, 844]]) for (const dpr of [1, 2, 3]) for (const [shape, dimensions] of [
     ['portrait', [[320, 480], [640, 960]]], ['square', [[480, 480], [960, 960]]],
     ['landscape', [[480, 320], [960, 640]]], ['wide', [[480, 160], [960, 320]]],
   ]) {
-    const context = await browser.newContext({ viewport: { width: viewport, height: 844 }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+    const context = await browser.newContext({ viewport: { width: viewport, height }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
     const page = await context.newPage();
     const sources = id => dimensions.map(([width, height]) => ({ url: `${origin}/${id}/${width}x${height}.svg`, width, height }));
     const items = ['active', 'side'].map(id => ({ id, name: id, image: sources(id)[0].url, imageVariants: sources(id), priceMinor: 1000, soldOut: false }));

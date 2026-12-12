@@ -12,17 +12,20 @@ export function carouselImageSources(item: MenuItem, selected: boolean, single =
   const number = (value: number) => Math.ceil(value * 100) / 100;
   const px = (height: number) => `${number(height * ratio * scale)}px`;
   const srcSet = variants.map(v => `${v.url} ${v.width}w`).join(', ');
-  if (single && item.carouselCrop) {
-    return {srcSet, sizes: `(max-width:365px) max(calc(100vw - 36px), ${px(215)}), (max-width:650px) max(calc(100vw - 36px), ${px(225)}), (max-width:900px) max(min(820px, calc(100vw - 80px)), ${px(340)}), max(492px, ${px(340)})`};
-  }
-  // At desktop widths the image stage uses 60% of the 820px card.
-  const mobileWidth = `calc(${number(74 * scale)}vw - ${number(26.64 * scale)}px)`;
-  const desktopWidth = `calc(${number(69 * scale)}vw - ${number(55.2 * scale)}px)`;
-  // A cover crop still draws the full slot width (or the wider natural
-  // image scaled to its height). Whole images and cutouts keep the small source.
+  const full = single && item.carouselCrop;
+  const mobileWidth = full ? 'calc(100vw - 36px)' : `calc(${number(74 * scale)}vw - ${number(26.64 * scale)}px)`;
+  const tabletWidth = full ? 'min(820px, calc(100vw - 80px))'
+    : `min(calc(${number(69 * scale)}vw - ${number(55.2 * scale)}px), ${number(565.8 * scale)}px)`;
+  const desktopWidth = full ? '492px' : `${number(339.48 * scale)}px`;
   const fit = item.carouselCrop ? 'max' : 'min';
-  return {
-    srcSet,
-    sizes: `(max-width:365px) ${fit}(${mobileWidth}, ${px(185)}), (max-width:650px) ${fit}(${mobileWidth}, ${px(195)}), (max-width:900px) ${fit}(min(${desktopWidth}, ${number(565.8 * scale)}px), ${px(306)}), ${fit}(${number(339.48 * scale)}px, ${px(306)})`,
-  };
+  // Match the carousel's stage heights minus the vertical insets of the slide.
+  // An authored single fill-photo occupies the full stage, including those insets.
+  const slot = (width: string, stage: number, inset: number) => `${fit}(${width}, ${px(stage - (full ? 0 : inset))})`;
+  const sizes = [
+    `(max-width:650px) and (max-height:760px) ${slot(mobileWidth, 146, 26)}`,
+    `(max-width:650px) ${slot(mobileWidth, 202, 26)}`,
+    `(max-width:900px) ${slot(tabletWidth, 262, 34)}`,
+    slot(desktopWidth, 260, 34),
+  ].join(', ');
+  return { srcSet, sizes };
 }

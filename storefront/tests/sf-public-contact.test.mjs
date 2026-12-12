@@ -59,8 +59,8 @@ test('both surfaces share the same user-activated action outside order state and
   assert.ok(read('ui/storefront/home/HomeParts.tsx').includes('<RestaurantContact publicPhone={tenant.phone} label={m.callRestaurant} className={styles.contactLine} />'));
   assert.ok(read('ui/storefront/checkout/FlowScreen.tsx').includes('publicPhone: tenant.phone'));
   assert.ok(read('ui/storefront/checkout/LiveFlowBody.tsx').includes('publicPhone={tenant.publicPhone}'));
-  assert.ok(status.includes('<RestaurantContact publicPhone={publicPhone} label={m.callRestaurant} className={s.chatOutline} />'));
-  assert.match(status, /<RestaurantContact[^\n]+\/>\s*\{controller \?/);
+  assert.ok(status.includes('<RestaurantContact publicPhone={publicPhone} label={m.callRestaurant} className={s.secondary} />'));
+  assert.match(status, /<\/button> : null\}\s*<RestaurantContact[^\n]+\/>/, 'public contact is independent of the status controller');
   assert.ok(contact.includes('href={href}') && contact.includes('dir="ltr">{publicPhone}'));
   assert.ok(contact.includes('if (href === null) return null'));
   for (const source of [contact, helper]) for (const denied of ['onClick', 'useEffect', 'fetch(', 'window.', 'navigator.', 'localStorage', 'sessionStorage', 'draft', 'customer', 'normalizeCheckoutPhone']) {

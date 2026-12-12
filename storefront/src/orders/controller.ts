@@ -13,6 +13,7 @@ export interface OrderControllerOptions {
   readonly cryptoImpl?: Crypto;
   readonly now?: () => number;
   readonly timeoutMs?: number;
+  readonly settleCart?: (requestId: string, retire: boolean) => void;
   /** Offline unit tests can inject this boundary. Production uses the strict transport. */
   readonly transport?: OrderTransport;
 }
@@ -43,27 +44,49 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
     return snapshot;
   };
   const fail = (error: WebOrderErrorCode): OrderSnapshot => update({ phase: 'failure', error, canRetry: false });
+  const release = (): OrderSnapshot => {
+    record = null; original = null; originalQuote = undefined; displayed = undefined; change = null;
+    return update({ phase: 'idle', result: null, lastConfirmedAt: undefined, priceQuote: undefined, error: null, canRetry: false, recovered: false });
+  };
   const identity = (): OrderIdentity => {
     if (!record) return invalid();
     return { slug: record.slug, request_id: record.request_id, status_token: record.status_token };
   };
+  const selectStored = (saved: RecoveryRecord): boolean => {
+    if (record?.request_id === saved.request_id && record.status_token === saved.status_token) return false;
+    record = saved; original = null; originalQuote = undefined; displayed = undefined; change = null;
+    update({ phase: 'unknown', recovered: true, result: null, lastConfirmedAt: undefined, priceQuote: undefined, error: null, canRetry: false });
+    return true;
+  };
+  const clearCurrent = (): boolean => {
+    // A document restored by Back may still hold the previous receipt. Never
+    // erase a different order that another document in this tab has started.
+    const saved = readRecovery(storage(), slug, now());
+    if (saved.kind === 'record' && selectStored(saved.record)) return false;
+    if (saved.kind === 'blocked' || !clearRecovery(storage(), slug)) { fail('storage_unavailable'); return false; }
+    return true;
+  };
   const liveRecord = (): boolean => {
     if (!record) return false;
     if (record.expires_at > now() && record.created_at <= now()) return true;
-    clearRecovery(storage(), slug);
-    record = null; original = null;
-    fail('recovery_expired');
+    if (!clearCurrent()) return false;
+    options.settleCart?.(record.request_id, false);
+    record = null; original = null; originalQuote = undefined; displayed = undefined; change = null;
+    update({ phase: 'failure', error: 'recovery_expired', result: null, lastConfirmedAt: undefined, priceQuote: undefined, canRetry: false, recovered: false });
     return false;
   };
   const load = (): boolean => {
-    if (record) return liveRecord();
     const recovered = readRecovery(storage(), slug, now());
     if (recovered.kind === 'record') {
-      record = recovered.record;
-      original = null;
-      update({ recovered: true, canRetry: false });
+      selectStored(recovered.record);
       return true;
     }
+    // Another document can explicitly release a terminal receipt while this one is frozen.
+    if (recovered.kind === 'missing' && snapshot.result && snapshot.result.status !== 'pending') {
+      release();
+      return false;
+    }
+    if (record) return liveRecord();
     if (recovered.kind === 'blocked') fail('storage_unavailable');
     else if (recovered.kind === 'invalid') fail('recovery_invalid');
     else if (recovered.kind === 'expired') fail('recovery_expired');
@@ -72,7 +95,8 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
   const receive = (outcome: OrderOutcome, checking: boolean): OrderSnapshot => {
     if (outcome.kind === 'price_changed') {
       if (checking) return update({ phase: 'unknown', error: 'status_unavailable', canRetry: false });
-      if (!clearRecovery(storage(), slug)) return fail('storage_unavailable');
+      if (record) options.settleCart?.(record.request_id, false);
+      if (!clearCurrent()) return snapshot;
       if (!original || !originalQuote || !displayed) return fail('invalid_request');
       change = { order: original, displayed, previous: originalQuote, current: outcome.quote };
       record = null; original = null; originalQuote = undefined; displayed = undefined;
@@ -91,17 +115,21 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
       }
       // Server expires_at is the pending request deadline, not the capability's
       // retention deadline. Terminal results remain recoverable for this tab's 24h TTL.
-      return update({ phase: 'status', result: outcome.result, error: null, canRetry: false });
+      if (record) options.settleCart?.(record.request_id, true);
+      return update({ phase: 'status', result: outcome.result, lastConfirmedAt: now(), error: null, canRetry: false });
     }
     if (checking && outcome.kind === 'failure' && outcome.error === 'not_found') {
       if (!liveRecord()) return snapshot;
+      if (snapshot.result) return update({ phase: 'unavailable', error: 'status_unavailable', canRetry: false });
       return update({ phase: 'not_found', error: 'not_found', canRetry: original !== null });
     }
     if (outcome.kind === 'unknown') return update({ phase: 'unknown', error: outcome.error, canRetry: false });
     if (outcome.kind === 'unavailable') return update({ phase: snapshot.result ? 'unavailable' : 'unknown', error: outcome.error, canRetry: false });
+    if (checking) return update({ phase: snapshot.result ? 'unavailable' : 'unknown', error: outcome.error, canRetry: false });
     if (!checking && outcome.kind === 'failure') {
       // A definitive admission/business failure permits a later, explicit new attempt.
-      if (!clearRecovery(storage(), slug)) return fail('storage_unavailable');
+      if (record) options.settleCart?.(record.request_id, false);
+      if (!clearCurrent()) return snapshot;
       record = null; original = null;
     }
     return fail(outcome.error);
@@ -112,6 +140,9 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
     let outcome: OrderOutcome;
     try { outcome = await transport.status(identity()); }
     catch { outcome = { kind: 'unavailable', error: 'status_unavailable' }; }
+    const saved = readRecovery(storage(), slug, now());
+    if (saved.kind === 'record' && selectStored(saved.record)) return check();
+    if (saved.kind === 'missing' && outcome.kind === 'known' && outcome.result.status !== 'pending') return release();
     return receive(outcome, true);
   };
   const write = async (): Promise<OrderSnapshot> => {
@@ -140,15 +171,14 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
     priceChangeFor: (order: WebOrder, shown: ReviewedQuote) => snapshot.phase === 'price_changed' && change
       && same(change.order, order) && same(change.displayed, shown) ? { previous: change.previous, current: change.current } : null,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    recover: () => run(check),
+    recover: () => inFlight ? inFlight.then(() => run(check)) : run(check),
     refresh: () => run(check),
-    submit: (order: WebOrder, reviewed?: ReviewedQuote) => run(async () => {
+    submit: (order: WebOrder, reviewed?: ReviewedQuote, markCart?: (requestId: string) => boolean) => run(async () => {
       // A saved or active identity takes precedence over any newly supplied cart.
       if (record) return check();
       const stored = readRecovery(storage(), slug, now());
       if (stored.kind === 'record') {
-        record = stored.record; original = null;
-        update({ recovered: true, canRetry: false });
+        selectStored(stored.record);
         return check();
       }
       if (stored.kind !== 'missing') return fail(stored.kind === 'blocked' ? 'storage_unavailable' : stored.kind === 'expired' ? 'recovery_expired' : 'recovery_invalid');
@@ -158,6 +188,10 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
       try { created = createOrderIdentity(slug, now(), options.cryptoImpl); }
       catch (error) { return fail(error instanceof OrderIdentityError ? 'crypto_unavailable' : 'invalid_request'); }
       if (!saveRecovery(storage(), created, now())) return fail('storage_unavailable');
+      if (markCart && !markCart(created.request_id)) {
+        clearRecovery(storage(), slug);
+        return fail('storage_unavailable');
+      }
       displayed = change && same(change.order, frozen) && same(change.current, guard) ? change.displayed : guard;
       change = null;
       record = created; original = frozen; originalQuote = guard;
@@ -172,9 +206,11 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
     }),
     startNewOrder: () => {
       if (inFlight || !snapshot.result || snapshot.result.status === 'pending') return snapshot;
-      if (!clearRecovery(storage(), slug)) return fail('storage_unavailable');
-      record = null; original = null;
-      return update({ phase: 'idle', result: null, error: null, canRetry: false, recovered: false });
+      if (!clearCurrent()) {
+        if (snapshot.phase === 'unknown' && snapshot.recovered) void run(check);
+        return snapshot;
+      }
+      return release();
     },
   });
 }

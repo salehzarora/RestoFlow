@@ -5,8 +5,8 @@ import { buildSiteTheme, siteThemeClass } from '@/theme/buildSiteTheme';
 import type { ThemeTokens } from '@/theme/buildTheme';
 import { ThemeScope } from '../ThemeScope';
 import shell from '../storefront.module.css';
-import s from './journey.module.css';
 import appearance from '../siteAppearance.module.css';
+import s from './flow.module.css';
 
 export function JourneyAppearance({ tenant, legacyTokens, dir, payment, source, children }: {
   tenant: Tenant; legacyTokens: ThemeTokens; dir: 'rtl' | 'ltr'; payment: boolean; source: 'live' | 'fixture'; children: ReactNode;

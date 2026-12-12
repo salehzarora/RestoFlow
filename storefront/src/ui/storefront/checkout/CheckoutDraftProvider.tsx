@@ -25,12 +25,16 @@ interface DraftApi {
   readonly draft: CheckoutDraft;
   readonly set: (patch: Partial<CheckoutDraft>) => void;
   readonly reset: () => void;
+  readonly resetIfCurrent: (submitted: CheckoutDraft) => void;
+  readonly detailsMissing: boolean;
+  readonly markDetailsMissing: () => void;
 }
 
 const DraftContext = createContext<DraftApi | null>(null);
 
 export function CheckoutDraftProvider({ slug, children }: { slug: string; children: ReactNode }) {
   const [draft, setDraft] = useState<CheckoutDraft>(EMPTY_DRAFT);
+  const [detailsMissing, setDetailsMissing] = useState(false);
 
   // Tenant isolation: if the canonical slug ever changes under this provider,
   // the draft is dropped rather than carried across tenants.
@@ -38,13 +42,23 @@ export function CheckoutDraftProvider({ slug, children }: { slug: string; childr
   if (owner.current !== slug) {
     owner.current = slug;
     if (draft !== EMPTY_DRAFT) setDraft(EMPTY_DRAFT);
+    if (detailsMissing) setDetailsMissing(false);
   }
 
   const set = useCallback((patch: Partial<CheckoutDraft>) => {
+    if (patch.fullName?.trim() || patch.phone?.trim()) setDetailsMissing(false);
     setDraft((d) => ({ ...d, ...patch }));
   }, []);
-  const reset = useCallback(() => setDraft(EMPTY_DRAFT), []);
-  const api = useMemo(() => ({ draft, set, reset }), [draft, set, reset]);
+  const reset = useCallback(() => {
+    setDraft(EMPTY_DRAFT);
+    setDetailsMissing(false);
+  }, []);
+  const markDetailsMissing = useCallback(() => setDetailsMissing(true), []);
+  const resetIfCurrent = useCallback((submitted: CheckoutDraft) => {
+    setDraft(current => current === submitted ? EMPTY_DRAFT : current);
+  }, []);
+  const api = useMemo(() => ({ draft, set, reset, resetIfCurrent, detailsMissing, markDetailsMissing }),
+    [draft, set, reset, resetIfCurrent, detailsMissing, markDetailsMissing]);
 
   return <DraftContext.Provider value={api}>{children}</DraftContext.Provider>;
 }

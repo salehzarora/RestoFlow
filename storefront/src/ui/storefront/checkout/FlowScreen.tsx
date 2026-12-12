@@ -17,9 +17,11 @@ import { buildTheme, type Preset } from '@/theme/buildTheme';
 import { sanitizeAccent, sanitizePrimary } from '@/theme/sanitize';
 import type { MotionMode, ServiceState, StorefrontResolution } from '@/source/types';
 import { JourneyAppearance } from './JourneyAppearance';
-import type { FlowScreenName } from './FlowRuntime';
+import type { FlowProps } from './FlowRuntime';
 import { FlowEntry } from './FlowEntry';
+import { packFlowCatalog } from './flowCatalog';
 import { orderMessages } from '@/i18n/orders';
+import { cartDraftCopy } from '@/i18n/cartDraft';
 import { storefrontMessages } from '@/i18n/storefront';
 import { packStorefrontMessages } from '@/i18n/storefrontValues';
 
@@ -28,12 +30,13 @@ export function FlowScreen({
   locale,
   slug,
   screen,
+  CartView,
+  DetailsView,
 }: {
   resolution: StorefrontResolution;
   locale: Locale;
   slug: string;
-  screen: FlowScreenName;
-}) {
+} & Pick<FlowProps, 'screen' | 'CartView' | 'DetailsView'>) {
   const { tenant } = resolution.view;
   const preset: Preset = resolution.preset;
   const motion: MotionMode = resolution.view.motion;
@@ -47,16 +50,18 @@ export function FlowScreen({
   return (
     <JourneyAppearance tenant={tenant} legacyTokens={tokens} dir={dirOf(locale)} payment={screen === 'payment'} source={resolution.source}>
       <FlowEntry
+        CartView={resolution.source === 'live' ? CartView : undefined}
+        DetailsView={resolution.source === 'live' ? DetailsView : undefined}
         copyValues={packStorefrontMessages(storefrontMessages(locale))}
         source={resolution.source}
         orderCopy={resolution.source === 'live' ? orderMessages(locale) : undefined}
+        draftCopy={resolution.source === 'live' && screen === 'cart' ? cartDraftCopy(locale) : undefined}
         locale={locale}
         slug={slug}
         screen={screen}
         state={state}
         motion={motion}
-        items={resolution.view.items}
-        groups={resolution.groups}
+        catalog={packFlowCatalog(resolution.view.items, resolution.groups)}
         zones={resolution.zones}
         taxRateBp={resolution.taxRateBp}
         menuVersion={resolution.menuVersion}

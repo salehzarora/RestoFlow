@@ -6,8 +6,9 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { markIntroSeen, isAnnouncementDismissed, markAnnouncementDismissed } from '@/session/uiSession';
 import { useMenuMessages } from '../MenuRuntime';
 import { fill } from '@/i18n/fill';
+import { cartDraftCopy } from '@/i18n/cartDraft';
 import type { Locale } from '@/i18n/locales';
-import type { CampaignModule, CardMode, Category, MenuItem, Tenant } from '@/source/types';
+import type { CampaignModule, CardMode, Category, Tenant } from '@/source/types';
 import { searchItems } from '@/source/search';
 import { cartPath } from '@/routes/routes';
 import { formatMoney } from '@/money/format';
@@ -17,7 +18,7 @@ import { CloseIcon, SearchIcon, TrolleyIcon, StoreIcon, DeliveryIcon } from '../
 import { TenantText } from '../TenantText';
 
 import { RestaurantContact } from '../RestaurantContact';
-import { useCartApi } from '../cart/CartContext';
+import { useCartApi, useMenuData } from '../cart/CartContext';
 import { BrandLockup, CampaignHero } from './HomeParts';
 import { MenuSection } from './MenuParts';
 import { ProductCarousel } from './ProductCarousel';
@@ -36,16 +37,18 @@ function CategoryIcon({ path, image }: { path: string; image: string | null }) {
   );
 }
 import styles from './home.module.css';
+import cartLine from '../cart/cartLine.module.css';
 const brand = styles;
 
 
 /** Presentation state only. Product/cart/order authority stays in StorefrontRuntime. */
-export function HomeChrome({ tenant, locale, slug, language, categories, items, cardMode, announcement, announcementSegments, heroTitle, heroSubline, heroContent, notice, empty, cart }: {
+export function HomeChrome({ tenant, locale, slug, language, categories, cardMode, announcement, announcementSegments, heroTitle, heroSubline, heroContent, notice, empty, cart }: {
   tenant: Tenant; locale: Locale; slug: string; language: ReactNode;
-  categories: readonly Category[]; items: readonly MenuItem[]; cardMode: CardMode;
+  categories: readonly Category[]; cardMode: CardMode;
   announcement: string | null; announcementSegments?: readonly string[]; heroTitle: string; heroSubline: string; heroContent?: CampaignModule['hero']; notice: ReactNode; empty: ReactNode; cart: ReactNode;
 }) {
   const m = useMenuMessages();
+  const { items } = useMenuData();
   const cartHref = cartNavigationHref(cartPath(locale, slug), usePathname());
   const [active, setActive] = useState(categories[0]?.id ?? '');
   const [query, setQuery] = useState('');
@@ -182,6 +185,18 @@ export function HomeChrome({ tenant, locale, slug, language, categories, items, 
       {query.trim() || picks ? <section className={styles.section} data-sf-module="sections" aria-label={query.trim() ? m.search : m.chefPicks}><div className={styles.sectionHead}><h3>{picks ? m.chefPicks : m.search}</h3><span role="status">{shown.length === 1 ? m.item : fill(m.items, {n:String(shown.length)})}</span></div>{shown.length ? <ProductCarousel key={picks ? 'picks' : 'search'} items={shown} m={m} locale={locale} label={query.trim() ? m.search : m.chefPicks} /> : <div className={styles.empty} role="status"><SearchIcon /><h3>{query.trim() ? <NoResultsTitle template={m.noResults} query={query.trim()} /> : m.emptyMenu}</h3><p>{m.tryOther}</p><button className={styles.promoCta} type="button" onClick={() => { setQuery(''); setPicks(false); }}>{m.browseMenu}</button></div>}</section> : null}
       <div hidden={Boolean(query.trim()) || picks} className={styles.menuSections}>{categories.map(category => <MenuSection key={category.id} category={category} items={items.filter(item => item.categoryId === category.id)} cardMode={cardMode} m={m} locale={locale} />)}</div>
     </section>}
-    {cartOpen ? <dialog className={styles.cartDialog} ref={dialog} aria-label={m.cart} onCancel={() => setCartOpen(false)} onClickCapture={e => transferToProduct(e.target)} onKeyDownCapture={e => { if (e.key === 'Enter' || e.key === ' ') transferToProduct(e.target); }} onClick={e => { if (e.target === e.currentTarget) setCartOpen(false); }}><button className={styles.cartClose} type="button" aria-label={m.close} onClick={() => setCartOpen(false)}><CloseIcon /></button>{cart}<Link className={styles.cartEdit} href={cartHref} prefetch={false}>{m.edit}</Link></dialog> : null}
+    {cartOpen ? <dialog className={styles.cartDialog} ref={dialog} aria-label={m.cart}
+      onCancel={() => setCartOpen(false)} onClickCapture={e => transferToProduct(e.target)}
+      onKeyDownCapture={e => { if (e.key === 'Enter' || e.key === ' ') transferToProduct(e.target); }}
+      onClick={e => { if (e.target === e.currentTarget) setCartOpen(false); }}>
+      <button className={styles.cartClose} type="button" aria-label={m.close} onClick={() => setCartOpen(false)}><CloseIcon /></button>
+      {cart}
+      <div className={cartLine.drawerActions}>
+        <button type="button" className={cartLine.browse} onClick={() => setCartOpen(false)} data-sf-continue-browsing="">
+          {count ? cartDraftCopy(locale).addMore : m.browseMenu}
+        </button>
+        <Link className={styles.cartEdit} href={cartHref} prefetch={false}>{m.edit}</Link>
+      </div>
+    </dialog> : null}
   </>;
 }

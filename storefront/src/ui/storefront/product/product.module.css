@@ -115,6 +115,8 @@
 }
 .ctaBlocked { background: var(--sf2); color: var(--tx2); }
 .ctaPrice { flex: none; }
+.ctaLabel { min-inline-size: 0; text-align: start; }
+.variant { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 550; }
 .choiceLimit {
   margin: 0 0 16px; padding: 8px 12px; border-inline-start: 3px solid var(--acct); background: var(--sf2);
   font-size: 14px; font-weight: 600;

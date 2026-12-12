@@ -31,6 +31,7 @@ import { checkoutPath, menuPath } from '@/routes/routes';
 import { buildMenuBrand } from '@/theme/buildMenuBrand';
 import { buildSiteTheme, siteThemeClass } from '@/theme/buildSiteTheme';
 import type { StorefrontResolution } from '@/source/types';
+import { packFlowCatalog } from '../checkout/flowCatalog';
 import { MenuRuntime } from '../MenuRuntime';
 import { packStorefrontMessages } from '@/i18n/storefrontValues';
 import { ThemeScope } from '../ThemeScope';
@@ -39,6 +40,7 @@ import appearance from '../siteAppearance.module.css';
 import home from '../home/home.module.css';
 import { AsideSlot } from '../cart/CartRuntime';
 import { SearchScreen } from './SearchScreen';
+import { BrowseOrderDock } from '../request/BrowseOrderDock';
 
 export function Search({
   resolution,
@@ -69,8 +71,7 @@ export function Search({
         source={resolution.source}
         slug={slug}
         menuVersion={menuVersion}
-        items={items}
-        groups={groups}
+        catalog={packFlowCatalog(items, groups)}
         zones={zones}
         taxRateBp={taxRateBp}
         orderingEnabled={tenant.service.orderingEnabled}
@@ -86,7 +87,6 @@ export function Search({
         */}
         <div className={home.shell}>
           <SearchScreen
-            items={items}
             categories={categories}
             menuHref={menuPath(locale, slug)}
             cardMode={view.cardMode}
@@ -97,6 +97,7 @@ export function Search({
             checkoutHref={checkoutPath(locale, slug)}
           />
         </div>
+        <BrowseOrderDock slug={slug} locale={locale} origin={resolution.orderEndpointOrigin} />
       </MenuRuntime>
       <span className={home.srOnly} data-slug={slug} />
     </ThemeScope>

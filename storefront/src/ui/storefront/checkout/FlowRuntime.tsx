@@ -11,6 +11,7 @@ import { StorefrontRuntime } from '../StorefrontRuntime';
 import type { StorefrontMessages } from '@/i18n/storefront';
 import type { Locale } from '@/i18n/locales';
 import type { OrderMessages } from '@/i18n/orders';
+import type { cartDraftCopy } from '@/i18n/cartDraft';
 import { buildQuote, type Quote, type QuoteInput } from '@/money/quote';
 import { raceQuoteSource, useQuote, type QuoteSource } from '@/money/useQuote';
 import { zoneFor } from '@/source/lookup';
@@ -28,6 +29,7 @@ import { cartPath, checkoutPath, menuPath, paymentPath, requestPath, reviewPath 
 import { useRequestHandoff, type RequestHandoff } from '../request/RequestHandoffProvider';
 import { EMPTY_DRAFT, useCheckoutDraft } from './CheckoutDraftProvider';
 import { CartScreen, type CartNotice } from './CartScreen';
+import { DeliveryAddressFields } from './DeliveryAddressFields';
 import { DetailsScreen, type FlowTenant } from './DetailsScreen';
 import { PaymentScreen } from './PaymentScreen';
 import { ReviewScreen } from './ReviewScreen';
@@ -37,12 +39,15 @@ import { fixtureGateway, type CompletionObserver, type RequestGateway } from './
 import { CartHeader, StepHeader } from './flowParts';
 import s from './flow.module.css';
 
-export type FlowScreenName = 'cart' | 'checkout' | 'payment' | 'review';
+export type FlowScreenName = 'cart' | 'checkout' | 'payment' | 'review' | 'track';
 
 export interface FlowProps {
+  readonly CartView?: typeof CartScreen;
+  readonly DetailsView?: typeof DetailsScreen;
   /** Public display copy for this route's locale; selected by the server entry. */
   readonly m: StorefrontMessages;
   readonly orderCopy?: OrderMessages;
+  readonly draftCopy?: ReturnType<typeof cartDraftCopy>;
   readonly orderEndpointOrigin?: string;
   /**
    * Which source rendered the route. The `?fx=` demo scenario tokens (cart
@@ -372,6 +377,7 @@ function FlowBody({
     case 'checkout':
       return (
         <DetailsScreen
+          DeliveryFields={DeliveryAddressFields}
           m={m}
           draft={draft}
           set={draftApi?.set ?? (() => undefined)}

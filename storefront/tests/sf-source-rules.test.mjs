@@ -221,10 +221,10 @@ test('the live read stays server-only: no client module and no UI module imports
     assert.ok(!/^\s*'use client'/m.test(readFileSync(f, 'utf8')), `${where}: a client module imports the live read (${imports.join(', ')})`);
     assert.ok(!where.startsWith('src/ui/'), `${where}: a UI module imports the live read (${imports.join(', ')})`);
   }
-  // Non-vacuity: the 28 route files import the switch, and the switch itself imports the adapter.
+  // The tenant routes include the four private tracking pages, one per locale root.
   const routes = TSX.filter((f) => rel(f).startsWith('app/') && serverOnlyImports(code(f)).includes('@/source/storefront'));
-  assert.equal(routes.length, 28, `expected the 28 slug route files to import the switch, got ${routes.length}`);
-  assert.ok(matched >= 29, `expected at least the routes and the switch to be inspected, got ${matched}`);
+  assert.equal(routes.length, 32, `expected the 32 slug route files to import the switch, got ${routes.length}`);
+  assert.ok(matched >= 33, `expected at least the routes and the switch to be inspected, got ${matched}`);
 });
 
 test('NEGATIVE CONTROL: a client module importing the live read by ANY path spelling is reported by the guard', () => {
@@ -340,7 +340,7 @@ const CLIPBOARD_MODULE = 'src/ui/storefront/request/clipboard.ts';
 
 /** The store each module owns. Every other file may touch neither. */
 const STORE_OWNERS = [
-  ['sessionStorage', [UI_SESSION_MODULE, ORDER_RECOVERY_MODULE, 'src/cart/liveCartDraft.ts']],
+  ['sessionStorage', [UI_SESSION_MODULE, ORDER_RECOVERY_MODULE, 'src/cart/liveCartStorage.ts']],
   ['localStorage', [CART_STORAGE_MODULE]],
   ['fetch(', [LIVE_CLIENT_MODULE, ORDER_TRANSPORT_MODULE]],
   // Any spelling of the clipboard object - navigator.clipboard, a local alias,

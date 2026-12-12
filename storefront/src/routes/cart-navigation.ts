@@ -7,13 +7,15 @@ export function cartNavigationHref(href: string, pathname: string | null): strin
   if (!pathname?.startsWith('/ar/s/')) return href;
   const current = parseRoute(pathname);
   const target = parseRoute(href);
-  const journey = ['menu', 'cart', 'checkout', 'review'];
+  const journey = ['menu', 'cart', 'checkout', 'review', 'track'];
+  const currentUrl = current.kind === 'storefront' ? `/ar/s/${current.slug}` : `/ar/s/${current.slug}/${current.kind}`;
   const sourceAllowed = journey.includes(current.kind) ||
     (current.kind === 'payment' && ['cart', 'checkout', 'review'].includes(target.kind)) ||
-    (current.kind === 'search' && target.kind === 'checkout');
+    (current.kind === 'search' && ['checkout', 'track'].includes(target.kind)) ||
+    (current.kind === 'storefront' && target.kind === 'track');
   if (current.locale !== 'ar' || !current.slug || !sourceAllowed || target.locale !== 'ar' ||
       target.slug !== current.slug || !journey.includes(target.kind) ||
       href !== `/s/${current.slug}/${target.kind}` ||
-      pathname !== `/ar/s/${current.slug}/${current.kind}`) return href;
+      pathname !== currentUrl) return href;
   return `/ar${href}`;
 }

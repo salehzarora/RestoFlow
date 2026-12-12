@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { NOW, SLUG, TOKEN, REQUEST_ID, memoryStorage, testCrypto, record, order, result, response } from './sf-web-orders-fixtures.mjs';
 const { createOrderController, WEB_ORDER_ORIGIN, RECOVERY_MAX_AGE_MS } = await import('../src/orders/index.ts');
 const { recoveryKey } = await import('../src/orders/recovery.ts');
+const { holdsOrder } = await import('../src/orders/activeOrder.ts');
 
 function setup(fetchImpl, over = {}) {
   const storage = over.storage ?? memoryStorage();
@@ -121,7 +122,9 @@ test('confirmed terminal status never regresses and known requests never become 
   const { controller } = setup(async () => { calls++; return calls === 1 ? response(result('accepted')) : calls === 2 ? response(result('pending')) : response({ ok: false, error: 'not_found' }, 404); });
   await controller.submit(order());
   const regression = await controller.refresh(); assert.equal(regression.result.status, 'accepted'); assert.equal(regression.phase, 'unavailable');
-  assert.equal((await controller.refresh()).canRetry, false);
+  const missing = await controller.refresh();
+  assert.equal(missing.canRetry, false);
+  assert.equal(missing.phase, 'unavailable'); assert.equal(missing.result.status, 'accepted');
 });
 test('storage blocked or invalid/expired recovery prevents any submit or status I/O', async () => {
   let calls = 0;
@@ -159,6 +162,22 @@ test('definitive admission failure leaves no recovery record and permits explici
   const { controller, storage } = setup(async () => { calls++; return calls === 1 ? response({ ok: false, error: 'item_unavailable' }, 422) : response(result()); });
   assert.equal((await controller.submit(order())).error, 'item_unavailable'); assert.equal(storage.getItem(recoveryKey(SLUG)), null);
   assert.equal((await controller.submit(order())).result.status, 'pending'); assert.equal(calls, 2);
+});
+
+test('a long-open tab releases an expired pending request without writing', async () => {
+  let current = NOW; let writes = 0;
+  const { controller } = setup(async (_url, init) => {
+    if (JSON.parse(init.body).action === 'submit') writes++;
+    return response(result());
+  }, { now: () => current });
+  assert.equal((await controller.submit(order())).lastConfirmedAt, NOW);
+  current += RECOVERY_MAX_AGE_MS;
+  const expired = await controller.refresh();
+  assert.equal(expired.result, null);
+  assert.equal(expired.recovered, false);
+  assert.equal(expired.lastConfirmedAt, undefined);
+  assert.equal(expired.error, 'recovery_expired');
+  assert.equal(writes, 1);
 });
 test('a different tenant never reads or writes using another tenant capability', async () => {
   const storage = memoryStorage([[recoveryKey(SLUG), JSON.stringify(record())]]); let calls = 0;
@@ -201,6 +220,91 @@ test('order again cannot discard pending, unknown or not-found requests', async 
     assert.equal(controller.startNewOrder(), before);
     assert.equal(storage.getItem(recoveryKey(SLUG)), saved);
   }
+});
+
+test('checkout releases a declined request but keeps pending and accepted receipts active across reload', async () => {
+  for (const status of ['pending', 'accepted', 'rejected', 'expired']) {
+    const { controller, storage } = setup(async () => response(result(status)));
+    assert.equal(holdsOrder(controller.getSnapshot()), false);
+    await controller.submit(order());
+    const reads = [];
+    const reloaded = setup(async (_url, init) => {
+      reads.push(JSON.parse(init.body).action);
+      return response(result(status));
+    }, { storage }).controller;
+    const recovered = await reloaded.recover();
+    assert.equal(holdsOrder(recovered), status === 'pending' || status === 'accepted');
+    // A second submit against the same receipt can only read its status.
+    assert.equal((await reloaded.submit(order())).result.status, status);
+    assert.deepEqual(reads, ['status', 'status']);
+  }
+});
+
+test('Back to an older receipt cannot clear or resubmit a newer pending order in the same tab', async () => {
+  const actions = [];
+  const newer = record({ request_id: '44444444-4444-4444-8444-444444444444' });
+  const { controller, storage } = setup(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    actions.push([body.action, body.request_id]);
+    return response(result(body.request_id === REQUEST_ID ? 'accepted' : 'pending', { request_id: body.request_id }));
+  });
+  await controller.submit(order());
+  const saved = JSON.stringify(newer);
+  storage.setItem(recoveryKey(SLUG), saved);
+  assert.equal(holdsOrder(controller.startNewOrder()), true);
+  assert.equal((await controller.refresh()).result.request_id, newer.request_id);
+  assert.equal(controller.startNewOrder().result.status, 'pending');
+  assert.equal(storage.getItem(recoveryKey(SLUG)), saved);
+  assert.deepEqual(actions, [['submit', REQUEST_ID], ['status', newer.request_id]]);
+});
+test('a restored document respects another document releasing a terminal receipt', async () => {
+  for (const initial of ['pending', 'accepted']) {
+    const storage = memoryStorage(); const actions = [];
+    const fetchImpl = async (_url, init) => {
+      const action = JSON.parse(init.body).action; actions.push(action);
+      return response(result(action === 'submit' ? initial : 'accepted'));
+    };
+    const restored = setup(fetchImpl, { storage }).controller;
+    const current = setup(fetchImpl, { storage }).controller;
+    await restored.submit(order());
+    await current.recover();
+    assert.equal(current.startNewOrder().phase, 'idle');
+    assert.equal((await restored.recover()).phase, 'idle');
+    assert.equal(holdsOrder(restored.getSnapshot()), false);
+    assert.deepEqual(actions, initial === 'pending' ? ['submit', 'status', 'status'] : ['submit', 'status']);
+  }
+});
+test('a restored status read ignores the previous receipt if a newer identity wins while reading', async () => {
+  const actions = []; let release;
+  const newer = record({ request_id: '44444444-4444-4444-8444-444444444444' });
+  const { controller, storage } = setup(async (_url, init) => {
+    const { action, request_id } = JSON.parse(init.body);
+    actions.push([action, request_id]);
+    if (action === 'status' && request_id === REQUEST_ID) await new Promise(resolve => { release = resolve; });
+    return response(result(request_id === REQUEST_ID ? 'accepted' : 'pending', { request_id }));
+  });
+  await controller.submit(order());
+  const reading = controller.recover();
+  await new Promise(resolve => setImmediate(resolve));
+  storage.setItem(recoveryKey(SLUG), JSON.stringify(newer));
+  release();
+  assert.equal((await reading).result.request_id, newer.request_id);
+  assert.equal(controller.getSnapshot().result.status, 'pending');
+  assert.deepEqual(actions, [['submit', REQUEST_ID], ['status', REQUEST_ID], ['status', newer.request_id]]);
+});
+test('a restored document with inaccessible storage retains an uncertain write', async () => {
+  const storage = memoryStorage(); let denied = false;
+  const read = storage.getItem;
+  storage.getItem = key => { if (denied) throw new Error('unavailable'); return read(key); };
+  const actions = [];
+  const { controller } = setup(async (_url, init) => {
+    actions.push(JSON.parse(init.body).action);
+    throw new Error('offline');
+  }, { storage });
+  await controller.submit(order());
+  denied = true;
+  assert.equal(holdsOrder(await controller.recover()), true);
+  assert.deepEqual(actions, ['submit', 'status', 'status']);
 });
 test('order again denies an active status flight and preserves terminal recovery when storage clear is blocked', async () => {
   const storage = memoryStorage(); let release; let blockClear = false; let calls = 0;

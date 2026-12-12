@@ -128,7 +128,7 @@ export function LiveCartAside({
               };
               return (
                 <li
-                  className={`${styles.asideLine} ${lineStyles.row}`}
+                  className={`${styles.asideLine} ${contentStyles.cartLineRow}`}
                   key={line.line.lineId}
                   data-sf-aside-line={line.line.lineId}
                 >

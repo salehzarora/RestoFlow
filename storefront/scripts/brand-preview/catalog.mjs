@@ -89,3 +89,9 @@ function publishedMenu(brand, index) {
 }
 
 export const menus = new Map(brands.map((brand, i) => [brand.slug, publishedMenu(brand, i)]));
+
+// Give each manual checkout scenario its own browser cart and receipt.
+const maps = menus.get('maps-preview');
+for (const slug of ['maps-rejected', 'maps-lost-reply']) {
+  menus.set(slug, { ...maps, restaurant: { ...maps.restaurant, slug } });
+}
