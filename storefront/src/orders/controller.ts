@@ -1,3 +1,4 @@
+import { DELIVERY_PHASES } from './contract';
 import type { OrderController, OrderIdentity, OrderOutcome, OrderSnapshot, OrderTransport, RecoveryRecord, RecoveryStorage, ReviewedQuote, WebOrder, WebOrderErrorCode } from './contract';
 import { createOrderIdentity, OrderIdentityError } from './identity';
 import { browserRecoveryStorage, clearRecovery, readRecovery, saveRecovery } from './recovery';
@@ -103,6 +104,9 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
       return update({ phase: 'price_changed', priceQuote: outcome.quote, error: null, result: null, recovered: false, canRetry: false });
     }
     if (outcome.kind === 'known') {
+      if (original && !!original.delivery !== (outcome.result.totals.delivery_fee_minor !== undefined)) {
+        return update({ phase: 'unknown', error: 'status_unavailable', canRetry: false });
+      }
       // Once the server confirms a saved request there is no write left to recover.
       original = null;
       if (snapshot.result && snapshot.result.status !== 'pending' && outcome.result.status !== snapshot.result.status) {
@@ -110,6 +114,14 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
       }
       // A confirmed immutable estimate cannot disappear or change on a later
       // read. Keep accepted truth instead of replacing it with inconsistent data.
+      const previous = snapshot.result?.delivery;
+      const next = outcome.result.delivery;
+      if ((snapshot.result && snapshot.result.totals.delivery_fee_minor !== outcome.result.totals.delivery_fee_minor)
+        || (previous && next && (previous.transit_minutes !== next.transit_minutes
+          || DELIVERY_PHASES.indexOf(next.phase) < DELIVERY_PHASES.indexOf(previous.phase)
+          || previous.phase === 'delivered' && next.phase !== 'delivered'))) {
+        return update({ phase: 'unavailable', error: 'status_unavailable', canRetry: false });
+      }
       if (snapshot.result?.acceptance_eta && JSON.stringify(snapshot.result.acceptance_eta) !== JSON.stringify(outcome.result.acceptance_eta)) {
         return update({ phase: 'unavailable', error: 'status_unavailable', canRetry: false });
       }
@@ -183,6 +195,7 @@ export function createOrderController(options: OrderControllerOptions): OrderCon
       }
       if (stored.kind !== 'missing') return fail(stored.kind === 'blocked' ? 'storage_unavailable' : stored.kind === 'expired' ? 'recovery_expired' : 'recovery_invalid');
       const frozen = normalizeWebOrder(order);
+      if (frozen.delivery && reviewed === undefined) invalid();
       const guard = reviewed === undefined ? undefined : reviewedQuote(reviewed, frozen);
       let created: RecoveryRecord;
       try { created = createOrderIdentity(slug, now(), options.cryptoImpl); }

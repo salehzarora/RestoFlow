@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getStorefront, storefrontSlugs } from '@/source/storefront';
+import { LiveRequestRuntime } from '@/ui/storefront/request/LiveRequestRuntime';
+import { LiveReviewScreen } from '@/ui/storefront/checkout/LiveReviewScreen';
 import { FlowScreen } from '@/ui/storefront/checkout/FlowScreen';
 
 /*
@@ -25,5 +27,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   const { slug } = await params;
   const resolved = await getStorefront(slug);
   if (resolved === null) notFound();
-  return <FlowScreen resolution={resolved} locale="he" slug={slug} screen="review" />;
+  return <FlowScreen resolution={resolved} locale="he" slug={slug} StatusView={LiveRequestRuntime} ReviewView={LiveReviewScreen} screen="review" />;
 }

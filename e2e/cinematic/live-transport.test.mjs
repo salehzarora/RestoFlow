@@ -170,13 +170,15 @@ test('installed socket/DNS boundary forwards unchanged loopback HTTP bytes and r
 });
 
 // BIZBOT-STOREFRONT-WELCOME-EDITOR-001: exact new reader/media contracts.
-test('welcome v12 preserves the original response without accepting successors', async () => {
+test('welcome v12 and delivery v13 preserve the original response without accepting successors', async () => {
   const response = new Response('actual-local-response', { status: 200 });
   let target;
   const transport = createMenuTransport(async (value) => { target=value; return response; }, { anonKey, slug });
   assert.equal(await transport(`${LOGICAL_ORIGIN}/rest/v1/rpc/storefront_menu_v12`, init), response);
   assert.equal(target, `${LOCAL_API}/rest/v1/rpc/storefront_menu_v12`);
-  for (const name of ['storefront_menu_v13','storefront_menu_v120','storefront_menu_v12_extra'])
+  assert.equal(await transport(`${LOGICAL_ORIGIN}/rest/v1/rpc/storefront_menu_v13`, init), response);
+  assert.equal(target, `${LOCAL_API}/rest/v1/rpc/storefront_menu_v13`);
+  for (const name of ['storefront_menu_v14','storefront_menu_v120','storefront_menu_v12_extra','storefront_menu_v130','storefront_menu_v13_extra','storefront_menu_v13?x=1','storefront_menu_v13#x'])
     await assert.rejects(transport(`${LOGICAL_ORIGIN}/rest/v1/rpc/${name}`, init), /cinematic_transport_denied/);
 });
 test('welcome MP4 mapping is separate from images and rejects private or arbitrary paths', () => {
@@ -190,17 +192,21 @@ test('welcome MP4 mapping is separate from images and rejects private or arbitra
   for (const origin of [LOCAL_API,'https://other.supabase.co',LOGICAL_ORIGIN+'.evil.test']) assert.throws(() => localWelcomeVideoTarget(origin+video));
 });
 
-test('only the two explicit fixture slugs can use either exact reader without extra authorization', async () => {
+test('only the two explicit fixture slugs can use the exact public readers without extra authorization', async () => {
  const sent=[];const response=new Response('actual');
  const transport=createFixtureMenuTransport(async (target,request)=>{sent.push([target,request.body]);return response;},{anonKey,ownerASlug:slug,ownerBSlug:'cinematic-owner-b'});
- const v12=`${LOGICAL_ORIGIN}/rest/v1/rpc/storefront_menu_v12`;
- for(const selected of [slug,'cinematic-owner-b'])assert.equal(await transport(v12,{...init,body:JSON.stringify({p_slug:selected})}),response);
+ for (const version of [11, 12, 13]) {
+ const reader=`${LOGICAL_ORIGIN}/rest/v1/rpc/storefront_menu_v${version}`;
+ for(const selected of [slug,'cinematic-owner-b'])assert.equal(await transport(reader,{...init,body:JSON.stringify({p_slug:selected})}),response);
  assert.equal(sent.length,2);
  for(const changed of [
   {...init,body:JSON.stringify({p_slug:'cinematic-third'})},
   {...init,body:JSON.stringify({p_slug:'cinematic-owner-b',extra:true})},
   {...init,body:JSON.stringify({p_slug:'cinematic-owner-b'}),headers:{...headers,cookie:'secret'}},
   {...init,body:JSON.stringify({p_slug:'cinematic-owner-b'}),headers:{...headers,authorization:'Bearer other'}},
- ])await assert.rejects(transport(v12,changed),/cinematic_transport_denied/);
- assert.equal(sent.length,2);assert.throws(()=>createFixtureMenuTransport(fetch,{anonKey,ownerASlug:slug,ownerBSlug:slug}));
+ ])await assert.rejects(transport(reader,changed),/cinematic_transport_denied/);
+ assert.equal(sent.length,2);
+ sent.length=0;
+ }
+ assert.throws(()=>createFixtureMenuTransport(fetch,{anonKey,ownerASlug:slug,ownerBSlug:slug}));
 });

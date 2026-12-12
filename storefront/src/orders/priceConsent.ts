@@ -7,7 +7,8 @@ function amount(value: unknown): number {
 }
 
 export function reviewedQuote(value: unknown, order: WebOrder): ReviewedQuote {
-  const q = exactObject(value, ['profile_version', 'lines', 'subtotal_minor', 'tax_total_minor', 'grand_total_minor']);
+  const q = exactObject(value, ['profile_version', 'lines', 'subtotal_minor', 'tax_total_minor', 'grand_total_minor', ...(order.delivery ? ['delivery_fee_minor'] : [])]);
+  const fee = order.delivery ? amount(q.delivery_fee_minor) : 0;
   if (typeof q.profile_version !== 'string' || !/^[0-9]{1,19}$/.test(q.profile_version)) invalid();
   if (!Array.isArray(q.lines) || q.lines.length !== order.items.length) invalid();
   const lines = q.lines.map((entry, index) => {
@@ -23,8 +24,9 @@ export function reviewedQuote(value: unknown, order: WebOrder): ReviewedQuote {
   });
   const subtotal_minor = amount(q.subtotal_minor);
   const tax_total_minor = amount(q.tax_total_minor);
+  if (order.delivery && tax_total_minor !== 0) invalid();
   const grand_total_minor = amount(q.grand_total_minor);
   if (lines.reduce((sum, line) => sum + line.line_total_minor, 0) !== subtotal_minor
-    || subtotal_minor + tax_total_minor !== grand_total_minor) invalid();
-  return Object.freeze({ profile_version: q.profile_version, lines: Object.freeze(lines), subtotal_minor, tax_total_minor, grand_total_minor });
+    || subtotal_minor + fee + tax_total_minor !== grand_total_minor) invalid();
+  return Object.freeze({ ...(order.delivery ? { delivery_fee_minor: fee } : {}), profile_version: q.profile_version, lines: Object.freeze(lines), subtotal_minor, tax_total_minor, grand_total_minor });
 }

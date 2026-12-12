@@ -1,10 +1,10 @@
 /**
  * THE LIVE READ CLIENT - server-only, no SDK.
  *
- * WHAT IT DOES. POSTs `{p_slug}` to `<origin>/rest/v1/rpc/storefront_menu_v12`
+ * WHAT IT DOES. POSTs `{p_slug}` to `<origin>/rest/v1/rpc/storefront_menu_v13`
  * with the PUBLISHABLE anon key from SERVER environment (never `NEXT_PUBLIC_`),
  * with one shared 5 s deadline, and decodes the response for the requested RPC.
- * During a staggered rollout, explicitly missing v12 permits v11, missing v11 permits v10, missing v10 permits v9, missing v9 permits v8, then missing v8 permits v7, then an
+ * During a staggered rollout, explicitly missing v13 permits v12, missing v12 permits v11, missing v11 permits v10, missing v10 permits v9, missing v9 permits v8, then missing v8 permits v7, then an
  * explicitly missing v7 permits v6. All reads share the original deadline.
  * Each is the same request a direct PostgREST caller could make
  * with the same key, so the site adds caching only and no authority.
@@ -25,6 +25,7 @@
  */
 
 import { decodeStorefrontMenuV6, decodeStorefrontMenuV7, decodeStorefrontMenuV8, decodeStorefrontMenuV9, decodeStorefrontMenuV10, decodeStorefrontMenuV11, type StorefrontMenuV11Envelope } from './decodeContentV1';
+import { decodeStorefrontMenuV13, type StorefrontMenuV13Envelope } from './decodeDelivery';
 import { decodeStorefrontMenuV12, type StorefrontMenuV12Envelope } from './decodeWelcomeVideo';
 
 const TIMEOUT_MS = 5000;
@@ -50,7 +51,7 @@ export function liveConfig(env: NodeJS.ProcessEnv = process.env): LiveConfig {
 /** The exact request the read makes, exposed so a test can assert its shape. */
 export function storefrontMenuRequest(config: LiveConfig, slug: string): { readonly url: string; readonly init: RequestInit } {
   return {
-    url: `${config.url}/rest/v1/rpc/storefront_menu_v12`,
+    url: `${config.url}/rest/v1/rpc/storefront_menu_v13`,
     init: {
       method: 'POST',
       headers: {
@@ -66,7 +67,7 @@ export function storefrontMenuRequest(config: LiveConfig, slug: string): { reado
 }
 
 /** Only an exact missing requested RPC permits its legacy read. */
-async function missingMenu(response: Response, version: 7 | 8 | 9 | 10 | 11 | 12): Promise<boolean> {
+async function missingMenu(response: Response, version: 7 | 8 | 9 | 10 | 11 | 12 | 13): Promise<boolean> {
   if (response.status !== 404) return false;
   try {
     const body = await response.json();
@@ -84,13 +85,16 @@ async function missingMenu(response: Response, version: 7 | 8 | 9 | 10 | 11 | 12
  * ISR keeps the last good document for a cached URL and a never-cached URL
  * gets the framework error page, never a fabricated menu.
  */
-export async function fetchStorefrontMenu(slug: string, config?: LiveConfig): Promise<StorefrontMenuV12Envelope | StorefrontMenuV11Envelope> {
+export async function fetchStorefrontMenu(slug: string, config?: LiveConfig): Promise<StorefrontMenuV13Envelope | StorefrontMenuV12Envelope | StorefrontMenuV11Envelope> {
   if (typeof window !== 'undefined') {
     throw new Error('storefront live client is server-only');
   }
   const cfg = config ?? liveConfig();
   const { url, init } = storefrontMenuRequest(cfg, slug);
-  const response = await fetch(url, init);
+  const v13 = await fetch(url, init);
+  if (v13.ok) return decodeStorefrontMenuV13(await v13.json());
+  if (!await missingMenu(v13, 13)) throw new Error(`storefront_menu: HTTP ${v13.status}`);
+  const response = await fetch(`${cfg.url}/rest/v1/rpc/storefront_menu_v12`, init);
   if (response.ok) return decodeStorefrontMenuV12(await response.json());
   if (!await missingMenu(response, 12)) throw new Error(`storefront_menu: HTTP ${response.status}`);
   const v11 = await fetch(`${cfg.url}/rest/v1/rpc/storefront_menu_v11`, init);

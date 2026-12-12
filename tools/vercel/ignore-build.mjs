@@ -450,9 +450,10 @@ export function inspectGraph(repoRoot, revision = 'HEAD') {
   return { members: [...members], deployedApps: [...APPS], reachableMembers: [...reachable].sort(), assets };
 }
 
-// D-047: these three literal checkout imports remain fully inspected inputs.
+// D-047: these four literal storefront imports remain fully inspected inputs.
 // No computed path, other loader file, duplicate call or require is permitted.
 const CHECKOUT_LOADER_TARGETS = Object.freeze({
+  'storefront/src/ui/storefront/home/HomeChrome.tsx': ['../checkout/DeliveryPicker'],
   'storefront/src/ui/storefront/checkout/FlowEntry.tsx': ['./FlowRuntime', './LiveFlowRuntime'],
   'storefront/src/ui/storefront/checkout/CheckoutEntry.tsx': ['./LiveCheckoutProvider'],
 });

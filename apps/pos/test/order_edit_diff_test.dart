@@ -113,6 +113,29 @@ const _cucumber = SelectedModifier(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('delivery edits retain the quoted fee without adding branch tax', () {
+    for (final fee in [1000, 0]) {
+      final b = baselineOf(
+        detail(
+          orderType: 'takeaway',
+          tableLabel: null,
+          items: [
+            detailItem('oi-1', menuItemId: 'mi-1', name: 'Food', unit: 10000),
+          ],
+          fee: fee,
+          discount: 1000,
+        ),
+      );
+      final p = _plan(b, [
+        sent(_line(b, 'oi-1'), quantity: 2),
+      ], tax: const BranchTax(enabled: true, rateBp: 1700));
+      expect(p.taxMinor, 0);
+      expect(p.deliveryFeeMinor, fee);
+      expect(p.grandMinor, 19000 + fee);
+      expect(p.deltaMinor, 10000);
+    }
+  });
+
   group('no change', () {
     test('the untouched cart plans nothing', () {
       final b = baselineOf(_example());

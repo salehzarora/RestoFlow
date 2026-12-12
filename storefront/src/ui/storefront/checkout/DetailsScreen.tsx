@@ -35,6 +35,7 @@ import type { Quote } from '@/money/quote';
 import type { DeliveryZone, MotionMode } from '@/source/types';
 import type { OrderMessages } from '@/i18n/orders';
 import { CheckIcon, ChevronIcon, DeliveryIcon, StoreIcon } from '../icons';
+import { LiveDeliveryFields } from './LiveDeliveryFields';
 import type { DeliveryAddressFields } from './DeliveryAddressFields';
 import { FooterCta, StepHeader } from './flowParts';
 import s from './flow.module.css';
@@ -131,7 +132,7 @@ export function DetailsScreen({
   set: (patch: Partial<CheckoutDraft>) => void;
   quote: Quote;
   tenant: FlowTenant;
-  /** The zones the route's source served (the fixture's; empty for a live tenant). */
+  /** The zones the route's source served. */
   zones: readonly DeliveryZone[];
   motion: MotionMode;
   backHref: string;
@@ -146,7 +147,7 @@ export function DetailsScreen({
   onContinue: () => void;
   /** "add items" leaves the step for the menu; the draft survives the move. */
   onAddItems: () => void;
-  /** Present only for the real pickup checkout; it has no payment step. */
+  /** Present only for the live checkout; it has no payment step. */
   pickupCopy?: OrderMessages;
   DeliveryFields?: typeof DeliveryAddressFields;
 }) {
@@ -225,8 +226,8 @@ export function DetailsScreen({
   const noServiceAvailable = v.blockers.includes('service-unavailable');
   useEffect(() => {
     if (draft.service === 'pickup' && pickupOff && !deliveryOff) set({ service: 'delivery' });
-    else if (draft.service === 'delivery' && deliveryOff && !pickupOff) set({ service: 'pickup' });
-  }, [deliveryOff, draft.service, pickupOff, set]);
+    else if (!pickupCopy && draft.service === 'delivery' && deliveryOff && !pickupOff) set({ service: 'pickup' });
+  }, [deliveryOff, draft.service, pickupOff, set, pickupCopy]);
 
 
   return (
@@ -260,7 +261,7 @@ export function DetailsScreen({
               onPick={() => set({ service: 'pickup' })}
               testId="pickup"
             />
-            {pickupCopy === undefined ? <ServiceCard
+            {pickupCopy === undefined || tenant.deliveryEnabled || isDelivery ? <ServiceCard
               on={draft.service === 'delivery'}
               off={deliveryOff}
               icon={<DeliveryIcon />}
@@ -332,6 +333,9 @@ export function DetailsScreen({
           ) : null}
         </section>
 
+        {isDelivery && pickupCopy && tenant.deliveryEnabled &&
+          <LiveDeliveryFields {...{ m, draft, set, quote, zones, bad, onAddItems }} pickupEnabled={tenant.pickupEnabled} />}
+
         {pickupCopy ? <section className={s.section}>
           <label className={s.field}>
             <span className={s.label}>{pickupCopy.orderNotes} · {m.optional}</span>
@@ -341,7 +345,7 @@ export function DetailsScreen({
               aria-describedby="sf-order-notes-help" data-sf-field="orderNotes" />
           </label>
           <span className={`${s.help} ${bad('orderNotes') ? s.helpBad : ''}`} id="sf-order-notes-help">{pickupCopy.notesLimit}</span>
-          <p className={s.help}>{pickupCopy.payAtPickup}</p>
+          {!isDelivery && <p className={s.help}>{pickupCopy.payAtPickup}</p>}
         </section> : null}
 
         {isDelivery && DeliveryFields ? (

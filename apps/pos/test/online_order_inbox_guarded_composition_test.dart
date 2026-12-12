@@ -305,6 +305,38 @@ void main() {
     );
   });
 
+  test(
+    'delivery passes guarded SDK and actual Edge exactly once with preparation only',
+    () async {
+      final wire = _Wire(realEdge: true);
+      addTearDown(wire.client.dispose);
+      final boot = await _boot(wire.transport, _Store());
+      final result = await boot.repository.decide(
+        requestId: requestId,
+        decisionId: decisionId,
+        decision: OnlineOrderDecision.accept,
+        delivery: true,
+        preparationMinutes: 25,
+      );
+      expect(result.status, OnlineOrderStatus.accepted);
+      expect(wire.requests, hasLength(1));
+      expect(wire.rpcCalls, hasLength(1));
+      final rpc = wire.rpcCalls.single;
+      expect(
+        rpc['url'],
+        'https://synthetic.invalid/rest/v1/rpc/pos_accept_web_order_with_eta_v2',
+      );
+      expect(rpc['body'], {
+        'p_device_id': deviceId,
+        'p_pin_session_id': pinId,
+        'p_device_session_token': _credential.sessionToken,
+        'p_request_id': requestId,
+        'p_decision_id': decisionId,
+        'p_preparation_minutes': 25,
+      });
+    },
+  );
+
   test('ETA real boot SDK and actual Edge use only the new RPC once', () async {
     final wire = _Wire(realEdge: true);
     addTearDown(wire.client.dispose);

@@ -13,6 +13,7 @@ import { ThemeScope } from '../ThemeScope';
 import { LanguageMenu } from '../LanguageMenu';
 import { EmptyMenu, OrderingOffNotice, PromoBanner, SiteFooter, StateNotice, StoryCard } from './HomeParts';
 import { AsideSlot, DockSlot } from '../cart/CartRuntime';
+import { cartDraftCopy } from '@/i18n/cartDraft';
 import { HomeChrome } from './HomeChrome';
 import { packFlowCatalog } from '../checkout/flowCatalog';
 import { MenuRuntime } from '../MenuRuntime';
@@ -39,7 +40,7 @@ export function Home({ resolution, locale, slug, hrefFor }: {
       <MenuRuntime copyValues={packStorefrontMessages(m)} source={resolution.source} slug={slug} menuVersion={menuVersion} catalog={packFlowCatalog(items, groups)} zones={zones} taxRateBp={taxRateBp} orderingEnabled={tenant.service.orderingEnabled} locale={locale} motion={view.motion} state={tenant.service.state} opensAt={opensAt}>
         <main className={styles.page} data-sf-screen="home">
           {tenant.siteTheme === 'light' ? null : <MenuBackdrop background={background} sectionCount={categories.length} itemCount={items.length} />}
-          <HomeChrome key={slug} tenant={tenant} locale={locale} slug={slug} language={<LanguageMenu locale={locale} hrefFor={hrefFor} />} categories={categories} cardMode={cardMode}
+          <HomeChrome key={slug} addMore={cartDraftCopy(locale).addMore} tenant={tenant} locale={locale} slug={slug} language={<LanguageMenu locale={locale} hrefFor={hrefFor} />} categories={categories} cardMode={cardMode}
             announcement={modules.announcement === null || tenant.service.state !== 'open' ? null : modules.announcement.text}
             announcementSegments={modules.announcement?.segments}
             heroTitle={modules.campaign.title} heroSubline={modules.campaign.subline} heroContent={modules.campaign.hero}

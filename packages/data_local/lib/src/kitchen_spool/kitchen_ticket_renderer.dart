@@ -52,6 +52,7 @@ final class KitchenTicketLabels {
     required this.noteLabel,
     required this.dineInLabel,
     required this.takeawayLabel,
+    this.deliveryLabel = 'Delivery',
     required this.prepWithOption,
     required this.prepWithoutOption,
   });
@@ -65,6 +66,7 @@ final class KitchenTicketLabels {
   final String noteLabel;
   final String dineInLabel;
   final String takeawayLabel;
+  final String deliveryLabel;
 
   /// 017 (Codex BLOCKER #1): the with/without wording for a preparation
   /// resource split by a classifying modifier option
@@ -77,6 +79,7 @@ final class KitchenTicketLabels {
   String orderTypeLabel(String wire) => switch (wire) {
     'dine_in' => dineInLabel,
     'takeaway' => takeawayLabel,
+    'delivery' => deliveryLabel,
     _ => wire,
   };
 
@@ -107,6 +110,7 @@ final class KitchenTicketLabels {
     // ticket name dine-in identically. Display-only — no wire value reads it.
     dineInLabel: 'تناول في المطعم',
     takeawayLabel: 'سفري',
+    deliveryLabel: 'توصيل',
     prepWithOption: _arPrepWith,
     prepWithoutOption: _arPrepWithout,
   );
@@ -121,6 +125,7 @@ final class KitchenTicketLabels {
     noteLabel: 'הערה',
     dineInLabel: 'ישיבה',
     takeawayLabel: 'איסוף',
+    deliveryLabel: 'משלוח',
     prepWithOption: _hePrepWith,
     prepWithoutOption: _hePrepWithout,
   );
@@ -195,7 +200,10 @@ final class KitchenTicketRenderer implements KitchenDispatchBytesRenderer {
       );
     }
     final isVoid = dispatch.kind == KitchenSpoolDispatchType.voidNotice;
-    final customerPhone = customerPhoneOverride ?? dispatch.customerPhone;
+    final delivery = dispatch.orderType == 'delivery';
+    final customerPhone = delivery
+        ? null
+        : customerPhoneOverride ?? dispatch.customerPhone;
     // TABLE-FLOOR-LAYOUT-021 (owner decision 4): a DINE-IN ticket opens and
     // closes with the same full-width ASCII star band the shared POS/KDS
     // composer prints, so a spool-recovered ticket carries the identical
@@ -242,7 +250,7 @@ final class KitchenTicketRenderer implements KitchenDispatchBytesRenderer {
           alignment: pp.PrintAlignment.center,
           style: pp.PrintLineStyle.centered,
         ),
-      if (dispatch.customerDisplayName != null)
+      if (!delivery && dispatch.customerDisplayName != null)
         pp.PrintTextLine(
           dispatch.customerDisplayName!,
           alignment: pp.PrintAlignment.center,

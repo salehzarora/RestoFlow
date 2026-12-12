@@ -18,7 +18,7 @@
  *     absent headline keeps the tagline/name fallback and absent optional copy
  *     stays absent. No promo/story/ranking is invented.
  *   - every tenant follows its server-admitted Pickup configuration and
- *     current service state. Delivery stays OFF and zones stay empty.
+ *     current service state. Only v13 advertises available delivery zones.
  *
  * Pure: no I/O. `liveSource` is the only thing that calls the client.
  */
@@ -42,6 +42,7 @@ import type { StorefrontMenuV3Ok } from './decodeFeaturedItems';
 import type { StorefrontMenuV4Ok, StorefrontMenuV8Ok, StorefrontMenuV10Ok, StorefrontMenuV11Ok } from './decodeContentV1';
 import { iconPathFor } from './icons';
 import { liveOrderingEnabled, orderEndpointOrigin } from './ordering';
+import type { StorefrontMenuV13Ok } from './decodeDelivery';
 import type { StorefrontMenuV12Ok } from './decodeWelcomeVideo';
 
 const MEDIA_PATH = /^\/storage\/v1\/object\/public\/storefront-media\/[0-9a-f]{32}\/[0-9a-f]{64}\.webp$/;
@@ -82,7 +83,7 @@ export function nextOpenParts(iso: string | null, timeZone: string): NextOpenAt 
   }
 }
 
-export function adaptStorefront(envelope: StorefrontMenuOk | StorefrontMenuV2Ok | StorefrontMenuV3Ok | StorefrontMenuV4Ok | StorefrontMenuV8Ok | StorefrontMenuV10Ok | StorefrontMenuV11Ok | StorefrontMenuV12Ok, origin: string): StorefrontResolution {
+export function adaptStorefront(envelope: StorefrontMenuOk | StorefrontMenuV2Ok | StorefrontMenuV3Ok | StorefrontMenuV4Ok | StorefrontMenuV8Ok | StorefrontMenuV10Ok | StorefrontMenuV11Ok | StorefrontMenuV12Ok | StorefrontMenuV13Ok, origin: string): StorefrontResolution {
   const r = envelope.restaurant;
   const welcome = 'welcome_media_type' in r ? r as StorefrontMenuV12Ok['restaurant'] : null;
   const home = 'home_content' in envelope ? envelope.home_content : null;
@@ -93,6 +94,10 @@ export function adaptStorefront(envelope: StorefrontMenuOk | StorefrontMenuV2Ok 
   const productImages = new Map(('product_images_v1' in envelope ? envelope.product_images_v1 ?? [] : []).map(row => [row.item_id, row]));
   const originals = new Map(('product_original_images_v1' in envelope ? envelope.product_original_images_v1 ?? [] : []).map(row => [row.item_id, row]));
   const backgroundImages = 'menu_background_images_v1' in envelope ? envelope.menu_background_images_v1 : undefined;
+  const zones = 'delivery_zones' in envelope ? envelope.delivery_zones.map(z => ({
+    id: z.id, name: z.name, feeMinor: z.fee_minor, minimumMinor: z.minimum_minor,
+    freeFromMinor: z.free_from_minor, transitMinutes: z.transit_minutes,
+  })) : [];
   const tenant: Tenant = {
     slug: r.slug,
     displayName: r.display_name,
@@ -114,8 +119,8 @@ export function adaptStorefront(envelope: StorefrontMenuOk | StorefrontMenuV2Ok 
     service: {
       state: envelope.service.state,
       pickupEnabled: envelope.service.pickup_enabled,
-      deliveryEnabled: false,
-      deliveryFromMinor: 0,
+      deliveryEnabled: envelope.service.delivery_enabled && zones.length > 0,
+      deliveryFromMinor: zones.length ? Math.min(...zones.map(z => z.feeMinor)) : 0,
       orderingEnabled: liveOrderingEnabled(envelope.service),
     },
     heroImage: mediaUrl(r.hero_url, origin),
@@ -273,7 +278,7 @@ export function adaptStorefront(envelope: StorefrontMenuOk | StorefrontMenuV2Ok 
     cart: { lines: [], itemCount: 0, subtotalMinor: 0, taxMinor: 0, totalMinor: 0, taxRateBp },
   };
   const preset: Preset = r.visual_preset;
-  return { source: 'live', view, preset, groups, zones: [], taxRateBp, menuVersion: envelope.menu_version, orderEndpointOrigin: orderEndpointOrigin(origin) };
+  return { source: 'live', view, preset, groups, zones, taxRateBp, menuVersion: envelope.menu_version, orderEndpointOrigin: orderEndpointOrigin(origin) };
 }
 
 /**

@@ -16,6 +16,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../analytics/analytics_labels.dart';
 import '../data/order_history_models.dart';
+import '../orders/delivery_labels.dart';
 import '../format/money_format.dart';
 import '../branding/receipt_logo_url_resolver.dart';
 import '../print/order_preview_builders.dart';
@@ -423,6 +424,8 @@ class _DetailContent extends StatelessWidget {
             l10n.ordersDiscountLabel,
             '-${_money(detail.discountTotalMinor)}',
           ),
+        if (detail.deliveryFeeMinor case final fee?)
+          _Row(deliveryFeeLabel(l10n), _money(fee)),
         if (detail.taxTotalMinor > 0)
           _Row(l10n.ordersTaxLabel, _money(detail.taxTotalMinor)),
         _Row(

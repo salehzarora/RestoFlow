@@ -270,6 +270,9 @@ class PosRecentOrder {
   int get discountTotalMinor =>
       snapshot?.discountTotalMinor ?? order?.discountTotalMinor ?? 0;
 
+  int? get deliveryFeeMinor =>
+      snapshot?.deliveryFeeMinor ?? order?.deliveryFeeMinor;
+
   int get taxTotalMinor => snapshot?.taxTotalMinor ?? order?.taxTotalMinor ?? 0;
 
   /// The canonical server status, when known.
@@ -363,6 +366,7 @@ class PosRecentOrder {
       subtotalMinor: snap.subtotalMinor,
       discountTotalMinor: snap.discountTotalMinor,
       taxTotalMinor: snap.taxTotalMinor,
+      deliveryFeeMinor: snap.deliveryFeeMinor,
       // RESTAURANT-OPERATIONS-V1-001: a table move realigns the view's table
       // like money — a reprint must name the CURRENT table. Lines stay D-008.
       tableLabel: snap.tableLabel,
@@ -554,6 +558,7 @@ Map<String, Object?> _orderToJson(SubmittedOrderView o) => <String, Object?>{
   'subtotal_minor': o.subtotalMinor,
   'discount_total_minor': o.discountTotalMinor,
   'tax_total_minor': o.taxTotalMinor,
+  if (o.deliveryFeeMinor != null) 'delivery_fee_minor': o.deliveryFeeMinor,
   'tax_rate_bp': o.taxRateBp,
   if (o.tableLabel != null) 'table_label': o.tableLabel,
   if (o.customerName != null) 'customer_name': o.customerName,
@@ -604,6 +609,9 @@ SubmittedOrderView _orderFromJson(Map<String, Object?> j) {
     subtotalMinor: _requireMoney(j, 'subtotal_minor', 'order'),
     discountTotalMinor: _requireMoney(j, 'discount_total_minor', 'order'),
     taxTotalMinor: _requireMoney(j, 'tax_total_minor', 'order'),
+    deliveryFeeMinor: j['delivery_fee_minor'] == null
+        ? null
+        : _requireMoney(j, 'delivery_fee_minor', 'order'),
     taxRateBp: _requireMoney(j, 'tax_rate_bp', 'order'),
     tableLabel: _strOrNull(j['table_label']),
     customerName: _strOrNull(j['customer_name']),

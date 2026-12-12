@@ -17143,7 +17143,7 @@ abstract class AppLocalizations {
   /// Platform Pickup setup and merchant pause guidance under the pickup switch.
   ///
   /// In en, this message translates to:
-  /// **'Enable Pickup to receive online requests when your published menu and storefront are ready and open. Turn it off or use Temporary pause to stop new requests.'**
+  /// **'Pickup and delivery are independent. Set delivery zones in Settings. Temporary pause stops both services.'**
   String get storefrontPickupHelp;
 
   /// STOREFRONT-PUBLISH-001: Sub-heading of the pause fields.

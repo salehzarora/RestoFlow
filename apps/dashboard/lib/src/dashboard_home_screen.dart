@@ -39,6 +39,7 @@ import 'state/dashboard_providers.dart';
 // history list, the active board and the detail sheet. Imported rather than
 // re-declared so this surface cannot drift from what those call a dine-in.
 import 'orders/order_detail_sheet.dart' show showOrderDetailSheet;
+import 'orders/delivery_labels.dart';
 import 'orders/order_history_screen.dart' show orderTypeLabel;
 import 'widgets/daily_summary_card.dart';
 import 'widgets/recent_order_tile.dart';
@@ -1620,6 +1621,53 @@ class _ReportContent extends StatelessWidget {
         if (includeBranches && data.branches.isNotEmpty)
           card('branch', l10n.dashboardSalesByBranch, data.branches),
         card('channel', l10n.overviewChannels, data.channels),
+        for (final row in data.orderTypes)
+          if (row.id == 'delivery' &&
+              row.deliveryFeeMinor != null &&
+              row.deliveryTotalMinor != null)
+            OverviewSectionCard(
+              key: ValueKey('delivery-summary-${row.currency}'),
+              title: l10n.overviewLabelCount(deliveryLabel(l10n), row.count),
+              children: [
+                InkWell(
+                  onTap: !canInspect
+                      ? null
+                      : () => showOverviewContributors(
+                          context,
+                          metric: 'order_type',
+                          filter: 'delivery',
+                          title: deliveryLabel(l10n),
+                          currencyCode: row.currency,
+                        ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SectionRow(
+                        label: l10n.ordersSubtotalLabel,
+                        trailingValue: MoneyFormatter.formatMinor(
+                          row.netMinor,
+                          row.currency,
+                        ),
+                      ),
+                      SectionRow(
+                        label: separateFeeLabel(l10n),
+                        trailingValue: MoneyFormatter.formatMinor(
+                          row.deliveryFeeMinor!,
+                          row.currency,
+                        ),
+                      ),
+                      SectionRow(
+                        label: deliveryInvoicesLabel(l10n),
+                        trailingValue: MoneyFormatter.formatMinor(
+                          row.deliveryTotalMinor!,
+                          row.currency,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
         if (includeOrderTypes || salesSeriesKey == null)
           card('order_type', l10n.dashboardSalesByOrderType, data.orderTypes),
       ];

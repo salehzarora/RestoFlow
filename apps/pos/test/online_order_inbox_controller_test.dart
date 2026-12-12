@@ -88,7 +88,85 @@ Future<OnlineOrderInboxController> ready(ProviderContainer container) async {
   return controller;
 }
 
+OnlineOrderRequest _delivery({String status = 'pending'}) {
+  final raw = requestJson(status: status);
+  raw['fulfillment'] = 'delivery';
+  raw['delivery'] = {
+    'zone_name': 'Zone A',
+    'address': status == 'pending' ? 'Synthetic street' : '',
+    'instructions': '',
+    'transit_minutes': 15,
+    'phase': 'pending',
+  };
+  raw['totals']['tax_total_minor'] = 0;
+  raw['totals']['delivery_fee_minor'] = 1000;
+  raw['totals']['grand_total_minor'] = 3800;
+  return OnlineOrderRequest.fromJson(raw);
+}
+
 void main() {
+  test(
+    'delivery address clears on pause and expiry even if a poll fails',
+    () async {
+      var clock = inboxNow;
+      final repo = FakeInboxRepository();
+      repo.onFetch = (_, _) async => inboxPage(requests: [_delivery()]);
+      final c = harness(repo, clock: () => clock);
+      final controller = await ready(c);
+      final provider = onlineOrderInboxControllerProvider;
+      expect(
+        c.read(provider).requests.single.delivery!.address,
+        'Synthetic street',
+      );
+      controller.onPaused();
+      expect(c.read(provider).requests, isEmpty);
+      controller.onResume();
+      await pumpEventQueue(times: 5);
+      expect(
+        c.read(provider).requests.single.delivery!.address,
+        'Synthetic street',
+      );
+      clock = inboxNow.add(const Duration(minutes: 21));
+      repo.onFetch = (_, _) async =>
+          throw const OnlineInboxException(OnlineInboxFailure.transport);
+      await controller.refresh();
+      expect(c.read(provider).requests, isEmpty);
+      expect(_delivery(status: 'rejected').delivery!.address, isEmpty);
+      expect(_delivery(status: 'expired').delivery!.address, isEmpty);
+    },
+  );
+
+  test(
+    'delivery uncertainty reuses the same route and decision identity',
+    () async {
+      final repo = FakeInboxRepository();
+      repo.onFetch = (_, _) async => inboxPage(requests: [_delivery()]);
+      repo.onDecide = (_) async {
+        if (repo.decisions.length == 1)
+          throw const OnlineInboxException(OnlineInboxFailure.transport);
+        return OnlineInboxDecisionResult.fromJson(decisionJson());
+      };
+      final c = harness(repo);
+      final controller = await ready(c);
+      await controller.decide(
+        requestId,
+        OnlineOrderDecision.accept,
+        preparationMinutes: 20,
+      );
+      expect(repo.decisions, hasLength(2));
+      expect(
+        repo.decisions.every(
+          (d) =>
+              d.delivery &&
+              d.decisionId == decisionId &&
+              d.preparationMinutes == 20,
+        ),
+        isTrue,
+      );
+      expect(c.read(onlineOrderInboxControllerProvider).requests, isEmpty);
+    },
+  );
+
   test(
     'ETA is frozen through locked pending recovery and never replaced',
     () async {

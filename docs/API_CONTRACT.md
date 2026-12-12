@@ -1740,3 +1740,12 @@ The three private RPCs require a restaurant-wide publisher (manager or higher) a
 The publisher verifies that the current private image reproduces the recorded c4 base at its declared rung. It bounds the companion to a 2560-pixel long edge and 524,288 bytes and verifies uploaded content by SHA-256. The private registry grants scoped SELECT/INSERT for a registered immutable object in its own opaque namespace. Finalization requires a live public object with the declared size and WebP MIME type.
 
 `public.storefront_menu_v7(p_slug text)` delegates to v6. A selected, eligible pair adds one top-level field, `menu_background_images_v1`, with `{base_url,variants:[{url,width,height},{url,width,height}]}`. The first entry matches the selected v6 menu background URL and the second is its larger companion. Both widths/heights are encoded dimensions. With no eligible pair (including inherited, cleared, changed, stale or missing media) the result equals v6 in full. Versions 1–6 retain their existing contracts. The public response exposes no private source identity, scope or original object path.
+
+## Website delivery · BIZBOT-WEB-DELIVERY-001
+
+The [delivery contract](BIZBOT_WEB_DELIVERY_001.md) covers the v13 menu,
+branch configuration, reviewed fee, submission, status, authenticated POS inbox,
+delivery progress and Dashboard reporting. The existing takeaway order is
+identified as delivery by its separate fulfillment field. Receipts preserve a
+zero fee. Amounts use minor units. Only the protected cashier view includes a
+delivery address. Legacy pickup readers retain their prior response shapes.

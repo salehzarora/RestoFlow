@@ -31,6 +31,7 @@ class PosOrderDetail {
     required this.subtotalMinor,
     required this.discountTotalMinor,
     required this.taxTotalMinor,
+    this.deliveryFeeMinor,
     required this.grandTotalMinor,
     required this.items,
     required this.rounds,
@@ -57,6 +58,7 @@ class PosOrderDetail {
   final int subtotalMinor;
   final int discountTotalMinor;
   final int taxTotalMinor;
+  final int? deliveryFeeMinor;
   final int grandTotalMinor;
   final String? tableLabel;
   final String? customerName;
@@ -179,6 +181,18 @@ class PosOrderDetail {
         grand < 0) {
       return null;
     }
+    final fee = _int(order['delivery_fee_minor']);
+    if (order['fulfillment'] == 'delivery') {
+      if (order['order_type'] != 'takeaway' ||
+          fee == null ||
+          fee < 0 ||
+          tax != 0 ||
+          discount > subtotal ||
+          subtotal - discount + fee != grand)
+        return null;
+    } else if (order['delivery_fee_minor'] != null) {
+      return null;
+    }
     // A COMPLETED payment that arrives malformed fails the WHOLE detail —
     // absent is legal (unpaid order); broken is not (Finding 4/5: a reprint
     // must never guess payment facts).
@@ -200,6 +214,7 @@ class PosOrderDetail {
       subtotalMinor: subtotal,
       discountTotalMinor: discount,
       taxTotalMinor: tax,
+      deliveryFeeMinor: fee,
       grandTotalMinor: grand,
       tableLabel: order['table_label'] is String
           ? order['table_label'] as String
@@ -675,6 +690,7 @@ SubmittedOrderView submittedOrderViewFromDetail(PosOrderDetail d) {
     subtotalMinor: d.subtotalMinor,
     discountTotalMinor: d.discountTotalMinor,
     taxTotalMinor: d.taxTotalMinor,
+    deliveryFeeMinor: d.deliveryFeeMinor,
     tableLabel: d.tableLabel,
     customerName: d.customerName,
     customerPhone: d.customerPhone,

@@ -6,7 +6,6 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { markIntroSeen, isAnnouncementDismissed, markAnnouncementDismissed } from '@/session/uiSession';
 import { useMenuMessages } from '../MenuRuntime';
 import { fill } from '@/i18n/fill';
-import { cartDraftCopy } from '@/i18n/cartDraft';
 import type { Locale } from '@/i18n/locales';
 import type { CampaignModule, CardMode, Category, Tenant } from '@/source/types';
 import { searchItems } from '@/source/search';
@@ -18,6 +17,9 @@ import { CloseIcon, SearchIcon, TrolleyIcon, StoreIcon, DeliveryIcon } from '../
 import { TenantText } from '../TenantText';
 
 import { RestaurantContact } from '../RestaurantContact';
+import type { DeliveryPicker } from '../checkout/DeliveryPicker';
+import { useCheckoutDraft } from '../checkout/CheckoutDraftProvider';
+import { useCartAmount } from '../cart/useCartAmount';
 import { useCartApi, useMenuData } from '../cart/CartContext';
 import { BrandLockup, CampaignHero } from './HomeParts';
 import { MenuSection } from './MenuParts';
@@ -42,13 +44,13 @@ const brand = styles;
 
 
 /** Presentation state only. Product/cart/order authority stays in StorefrontRuntime. */
-export function HomeChrome({ tenant, locale, slug, language, categories, cardMode, announcement, announcementSegments, heroTitle, heroSubline, heroContent, notice, empty, cart }: {
-  tenant: Tenant; locale: Locale; slug: string; language: ReactNode;
+export function HomeChrome({ addMore, tenant, locale, slug, language, categories, cardMode, announcement, announcementSegments, heroTitle, heroSubline, heroContent, notice, empty, cart }: {
+  addMore: string; tenant: Tenant; locale: Locale; slug: string; language: ReactNode;
   categories: readonly Category[]; cardMode: CardMode;
   announcement: string | null; announcementSegments?: readonly string[]; heroTitle: string; heroSubline: string; heroContent?: CampaignModule['hero']; notice: ReactNode; empty: ReactNode; cart: ReactNode;
 }) {
   const m = useMenuMessages();
-  const { items } = useMenuData();
+  const { items, source, zones } = useMenuData();
   const cartHref = cartNavigationHref(cartPath(locale, slug), usePathname());
   const [active, setActive] = useState(categories[0]?.id ?? '');
   const [query, setQuery] = useState('');
@@ -60,9 +62,22 @@ export function HomeChrome({ tenant, locale, slug, language, categories, cardMod
   const transferringToProduct = useRef(false);
   const search = useRef<HTMLInputElement>(null);
   const categoryNav = useRef<HTMLElement>(null);
+  const delivery = useCheckoutDraft()?.draft;
+  const [Picker, setPicker] = useState<typeof DeliveryPicker | null>(null);
+  const [loadingZones, setLoadingZones] = useState(false);
+  const [zoneError, setZoneError] = useState(false);
+  const openDelivery = async () => {
+    setLoadingZones(true);
+    setZoneError(false);
+    try {
+      const { DeliveryPicker } = await import('../checkout/DeliveryPicker');
+      setPicker(() => DeliveryPicker);
+    } catch { setZoneError(true); }
+    finally { setLoadingZones(false); }
+  };
   const cartApi = useCartApi();
   const count = cartApi?.ready ? cartApi.summary.itemCount : 0;
-  const subtotal = cartApi?.ready ? cartApi.summary.subtotalMinor : 0;
+  const subtotal = useCartAmount(cartApi?.ready ? cartApi.summary.subtotalMinor : 0);
   const showIntro = tenant.menuBanner?.showIntro !== false;
   const hasBanner = Boolean(tenant.menuBanner?.enabled && (tenant.menuBanner.image || tenant.menuBanner.layout === 'responsive' && tenant.menuBanner.desktopImage));
   useEffect(() => { markIntroSeen(slug); }, [slug]);
@@ -166,7 +181,14 @@ export function HomeChrome({ tenant, locale, slug, language, categories, cardMod
     <div className={`${brand.orderStatus} ${styles.inner}`} data-sf-order-status="">
       <span data-state={tenant.service.state} className={tenant.service.state === 'open' ? styles.stateOpen : tenant.service.state === 'closed' ? styles.stateClosed : styles.statePaused}><i className={styles.stateDot} aria-hidden="true" />{tenant.service.state === 'open' ? m.openNow : tenant.service.state === 'closed' ? m.closed : m.paused}</span>
       <span><StoreIcon />{tenant.service.pickupEnabled ? m.pickup : m.pickupOff}</span>
-      <span><DeliveryIcon />{tenant.service.deliveryEnabled ? m.delivery : m.deliveryOff}</span>
+      <span>{source === 'live' && tenant.service.deliveryEnabled
+        ? <><button className={styles.deliveryTrigger} type="button" aria-haspopup="dialog" onClick={openDelivery}
+            aria-busy={loadingZones} disabled={loadingZones} data-sf-delivery-picker="">
+            <DeliveryIcon />{zoneError ? m.unavailableNow : m.delivery}
+            {loadingZones ? '…' : delivery?.service === 'delivery' && delivery.zoneId ? '✓' : '▾'}
+          </button>
+          {Picker && <Picker m={m} zones={zones} pickup={tenant.service.pickupEnabled} onDismiss={() => setPicker(null)} />}</>
+        : <><DeliveryIcon />{tenant.service.deliveryEnabled ? m.delivery : m.deliveryOff}</>}</span>
     </div>
     {showIntro ? hero : null}
     {announcement === null || dismissed ? null : <div className={styles.announce} data-sf-module="announce" role="status"><span aria-hidden="true">✦</span><span dir="auto">{announcementSegments?.length ? announcementSegments.map((segment, index) => <Fragment key={index}>{index ? <span aria-hidden="true"> ✦ </span> : null}<TenantText>{segment}</TenantText></Fragment>) : <TenantText>{announcement}</TenantText>}</span><span aria-hidden="true">✦</span><button className={styles.announceClose} type="button" aria-label={m.close} onClick={() => { setDismissed(true); markAnnouncementDismissed(slug); }}><CloseIcon /></button></div>}
@@ -193,7 +215,7 @@ export function HomeChrome({ tenant, locale, slug, language, categories, cardMod
       {cart}
       <div className={cartLine.drawerActions}>
         <button type="button" className={cartLine.browse} onClick={() => setCartOpen(false)} data-sf-continue-browsing="">
-          {count ? cartDraftCopy(locale).addMore : m.browseMenu}
+          {count ? addMore : m.browseMenu}
         </button>
         <Link className={styles.cartEdit} href={cartHref} prefetch={false}>{m.edit}</Link>
       </div>

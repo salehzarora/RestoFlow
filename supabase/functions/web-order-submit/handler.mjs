@@ -68,7 +68,23 @@ function publicResult(result, input, version2) {
   if (!totals || typeof totals !== "object" || Array.isArray(totals) || totals.currency_code !== "ILS") return null;
   const amounts = [totals.subtotal_minor, totals.tax_total_minor, totals.grand_total_minor];
   if (amounts.some((amount) => !Number.isSafeInteger(amount) || amount < 0 || amount > MAX_TOTAL_MINOR)) return null;
-  if (totals.subtotal_minor + totals.tax_total_minor !== totals.grand_total_minor) return null;
+  // An explicitly negotiated status read can return either service. Only
+  // delivery uses tax-inclusive prices and a separate, mandatory fee (even 0).
+  const delivery = Object.hasOwn(totals, "delivery_fee_minor");
+  if (input.action === "submit" && delivery !== Boolean(input.order.delivery)) return null;
+  if (input.action === "status" && delivery && !input.include_delivery) return null;
+  const fee = delivery ? totals.delivery_fee_minor : 0;
+  if (!Number.isSafeInteger(fee) || fee < 0 || fee > MAX_TOTAL_MINOR
+    || (delivery && totals.tax_total_minor !== 0)
+    || totals.subtotal_minor + totals.tax_total_minor + fee !== totals.grand_total_minor) return null;
+  let progress;
+  if (delivery && !["expired","rejected"].includes(result.status)) {
+    const {phase, transit_minutes} = result.delivery ?? {};
+    if (!Number.isInteger(transit_minutes) || transit_minutes < 1 || transit_minutes > 240) return null;
+    if (result.status === "pending" ? phase !== "pending"
+      : !["preparing","ready","out_for_delivery","delivered","failed"].includes(phase)) return null;
+    progress = {phase, transit_minutes};
+  }
   const publicReason = result.customer_rejection_reason;
   if (Object.hasOwn(result, "customer_rejection_reason") && (result.status !== "rejected"
     || typeof publicReason !== "string" || publicReason !== publicReason.trim()
@@ -82,7 +98,9 @@ function publicResult(result, input, version2) {
     status: 200,
     body: {
       ok: true, request_id: requestId, status: result.status, expires_at: result.expires_at,
-      totals: { currency_code: "ILS", subtotal_minor: totals.subtotal_minor, tax_total_minor: totals.tax_total_minor, grand_total_minor: totals.grand_total_minor },
+      totals: { currency_code: "ILS", subtotal_minor: totals.subtotal_minor, tax_total_minor: totals.tax_total_minor, grand_total_minor: totals.grand_total_minor,
+        ...(delivery ? {delivery_fee_minor: fee} : {}) },
+      ...(progress ? {delivery: progress} : {}),
       replayed: result.replayed,
       ...(publicReason !== undefined ? { customer_rejection_reason: publicReason } : {}),
       ...(estimate ? { acceptance_eta: estimate } : {}),
@@ -91,7 +109,9 @@ function publicResult(result, input, version2) {
 }
 
 async function callRpc({ input, configuration, fetchImpl, timeoutMs, tokenHash, testPermit, pilotSubmission, version2 }) {
-  const rpc = input.action === "submit" ? (testPermit ? "submit_web_order_test_request" : pilotSubmission ? "submit_web_order_pilot_request" : "submit_web_order_platform_request")
+  const rpc = input.order?.delivery ? "submit_web_delivery_request"
+    : input.include_delivery ? "get_web_order_request_status_v3"
+    : input.action === "submit" ? (testPermit ? "submit_web_order_test_request" : pilotSubmission ? "submit_web_order_pilot_request" : "submit_web_order_platform_request")
     : (version2 ? "get_web_order_request_status_v2" : "get_web_order_request_status");
   const args = { p_slug: input.slug, p_client_request_id: input.request_id, p_status_token_hash: tokenHash };
   if (input.action === "submit") args.p_order = input.reviewed_quote ? { ...input.order, reviewed_quote: input.reviewed_quote } : input.order;
@@ -179,6 +199,11 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, cryptoImpl
         version2 = body?.action === "status";
       }
       const input = validateRequest(body);
+      if (input.include_delivery && !version2) return reply({ ok: false, error: "invalid_request" }, 400);
+      // Delivery is not admitted by the private test or manual pilot RPCs.
+      if (input.order?.delivery && getEnv("WEB_ORDERS_ENABLED") !== "true") {
+        return reply({ ok: false, error: "ordering_unavailable" }, 503);
+      }
       let testPermit = null;
       let pilotSubmission = false;
       const enabledGates = ["WEB_ORDERS_ENABLED", "WEB_ORDERS_TEST_ENABLED", "WEB_ORDERS_PILOT_ENABLED"]

@@ -208,6 +208,7 @@ class OrderEditPlan {
     required this.subtotalMinor,
     required this.discountMinor,
     required this.taxMinor,
+    this.deliveryFeeMinor,
     required this.grandMinor,
     this.wouldEmpty = false,
     this.discountExceeds = false,
@@ -229,11 +230,12 @@ class OrderEditPlan {
   final int beforeGrandMinor;
 
   /// The planned new figures — the payload's `expected` and the footer's
-  /// "Now". [grandMinor] is `subtotal − discount + tax`, unclamped: it is
+  /// "Now". [grandMinor] is `subtotal − discount + tax + delivery fee`. It is
   /// negative only when [discountExceeds], and such a plan is never sent.
   final int subtotalMinor;
   final int discountMinor;
   final int taxMinor;
+  final int? deliveryFeeMinor;
   final int grandMinor;
 
   /// No live line would remain — a cancellation, not an edit
@@ -631,10 +633,14 @@ OrderEditPlan planOrderEdit(
 
   final discount = baseline.discountMinor;
   final base = subtotal - discount;
-  final taxMinor = tax.addsTax && base >= 0
+  final fee = baseline.detail.deliveryFeeMinor;
+  final taxMinor = fee == null && tax.addsTax && base >= 0
       ? taxMinorExclusive(base, tax.rateBp)
       : 0;
-  final grand = base + taxMinor;
+  // The quoted delivery fee stays fixed. Full-comp authority is checked
+  // against food alone, before the fee is added back to the expected total.
+  final foodGrand = base + taxMinor;
+  final grand = foodGrand + (fee ?? 0);
   final before = baseline.grandBeforeMinor;
   final removing = planned.where((c) => c.isRemoving);
 
@@ -646,10 +652,12 @@ OrderEditPlan planOrderEdit(
     subtotalMinor: subtotal,
     discountMinor: discount,
     taxMinor: taxMinor,
+    deliveryFeeMinor: fee,
     grandMinor: grand,
     wouldEmpty: !anyLineLeft,
     discountExceeds: discount > subtotal,
-    zeroOut: before > 0 && grand == 0 && capabilities?.applyFullComp == false,
+    zeroOut:
+        before > 0 && foodGrand == 0 && capabilities?.applyFullComp == false,
     tooMany: tooMany,
     invalidLineChange: invalid,
     removalNotPermitted:

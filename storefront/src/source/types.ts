@@ -121,7 +121,7 @@ export interface Tenant {
   readonly currency: 'ILS';
 }
 
-/** A delivery zone. Fixture-only data in this slice (no zone storage exists). */
+/** Public delivery terms. Addresses never belong to this model. */
 export interface DeliveryZone {
   readonly id: string;
   readonly name: string;
@@ -129,6 +129,8 @@ export interface DeliveryZone {
   readonly feeMinor: Minor | null;
   /** Minimum order subtotal in minor units, or null when not served. */
   readonly minimumMinor: Minor | null;
+  readonly freeFromMinor?: Minor | null;
+  readonly transitMinutes?: number;
 }
 
 /**

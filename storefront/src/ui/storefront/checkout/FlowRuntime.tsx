@@ -29,6 +29,8 @@ import { cartPath, checkoutPath, menuPath, paymentPath, requestPath, reviewPath 
 import { useRequestHandoff, type RequestHandoff } from '../request/RequestHandoffProvider';
 import { EMPTY_DRAFT, useCheckoutDraft } from './CheckoutDraftProvider';
 import { CartScreen, type CartNotice } from './CartScreen';
+import type { LiveReviewScreen } from './LiveReviewScreen';
+import type { LiveRequestRuntime } from '../request/LiveRequestRuntime';
 import { DeliveryAddressFields } from './DeliveryAddressFields';
 import { DetailsScreen, type FlowTenant } from './DetailsScreen';
 import { PaymentScreen } from './PaymentScreen';
@@ -42,6 +44,9 @@ import s from './flow.module.css';
 export type FlowScreenName = 'cart' | 'checkout' | 'payment' | 'review' | 'track';
 
 export interface FlowProps {
+  readonly CartRuntime?: typeof StorefrontRuntime;
+  readonly ReviewView?: typeof LiveReviewScreen;
+  readonly StatusView?: typeof LiveRequestRuntime;
   readonly CartView?: typeof CartScreen;
   readonly DetailsView?: typeof DetailsScreen;
   /** Public display copy for this route's locale; selected by the server entry. */

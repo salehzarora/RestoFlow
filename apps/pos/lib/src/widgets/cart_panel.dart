@@ -833,6 +833,7 @@ class _CartPanelContentState extends ConsumerState<CartPanelContent> {
       context,
       orderId: detail.orderId,
       subtotalMinor: detail.subtotalMinor,
+      deliveryFeeMinor: detail.deliveryFeeMinor,
       taxTotalMinor: detail.taxTotalMinor,
       currencyCode: detail.currencyCode,
       expectedRevision: detail.revision,

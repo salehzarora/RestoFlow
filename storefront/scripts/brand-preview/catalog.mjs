@@ -82,6 +82,7 @@ function publishedMenu(brand, index) {
         menu_intro_visible: false, menu_banner_focal_x: 50, menu_banner_focal_y: 50,
       },
     },
+    delivery_zones: [],
     service: { state: 'open', ordering_enabled: true, pickup_enabled: true, delivery_enabled: false },
     tax: { enabled: false, rate_bp: 0, mode: 'exclusive' },
     categories, items, modifiers, modifier_options,

@@ -26,7 +26,7 @@ import { usePathname } from 'next/navigation';
 import { cartNavigationHref } from '@/routes/cart-navigation';
 import { productFrameClass, productImageClass } from '../contentPresentation';
 import contentStyles from '../storefront.module.css';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import type { CartApi } from '@/cart/useCart';
 import { optionSummary, type ResolvedCartLine } from '@/cart/cartModel';
 import type { StorefrontMessages } from '@/i18n/storefront';
@@ -186,6 +186,7 @@ export function CartScreen({
   checkoutBlock,
   estimateCopy,
   draftCopy,
+  servicePicker,
 }: {
   m: StorefrontMessages;
   cart: CartApi;
@@ -203,6 +204,7 @@ export function CartScreen({
   onCheckout: () => void;
   checkoutBlock?: string | null;
   estimateCopy?: string;
+  servicePicker?: ReactNode;
   draftCopy?: { restored: string; adjusted: string; addMore: string };
 }) {
   const [announcement, setAnnouncement] = useState('');
@@ -307,6 +309,7 @@ export function CartScreen({
             {draftCopy ? <Link className={s.addMore} href={navigationHref} prefetch={false} data-sf-add-more="">
               <PlusIcon />{draftCopy.addMore}
             </Link> : null}
+            {servicePicker}
             {estimateCopy ? <p className={s.help} data-sf-estimate="">{estimateCopy}</p> : null}
             {checkoutBlock ? <Banner tone="warn" icon={<InfoIcon />} title={checkoutBlock} alert={false} testId="checkout-block" /> : null}
           </>

@@ -1,4 +1,4 @@
-import { MAX_BODY_BYTES, WEB_ORDER_ENDPOINT, WEB_ORDER_ORIGIN } from './contract';
+import { DELIVERY_PHASES, type DeliveryPhase, type DeliveryStatus, MAX_BODY_BYTES, WEB_ORDER_ENDPOINT, WEB_ORDER_ORIGIN } from './contract';
 import type { OrderIdentity, OrderOutcome, OrderTransport, ReviewedQuote, WebOrder, WebOrderErrorCode, WebOrderResult, WebOrderStatus } from './contract';
 import { parseOrderJson } from './json';
 import { exactObject, invalid, normalizeWebOrder, validateIdentity } from './validation';
@@ -21,28 +21,41 @@ export function validateOrderOrigin(origin: string): typeof WEB_ORDER_ORIGIN {
   if (origin !== WEB_ORDER_ORIGIN) throw new OrderConfigurationError();
   return WEB_ORDER_ORIGIN;
 }
+function decodeDelivery(value: unknown, status: string): DeliveryStatus {
+  const { phase, transit_minutes } = exactObject(value, ['phase', 'transit_minutes']);
+  if (!DELIVERY_PHASES.includes(phase as DeliveryPhase) || (status === 'accepted') === (phase === 'pending')
+    || typeof transit_minutes !== 'number' || !Number.isInteger(transit_minutes) || transit_minutes < 1 || transit_minutes > 240) invalid();
+  return Object.freeze({ phase: phase as DeliveryPhase, transit_minutes });
+}
 /** Exact response projection, including rejection of extra customer/credential fields. */
 export function decodeOrderResponse(value: unknown, status: number, identity: OrderIdentity, action: 'submit' | 'status', representation: 'legacy' | '2' = 'legacy'): OrderOutcome {
   const etaKeys = action === 'status' && representation === '2' ? ['acceptance_eta'] : [];
-  const object = exactObject(value, ['ok'], ['request_id', 'status', 'expires_at', 'totals', 'replayed', 'customer_rejection_reason', 'error', 'uncertain', ...etaKeys]);
+  const object = exactObject(value, ['ok'], ['request_id', 'status', 'expires_at', 'totals', 'replayed', 'delivery', 'customer_rejection_reason', 'error', 'uncertain', ...etaKeys]);
   if (object.ok === true) {
-    exactObject(object, ['ok', 'request_id', 'status', 'expires_at', 'totals', 'replayed'], ['customer_rejection_reason', ...etaKeys]);
+    exactObject(object, ['ok', 'request_id', 'status', 'expires_at', 'totals', 'replayed'], ['delivery', 'customer_rejection_reason', ...etaKeys]);
     if (status !== 200 || object.request_id !== identity.request_id || typeof object.status !== 'string' || !STATUSES.includes(object.status) || typeof object.replayed !== 'boolean') invalid();
     if (typeof object.expires_at !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(object.expires_at) || !Number.isFinite(Date.parse(object.expires_at))) invalid();
-    const totals = exactObject(object.totals, ['currency_code', 'subtotal_minor', 'tax_total_minor', 'grand_total_minor']);
+    const totals = exactObject(object.totals, ['currency_code', 'subtotal_minor', 'tax_total_minor', 'grand_total_minor'], ['delivery_fee_minor']);
     const amounts = [totals.subtotal_minor, totals.tax_total_minor, totals.grand_total_minor];
+    const hasFee = Object.hasOwn(totals, 'delivery_fee_minor');
+    const hasDelivery = Object.hasOwn(object, 'delivery');
+    if (hasFee) amounts.push(totals.delivery_fee_minor);
+    if ((hasDelivery && !hasFee) || (hasFee && !hasDelivery && !['rejected', 'expired'].includes(object.status))) invalid();
+    const delivery = hasDelivery ? decodeDelivery(object.delivery, object.status) : undefined;
     if (totals.currency_code !== 'ILS' || amounts.some((amount) => typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount < 0 || amount > 10_000_000)) invalid();
     const subtotal_minor = totals.subtotal_minor as number;
     const tax_total_minor = totals.tax_total_minor as number;
     const grand_total_minor = totals.grand_total_minor as number;
-    if (subtotal_minor + tax_total_minor !== grand_total_minor) invalid();
+    const fee = hasFee ? totals.delivery_fee_minor as number : 0;
+    if (hasFee && tax_total_minor !== 0) invalid();
+    if (subtotal_minor + fee + tax_total_minor !== grand_total_minor) invalid();
     const hasReason = Object.hasOwn(object, 'customer_rejection_reason');
     const reason = object.customer_rejection_reason;
     if (hasReason && (object.status !== 'rejected' || typeof reason !== 'string' || reason !== reason.trim() || [...reason].length < 1 || [...reason].length > 240 || /[\x00-\x1f\x7f\p{Cs}]/u.test(reason))) invalid();
     const hasEta = Object.hasOwn(object, 'acceptance_eta');
     if (hasEta && object.status !== 'accepted') invalid();
     const acceptance_eta = hasEta ? decodeAcceptanceEta(object.acceptance_eta) : undefined;
-    const result: WebOrderResult = Object.freeze({ ok: true, request_id: identity.request_id, status: object.status as WebOrderStatus, expires_at: object.expires_at, totals: Object.freeze({ currency_code: 'ILS', subtotal_minor, tax_total_minor, grand_total_minor }), replayed: object.replayed, ...(hasReason ? { customer_rejection_reason: reason as string } : {}), ...(acceptance_eta ? { acceptance_eta } : {}) });
+    const result: WebOrderResult = Object.freeze({ ok: true, request_id: identity.request_id, status: object.status as WebOrderStatus, expires_at: object.expires_at, totals: Object.freeze({ currency_code: 'ILS', subtotal_minor, tax_total_minor, grand_total_minor, ...(hasFee ? { delivery_fee_minor: fee } : {}) }), ...(delivery ? { delivery } : {}), replayed: object.replayed, ...(hasReason ? { customer_rejection_reason: reason as string } : {}), ...(acceptance_eta ? { acceptance_eta } : {}) });
     return { kind: 'known', result };
   }
   exactObject(object, ['ok', 'error'], ['request_id', 'uncertain']);
@@ -93,7 +106,7 @@ export interface OrderTransportOptions {
   readonly fetchImpl?: typeof fetch;
   readonly timeoutMs?: number;
 }
-/** One request per call. It never retries writes or forwards ambient credentials. */
+/** Only an explicit unsupported status shape can retry a read. Never retry a write. */
 export function createOrderTransport({ origin, fetchImpl = globalThis.fetch, timeoutMs = 12_000 }: OrderTransportOptions): OrderTransport {
   validateOrderOrigin(origin);
   if (typeof fetchImpl !== 'function' || !Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30_000) throw new OrderConfigurationError();
@@ -101,7 +114,8 @@ export function createOrderTransport({ origin, fetchImpl = globalThis.fetch, tim
     const identity = validateIdentity(supplied);
     const normalized = action === 'submit' ? normalizeWebOrder(order) : undefined;
     const guard = normalized && reviewed !== undefined ? reviewedQuote(reviewed, normalized) : undefined;
-    const envelope = { action, ...identity, ...(normalized ? { order: normalized } : {}) };
+    if (normalized?.delivery && !guard) invalid();
+    const envelope = { action, ...identity, ...(action === 'status' ? { include_delivery: true } : {}), ...(normalized ? { order: normalized } : {}) };
     const base = JSON.stringify(envelope);
     if (new TextEncoder().encode(base).byteLength > MAX_BODY_BYTES) invalid();
     const body = guard ? JSON.stringify({ ...envelope, reviewed_quote: guard }) : base;
@@ -115,14 +129,23 @@ export function createOrderTransport({ origin, fetchImpl = globalThis.fetch, tim
     try {
       return await Promise.race([
         (async () => {
-          const response = await fetchImpl(WEB_ORDER_ENDPOINT, {
+          const post = (body: string) => fetchImpl(WEB_ORDER_ENDPOINT, {
             method: 'POST', headers: { 'Content-Type': contentType, Accept: 'application/json', ...(action === 'status' ? { [ORDER_RESPONSE_VERSION_HEADER]: '2' } : {}) },
             body, credentials: 'omit', cache: 'no-store', redirect: 'error',
             referrerPolicy: 'no-referrer', mode: 'cors', signal: controller.signal,
           });
+          let response = await post(body);
+          let payload = await responseJson(response);
+          // A legacy Edge rejects the new request key. Keep the same deadline,
+          // capability and v2 header, and never retry on any other outcome.
+          if (action === 'status' && response.status === 400 && payload && typeof payload === 'object'
+              && 'error' in payload && payload.error === 'invalid_request') {
+            decodeOrderResponse(payload, response.status, identity, action, '2');
+            response = await post(JSON.stringify({ action, ...identity }));
+            payload = await responseJson(response);
+          }
           // Never mask a missing/unsupported deployment by falling back to v1.
           if (action === 'status' && response.headers.get(ORDER_RESPONSE_VERSION_HEADER) !== '2') invalid();
-          const payload = await responseJson(response);
           if (guard && normalized && response.status === 409 && payload && typeof payload === 'object' && 'error' in payload && payload.error === 'price_changed') {
             const changed = exactObject(payload, ['ok', 'error', 'request_id', 'quote']);
             if (changed.ok !== false || changed.request_id !== identity.request_id) invalid();
@@ -130,7 +153,9 @@ export function createOrderTransport({ origin, fetchImpl = globalThis.fetch, tim
             if (quote.profile_version !== guard.profile_version) invalid();
             return { kind: 'price_changed' as const, quote };
           }
-          return decodeOrderResponse(payload, response.status, identity, action, action === 'status' ? '2' : 'legacy');
+          const outcome = decodeOrderResponse(payload, response.status, identity, action, action === 'status' ? '2' : 'legacy');
+          if (normalized && outcome.kind === 'known' && !!normalized.delivery !== (outcome.result.totals.delivery_fee_minor !== undefined)) invalid();
+          return outcome;
         })(), deadline,
       ]);
     } catch {

@@ -6,6 +6,7 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
     show runtimeConfigProvider;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../format/delivery_copy.dart';
 import '../data/payment.dart';
 import '../format/money_format.dart';
 import '../format/payment_method_label.dart';
@@ -42,6 +43,8 @@ class ReceiptPreview extends ConsumerWidget {
     final dineIn = order.orderType == OrderType.dineIn;
     final typeLabel = dineIn
         ? l10n.posOrderTypeDineIn
+        : order.deliveryFeeMinor != null
+        ? l10n.deliveryLabel
         : l10n.posOrderTypeTakeaway;
     final paidAt = _formatTimestamp(payment.paidAt);
 
@@ -117,7 +120,9 @@ class ReceiptPreview extends ConsumerWidget {
             // RF-117: when there's a discount or tax, break out subtotal /
             // discount / tax above the grand total; otherwise the single Total
             // line keeps the plain receipt unchanged (grand == subtotal).
-            if (order.discountTotalMinor > 0 || order.taxTotalMinor > 0) ...[
+            if (order.deliveryFeeMinor != null ||
+                order.discountTotalMinor > 0 ||
+                order.taxTotalMinor > 0) ...[
               _ReceiptLine(
                 label: l10n.posCartSubtotal,
                 value: MoneyFormatter.formatMinor(
@@ -134,6 +139,14 @@ class ReceiptPreview extends ConsumerWidget {
                   ),
                   valueKey: const Key('receipt-discount'),
                 ),
+              if (order.deliveryFeeMinor case final fee?)
+                _ReceiptLine(
+                  label: l10n.deliveryFee,
+                  value: MoneyFormatter.formatMinor(fee, currency),
+                  valueKey: const Key('receipt-delivery-fee'),
+                ),
+              if (order.deliveryFeeMinor != null)
+                Text(l10n.deliveryTaxInclusive),
               if (order.taxTotalMinor > 0)
                 _ReceiptLine(
                   label: taxLineLabel(l10n, order.taxRateBp),

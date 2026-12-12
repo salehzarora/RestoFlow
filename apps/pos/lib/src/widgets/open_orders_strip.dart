@@ -6,6 +6,7 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_domain/restoflow_domain.dart' show OrderType;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../format/delivery_copy.dart';
 import '../data/order_actions_assembly.dart';
 import '../data/order_center_view.dart';
 import '../data/recent_order.dart';
@@ -232,6 +233,7 @@ class _OpenOrderCard extends StatelessWidget {
             l10n,
             status,
             order.orderType,
+            delivery: order.deliveryFeeMinor != null,
             hasActiveRound: activeRound,
           );
     final statusIcon = status == null
@@ -240,7 +242,9 @@ class _OpenOrderCard extends StatelessWidget {
     final elapsed = posOpenOrderElapsedLabel(l10n, now, order.sortAt);
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final tableLabel = order.tableLabel?.trim();
-    final table = tableLabel == null || tableLabel.isEmpty
+    final table = order.deliveryFeeMinor != null
+        ? l10n.deliveryLabel
+        : tableLabel == null || tableLabel.isEmpty
         ? null
         : '${l10n.posTableLabel} $tableLabel';
     final hasName = customerName?.isNotEmpty == true;

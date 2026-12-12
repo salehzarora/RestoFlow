@@ -12,6 +12,7 @@ import '../branding/restaurant_logo_section.dart';
 import '../branding/restaurant_logo_storage.dart';
 import '../online_orders/online_order_settings_repository.dart';
 import '../online_orders/online_order_settings_section.dart';
+import '../online_orders/web_delivery_settings.dart';
 import '../online_orders/cashier_shift_ring_repository.dart';
 import '../online_orders/cashier_shift_ring_section.dart';
 import '../quick_notes/quick_notes_repository.dart';
@@ -655,6 +656,7 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final membership = widget.membership;
+    final online = widget.onlineOrderSettingsRepository;
     return ListView(
       padding: const EdgeInsets.all(RestoflowSpacing.lg),
       children: [
@@ -793,6 +795,30 @@ class _RealSettingsViewState extends State<RealSettingsView> {
                 (membership.role == MembershipRole.orgOwner ||
                     membership.role == MembershipRole.restaurantOwner ||
                     membership.role == MembershipRole.manager),
+          ),
+        ],
+        if (online is SupabaseOnlineOrderSettingsRepository &&
+            membership.status == 'active' &&
+            (membership.role == MembershipRole.orgOwner ||
+                membership.role == MembershipRole.restaurantOwner ||
+                membership.role == MembershipRole.manager) &&
+            (online.organizationId, online.restaurantId, online.branchId) ==
+                (
+                  membership.organizationId,
+                  membership.restaurantId,
+                  membership.branchId,
+                )) ...[
+          const SizedBox(height: RestoflowSpacing.md),
+          WebDeliverySettings(
+            key: ValueKey((
+              membership.id,
+              membership.role,
+              online.organizationId,
+              online.restaurantId,
+              online.branchId,
+            )),
+            repository: online,
+            branch: membership.branchName ?? '',
           ),
         ],
         if (_canEdit &&

@@ -325,6 +325,7 @@ final class KitchenDispatchImportCoordinator {
     } on Object {
       return; // undecryptable (e.g. a different scope) -> never touched
     }
+    if (payload.dispatch.orderType == 'delivery') return;
     if (payload.customerPhone != null) return; // never overwrite a phone
 
     final enriched = KitchenSpoolLocalPayload(
@@ -520,7 +521,9 @@ final class KitchenDispatchImportCoordinator {
         // encrypted customerPhone — never a duplicate, a status/attempt/
         // destination change, or an overwrite of an existing non-null phone.
         // ORDER-EDIT-001F: a change slip prints no phone, so none is resolved.
-        if (!_isOrderEdit(dispatch)) {
+        if (!_isOrderEdit(dispatch) &&
+            dispatch.moneyFreePayload['fulfillment'] != 'delivery' &&
+            dispatch.moneyFreePayload['order_type'] != 'delivery') {
           await _maybeEnrichPhone(existing, dispatch, now);
         }
       } else {
@@ -552,7 +555,9 @@ final class KitchenDispatchImportCoordinator {
         // ORDER-EDIT-001F: a change slip prints no phone, so none is resolved.
         String? resolvedCustomerPhone;
         final resolver = _resolveCustomerPhone;
-        if (resolver != null && !_isOrderEdit(dispatch)) {
+        if (resolver != null &&
+            document.orderType != 'delivery' &&
+            !_isOrderEdit(dispatch)) {
           try {
             resolvedCustomerPhone = await resolver(_phoneLookupKey(dispatch));
           } on Object {

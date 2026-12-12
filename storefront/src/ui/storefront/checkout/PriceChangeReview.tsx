@@ -37,7 +37,9 @@ export function PriceChangeReview({ order, summary, previous, current, copy, m, 
       })}
       <tbody className={s.totals}>
         {row('subtotal', m.subtotal, previous.subtotal_minor, current.subtotal_minor)}
-        {row('tax', copy.taxTotal, previous.tax_total_minor, current.tax_total_minor)}
+        {current.delivery_fee_minor !== undefined && previous.delivery_fee_minor !== undefined
+          ? row('delivery', m.deliveryFee, previous.delivery_fee_minor, current.delivery_fee_minor)
+          : row('tax', copy.taxTotal, previous.tax_total_minor, current.tax_total_minor)}
         {row('total', m.total, previous.grand_total_minor, current.grand_total_minor)}
       </tbody></table>
     <button type="button" onClick={onEdit}>{copy.editCart}</button>

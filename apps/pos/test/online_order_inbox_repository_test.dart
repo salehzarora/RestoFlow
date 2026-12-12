@@ -54,6 +54,82 @@ class _GatedStore extends InMemoryDeviceSessionSecretStore {
 
 void main() {
   test(
+    'delivery uses v2 acceptance with ETA and current scoped transition only',
+    () async {
+      final transport = _Transport()..result = decisionJson();
+      final store = InMemoryDeviceSessionSecretStore();
+      await store.write(
+        const DeviceSessionCredential(
+          deviceId: deviceId,
+          sessionToken: 'synthetic-token',
+        ),
+      );
+      bool current = true;
+      final repo = RealOnlineOrderInboxRepository(
+        transport: transport,
+        session: const SyncSession(pinSessionId: pinId, deviceId: deviceId),
+        secretStore: store,
+        isCurrent: () => current,
+      );
+      await repo.decide(
+        requestId: requestId,
+        decisionId: decisionId,
+        decision: OnlineOrderDecision.accept,
+        preparationMinutes: 25,
+        delivery: true,
+      );
+      expect(transport.function, 'pos-web-order-decision');
+      expect(transport.params!['fulfillment'], 'delivery');
+      expect(transport.params!['preparation_minutes'], 25);
+      expect(transport.params!.containsKey('delivery_fee_minor'), isFalse);
+      await expectLater(
+        repo.decide(
+          requestId: requestId,
+          decisionId: decisionId,
+          decision: OnlineOrderDecision.accept,
+          delivery: true,
+        ),
+        throwsA(isA<OnlineInboxException>()),
+      );
+      Map<String, dynamic> response(String phase) => {
+        'ok': true,
+        'order_id': canonicalId,
+        'customer_name': 'Test',
+        'customer_phone': '00000000',
+        'delivery_fee_minor': 1000,
+        'grand_total_minor': 11000,
+        'payment_status': 'unpaid',
+        'delivery': {
+          'zone_name': 'Zone A',
+          'address': 'Street',
+          'transit_minutes': 20,
+          'phase': phase,
+        },
+      };
+      transport.result = response('preparing');
+      final detail = await repo.getDelivery(canonicalId);
+      expect(transport.function, 'get_pos_delivery');
+      expect(transport.params!['p_pin_session_id'], pinId);
+      expect(transport.params!['p_device_id'], deviceId);
+      expect(transport.params!['p_order_id'], canonicalId);
+      await expectLater(
+        repo.advanceDelivery(detail, 'delivered'),
+        throwsA(isA<OnlineInboxException>()),
+      );
+      transport.result = response('ready');
+      await repo.advanceDelivery(detail, 'ready');
+      expect(transport.function, 'advance_pos_delivery');
+      expect(transport.params!['p_status'], 'ready');
+      expect(transport.params!['p_expected_status'], 'preparing');
+      current = false;
+      await expectLater(
+        repo.getDelivery(canonicalId),
+        throwsA(isA<OnlineInboxException>()),
+      );
+    },
+  );
+
+  test(
     'optional ETA is accept-only, bounded, and absent for legacy calls',
     () async {
       final transport = _Transport()..result = decisionJson();
@@ -290,7 +366,7 @@ void main() {
         secretStore: store,
       );
       await repo.fetch();
-      expect(transport.function, 'pos_web_order_inbox');
+      expect(transport.function, 'pos_web_order_inbox_v2');
       expect(transport.params!['p_device_id'], deviceId);
       expect(transport.params!['p_pin_session_id'], pinId);
       expect(
@@ -443,7 +519,7 @@ void main() {
         isA<RealOnlineOrderInboxRepository>(),
       );
       await container.read(onlineOrderInboxRepositoryProvider).fetch();
-      expect(transport.function, 'pos_web_order_inbox');
+      expect(transport.function, 'pos_web_order_inbox_v2');
     },
   );
 }

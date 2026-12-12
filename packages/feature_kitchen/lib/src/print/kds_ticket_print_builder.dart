@@ -58,6 +58,7 @@ class KitchenTicketPrintLabels {
     required this.previewTitle,
     required this.dineIn,
     required this.takeaway,
+    this.delivery = 'Delivery',
     required this.tableLabel,
     required this.customerLabel,
     required this.customerPhoneLabel,
@@ -83,6 +84,7 @@ class KitchenTicketPrintLabels {
 
   /// `posOrderTypeTakeaway`.
   final String takeaway;
+  final String delivery;
 
   /// `posTableLabel` — prefixes the table value.
   final String tableLabel;
@@ -212,6 +214,7 @@ PrintDocument buildKdsTicketPrintDocument({
       ticket.orderNumber ?? '${labels.ticketLabel} ${ticket.kitchenTicketId}';
   final dineIn = ticket.orderType == 'dine_in';
   final takeaway = ticket.orderType == 'takeaway';
+  final delivery = ticket.orderType == 'delivery';
   final showStation =
       ticket.stationId != KdsTicketMapper.unassignedStation &&
       ticket.stationId.isNotEmpty;
@@ -241,16 +244,17 @@ PrintDocument buildKdsTicketPrintDocument({
       if (kitchenServiceModeBadge(labels, ticket.orderType) case final badge?)
         PrintLine.title(badge),
       PrintLine.rule(),
+      if (delivery) PrintLine.center(labels.delivery),
       if (dineIn || takeaway)
         PrintLine.center(dineIn ? labels.dineIn : labels.takeaway),
       if (ticket.tableLabel case final table?)
         PrintLine.center('${labels.tableLabel} $table'),
-      if (ticket.customerName case final customer?)
+      if (ticket.customerName case final customer? when !delivery)
         PrintLine.center('${labels.customerLabel}: $customer'),
       // POS-CUSTOMER-PHONE-DINEIN-CLOSE-001: the OPTIONAL phone, directly BELOW the
       // name. Absent => nothing printed (byte-identical ticket). Money-free header
       // text (T-003 holds); rasterized for ar/he downstream so `+`/digits render.
-      if (ticket.customerPhone case final phone?)
+      if (ticket.customerPhone case final phone? when !delivery)
         PrintLine.center('${labels.customerPhoneLabel}: $phone'),
       if (showStation)
         PrintLine.center('${labels.stationLabel}: ${ticket.stationId}'),
@@ -367,6 +371,7 @@ PrintDocument buildOrderChangeSlipPrintDocument({
 }) {
   final dineIn = slip.orderType == 'dine_in';
   final takeaway = slip.orderType == 'takeaway';
+  final delivery = slip.orderType == 'delivery';
   final brand = _brandLine(restaurantName, labels);
   final staff = _nonBlank(slip.staffFirstName);
   final reason = _slipReason(slip, changeLabels);
@@ -443,11 +448,12 @@ PrintDocument buildOrderChangeSlipPrintDocument({
       if (kitchenServiceModeBadge(labels, slip.orderType) case final badge?)
         PrintLine.title(badge),
       PrintLine.rule(),
+      if (delivery) PrintLine.center(labels.delivery),
       if (dineIn || takeaway)
         PrintLine.center(dineIn ? labels.dineIn : labels.takeaway),
       if (slip.tableLabel case final table?)
         PrintLine.center('${labels.tableLabel} $table'),
-      if (slip.customerName case final customer?)
+      if (slip.customerName case final customer? when !delivery)
         PrintLine.center('${labels.customerLabel}: $customer'),
       if (slip.editedAt case final editedAt?)
         PrintLine.center(formatKitchenTicketTimestamp(editedAt)),
@@ -522,6 +528,7 @@ String? kitchenServiceModeBadge(
   String? orderType,
 ) => switch (orderType) {
   'dine_in' => '=== ${labels.dineIn} ===',
+  'delivery' => '>>> ${labels.delivery} >>>',
   'takeaway' => '>>> ${labels.takeaway} >>>',
   _ => null,
 };

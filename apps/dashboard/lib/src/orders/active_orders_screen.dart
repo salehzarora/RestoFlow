@@ -22,6 +22,7 @@ import '../analytics/analytics_labels.dart';
 import '../data/active_orders_models.dart';
 import '../data/audit_log_models.dart' show AuditBranchOption;
 import '../data/order_history_models.dart';
+import '../orders/delivery_labels.dart';
 import '../format/money_format.dart';
 import '../state/active_orders_providers.dart';
 import 'order_detail_sheet.dart';
@@ -481,6 +482,7 @@ class _FilterBar extends StatelessWidget {
                 OrderTypeFilter.all: l10n.ordersTypeAll,
                 OrderTypeFilter.dineIn: l10n.posOrderTypeDineIn,
                 OrderTypeFilter.takeaway: l10n.posOrderTypeTakeaway,
+                OrderTypeFilter.delivery: deliveryLabel(l10n),
               },
               onChanged: (v) => onApply((q) => q.copyWith(orderType: v)),
             ),
@@ -761,6 +763,8 @@ class ActiveOrderTile extends ConsumerWidget {
     final age = activeAgeText(l10n, openMinutes(row, now));
     final meta = <String>[
       orderTypeLabel(l10n, row.orderType),
+      if (row.deliveryFeeMinor case final fee?)
+        '${deliveryFeeLabel(l10n)} ${MoneyFormatter.formatMinor(fee, row.currencyCode)}',
       if (row.tableLabel != null && row.tableLabel!.isNotEmpty)
         '${l10n.posTableLabel} ${row.tableLabel}',
       if (row.branchName != null && row.branchName!.isNotEmpty) row.branchName!,

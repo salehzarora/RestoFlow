@@ -128,6 +128,7 @@ export function AsideSlot({
       cart: cart?.state ?? EMPTY_CART,
       items: menu.items,
       groups: menu.groups,
+      source: menu.source,
       service: draft.service,
       zone: zoneFor(draft.zoneId, menu.zones),
       taxRateBp: menu.taxRateBp,

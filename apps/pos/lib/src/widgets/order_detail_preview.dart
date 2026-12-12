@@ -4,6 +4,9 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_domain/restoflow_domain.dart' show OrderType;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../data/online_order_inbox.dart';
+import 'delivery_panel.dart';
+import '../format/delivery_copy.dart';
 import '../data/order_actions.dart';
 import '../data/order_preview_model.dart';
 import '../data/recent_order.dart';
@@ -163,6 +166,8 @@ class _Header extends StatelessWidget {
       if (order.orderType case final t?)
         t == OrderType.dineIn
             ? l10n.posOrderTypeDineIn
+            : order.deliveryFeeMinor != null
+            ? l10n.deliveryLabel
             : l10n.posOrderTypeTakeaway,
       if (order.tableLabel case final t? when t.trim().isNotEmpty)
         '${l10n.posTableLabel} $t',
@@ -224,6 +229,7 @@ class _Header extends StatelessWidget {
                 serverStatus: order.serverStatus,
                 settlement: order.settlement,
                 keySuffix: 'preview-${order.orderNumber}',
+                delivery: order.deliveryFeeMinor != null,
                 orderType: order.orderType,
                 // ORDER-EDIT-001E (STATE_MACHINES §1): a served order with a
                 // live round reads its stage — refined to "Ready" here, the
@@ -383,6 +389,9 @@ class _Body extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
+    final deliveryRepo = model.deliveryFeeMinor != null && model.isAuthoritative
+        ? ref.watch(onlineOrderInboxRepositoryProvider)
+        : null;
     return ListView(
       key: const Key('order-detail-preview-body'),
       padding: const EdgeInsets.all(RestoflowSpacing.lg),
@@ -397,7 +406,16 @@ class _Body extends ConsumerWidget {
           ),
           const SizedBox(height: RestoflowSpacing.md),
         ],
-        if (model.hasCustomer) ...[
+        if (deliveryRepo is PosDeliveryRepository && model.orderId != null) ...[
+          DeliveryPanel(
+            key: ValueKey((deliveryRepo, model.orderId)),
+            repository: deliveryRepo as PosDeliveryRepository,
+            orderId: model.orderId!,
+            orderCode: model.orderCode,
+            currency: model.currencyCode,
+          ),
+          const SizedBox(height: RestoflowSpacing.md),
+        ] else if (model.hasCustomer) ...[
           _CustomerBlock(l10n: l10n, model: model),
           const SizedBox(height: RestoflowSpacing.md),
         ],
@@ -646,6 +664,9 @@ class _Totals extends StatelessWidget {
             value: discount,
             currency: currency,
           ),
+        if (model.deliveryFeeMinor case final fee?)
+          _Row(label: l10n.deliveryFee, value: fee, currency: currency),
+        if (model.deliveryFeeMinor != null) Text(l10n.deliveryTaxInclusive),
         if (model.taxTotalMinor case final tax? when tax > 0)
           _Row(label: l10n.posTaxLabel, value: tax, currency: currency),
         if (model.grandTotalMinor case final grand?) ...[

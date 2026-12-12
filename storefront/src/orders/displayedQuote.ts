@@ -5,7 +5,8 @@ import { reviewedQuote } from './priceConsent';
 import { invalid } from './validation';
 
 export function displayedQuote(order: WebOrder, lines: readonly ResolvedCartLine[], quote: Quote, menuVersion: string): ReviewedQuote {
-  if (order.items.length !== lines.length || quote.lines.length !== lines.length || quote.service !== 'pickup') invalid();
+  if (order.items.length !== lines.length || quote.lines.length !== lines.length || (order.delivery && !quote.orderable)) invalid();
+  if (order.delivery ? quote.service !== 'delivery' || order.delivery.zone_id !== quote.zone?.id : quote.service !== 'pickup') invalid();
   return reviewedQuote({
     profile_version: menuVersion.split('.')[0],
     lines: lines.map((line, i) => {
@@ -18,6 +19,7 @@ export function displayedQuote(order: WebOrder, lines: readonly ResolvedCartLine
         line_total_minor: line.totalMinor,
       };
     }),
+    ...(order.delivery ? { delivery_fee_minor: quote.feeMinor } : {}),
     subtotal_minor: quote.subtotalMinor, tax_total_minor: quote.taxMinor, grand_total_minor: quote.totalMinor,
   }, order);
 }

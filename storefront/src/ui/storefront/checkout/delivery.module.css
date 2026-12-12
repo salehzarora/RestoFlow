@@ -1,0 +1,16 @@
+.cart,.option,.head button{display:flex;align-items:center;justify-content:center;gap:6px;color:inherit;font:inherit;cursor:pointer;background:transparent;border:0}
+.cart,.option{width:100%;min-height:50px;gap:12px;background:var(--sf2);border:1px solid var(--hair);border-radius:16px;padding:12px 14px;font-weight:700;text-align:start}
+.cart>span,.option>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.cart svg,.option svg,.head svg{width:21px;height:21px;flex:none;color:var(--acct);fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:2}
+.cart strong{color:var(--acct);font-size:14px}
+.summary,.terms{display:block;font-size:13px;line-height:1.6;font-weight:500;overflow-wrap:anywhere}
+.summary{display:grid;gap:4px;margin-block-start:4px}
+.terms strong{font-weight:800;color:var(--acct)}
+.modal{box-sizing:border-box;inset:0;width:min(450px,calc(100vw - 24px));max-height:80vh;max-height:80dvh;margin:auto;padding:0 16px 18px;overflow-y:auto;overscroll-behavior:contain;border-radius:24px;border:1px solid var(--hair);background:var(--sf);color:var(--tx);font:500 15px/1.55 var(--font)}
+.modal::backdrop{background:rgb(0 0 0 / .62)}
+.head{position:sticky;top:0;background:var(--sf);display:flex;align-items:center;justify-content:space-between;padding-block:8px}
+.head h2{font-size:20px;margin:0}
+.head button{min-height:44px;min-width:44px}
+.modal p{margin:0 0 12px;font-size:14px}
+.option{margin-block-start:8px}
+.option[aria-pressed=true]{border-color:var(--acc);background:color-mix(in srgb,var(--acc) 10%,var(--sf))}

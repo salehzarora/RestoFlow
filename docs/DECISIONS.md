@@ -1656,3 +1656,15 @@ and record the actor. Enrollment on each paired till remains explicit.
 
 This change leaves the account's MFA enrollment, separate shift policy and
 approval controls, device pairing, staff PIN and payment authorization intact.
+
+## DECISION D-078 — BIZBOT-WEB-DELIVERY-001 — Restaurant-managed website delivery
+
+On 2026-12-12 Saleh chose branch-managed delivery zones and tax-inclusive
+food and delivery prices for this flow. The invoice shows the fee separately
+and includes it once in the total. Dashboard sales exclude the fee while
+collections reflect actual payments. A free delivery is still a delivery.
+Payment is due on handoff. The existing card and pickup contracts stay in place.
+
+The branch owner configures delivery. Managers may pause and resume it.
+The rollout starts disabled and preserves old readers. See the
+[delivery contract and rollout](BIZBOT_WEB_DELIVERY_001.md).

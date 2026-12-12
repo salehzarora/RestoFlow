@@ -440,6 +440,21 @@ try {
     }
   });
 
+  await check('delivery v13 keeps the v12 tenant boundary and defaults to pickup-only without published zones', async () => {
+    for (const owner of [fixture.ownerA, fixture.ownerB]) {
+      const current = await rpc(fixture, null, 'storefront_menu_v13', { p_slug: owner.slug });
+      const legacy = await rpc(fixture, null, 'storefront_menu_v12', { p_slug: owner.slug });
+      assert.equal(current.status, 200); assert.equal(current.data?.ok, true);
+      assert.equal(legacy.status, 200); assert.equal(legacy.data?.ok, true);
+      assert.equal(current.data.restaurant.slug, owner.slug);
+      assert.equal(current.data.service.delivery_enabled, false);
+      const { delivery_zones, ...projection } = current.data;
+      assert.deepEqual(delivery_zones, []);
+      projection.server_ts = legacy.data.server_ts;
+      assert.deepEqual(projection, legacy.data);
+    }
+  });
+
   await check('authorized own scope cannot bind a foreign derivative or candidate', async () => {
     const source = await rpc(fixture, b, 'get_storefront_product_source_v1', {
       ...scope(fixture.ownerB), p_derivative_id: productA.derivativeId,

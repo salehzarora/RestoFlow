@@ -160,8 +160,9 @@ class KdsTicketCard extends StatelessWidget {
         '${l10n.kdsTicketLabel} ${ticket.kitchenTicketId}';
     final dineIn = ticket.orderType == 'dine_in';
     final takeaway = ticket.orderType == 'takeaway';
+    final delivery = ticket.orderType == 'delivery';
     final tableLabel = ticket.tableLabel;
-    final customerName = ticket.customerName;
+    final customerName = delivery ? null : ticket.customerName;
     final showStation =
         ticket.stationId != KdsTicketMapper.unassignedStation &&
         ticket.stationId.isNotEmpty;
@@ -344,6 +345,7 @@ class KdsTicketCard extends StatelessWidget {
                 ],
               ),
               if (dineIn ||
+                  delivery ||
                   takeaway ||
                   tableLabel != null ||
                   customerName != null ||
@@ -372,6 +374,11 @@ class KdsTicketCard extends StatelessWidget {
                       RestoflowStatusPill(
                         icon: Icons.restaurant,
                         label: l10n.posOrderTypeDineIn,
+                      ),
+                    if (delivery)
+                      RestoflowStatusPill(
+                        icon: Icons.delivery_dining,
+                        label: l10n.menuCategoryIconName('delivery'),
                       ),
                     if (takeaway)
                       RestoflowStatusPill(
@@ -494,7 +501,7 @@ class KdsTicketCard extends StatelessWidget {
                 _TicketAction(
                   status: ticket.status,
                   l10n: l10n,
-                  takeaway: ticket.orderType == 'takeaway',
+                  takeaway: takeaway || delivery,
                   onAdvance: onAdvance,
                   onRecall: onRecall,
                 )

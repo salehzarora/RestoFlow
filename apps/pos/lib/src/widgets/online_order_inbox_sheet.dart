@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 
+import '../format/delivery_copy.dart';
 import '../data/online_order_inbox.dart';
 import '../design/pos_visual_tokens.dart';
 import '../media/background_order_alert_bridge.dart';
@@ -693,6 +694,25 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _RequestArrival(request: request, now: controller.now()),
+                  if (request.delivery case final delivery?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.delivery_dining,
+                            color: theme.colorScheme.primary,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              l10n.deliveryLabel + ' · ' + delivery.zoneName,
+                              style: theme.textTheme.titleSmall,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   const SizedBox(height: 10),
                   Text(
                     request.customerName,
@@ -975,6 +995,18 @@ class _RequestDetailState extends ConsumerState<_RequestDetail> {
             textDirection: TextDirection.ltr,
             child: SelectableText(request.customerPhone),
           ),
+          if (request.delivery case final delivery?
+              when !expired && delivery.address.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _NotePanel(
+              label: l10n.deliveryAddress + ' · ' + delivery.zoneName,
+              notes: delivery.address,
+            ),
+            if (delivery.instructions case final instructions?) ...[
+              const SizedBox(height: 8),
+              _NotePanel(label: l10n.deliveryNotes, notes: instructions),
+            ],
+          ],
           const SizedBox(height: 8),
           Text(
             expired
@@ -1015,7 +1047,14 @@ class _RequestDetailState extends ConsumerState<_RequestDetail> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _total(l10n.posCartSubtotal, money(request.subtotalMinor)),
-                  _total(l10n.posTaxLabel, money(request.taxTotalMinor)),
+                  if (request.deliveryFeeMinor case final fee?) ...[
+                    _total(l10n.deliveryFee, money(fee)),
+                    Text(
+                      l10n.deliveryTaxInclusive,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ] else
+                    _total(l10n.posTaxLabel, money(request.taxTotalMinor)),
                   const Divider(height: 20),
                   DefaultTextStyle.merge(
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
@@ -1195,6 +1234,11 @@ class _AcceptOrderDialogState extends ConsumerState<_AcceptOrderDialog> {
                       : null,
                 ),
               ),
+              if (request?.delivery case final delivery? when minutes != null)
+                Text(
+                  l10n.deliveryEta(minutes, delivery.transitMinutes),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
               if (!authorized) ...[
                 const SizedBox(height: 12),
                 Text(l10n.posOnlineInboxConflict),

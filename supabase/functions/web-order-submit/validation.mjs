@@ -25,8 +25,19 @@ function quantity(value) {
   return value;
 }
 
+function deliveryDetails(input) {
+  exactObject(input, ["zone_id", "address", "instructions"]);
+  function text(value, min, max) {
+    if (typeof value !== "string" || /[\p{Cc}\p{Cs}\u202a-\u202e\u2066-\u2069]/u.test(value)) invalid();
+    value = value.trim();
+    if ([...value].length < min || [...value].length > max) invalid();
+    return value;
+  }
+  return { zone_id: uuid(input.zone_id), address: text(input.address, 3, 240), instructions: text(input.instructions, 0, 140) };
+}
+
 function normalizeOrder(order) {
-  exactObject(order, ["order_type", "customer", "items"], ["notes"]);
+  exactObject(order, ["order_type", "customer", "items"], ["notes", "delivery"]);
   if (order.order_type !== "takeaway") invalid();
   exactObject(order.customer, ["name", "phone"]);
   if (typeof order.customer.name !== "string") invalid();
@@ -58,7 +69,8 @@ function normalizeOrder(order) {
     });
     return { menu_item_id: menuItemId, quantity: itemQuantity, modifiers, ...(itemNotes ? { notes: itemNotes } : {}) };
   });
-  return { order_type: "takeaway", customer: { name, phone: order.customer.phone }, items, notes };
+  return { order_type: "takeaway", customer: { name, phone: order.customer.phone }, items, notes,
+    ...(Object.hasOwn(order, "delivery") ? { delivery: deliveryDetails(order.delivery) } : {}) };
 }
 
 function amount(value) {
@@ -67,7 +79,9 @@ function amount(value) {
 }
 
 export function reviewedQuote(value, order) {
-  const q = exactObject(value, ['profile_version', 'lines', 'subtotal_minor', 'tax_total_minor', 'grand_total_minor']);
+  const keys = ['profile_version', 'lines', 'subtotal_minor', 'tax_total_minor', 'grand_total_minor'];
+  if (order.delivery) keys.push('delivery_fee_minor');
+  const q = exactObject(value, keys);
   if (typeof q.profile_version !== 'string' || !/^[0-9]{1,19}$/.test(q.profile_version)) invalid();
   if (!Array.isArray(q.lines) || q.lines.length !== order.items.length) invalid();
   const lines = q.lines.map((entry, index) => {
@@ -84,9 +98,12 @@ export function reviewedQuote(value, order) {
   const subtotal_minor = amount(q.subtotal_minor);
   const tax_total_minor = amount(q.tax_total_minor);
   const grand_total_minor = amount(q.grand_total_minor);
+  const fee = order.delivery ? amount(q.delivery_fee_minor) : 0;
+  if (order.delivery && tax_total_minor !== 0) invalid();
   if (lines.reduce((sum, line) => sum + line.line_total_minor, 0) !== subtotal_minor
-    || subtotal_minor + tax_total_minor !== grand_total_minor) invalid();
-  return Object.freeze({ profile_version: q.profile_version, lines: Object.freeze(lines), subtotal_minor, tax_total_minor, grand_total_minor });
+    || subtotal_minor + tax_total_minor + fee !== grand_total_minor) invalid();
+  return Object.freeze({ profile_version: q.profile_version, lines: Object.freeze(lines), subtotal_minor, tax_total_minor, grand_total_minor,
+    ...(order.delivery ? { delivery_fee_minor: fee } : {}) });
 }
 
 /** Every object boundary is allowlisted, so prices, tenant IDs and hidden nested fields fail. */
@@ -95,14 +112,18 @@ export function validateRequest(body) {
   if (body.action !== "submit" && body.action !== "status") invalid();
   const required = ["action", "slug", "request_id", "status_token"];
   if (body.action === "submit") required.push("order");
-  exactObject(body, required, body.action === "submit" ? ["reviewed_quote"] : []);
+  exactObject(body, required, body.action === "submit" ? ["reviewed_quote"] : ["include_delivery"]);
   if (typeof body.slug !== "string" || body.slug.length < 3 || body.slug.length > 48 || !SLUG.test(body.slug)) invalid();
   const requestId = uuid(body.request_id, true);
   if (typeof body.status_token !== "string" || !STATUS_TOKEN.test(body.status_token)) invalid();
   const normalized = { action: body.action, slug: body.slug, request_id: requestId, status_token: body.status_token };
   if (body.action === "submit") {
     normalized.order = normalizeOrder(body.order);
+    if (normalized.order.delivery && !Object.hasOwn(body, "reviewed_quote")) invalid();
     if (Object.hasOwn(body, "reviewed_quote")) normalized.reviewed_quote = reviewedQuote(body.reviewed_quote, normalized.order);
+  } else if (Object.hasOwn(body, "include_delivery")) {
+    if (body.include_delivery !== true) invalid();
+    normalized.include_delivery = true;
   }
   return normalized;
 }

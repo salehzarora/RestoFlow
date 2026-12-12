@@ -19,7 +19,7 @@ export function groupsFor(
   return out;
 }
 
-/** The zone with this id, or null. An empty zone list (live mode) never matches. */
+/** The zone with this id, or null. An empty zone list never matches. */
 export function zoneFor(id: string, zones: readonly DeliveryZone[]): DeliveryZone | null {
   return zones.find((z) => z.id === id) ?? null;
 }

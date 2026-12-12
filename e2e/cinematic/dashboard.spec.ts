@@ -1797,7 +1797,7 @@ async function verifyBannerResponsive(page: Page, menu: Page, f: Fixture, token:
       try {
         // One failure-only anonymous read in this disposable stack. Never dump
         // an envelope, change the assertion, retry navigation or alter its TTL.
-        const response = await fetch(API + '/rest/v1/rpc/storefront_menu_v12', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+        const response = await fetch(API + '/rest/v1/rpc/storefront_menu_v13', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
           headers: { apikey: f.anonKey, authorization: 'Bearer ' + f.anonKey, 'content-type': 'application/json' }, body: JSON.stringify({ p_slug: f.ownerA.slug }) });
         const value = await response.json();
         const serviceState = value.service?.state;

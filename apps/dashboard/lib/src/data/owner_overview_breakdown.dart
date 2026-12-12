@@ -17,14 +17,17 @@ class OverviewSalesGroup {
     this.label,
     this.currency,
     this.count,
-    this.netMinor,
-  );
+    this.netMinor, {
+    this.deliveryFeeMinor,
+    this.deliveryTotalMinor,
+  });
 
   final String id;
   final String label;
   final String currency;
   final int count;
   final int netMinor;
+  final int? deliveryFeeMinor, deliveryTotalMinor;
 }
 
 class OwnerOverviewBreakdown {
@@ -100,6 +103,8 @@ class OwnerOverviewBreakdown {
         row['currency_code'] as String,
         row['order_count'] as int,
         row['net_minor'] as int,
+        deliveryFeeMinor: row['delivery_fee_minor'] as int?,
+        deliveryTotalMinor: row['delivery_total_minor'] as int?,
       ),
   ];
 }

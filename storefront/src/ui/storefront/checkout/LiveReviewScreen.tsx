@@ -4,6 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { CartApi } from '@/cart/useCart';
 import { optionSummary } from '@/cart/cartModel';
 import type { OrderController, OrderSnapshot, WebOrder, ReviewedQuote } from '@/orders/contract';
+import { useDeliveryCopy } from './DeliveryCopy';
 import { displayedQuote } from '@/orders/displayedQuote';
 import { PriceChangeReview } from './PriceChangeReview';
 import { orderFromCart } from '@/orders';
@@ -25,13 +26,16 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
   m: StorefrontMessages; copy: OrderMessages; cart: CartApi; draft: CheckoutDraft; quote: Quote; tenant: FlowTenant; motion: MotionMode; backHref: string; blockedReason: string | null; submittable: boolean; controller: OrderController | null; snapshot: OrderSnapshot; onEditDetails: () => void; onEditCart: () => void;
   onSend: (order: WebOrder, reviewed: ReviewedQuote) => Promise<void>;
 }) {
+  const d = useDeliveryCopy();
+  const delivery = draft.service === 'delivery' ? d : null;
   const [invalid, setInvalid] = useState(false);
   const locked = useRef(false);
   const busy = snapshot.phase === 'submitting' || snapshot.phase === 'reconciling';
   const unresolved = !snapshot.result && ['unknown', 'not_found', 'unavailable'].includes(snapshot.phase);
   const review = useMemo(() => {
     try {
-      const order = orderFromCart(cart.state, { name: draft.fullName, phone: draft.phone }, draft.orderNotes);
+      const order = orderFromCart(cart.state, { name: draft.fullName, phone: draft.phone }, draft.orderNotes,
+        draft.service === 'delivery' ? { zone_id: draft.zoneId, address: draft.street, instructions: draft.deliveryNotes } : undefined);
       return { order, shown: displayedQuote(order, cart.summary.lines, quote, cart.state.menuVersion) };
     } catch { return null; }
   }, [cart.state, cart.summary.lines, draft, quote]);
@@ -46,7 +50,8 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
     } catch { setInvalid(true); }
     finally { locked.current = false; }
   };
-  const message = invalid ? copy.invalid : orderSnapshotCopy(snapshot, copy);
+  const stale = delivery && snapshot.error === 'ordering_unavailable';
+  const message = invalid ? copy.invalid : stale ? delivery.unavailable : orderSnapshotCopy(snapshot, copy);
   const needsCartEdit = snapshot.phase === 'failure' &&
     (snapshot.error === 'item_unavailable' || snapshot.error === 'modifier_selection_invalid' || snapshot.error === 'menu_unavailable');
   return <div className={`${s.screen} ${motion === 'calm' ? '' : s.motionFull}`} data-sf-screen="review" data-sf-live-checkout="" data-sf-web-order="review">
@@ -67,12 +72,14 @@ export function LiveReviewScreen({ m, copy, cart, draft, quote, tenant, motion, 
         {!change ? <><Totals quote={quote} m={m} bare /><p className={s.help} data-sf-estimate="">{copy.estimate}</p></> : null}
       </div>
       <div className={s.blocks}>
-        <ReviewBlock icon={<PinIcon />} label={m.receive} value={fill(m.pickupAt, { r: tenant.name })} sub={<TenantText>{tenant.address}</TenantText>} editLabel={m.edit} editName={`${m.edit} · ${m.stepDetails}`} onEdit={onEditDetails} testId="receive" />
+        <ReviewBlock icon={<PinIcon />} label={m.receive} value={delivery ? <>{m.delivery} · <Bidi>{quote.zone?.name ?? ''}</Bidi></> : fill(m.pickupAt, { r: tenant.name })}
+          sub={delivery ? <><Bidi>{draft.street}</Bidi>{draft.deliveryNotes && <><br /><Bidi>{draft.deliveryNotes}</Bidi></>}
+            <br />{quote.zone?.transitMinutes} {delivery.transit}</> : <TenantText>{tenant.address}</TenantText>} editLabel={m.edit} editName={`${m.edit} · ${m.stepDetails}`} onEdit={onEditDetails} testId="receive" />
         <ReviewBlock icon={<PersonIcon />} label={m.customer} value={<Bidi>{draft.fullName}</Bidi>} sub={<span className={s.ltr} dir="ltr">{draft.phone}</span>} editLabel={m.edit} editName={`${m.edit} · ${m.stepDetails}`} onEdit={onEditDetails} testId="contact" />
       </div>
       {draft.orderNotes ? <section className={s.section} data-sf-order-notes=""><h2 className={s.sectionTitle}>{copy.orderNotes}</h2><TenantText>{draft.orderNotes}</TenantText></section> : null}
-      <Banner tone="info" alert={false} smallIcon icon={<InfoIcon />} title={copy.payAtPickup} body={copy.sendInfo} testId="truth-notice" />
-      {message ? <Banner tone="warn" icon={<InfoIcon />} title={message} testId={`order-${snapshot.phase}`} action={needsCartEdit ? { label: copy.editMeals, onAction: onEditCart } : undefined} /> : null}
+      <Banner tone="info" alert={false} smallIcon icon={<InfoIcon />} title={delivery?.pay ?? copy.payAtPickup} body={delivery ? `${delivery.confirm} ${delivery.included}` : copy.sendInfo} testId="truth-notice" />
+      {message ? <Banner tone="warn" icon={<InfoIcon />} title={message} testId={`order-${snapshot.phase}`} action={stale ? { label: m.edit, onAction: onEditDetails } : needsCartEdit ? { label: copy.editMeals, onAction: onEditCart } : undefined} /> : null}
     </div>
     <FooterCta label={busy ? m.sending : blockedReason ?? (change ? copy.confirmPrice : m.sendRequest)} onActivate={() => { void send(); }} busy={busy} blocked={busy || unresolved || blockedReason !== null || !submittable} dim={blockedReason !== null} centred testId="send" />
   </div>;

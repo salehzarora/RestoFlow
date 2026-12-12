@@ -3,7 +3,7 @@
 export const LOGICAL_ORIGIN = 'https://oqmevrndtivqxgyvcmwy.supabase.co';
 export const LOCAL_API = 'http://127.0.0.1:54321';
 const welcomeVideoPath = /^\/storage\/v1\/object\/public\/storefront-welcome-videos\/[0-9a-f]{32}\/[0-9a-f]{64}\.mp4$/;
-const menuReadPaths = new Set(['/rest/v1/rpc/storefront_menu_v11', '/rest/v1/rpc/storefront_menu_v12']);
+const menuReadPaths = new Set(['/rest/v1/rpc/storefront_menu_v11', '/rest/v1/rpc/storefront_menu_v12', '/rest/v1/rpc/storefront_menu_v13']);
 const mediaPath = /^\/storage\/v1\/object\/public\/storefront-media\/[0-9a-f]{32}\/[0-9a-f]{64}\.webp$/;
 const deny = () => { throw new Error('cinematic_transport_denied'); };
 

@@ -181,6 +181,7 @@ class RealOrderHistoryRepository implements OrderHistoryRepository {
       orderId: (row['order_id'] ?? '').toString(),
       orderCode: (row['order_code'] ?? '').toString(),
       status: (row['status'] ?? '').toString(),
+      deliveryFeeMinor: row['delivery_fee_minor'] as int?,
       orderType: (row['order_type'] ?? '').toString(),
       createdAtLabel: (row['created_at'] ?? '').toString(),
       itemCount: _count(row['item_count']),
@@ -218,6 +219,7 @@ class RealOrderHistoryRepository implements OrderHistoryRepository {
       orderId: (order['order_id'] ?? '').toString(),
       orderCode: (order['order_code'] ?? '').toString(),
       status: (order['status'] ?? '').toString(),
+      deliveryFeeMinor: order['delivery_fee_minor'] as int?,
       orderType: (order['order_type'] ?? '').toString(),
       currencyCode: currency,
       subtotalMinor: _money(

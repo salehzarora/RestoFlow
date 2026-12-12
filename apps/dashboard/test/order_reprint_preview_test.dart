@@ -10,16 +10,18 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 Future<AppLocalizations> _l10n(String locale) =>
     AppLocalizations.delegate.load(Locale(locale));
 
-OrderDetail _order({String? customer}) => OrderDetail(
+OrderDetail _order({String? customer, int? fee}) => OrderDetail(
   orderId: 'o1',
   orderCode: '#1001AA',
   status: 'completed',
-  orderType: 'dine_in',
+  orderType: fee == null ? 'dine_in' : 'delivery',
+  deliveryFeeMinor: fee,
+  customerPhone: fee == null ? null : '0501234567',
   currencyCode: 'ILS',
   subtotalMinor: 8400,
   discountTotalMinor: 0,
   taxTotalMinor: 0,
-  grandTotalMinor: 8400,
+  grandTotalMinor: 8400 + (fee ?? 0),
   createdAtLabel: '12:40',
   customerName: customer,
   tableLabel: 'T3',
@@ -87,6 +89,24 @@ void main() {
       expect(html.contains('Amira'), isFalse);
     },
   );
+
+  test('delivery reprint shows even a zero fee, kitchen is private', () async {
+    final l10n = await _l10n('en');
+    for (final fee in [0, 1000]) {
+      final order = _order(customer: 'Test Name', fee: fee);
+      final receipt = documentToHtml(buildOrderReceiptPreview(l10n, order));
+      final kitchen = documentToHtml(
+        buildOrderKitchenTicketPreview(l10n, order),
+      );
+      expect(receipt, contains('Delivery fee'));
+      expect(receipt, contains(fee == 0 ? '₪0.00' : '₪10.00'));
+      expect(receipt, contains(fee == 0 ? '₪84.00' : '₪94.00'));
+      expect(kitchen, contains('Delivery'));
+      for (final value in ['0501234567', 'Test Name', '₪']) {
+        expect(kitchen, isNot(contains(value)));
+      }
+    }
+  });
 
   test('receipt preview omits the customer row when absent', () async {
     final l10n = await _l10n('en');

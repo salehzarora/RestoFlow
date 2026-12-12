@@ -19,6 +19,7 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_domain/restoflow_domain.dart' show OrderType;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../format/delivery_copy.dart';
 import '../data/order_edit_read_model.dart' show PosRoundStage;
 import '../data/order_snapshot.dart';
 
@@ -30,6 +31,7 @@ class OrderStatusPills extends StatelessWidget {
     required this.settlement,
     required this.keySuffix,
     this.orderType,
+    this.delivery = false,
     this.hasActiveRound = false,
     this.roundStage,
     super.key,
@@ -48,6 +50,7 @@ class OrderStatusPills extends StatelessWidget {
   /// `served` state is RENDERED "Picked up" for takeaway — one state machine,
   /// two operational meanings. Null falls back to the generic wording.
   final OrderType? orderType;
+  final bool delivery;
 
   /// ORDER-EDIT-001E: whether a service round of the order is still active
   /// (`has_active_round`). A `served` order with one shows the round's stage,
@@ -74,6 +77,7 @@ class OrderStatusPills extends StatelessWidget {
               l10n,
               serverStatus!,
               orderType,
+              delivery: delivery,
               hasActiveRound: hasActiveRound,
               roundStage: roundStage,
             ),
@@ -140,6 +144,7 @@ String orderStatusLabelFor(
   AppLocalizations l10n,
   String status,
   OrderType? orderType, {
+  bool delivery = false,
   bool hasActiveRound = false,
   PosRoundStage? roundStage,
 }) {
@@ -155,6 +160,7 @@ String orderStatusLabelFor(
     case null:
       break;
   }
+  if (status == 'served' && delivery) return l10n.deliveryHandoff;
   if (status == 'served' && orderType == OrderType.takeaway) {
     return l10n.posOrdersStatusPickedUp;
   }

@@ -10,6 +10,7 @@ import '../data/order_identity.dart' show PosOrderIdentity;
 import '../data/staff_capabilities.dart';
 import '../design/pos_visual_tokens.dart';
 import '../format/money_format.dart';
+import '../format/delivery_copy.dart';
 import '../format/payment_method_label.dart' show taxLineLabel;
 import '../pos_palette.dart';
 import '../state/cart_controller.dart';
@@ -699,6 +700,14 @@ class OrderEditFooter extends StatelessWidget {
                         color: kRestoflowInk2,
                       ),
                     ),
+                  ],
+                  if (plan.deliveryFeeMinor case final fee?) ...[
+                    _EditAmountRow(
+                      label: l10n.deliveryFee,
+                      value: money(fee),
+                      valueKey: const Key('order-edit-delivery-fee'),
+                    ),
+                    Text(l10n.deliveryTaxInclusive),
                   ],
                   if (plan.taxMinor > 0) ...[
                     const SizedBox(height: RestoflowSpacing.xs),

@@ -6,7 +6,7 @@ const ERRORS = new Set(["invalid_session", "permission_denied", "invalid_request
   "modifier_selection_invalid", "quote_changed", "order_rejected"]);
 const validReason = (v) => typeof v === "string" && v === v.trim()
   && [...v].length >= 1 && [...v].length <= 240 && !/[\x00-\x1f\x7f\uD800-\uDFFF]/u.test(v);
-// Existing product origins, docs/DEPLOYMENT.md §5.1. Pairing/session storage on
+// Existing product origins, docs/DEPLOYMENT.md Â§5.1. Pairing/session storage on
 // the legacy origin must keep working; arbitrary previews are not new authority.
 const PRODUCT_ORIGINS = new Set(["https://app.bizbot.systems", "https://resto-flow-phi.vercel.app"]);
 const CORS_HEADERS = ["authorization", "apikey", "content-type", "x-client-info"];
@@ -39,7 +39,10 @@ function configuration(getEnv) {
 
 function validInput(input) {
   if (!object(input) || !["accept", "reject"].includes(input.action)) return false;
-  const keys = ["action", "pin_session_id", "device_id", "device_session_token", "request_id", "decision_id",
+  const delivery = Object.hasOwn(input, "fulfillment");
+  if (delivery && (input.fulfillment !== "delivery" || input.action !== "accept"
+    || !Object.hasOwn(input, "preparation_minutes"))) return false;
+  const keys = [...(delivery ? ["fulfillment"] : []), "action", "pin_session_id", "device_id", "device_session_token", "request_id", "decision_id",
     ...(input.action === "reject" ? ["reason"] : []),
     ...(input.action === "accept" && Object.hasOwn(input, "preparation_minutes") ? ["preparation_minutes"] : [])];
   return Object.keys(input).length === keys.length && keys.every((key) => Object.hasOwn(input, key))
@@ -106,7 +109,8 @@ export function createHandler({ getEnv, fetchImpl = globalThis.fetch, waitUntil,
       if (input.action === "reject") args.p_reason = input.reason;
       const hasEstimate = Object.hasOwn(input, "preparation_minutes");
       if (hasEstimate) args.p_preparation_minutes = input.preparation_minutes;
-      const rpc = input.action === "accept"
+      const rpc = input.fulfillment === "delivery" ? "pos_accept_web_order_with_eta_v2"
+        : input.action === "accept"
         ? (hasEstimate ? "pos_accept_web_order_with_eta" : "pos_accept_web_order")
         : "pos_reject_web_order_customer";
       controller = new AbortController();

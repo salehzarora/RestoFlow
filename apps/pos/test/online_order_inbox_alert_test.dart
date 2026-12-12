@@ -76,6 +76,7 @@ class _ClockedRepository implements OnlineOrderInboxRepository {
     required OnlineOrderDecision decision,
     String? reason,
     int? preparationMinutes,
+    bool delivery = false,
   }) => delegate.decide(
     requestId: requestId,
     decisionId: decisionId,

@@ -9618,7 +9618,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storefrontPickupHelp =>
-      'Enable Pickup to receive online requests when your published menu and storefront are ready and open. Turn it off or use Temporary pause to stop new requests.';
+      'Pickup and delivery are independent. Set delivery zones in Settings. Temporary pause stops both services.';
 
   @override
   String get storefrontPauseTitle => 'Temporary pause';

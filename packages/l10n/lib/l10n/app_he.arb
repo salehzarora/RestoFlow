@@ -2878,7 +2878,7 @@
   "storefrontMotionFull": "רגילה",
   "storefrontMotionLively": "תוססת",
   "storefrontPickupLabel": "איסוף עצמי זמין",
-  "storefrontPickupHelp": "הפעלת איסוף עצמי מאפשרת קבלת בקשות מקוונות כשהתפריט ודף החנות מפורסמים, מוכנים ובשעות הפעילות. כבו את האפשרות או השתמשו בהשהיה זמנית כדי לעצור בקשות חדשות.",
+  "storefrontPickupHelp": "איסוף עצמי ומשלוח נפרדים. הגדירו אזורי משלוח בהגדרות. השהיית האתר עוצרת את שני השירותים.",
   "storefrontPauseTitle": "השהיה זמנית",
   "storefrontPausedUntilLabel": "מושהה עד",
   "storefrontNotPaused": "לא מושהה",

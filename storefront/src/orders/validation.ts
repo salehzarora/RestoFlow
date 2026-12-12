@@ -1,6 +1,6 @@
 import type { OrderIdentity, WebOrder } from './contract';
 import { MAX_DISTINCT_MODIFIERS } from './modifierLimit';
-import { validOrderNotes } from './notes';
+import { validHandoffText, validOrderNotes } from './notes';
 import { validCustomerName, validCustomerPhone } from './customer';
 export { validOrderNotes } from './notes';
 export { validCustomerName, validCustomerPhone } from './customer';
@@ -42,7 +42,13 @@ function quantity(value: unknown): number {
 }
 /** No pricing/tenant fields are accepted. Nothing is silently truncated or coalesced. */
 export function normalizeWebOrder(value: unknown): WebOrder {
-  const order = exactObject(value, ['order_type', 'customer', 'items'], ['notes']);
+  const order = exactObject(value, ['order_type', 'customer', 'items'], ['notes', 'delivery']);
+  let delivery: WebOrder['delivery'];
+  if (Object.hasOwn(order, 'delivery')) {
+    const d = exactObject(order.delivery, ['zone_id', 'address', 'instructions']);
+    if (!validHandoffText(d.address, 3, 240) || !validHandoffText(d.instructions, 0, 140)) invalid();
+    delivery = Object.freeze({ zone_id: uuid(d.zone_id), address: d.address.trim(), instructions: d.instructions.trim() });
+  }
   if (order.order_type !== 'takeaway') invalid();
   const customer = exactObject(order.customer, ['name', 'phone']);
   if (!validCustomerName(customer.name) || !validCustomerPhone(customer.phone)) invalid();
@@ -73,5 +79,5 @@ export function normalizeWebOrder(value: unknown): WebOrder {
     // Omission stays omitted for backwards compatibility with note-free requests.
     return Object.freeze({ menu_item_id, quantity: itemQuantity, modifiers: Object.freeze(modifiers), ...(normalizedNotes ? { notes: normalizedNotes } : {}) });
   });
-  return Object.freeze({ order_type: 'takeaway', customer: Object.freeze({ name: customer.name.trim(), phone: customer.phone }), items: Object.freeze(items), notes });
+  return Object.freeze({ order_type: 'takeaway', customer: Object.freeze({ name: customer.name.trim(), phone: customer.phone }), items: Object.freeze(items), notes, ...(delivery ? { delivery } : {}) });
 }

@@ -10,6 +10,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'package:restoflow_core/restoflow_core.dart';
 
+import '../format/delivery_copy.dart';
 import '../data/order_actions.dart';
 import '../data/order_submission.dart';
 import '../data/payment.dart' show CashPayment;
@@ -209,6 +210,7 @@ class OrderConfirmation extends ConsumerWidget {
       subtotalMinor: effectiveSubtotal,
       discountTotalMinor: effectiveDiscount,
       taxTotalMinor: effectiveTax,
+      deliveryFeeMinor: authoritative?.deliveryFeeMinor,
     );
 
     // Part E: the receipt auto-print trigger. Fires ONLY on THIS order's
@@ -420,6 +422,8 @@ class OrderConfirmation extends ConsumerWidget {
                                   // `served` renders "Picked up" here too — the
                                   // confirmation speaks the same words as the
                                   // orders centre.
+                                  delivery:
+                                      authoritative.deliveryFeeMinor != null,
                                   orderType: authoritative.orderType,
                                   // ORDER-EDIT-001E: a served order with a live
                                   // round reads "In kitchen" (STATE_MACHINES §1).
@@ -667,6 +671,7 @@ class OrderConfirmation extends ConsumerWidget {
                                 context,
                                 orderId: order.orderId ?? '',
                                 subtotalMinor: effectiveSubtotal,
+                                deliveryFeeMinor: displayOrder.deliveryFeeMinor,
                                 taxTotalMinor: effectiveTax,
                                 currencyCode: order.currencyCode,
                                 expectedRevision: expectedRevision,
@@ -895,6 +900,8 @@ class _ServiceModeRow extends StatelessWidget {
     final dineIn = order.orderType == OrderType.dineIn;
     final typeLabel = dineIn
         ? l10n.posOrderTypeDineIn
+        : order.deliveryFeeMinor != null
+        ? l10n.deliveryLabel
         : l10n.posOrderTypeTakeaway;
     final tableLabel = order.tableLabel;
     final tableChipLabel = tableLabel == null
@@ -1373,7 +1380,9 @@ class _OrderTotals extends StatelessWidget {
   Widget build(BuildContext context) {
     final currency = order.currencyCode;
     final hasBreakdown =
-        order.discountTotalMinor > 0 || order.taxTotalMinor > 0;
+        order.deliveryFeeMinor != null ||
+        order.discountTotalMinor > 0 ||
+        order.taxTotalMinor > 0;
     return Column(
       children: [
         _TotalsRow(
@@ -1393,6 +1402,15 @@ class _OrderTotals extends StatelessWidget {
             ),
             valueKey: const Key('confirmation-discount'),
           ),
+        ],
+        if (order.deliveryFeeMinor case final fee?) ...[
+          const SizedBox(height: RestoflowSpacing.xs),
+          _TotalsRow(
+            label: l10n.deliveryFee,
+            value: MoneyFormatter.formatMinor(fee, currency),
+            valueKey: const Key('confirmation-delivery-fee'),
+          ),
+          Text(l10n.deliveryTaxInclusive),
         ],
         if (order.taxTotalMinor > 0) ...[
           const SizedBox(height: RestoflowSpacing.xs),

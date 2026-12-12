@@ -36,6 +36,7 @@ KitchenTicketPrintLabels kitchenTicketPrintLabelsFromL10n(
   previewTitle: l10n.kdsTicketPreviewTitle,
   dineIn: l10n.posOrderTypeDineIn,
   takeaway: l10n.posOrderTypeTakeaway,
+  delivery: l10n.menuCategoryIconName('delivery'),
   tableLabel: l10n.posTableLabel,
   customerLabel: l10n.customerNameKitchenLabel,
   customerPhoneLabel: l10n.customerPhoneKitchenLabel,

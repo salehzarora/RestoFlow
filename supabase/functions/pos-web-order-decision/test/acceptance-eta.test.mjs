@@ -125,3 +125,17 @@ test("ETA committed response survives synchronous handoff and asynchronous termi
       options.waitUntil ? 0 : 1);
   }
 });
+
+test("delivery acceptance requires ETA and uses the dedicated guarded RPC exactly once", async () => {
+  const f = fixture();
+  for (const bad of [input({fulfillment: "delivery"}), input({fulfillment: "unknown", preparation_minutes: 12}),
+      input({fulfillment:"delivery",action:"reject",preparation_minutes: 12})]) {
+    assert.equal((await f.run(bad)).response.status,400);
+  }
+  assert.equal(f.calls.length,0);
+  assert.deepEqual((await f.run(input({fulfillment: "delivery", preparation_minutes: 12}))).body,result());
+  await Promise.all(f.tasks);
+  assert.ok(f.calls[0].url.endsWith("/pos_accept_web_order_with_eta_v2"));
+  assert.equal(JSON.parse(f.calls[0].init.body).p_preparation_minutes,12);
+  assert.equal(f.calls.filter(v => v.url.includes("/rpc/")).length,1);
+});

@@ -9546,7 +9546,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get storefrontPickupHelp =>
-      'فعّل الاستلام لتلقي الطلبات عبر الإنترنت عندما تكون قائمتك وواجهة متجرك منشورتين وجاهزتين وفي ساعات العمل. عطّله أو استخدم الإيقاف المؤقت لإيقاف الطلبات الجديدة.';
+      'الاستلام والتوصيل مستقلّان. حدّد مناطق التوصيل في الإعدادات. الإيقاف المؤقت للموقع يوقف الخدمتين.';
 
   @override
   String get storefrontPauseTitle => 'إيقاف مؤقت';

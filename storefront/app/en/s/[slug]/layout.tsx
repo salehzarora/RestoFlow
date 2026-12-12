@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { rubikPreloadArabic } from '@/fonts/rubik-preload-arabic';
+import { deliveryMessages } from '@/i18n/delivery';
 import { CheckoutEntry } from '@/ui/storefront/checkout/CheckoutEntry';
 import { sourceMode } from '@/source/mode';
 
@@ -28,7 +29,7 @@ export default async function SlugLayout({
 }) {
   const { slug } = await params;
   return (
-    <CheckoutEntry source={sourceMode()} slug={slug}>
+    <CheckoutEntry source={sourceMode()} slug={slug} deliveryCopy={deliveryMessages('en')}>
       <div className={rubikPreloadArabic()} data-sf-fonts="">{children}</div>
     </CheckoutEntry>
   );

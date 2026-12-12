@@ -249,6 +249,7 @@ class OrderActionRow extends ConsumerWidget {
               context,
               orderId: order.orderId ?? '',
               subtotalMinor: order.subtotalMinor,
+              deliveryFeeMinor: order.deliveryFeeMinor,
               taxTotalMinor: order.taxTotalMinor,
               currencyCode: order.currencyCode,
               expectedRevision: order.revision,

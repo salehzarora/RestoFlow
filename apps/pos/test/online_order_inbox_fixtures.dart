@@ -88,6 +88,7 @@ class FakeInboxRepository implements OnlineOrderInboxRepository {
     required OnlineOrderDecision decision,
     String? reason,
     int? preparationMinutes,
+    bool delivery = false,
   }) {
     final call = OnlineInboxIntentCall(
       requestId,
@@ -95,6 +96,7 @@ class FakeInboxRepository implements OnlineOrderInboxRepository {
       decision,
       reason,
       preparationMinutes,
+      delivery,
     );
     decisions.add(call);
     return onDecide?.call(call) ??
@@ -117,10 +119,12 @@ class OnlineInboxIntentCall {
     this.decision,
     this.reason,
     this.preparationMinutes,
+    this.delivery,
   );
   final String requestId;
   final String decisionId;
   final OnlineOrderDecision decision;
   final String? reason;
   final int? preparationMinutes;
+  final bool delivery;
 }

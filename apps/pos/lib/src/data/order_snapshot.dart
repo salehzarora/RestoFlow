@@ -188,6 +188,7 @@ class PosOrderSnapshot {
     required this.subtotalMinor,
     required this.discountTotalMinor,
     required this.taxTotalMinor,
+    this.deliveryFeeMinor,
     required this.grandTotalMinor,
     required this.createdAt,
     required this.updatedAt,
@@ -221,6 +222,7 @@ class PosOrderSnapshot {
   final int subtotalMinor;
   final int discountTotalMinor;
   final int taxTotalMinor;
+  final int? deliveryFeeMinor;
   final int grandTotalMinor;
 
   final DateTime createdAt;
@@ -293,6 +295,18 @@ class PosOrderSnapshot {
     // negative here is a corrupt/foreign payload, not a business case.
     if (subtotal < 0 || discount < 0 || tax < 0 || grand < 0) return null;
 
+    final fee = _int(raw['delivery_fee_minor']);
+    if (raw['fulfillment'] == 'delivery') {
+      if (raw['order_type'] != 'takeaway' ||
+          fee == null ||
+          fee < 0 ||
+          tax != 0 ||
+          discount > subtotal ||
+          subtotal - discount + fee != grand)
+        return null;
+    } else if (raw['delivery_fee_minor'] != null) {
+      return null;
+    }
     final createdAt = _time(raw['created_at']);
     final updatedAt = _time(raw['updated_at']);
     final syncAt = _time(raw['sync_at']);
@@ -308,6 +322,7 @@ class PosOrderSnapshot {
       subtotalMinor: subtotal,
       discountTotalMinor: discount,
       taxTotalMinor: tax,
+      deliveryFeeMinor: fee,
       grandTotalMinor: grand,
       createdAt: createdAt,
       updatedAt: updatedAt,
@@ -336,6 +351,10 @@ class PosOrderSnapshot {
     'subtotal_minor': subtotalMinor,
     'discount_total_minor': discountTotalMinor,
     'tax_total_minor': taxTotalMinor,
+    if (deliveryFeeMinor != null) ...{
+      'fulfillment': 'delivery',
+      'delivery_fee_minor': deliveryFeeMinor,
+    },
     'grand_total_minor': grandTotalMinor,
     'created_at': createdAt.toIso8601String(),
     'updated_at': updatedAt.toIso8601String(),
