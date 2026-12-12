@@ -170,6 +170,71 @@ void main() {
     expect(h.container.read(backgroundAlertInactivityLockProvider), isNull);
   });
 
+  for (final employee in ['employee-1', 'employee-2']) {
+    for (final minutes in [60, 180, 488]) {
+      test('paired till after ${minutes}m locks before $employee signs in and '
+          'only ends staff-scoped authority', () async {
+        final h = await _signedIn(t0);
+        final first = h.container.read(onlineOrderInboxIdentityProvider);
+        h.session.noteAppPaused();
+        h.session.clock = () => t0.add(Duration(minutes: minutes));
+        expect(h.session.endSessionIfExpired(policy), isTrue);
+        await pumpEventQueue();
+        expect(h.container.read(posSyncSessionProvider), isNull);
+        expect(h.container.read(posSyncScopeProvider), isNull);
+        expect(h.container.read(onlineOrderInboxIdentityProvider), isNull);
+        final reply = Completer<Object?>();
+        h.transport.nextSignIn = () => reply.future;
+        final login = h.session.signInWithPin(
+          device: _device,
+          deviceId: _device.deviceId!,
+          deviceSessionId: _device.deviceSessionId!,
+          employeeProfileId: employee,
+          pin: 'synthetic',
+        );
+        await pumpEventQueue();
+        expect(h.container.read(posSyncSessionProvider), isNull);
+        expect(h.bridge.revoked, [
+          if (minutes < 480)
+            BackgroundAlertRevocationReason.staffSessionChanged
+          else
+            BackgroundAlertRevocationReason.authorityExpired,
+        ]);
+        reply.complete('pin-session-2');
+        expect(await login, isNull);
+        expect(
+          h.container.read(posSignedInEmployeeProfileIdProvider),
+          employee,
+        );
+        expect(
+          h.container.read(onlineOrderInboxIdentityProvider),
+          isNot(first),
+        );
+        expect(h.container.read(backgroundAlertInactivityLockProvider), isNull);
+        expect(h.container.read(boundShiftAlertProvider), isNull);
+      });
+    }
+  }
+
+  test(
+    'a different session handle cannot qualify as a staff-only handoff',
+    () async {
+      final h = await _signedIn(t0);
+      h.transport.nextSignIn = () async => null;
+      await h.session.signInWithPin(
+        device: _device,
+        deviceId: _device.deviceId!,
+        deviceSessionId: 'different-session',
+        employeeProfileId: 'employee-1',
+        pin: 'wrong-synthetic',
+      );
+      expect(h.bridge.revoked, [
+        BackgroundAlertRevocationReason.identityOrPairingChanged,
+      ]);
+      expect(h.container.read(posSyncSessionProvider), isNull);
+    },
+  );
+
   test('30:00 resume locks synchronously, retaining only exact existing '
       'native delegation without a PIN or operational scope', () async {
     final h = await _signedIn(t0);
@@ -375,7 +440,7 @@ void main() {
       expect(h.container.read(posSyncSessionProvider), isNull);
       expect(h.container.read(backgroundAlertInactivityLockProvider), isNull);
       expect(h.bridge.revoked, [
-        BackgroundAlertRevocationReason.identityOrPairingChanged,
+        BackgroundAlertRevocationReason.staffSessionChanged,
       ]);
     },
   );
@@ -478,9 +543,12 @@ void main() {
       h.session.endSessionIfExpired(policy);
       await pumpEventQueue();
       expect(h.container.read(backgroundAlertInactivityLockProvider), isNull);
+      expect(h.container.read(posSyncSessionProvider), isNull);
+      expect(h.container.read(posPinSessionBindingProvider), isNull);
+      expect(h.container.read(posSignedInEmployeeProfileIdProvider), isNull);
       expect(h.bridge.retained, isEmpty);
       expect(h.bridge.revoked, [
-        BackgroundAlertRevocationReason.securityFailure,
+        BackgroundAlertRevocationReason.staffSessionChanged,
       ]);
     },
   );

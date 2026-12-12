@@ -254,6 +254,85 @@ class _DutyBridge extends _Bridge implements BackgroundAlertDutyBridge {
   }
 }
 
+final _deviceEnd = DateTime.utc(2099);
+const _paired = DeviceContext(
+  organizationId: 'org-a',
+  restaurantId: 'restaurant-a',
+  branchId: 'branch-a',
+  deviceId: deviceId,
+  deviceType: 'pos',
+  deviceSessionId: 'device-session',
+);
+
+Map<String, dynamic> _deviceGrant({bool issued = false}) => {
+  ...(_grant(issued: issued)..remove('shift_id')),
+  'mode': 'device',
+  'device_id': deviceId,
+  'authority_expires_at': _deviceEnd.toIso8601String(),
+};
+
+Map<String, dynamic> _deviceActive(DateTime serverTime) => {
+  ..._activeDuty(_deviceEnd.difference(serverTime)),
+  'device_mode': true,
+  'last_verified_at': serverTime.toIso8601String(),
+  'authority_expires_at': _deviceEnd.toIso8601String(),
+};
+
+class _DeviceDutyBridge extends _DutyBridge
+    implements BackgroundOrderAlertReasonedRevocation {
+  final reasons = <BackgroundAlertRevocationReason>[];
+  DateTime serverTime = _start;
+  bool reachable = true;
+  Map<String, dynamic> get checking => {
+    ..._none,
+    'phase': 'pending',
+    'device_mode': true,
+    'last_verified_at': serverTime.toIso8601String(),
+    'opt_in': true,
+    'can_start_consent': false,
+  };
+
+  @override
+  Future<bool> revokeForReason(
+    BackgroundAlertRevocationReason reason, {
+    bool suspend = false,
+    bool retainOptIn = false,
+  }) async {
+    reasons.add(reason);
+    if (reason == BackgroundAlertRevocationReason.staffSessionChanged) {
+      if (nativeState?['device_mode'] == true) nativeState = checking;
+    } else {
+      await disable();
+    }
+    return true;
+  }
+
+  @override
+  Future<bool> bindDuty(Map<String, dynamic> args) async {
+    expect(args['device_mode'], true);
+    expect(args['shift_id'], deviceId);
+    expect(args['authority_expires_at'], _deviceEnd.toIso8601String());
+    expect(args.containsKey('status_secret'), false);
+    bindingsDuty++;
+    nativeState = _deviceActive(serverTime);
+    return true;
+  }
+
+  @override
+  Future<bool> suspendDutyEffects(String identity) async {
+    effectsSuspensions++;
+    nativeState = checking;
+    return true;
+  }
+
+  @override
+  Future<bool> revalidateDuty(String identity) async {
+    statusValidations++;
+    nativeState = reachable ? _deviceActive(serverTime) : checking;
+    return reachable;
+  }
+}
+
 class _Transport extends SyncRpcTransport {
   _Transport(this.handler);
   final Future<Object?> Function() handler;
@@ -386,6 +465,297 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     latestBackgroundAlertAttempt.value = null;
   });
+
+  test(
+    'only the matching device may use a continuous preview and 64-bit status',
+    () {
+      ShiftAlertPreview? parse(Map grant) => ShiftAlertPreview.parse(
+        grant,
+        consent: _cid,
+        issued: false,
+        currentDeviceId: deviceId,
+      );
+      final device = parse(_deviceGrant())!;
+      expect(device.deviceMode, true);
+      expect(device.scopeId, deviceId);
+      expect(device.matches(parse(_grant())!), false);
+      expect(parse({..._deviceGrant(), 'device_id': _shift}), isNull);
+      expect(parse({..._deviceGrant(), 'shift_id': _shift}), isNull);
+      expect(
+        parse({
+          ..._deviceGrant(),
+          'authority_expires_at': _end.toIso8601String(),
+        }),
+        isNull,
+      );
+      final active = _deviceActive(_start);
+      expect(
+        ShiftAlertStatus.parse(active)!.remaining!.inDays,
+        greaterThan(365),
+      );
+      for (final bad in [
+        {...active, 'device_mode': 'true'},
+        {...active, 'last_verified_at': 'invalid'},
+        {...active, 'remaining_ms': -1},
+        {...active, 'remaining_ms': 1 << 60},
+        {...active, 'authority_expires_at': _end.toIso8601String()},
+        {...active}..remove('device_mode'),
+        {..._none, 'device_mode': true},
+      ]) {
+        expect(ShiftAlertStatus.parse(bad), isNull);
+      }
+    },
+  );
+
+  for (final language in ['ar', 'he', 'en']) {
+    testWidgets(
+      'explicit continuous opt-in and status with no shift or wire date, $language',
+      (tester) async {
+        final bridge = _DeviceDutyBridge();
+        final calls = <ShiftAlertCall>[];
+        await _run(
+          tester,
+          (c, b, repo, registrations) async {
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: c,
+                child: MaterialApp(
+                  locale: Locale(language),
+                  localizationsDelegates:
+                      AppLocalizations.localizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  home: const Scaffold(body: OnlineOrderInboxSheet()),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            await tester.tap(
+              find.byKey(const Key('background-order-alert-switch')),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
+            expect(calls, [ShiftAlertCall.preview]);
+            expect(bridge.grantsPrepared, 0);
+            expect(find.textContaining('2099'), findsNothing);
+            expect(find.textContaining('PIN'), findsOneWidget);
+            await tester.tap(find.byKey(const Key('device-alert-confirm')));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
+            expect(calls, [
+              ShiftAlertCall.preview,
+              ShiftAlertCall.enrollDevice,
+            ]);
+            expect(bridge.bindingsDuty, 1);
+            expect(
+              find.byKey(const Key('device-alert-active')),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(const Key('device-alert-verified')),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(const Key('background-alert-authorized-until')),
+              findsNothing,
+            );
+            expect(find.textContaining('2099'), findsNothing);
+            final alerts = c.read(backgroundOrderAlertsProvider);
+            expect(alerts.enabled, true);
+            expect(alerts.deviceMode, true);
+            expect(alerts.authorizedUntil, isNull);
+            expect(alerts.lastVerifiedAt, _start);
+            expect(c.read(boundShiftAlertProvider), isNull);
+            expect(registrations, isEmpty);
+            expect(repo.decisions, isEmpty);
+            await tester.tap(
+              find.byKey(const Key('background-order-alert-switch')),
+            );
+            await tester.pumpAndSettle();
+            expect(
+              bridge.reasons,
+              contains(BackgroundAlertRevocationReason.userNotificationOff),
+            );
+            expect(c.read(backgroundOrderAlertsProvider).enabled, false);
+          },
+          suppliedBridge: bridge,
+          nativeEnabled: false,
+          clock: () => _start,
+          deviceContext: _paired,
+          dutyRpc: (call, input, current) async {
+            calls.add(call);
+            expect(input.containsKey('p_shift_id'), false);
+            return _deviceGrant(issued: call == ShiftAlertCall.enrollDevice);
+          },
+        );
+      },
+    );
+  }
+
+  testWidgets(
+    'device receipt survives a locked night, revalidates after login, and acknowledges only active requests',
+    (tester) async {
+      final bridge = _DeviceDutyBridge()..nativeState = _deviceActive(_start);
+      await _run(
+        tester,
+        (c, b, repo, legacy) async {
+          final owner = c.read(backgroundOrderAlertsProvider.notifier);
+          BackgroundOrderAlertState alerts() =>
+              c.read(backgroundOrderAlertsProvider);
+          expect(alerts().enabled, true);
+          expect(bridge.snapshots, isNotEmpty);
+          final sent = bridge.snapshots.last;
+          expect(sent['device_mode'], true);
+          expect(
+            sent.keys,
+            unorderedEquals([
+              'device_mode',
+              'identity',
+              'server_time',
+              'requests',
+            ]),
+          );
+          expect(
+            (sent['requests'] as List).single.keys,
+            unorderedEquals(['request_id', 'expires_at']),
+          );
+          owner.onPaused();
+          bridge.serverTime = _start.add(const Duration(hours: 14));
+          c.read(_identity.notifier).state = null;
+          await tester.pump(Duration.zero);
+          expect(
+            bridge.reasons,
+            contains(BackgroundAlertRevocationReason.staffSessionChanged),
+          );
+          expect(alerts().enabled, false);
+          final sentBefore = bridge.snapshots.length;
+          bridge.reachable = false;
+          c.read(_identity.notifier).state =
+              'synthetic-scope|device-session|pin-2';
+          await tester.pump(Duration.zero);
+          owner.onResume();
+          await tester.pump();
+          expect(alerts().checking, true);
+          expect(alerts().deviceMode, true);
+          expect(alerts().enabled, false);
+          expect(bridge.snapshots, hasLength(sentBefore));
+          bridge.reachable = true;
+          owner.onResume();
+          await tester.pump();
+          expect(alerts().enabled, true);
+          expect(alerts().lastVerifiedAt, bridge.serverTime);
+          expect(bridge.statusValidations, greaterThanOrEqualTo(3));
+          bridge.nativeState = null;
+          owner.onResume();
+          await tester.pump();
+          expect(alerts().checking, true);
+          expect(alerts().enabled, false);
+          expect(alerts().deviceMode, true);
+          bridge.nativeState = bridge.checking;
+          owner.onResume();
+          await tester.pump();
+          expect(alerts().enabled, true);
+          expect(
+            bridge.prepPreviews + bridge.grantsPrepared + bridge.prepares,
+            0,
+          );
+          expect(legacy, isEmpty);
+          expect(repo.decisions, isEmpty);
+          c.read(posDeviceContextProvider.notifier).set(null);
+          await tester.pump(Duration.zero);
+          expect(
+            bridge.reasons,
+            contains(BackgroundAlertRevocationReason.identityOrPairingChanged),
+          );
+          expect(alerts().enabled, false);
+        },
+        suppliedBridge: bridge,
+        nativeEnabled: false,
+        clock: () => bridge.serverTime,
+        deviceContext: _paired,
+      );
+    },
+  );
+
+  testWidgets(
+    'PIN refusal hands alerts back to the paired device and clears the Inbox',
+    (tester) async {
+      final bridge = _DeviceDutyBridge()..nativeState = _deviceActive(_start);
+      await _run(
+        tester,
+        (c, b, repo, legacy) async {
+          expect(c.read(backgroundOrderAlertsProvider).enabled, isTrue);
+          repo.onFetch = (_, __) async => throw const OnlineInboxException(
+            OnlineInboxFailure.invalidSession,
+          );
+          await c.read(onlineOrderInboxControllerProvider.notifier).refresh();
+          await tester.pump();
+          expect(c.read(onlineOrderInboxControllerProvider).requests, isEmpty);
+          expect(c.read(backgroundOrderAlertsProvider).checking, true);
+          expect(bridge.reasons, [
+            BackgroundAlertRevocationReason.staffSessionChanged,
+          ]);
+          expect(bridge.nativeState?['device_mode'], true);
+          expect(legacy, isEmpty);
+          expect(repo.decisions, isEmpty);
+          expect(bridge.disables, 0);
+        },
+        suppliedBridge: bridge,
+        nativeEnabled: false,
+        clock: () => _start,
+        deviceContext: _paired,
+      );
+    },
+  );
+
+  for (final code in ['PGRST202', '42501', '503']) {
+    testWidgets(
+      'only a missing preview RPC uses the earlier shift protocol, $code',
+      (tester) async {
+        final store = _GatedStore();
+        store.gate.complete(
+          const DeviceSessionCredential(
+            deviceId: deviceId,
+            sessionToken: 'synthetic-device-token',
+          ),
+        );
+        var hits = 0;
+        final transport = _Transport(() async {
+          hits++;
+          if (hits == 1)
+            throw SyncTransportException(
+              SyncTransportErrorKind.server,
+              code: code,
+            );
+          return _grant();
+        });
+        await _run(
+          tester,
+          (c, b, r, legacy) async {
+            final rpc = c.read(shiftAlertRpcProvider);
+            final response = rpc(ShiftAlertCall.preview, {
+              'p_consent_id': _cid,
+            }, () => true);
+            if (code == 'PGRST202') {
+              expect((await response)?['mode'], 'shift');
+            } else {
+              await expectLater(
+                response,
+                throwsA(isA<SyncTransportException>()),
+              );
+            }
+            expect(transport.calls, [
+              'pos_preview_cashier_order_alert',
+              if (code == 'PGRST202') 'pos_preview_shift_order_alert',
+            ]);
+          },
+          suppliedBridge: _DutyBridge(),
+          nativeEnabled: false,
+          transport: transport,
+          store: store,
+        );
+      },
+    );
+  }
 
   testWidgets(
     'only completed explicit enable publishes a safe attempt result',
@@ -744,8 +1114,9 @@ void main() {
             await rpc(call, {'p_consent_id': _cid}, () => true);
           }
           expect(transport.calls, [
-            'pos_preview_shift_order_alert',
+            'pos_preview_cashier_order_alert',
             'pos_register_shift_order_alert',
+            'pos_register_device_order_alert',
           ]);
           for (final args in transport.parameters) {
             expect(args['p_pin_session_id'], pinId);

@@ -116,6 +116,9 @@ class BackgroundOrderAlertState {
     this.authorizationExpired = false,
     this.authorizedUntil,
     this.shiftPhase,
+    this.deviceMode = false,
+    this.lastVerifiedAt,
+    this.checking = false,
     this.failureReason,
     this.diagnostics = const BackgroundOrderAlertDiagnostics(),
   });
@@ -126,6 +129,9 @@ class BackgroundOrderAlertState {
   final bool authorizationExpired;
   final DateTime? authorizedUntil;
   final ShiftAlertPhase? shiftPhase;
+  final bool deviceMode;
+  final DateTime? lastVerifiedAt;
+  final bool checking;
   final BackgroundOrderAlertFailure? failureReason;
   final BackgroundOrderAlertDiagnostics diagnostics;
 }
@@ -334,6 +340,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
     ref.listen(backgroundAlertInactivityLockProvider, (_, next) {
       _lastInactivityProof = next;
     });
+    final previousDevice = _lastDeviceContext;
     _lastDeviceContext = ref.watch(posDeviceContextProvider);
     _proofClock = ref.read(backgroundOrderAlertClockProvider);
     final retainingInactivity = _retainingInactivity();
@@ -343,7 +350,9 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
       unawaited(
         _revoke(
           _bridge!,
-          reason: BackgroundAlertRevocationReason.identityOrPairingChanged,
+          reason: sameAlertPairing(previousDevice, _lastDeviceContext)
+              ? BackgroundAlertRevocationReason.staffSessionChanged
+              : BackgroundAlertRevocationReason.identityOrPairingChanged,
         ),
       );
     }
@@ -394,20 +403,24 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
           next.failure == OnlineInboxFailure.permissionDenied) {
         if (_dutyBlocked && bridge is BackgroundAlertDutyBridge) {
           if (previous?.failure != next.failure)
-            unawaited(_unverifiedDuty(recheck: true));
+            unawaited(_unverifiedDuty(staffRefused: true));
           return;
         }
         unawaited(
           _cancel(reason: BackgroundAlertRevocationReason.serverAuthRevoked),
         );
       } else {
-        _publish(next);
+        final newSample =
+            next.branchStatusReadAt != null &&
+            next.branchStatusReadAt != previous?.branchStatusReadAt;
+        if (!state.deviceMode || newSample) _publish(next);
         if (_foreground && next.failure == null) {
           if (_dutyBlocked &&
               !_dutyWriting &&
               !_off &&
               _dutyReadBarrier == null &&
               (_dutyNeedsValidation ||
+                  state.deviceMode && newSample ||
                   state.failureReason ==
                       BackgroundOrderAlertFailure.unavailable)) {
             // Discovery recovered after a temporary status failure. Re-read
@@ -432,7 +445,9 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         }
       },
       pendingHint: () {
-        if (_current(_generation) && _foreground && !_dutyBlocked)
+        if (_current(_generation) &&
+            _foreground &&
+            (!_dutyBlocked || state.deviceMode))
           unawaited(
             ref.read(onlineOrderInboxControllerProvider.notifier).refresh(),
           );
@@ -469,19 +484,30 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
       if (_active != null) {
         unawaited(_revoke(bridge));
       } else if (_foreground) {
-        unawaited(_revoke(bridge, suspend: true));
+        // Losing the Flutter UI during a PIN change cannot opt out a till.
+        // Android still clears every unbound attempt and staff-scoped grant.
+        unawaited(
+          _revoke(
+            bridge,
+            suspend: true,
+            reason: BackgroundAlertRevocationReason.staffSessionChanged,
+          ),
+        );
       }
     });
     Future.microtask(() {
       if (_current(gen)) {
         if (bridge is BackgroundAlertDutyBridge) {
-          unawaited(_readDuty());
+          unawaited(_readDuty(verifyDevice: true));
         } else {
           _kick();
         }
       }
     });
-    return const BackgroundOrderAlertState(available: true);
+    return BackgroundOrderAlertState(
+      available: true,
+      checking: _dutyBlocked && _identity != null,
+    );
   }
 
   bool _retainingInactivity() {
@@ -982,7 +1008,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
 
   void _publish(OnlineOrderInboxState inbox) {
     if (_expireIfDue() ||
-        _dutyBlocked ||
+        (_dutyBlocked && !state.deviceMode) ||
         !state.enabled ||
         _identity == null ||
         !_online ||
@@ -990,9 +1016,22 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         !_foreground)
       return;
     final now = ref.read(onlineOrderInboxControllerProvider.notifier).now();
+    if (state.deviceMode) {
+      final sample = inbox.branchStatusReadAt;
+      if (!_authorized(_generation) ||
+          state.checking ||
+          inbox.loading ||
+          inbox.failure != null ||
+          sample == null ||
+          now.isBefore(sample) ||
+          now.difference(sample) >
+              OnlineOrderInboxController.defaultPollInterval * 2)
+        return;
+    }
     unawaited(
       _bridge!.pending({
         'identity': _identity,
+        if (state.deviceMode) 'device_mode': true,
         'server_time': now.toIso8601String(),
         'requests': [
           for (final r in inbox.requests)
@@ -1023,7 +1062,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
     _wake();
     if (_expireIfDue()) return;
     if (_bridge is BackgroundAlertDutyBridge) {
-      unawaited(_readDuty());
+      unawaited(_readDuty(verifyDevice: true));
       return;
     }
     if (_bridge != null) _kick(force: _tokenRefreshPending);
@@ -1058,40 +1097,69 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
 
   // A failed menu/PIN read cannot revoke an independent notification grant.
   // Silence existing effects first. Only the dedicated status route revalidates it.
-  Future<void> _unverifiedDuty({bool recheck = false}) async {
+  BackgroundOrderAlertState _checkingDuty([ShiftAlertStatus? view]) {
+    final device = view?.deviceMode ?? state.deviceMode;
+    return BackgroundOrderAlertState(
+      available: true,
+      checking: true,
+      deviceMode: device,
+      lastVerifiedAt: device
+          ? view?.lastVerifiedAt ?? state.lastVerifiedAt
+          : null,
+      shiftPhase: ShiftAlertPhase.pending,
+    );
+  }
+
+  Future<void> _unverifiedDuty({
+    bool staffRefused = false,
+    ShiftAlertStatus? view,
+  }) async {
     if (_dutyWriting) {
       await cancelShiftPreview();
       return;
     }
     final bridge = _bridge, identity = _identity, gen = _generation;
-    if (bridge is! BackgroundAlertDutyBridge ||
+    if (bridge == null ||
+        bridge is! BackgroundAlertDutyBridge ||
         identity == null ||
         state.shiftPhase == ShiftAlertPhase.expired ||
         state.shiftPhase == ShiftAlertPhase.revoking)
       return;
+    if (staffRefused && state.deviceMode) {
+      // Inbox stops polling when its PIN is refused. Detach that UI so
+      // Android can still verify the independent device grant on a wake.
+      // A revoked pairing is handled separately by the device-session gate.
+      _dutyNeedsValidation = true;
+      _dutyEpoch++;
+      state = _checkingDuty();
+      await _revoke(
+        bridge,
+        reason: BackgroundAlertRevocationReason.staffSessionChanged,
+      );
+      return;
+    }
     if (!_dutyNeedsValidation) {
       _dutyNeedsValidation = true;
       _dutyEpoch++;
-      state = const BackgroundOrderAlertState(
-        available: true,
-        shiftPhase: ShiftAlertPhase.pending,
-      );
+      state = _checkingDuty(view);
       _dutySuspension = (bridge as BackgroundAlertDutyBridge)
           .suspendDutyEffects(identity)
           .catchError((_) => false);
     }
     await _dutySuspension;
-    if (recheck && _current(gen) && _foreground && _online) await _readDuty();
+    if (staffRefused && _current(gen) && _foreground && _online)
+      await _readDuty();
   }
 
   Future<void> _readDuty({
     ShiftAlertPreview? expected,
     String? expectedGeneration,
+    bool verifyDevice = false,
   }) async {
     final barrier = Completer<void>();
     _dutyReadBarrier = barrier;
     try {
-      await _applyDutyState(expected, expectedGeneration);
+      await _applyDutyState(expected, expectedGeneration, verifyDevice);
     } finally {
       if (identical(_dutyReadBarrier, barrier)) _dutyReadBarrier = null;
       barrier.complete();
@@ -1101,6 +1169,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
   Future<void> _applyDutyState(
     ShiftAlertPreview? expected,
     String? expectedGeneration,
+    bool verifyDevice,
   ) async {
     final bridge = _bridge;
     if (bridge is! BackgroundAlertDutyBridge ||
@@ -1124,6 +1193,8 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
       }
     }
 
+    await _revocation;
+    if (!current()) return;
     await _dutySuspension;
     if (!current()) return;
     var raw = await read();
@@ -1132,15 +1203,19 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
     if (view != null &&
         (view.phase == ShiftAlertPhase.active ||
             view.phase == ShiftAlertPhase.pending)) {
-      if (!_online) {
-        await _unverifiedDuty();
+      if (!_online || (view.deviceMode && !_authorized(gen))) {
+        await _unverifiedDuty(view: view);
         return;
       }
       if (_dutyNeedsValidation ||
+          (view.deviceMode && verifyDevice) ||
           (view.phase == ShiftAlertPhase.pending && raw?['opt_in'] == true)) {
+        if (view.deviceMode) state = _checkingDuty(view);
         bool accepted;
         try {
-          accepted = await native.revalidateDuty(identity);
+          accepted = await native
+              .revalidateDuty(identity)
+              .timeout(const Duration(seconds: 15), onTimeout: () => false);
         } catch (_) {
           accepted = false;
         }
@@ -1153,13 +1228,17 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
                 view.phase == ShiftAlertPhase.active ||
                 view.phase == ShiftAlertPhase.pending)) {
           _dutyNeedsValidation = true;
-          state = const BackgroundOrderAlertState(
-            available: true,
-            shiftPhase: ShiftAlertPhase.pending,
-          );
+          state = _checkingDuty(view);
           return;
         }
       }
+    }
+    if (view == null && expected == null && state.deviceMode && !_off) {
+      // A timed out platform read is not evidence that the user opted out.
+      // Keep the preference visible without claiming the till is ready.
+      _dutyNeedsValidation = true;
+      state = _checkingDuty();
+      return;
     }
     _dutyNeedsValidation = false;
     _dutySuspension = null;
@@ -1170,7 +1249,8 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         (view?.phase == ShiftAlertPhase.active &&
             raw?['consent_id'] == expected.consentId &&
             raw?['registration_generation'] == expectedGeneration &&
-            view?.end == expected.end);
+            view?.end == expected.end &&
+            view?.deviceMode == expected.deviceMode);
     if (view == null || !matchesIssue) {
       _clearDeadline();
       ref.read(boundShiftAlertProvider.notifier).state = null;
@@ -1196,7 +1276,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
     }
     _dutyBlocked = phase != ShiftAlertPhase.none;
     if (phase == ShiftAlertPhase.none) {
-      if (state.shiftPhase != null) {
+      if (state.shiftPhase != null || state.checking) {
         _clearDeadline();
         state = const BackgroundOrderAlertState(available: true);
       }
@@ -1214,6 +1294,24 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
       _boundDutyIdentity = _identity;
       final effective = start.add(view.remaining!);
       _authorityExpiresAt = effective;
+      if (view.deviceMode) {
+        // This grant never extends a shift or a PIN. Android verifies the
+        // pairing on its own clock. Don't schedule a multi-decade Dart timer.
+        ref.read(boundShiftAlertProvider.notifier).state = null;
+        final restored = !state.enabled || !state.deviceMode;
+        state = BackgroundOrderAlertState(
+          available: true,
+          enabled: true,
+          deviceMode: true,
+          lastVerifiedAt:
+              view.lastVerifiedAt ??
+              expected?.serverTime ??
+              state.lastVerifiedAt,
+          shiftPhase: phase,
+        );
+        if (restored) _publish(ref.read(onlineOrderInboxControllerProvider));
+        return;
+      }
       _authorityExpiry = Timer(effective.difference(_proofClock()), () {
         if (_current(gen)) _expireAuthority();
       });
@@ -1233,6 +1331,9 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
     state = BackgroundOrderAlertState(
       available: true,
       shiftPhase: phase,
+      deviceMode: view.deviceMode,
+      checking: phase == ShiftAlertPhase.pending,
+      lastVerifiedAt: view.lastVerifiedAt,
       authorizationExpired:
           phase == ShiftAlertPhase.expired || phase == ShiftAlertPhase.active,
     );
@@ -1321,6 +1422,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         raw,
         consent: staged.consent,
         issued: false,
+        currentDeviceId: _lastDeviceContext?.deviceId,
       );
       if (preview == null) throw const FormatException();
       final remaining = preview.end.difference(preview.serverTime);
@@ -1410,21 +1512,28 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
           !RegExp(r'^[^\s\x00-\x1f\x7f]{20,4096}$').hasMatch(prep['fcm_token']))
         throw const FormatException();
       if (!withinConfirmation()) throw const FormatException();
-      final raw = await ref.read(shiftAlertRpcProvider)(ShiftAlertCall.enroll, {
-        'p_installation_id': staged.installation,
-        'p_consent_id': staged.consent,
-        'p_consent': true,
-        'p_shift_id': preview.shiftId,
-        'p_policy_revision': preview.revision,
-        'p_expected_deadline': preview.endWire,
-        'p_status_secret': prep['status_secret'],
-        'p_fcm_token': prep['fcm_token'],
-      }, current);
+      final raw = await ref.read(shiftAlertRpcProvider)(
+        preview.deviceMode
+            ? ShiftAlertCall.enrollDevice
+            : ShiftAlertCall.enroll,
+        {
+          'p_installation_id': staged.installation,
+          'p_consent_id': staged.consent,
+          'p_consent': true,
+          if (!preview.deviceMode) 'p_shift_id': preview.scopeId,
+          'p_policy_revision': preview.revision,
+          'p_expected_deadline': preview.endWire,
+          'p_status_secret': prep['status_secret'],
+          'p_fcm_token': prep['fcm_token'],
+        },
+        current,
+      );
       if (!current()) return false;
       final issued = ShiftAlertPreview.parse(
         raw,
         consent: staged.consent,
         issued: true,
+        currentDeviceId: _lastDeviceContext?.deviceId,
       );
       if (issued == null || !preview.matches(issued))
         throw const FormatException();
@@ -1433,7 +1542,8 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         'installation_id': staged.installation,
         'registration_id': raw!['registration_id'],
         'registration_generation': raw['generation'],
-        'shift_id': issued.shiftId,
+        'shift_id': issued.scopeId,
+        if (issued.deviceMode) 'device_mode': true,
         'policy_revision': issued.revision,
         'authority_expires_at': raw['authority_expires_at'],
         'server_time': raw['server_time'],

@@ -42,18 +42,23 @@ String? _printOutcomeText(
 // Refresh the read-only Android projection on each successful discovery poll,
 // including resume. A former pairing's result can never mark a new till ready.
 final inboxDeviceRingReadyProvider = FutureProvider.autoDispose
-    .family<bool, String>((ref, identity) async {
+    .family<bool?, String>((ref, identity) async {
       ref.watch(
         onlineOrderInboxControllerProvider.select((s) => s.branchStatusReadAt),
+      );
+      ref.watch(
+        backgroundOrderAlertsProvider.select(
+          (s) => (s.enabled, s.checking, s.deviceMode, s.lastVerifiedAt),
+        ),
       );
       final bridge = ref.watch(backgroundOrderAlertBridgeProvider);
       if (bridge is! BackgroundOrderAlertRingReadiness) return false;
       try {
         return await (bridge as BackgroundOrderAlertRingReadiness)
             .ringReady(identity)
-            .timeout(const Duration(seconds: 2), onTimeout: () => false);
+            .timeout(const Duration(seconds: 2));
       } catch (_) {
-        return false;
+        return null;
       }
     });
 
@@ -158,18 +163,30 @@ class _InboxButtonState extends ConsumerState<OnlineOrderInboxButton>
         ? state.branchStatus
         : OnlineInboxBranchStatus.unknown;
     if (status == OnlineInboxBranchStatus.open) {
-      final ready =
-          alerts.enabled &&
-          !alerts.authorizationExpired &&
-          identity != null &&
-          ref.watch(inboxDeviceRingReadyProvider(identity)).valueOrNull == true;
-      if (!ready) status = OnlineInboxBranchStatus.alertsDisabled;
+      if (alerts.checking ||
+          alerts.busy ||
+          alerts.failureReason == BackgroundOrderAlertFailure.unavailable) {
+        status = OnlineInboxBranchStatus.unknown;
+      } else if (!alerts.enabled ||
+          alerts.authorizationExpired ||
+          identity == null) {
+        status = OnlineInboxBranchStatus.alertsDisabled;
+      } else {
+        final ready = ref
+            .watch(inboxDeviceRingReadyProvider(identity))
+            .valueOrNull;
+        status = switch (ready) {
+          true => OnlineInboxBranchStatus.open,
+          false => OnlineInboxBranchStatus.alertsDisabled,
+          null => OnlineInboxBranchStatus.unknown,
+        };
+      }
     }
     final description = switch (status) {
       OnlineInboxBranchStatus.open => l10n.posInboxRingReady,
       OnlineInboxBranchStatus.alertsDisabled => l10n.posInboxRingUnavailable,
       OnlineInboxBranchStatus.closed => l10n.posInboxOrderingClosed,
-      OnlineInboxBranchStatus.unknown => l10n.posInboxStatusUnknown,
+      OnlineInboxBranchStatus.unknown => checkingAlertLabel(context),
     };
     ref.listen(
       onlineOrderInboxControllerProvider.select(
@@ -203,9 +220,11 @@ class _InboxButtonState extends ConsumerState<OnlineOrderInboxButton>
       label: Text(l10n.posOnlineInboxCount(count, state.hasMore ? '+' : '')),
       child: Icon(
         Icons.shopping_bag_outlined,
-        color: status == OnlineInboxBranchStatus.open
-            ? colors.success
-            : colors.danger,
+        color: switch (status) {
+          OnlineInboxBranchStatus.open => colors.success,
+          OnlineInboxBranchStatus.unknown => colors.warning,
+          _ => colors.danger,
+        },
       ),
     );
     if (widget.compact) {
@@ -364,14 +383,31 @@ class _BackgroundOrderAlertControlState
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SwitchListTile.adaptive(
-          key: const Key('background-order-alert-switch'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.posBackgroundOrderAlerts),
-          subtitle: Text(_feedback(l10n, alerts)),
-          value: alerts.enabled,
-          onChanged: alerts.busy || _confirming ? null : _change,
-        ),
+        if (alerts.checking && !alerts.deviceMode)
+          ListTile(
+            key: const Key('background-alert-checking'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.posBackgroundOrderAlerts),
+            subtitle: Text(checkingAlertLabel(context)),
+            trailing: const Icon(Icons.sync),
+          )
+        else
+          SwitchListTile.adaptive(
+            key: const Key('background-order-alert-switch'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.posBackgroundOrderAlerts),
+            subtitle: Text(
+              alerts.checking
+                  ? checkingAlertLabel(context)
+                  : _feedback(l10n, alerts),
+            ),
+            // A pending check isn't an opt-out. Keep the device preference
+            // visible while the separate readiness indicator stays amber.
+            value: alerts.enabled || alerts.deviceMode && alerts.checking,
+            onChanged: alerts.busy || alerts.checking || _confirming
+                ? null
+                : _change,
+          ),
         BackgroundAlertGrantStatus(
           authorizedUntil: alerts.authorizedUntil,
           expired: alerts.authorizationExpired,

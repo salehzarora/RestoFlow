@@ -56,6 +56,9 @@ String sessionAlertFallbackExplanation(BuildContext context) => _Copy(
   Localizations.localeOf(context).languageCode,
 ).text('session_fallback');
 
+String checkingAlertLabel(BuildContext context) =>
+    _Copy(Localizations.localeOf(context).languageCode).text('checking');
+
 enum ShiftAlertChoice { finished, noApprovedShift }
 
 /// The same confirmation handles both a POS inbox switch and a duty upgrade.
@@ -80,27 +83,31 @@ Future<ShiftAlertChoice> chooseShiftAlerts(
     await controller.cancelShiftPreview(preview);
     return ShiftAlertChoice.finished;
   }
-  final date = preview.end.toLocal(),
-      labels = MaterialLocalizations.of(context);
-  final end =
-      '${labels.formatFullDate(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
+  final labels = MaterialLocalizations.of(context);
+  final device = preview.deviceMode;
+  String details() {
+    if (device) return copy.text('device_scope');
+    final date = preview.end.toLocal();
+    final end =
+        '${labels.formatFullDate(date)} · ${TimeOfDay.fromDateTime(date).format(context)}';
+    return '${copy.text('shift_until')} $end\n${copy.text('shift_scope')}';
+  }
+
   final accepted = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
       scrollable: true,
-      title: Text(copy.text('shift_enable')),
-      content: Text(
-        '${copy.text('shift_until')} $end\n${copy.text('shift_scope')}',
-      ),
+      title: Text(copy.text(device ? 'device_enable' : 'shift_enable')),
+      content: Text(details()),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx, false),
           child: Text(labels.cancelButtonLabel),
         ),
         FilledButton(
-          key: const Key('shift-alert-confirm'),
+          key: Key(device ? 'device-alert-confirm' : 'shift-alert-confirm'),
           onPressed: () => Navigator.pop(ctx, true),
-          child: Text(copy.text('shift_confirm')),
+          child: Text(copy.text(device ? 'device_confirm' : 'shift_confirm')),
         ),
       ],
     ),
@@ -117,7 +124,7 @@ Future<ShiftAlertChoice> chooseShiftAlerts(
   return ShiftAlertChoice.finished;
 }
 
-/// Presents the server-approved time before any enrollment RPC.
+/// Presents the server-approved alert type before any enrollment RPC.
 class ShiftAlertControl extends ConsumerStatefulWidget {
   const ShiftAlertControl({super.key, this.showPreviewButton = true});
   final bool showPreviewButton;
@@ -151,6 +158,33 @@ class _ShiftAlertControlState extends ConsumerState<ShiftAlertControl> {
     final state = ref.watch(backgroundOrderAlertsProvider);
     final controller = ref.read(backgroundOrderAlertsProvider.notifier);
     final copy = _Copy(Localizations.localeOf(context).languageCode);
+    if (state.deviceMode) {
+      final verified = state.lastVerifiedAt?.toLocal();
+      final labels = MaterialLocalizations.of(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (state.enabled)
+            Text(
+              copy.text('device_active'),
+              key: const Key('device-alert-active'),
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          if (verified != null)
+            Text(
+              '${copy.text('device_verified')} · ${labels.formatShortDate(verified)} · '
+              '${TimeOfDay.fromDateTime(verified).format(context)}',
+              key: const Key('device-alert-verified'),
+            ),
+          if (!state.enabled && controller.needsDutyStop)
+            TextButton(
+              key: const Key('device-alert-stop'),
+              onPressed: () => controller.setEnabled(false),
+              child: Text(copy.text('shift_stop')),
+            ),
+        ],
+      );
+    }
     if (state.shiftPhase == ShiftAlertPhase.active && state.enabled) {
       return Text(
         copy.text('shift_active'),
@@ -424,10 +458,40 @@ class _Copy {
   }
 
   static const _words = <String, List<String>>{
+    'device_enable': [
+      'تفعيل الرن المستمر على هذا الكاشير؟',
+      'להפעיל צלצול קבוע בקופה זו?',
+      'Enable continuous alerts on this till?',
+    ],
+    'device_scope': [
+      'سيرن هذا الجهاز لطلبات الموقع حتى عند قفل الشاشة أو تغيير الموظف. يظل إدخال PIN مطلوبًا لإدارة الطلبات. يمكنك إيقاف الرن هنا، ويتوقف تلقائيًا عند إلغاء الاقتران أو سحب الإذن من الفرع.',
+      'המכשיר יצלצל בהזמנות מהאתר גם כשהמסך נעול או כשהעובד מתחלף. ניהול הזמנות עדיין דורש קוד PIN. אפשר להפסיק כאן. הסרת הצימוד או ביטול האישור בסניף יפסיקו את ההתראות.',
+      'This till will ring for website orders while locked and between staff sign-ins. Order actions still require a PIN. Turn alerts off here at any time. Unpairing the till or revoking branch permission also stops them.',
+    ],
+    'device_confirm': [
+      'تفعيل الرن المستمر',
+      'הפעלת צלצול קבוע',
+      'Enable continuous alerts',
+    ],
+    'device_active': [
+      'الرن المستمر مفعّل على هذا الكاشير',
+      'צלצול קבוע מופעל בקופה זו',
+      'Continuous alerts enabled on this till',
+    ],
+    'device_verified': [
+      'آخر تحقق ناجح من الاتصال',
+      'אימות החיבור האחרון שהצליח',
+      'Last successful connection check',
+    ],
+    'checking': [
+      'جارٍ التحقق من الاتصال وجاهزية الرن',
+      'בודקים את החיבור ואת זמינות הצלצול',
+      'Checking connection and alert readiness',
+    ],
     'replace_temporary': [
-      'استبدال الرن المؤقت بتنبيهات المناوبة',
-      'החלפת ההתראות הזמניות בהתראות משמרת',
-      'Replace temporary alerts with shift alerts',
+      'استبدال الرن المؤقت حسب إعداد الفرع',
+      'החלפת ההתראות הזמניות בהתאם להגדרת הסניף',
+      'Replace temporary alerts using the branch setting',
     ],
     'session_fallback': [
       'لم يتوفر تفويض مناوبة لهذا الكاشير. هل تريد تنبيهات مؤقتة حتى انتهاء تفويض الجلسة الحالية؟',
@@ -470,14 +534,14 @@ class _Copy {
       'Shift alerts enabled on this device',
     ],
     'shift_revoking': [
-      'جارٍ التحقق من إلغاء تفويض المناوبة',
-      'ביטול הרשאת המשמרת ממתין לאימות',
-      'Shift alert revocation awaiting confirmation',
+      'جارٍ التحقق من إيقاف التنبيهات',
+      'ביטול ההתראות ממתין לאימות',
+      'Waiting for confirmation that alerts have stopped',
     ],
     'shift_unavailable': [
-      'تعذّر تأكيد تفويض تنبيهات المناوبة لهذا الجهاز.',
-      'לא ניתן לאשר הרשאת התראות משמרת למכשיר זה.',
-      'Shift alert authorization could not be confirmed for this device.',
+      'تعذّر تأكيد إذن التنبيهات لهذا الكاشير.',
+      'לא ניתן לאשר הרשאת התראות לקופה זו.',
+      'Could not confirm alert permission for this till.',
     ],
     'authorized_until': [
       'تفويض التنبيهات الحالي صالح حتى',

@@ -362,6 +362,10 @@ void main() {
           RestoflowSemanticColors.dark.success,
           RestoflowSemanticColors.light.success,
         );
+        final amber = anyOf(
+          RestoflowSemanticColors.dark.warning,
+          RestoflowSemanticColors.light.warning,
+        );
         expect(color(), red);
         await alerts.setEnabled(true);
         await tester.pumpAndSettle();
@@ -384,14 +388,14 @@ void main() {
           base.copyWith(branchStatus: OnlineInboxBranchStatus.unknown),
         );
         await tester.pumpAndSettle();
-        expect(color(), red);
+        expect(color(), amber);
         inbox.replace(
           base.copyWith(
             branchStatusReadAt: inboxNow.subtract(const Duration(minutes: 1)),
           ),
         );
         await tester.pumpAndSettle();
-        expect(color(), red);
+        expect(color(), amber);
         audible = false;
         inbox.replace(base);
         await tester.pumpAndSettle();
@@ -406,12 +410,21 @@ void main() {
         expect(color(), green);
         container.read(posOfflineModeProvider.notifier).recordSetupRequired();
         await tester.pumpAndSettle();
-        expect(color(), red);
+        expect(color(), amber);
         container.read(posOfflineModeProvider.notifier).recordOnlineFetch();
         await tester.pumpAndSettle();
         expect(color(), green);
         holdOldRead = true;
         inbox.replace(base);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 2));
+        await tester.pump();
+        expect(color(), amber, reason: 'an unconfirmed native read is not OFF');
+        inbox.replace(
+          base.copyWith(
+            branchStatusReadAt: inboxNow.subtract(const Duration(seconds: 1)),
+          ),
+        );
         await tester.pump();
         container.read(scope.notifier).state = 'scope-b';
         await tester.pump();
