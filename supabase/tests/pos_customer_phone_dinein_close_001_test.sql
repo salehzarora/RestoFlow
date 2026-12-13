@@ -27,7 +27,7 @@ create extension if not exists pgtap with schema extensions;
 set local search_path to extensions, public, pg_catalog;
 set local timezone to 'UTC';
 
-select plan(46);
+select plan(52);
 
 -- ===== fixture ==============================================================
 -- Org A: Rest A1 with Branch K (kds) + Branch P (printer_only, flipped below).
@@ -78,7 +78,8 @@ select app.open_shift('00000000-0000-0000-0000-00cf00c50a02', '00000000-0000-000
 -- entirely (the old-client payload); a non-null p_phone includes it verbatim.
 create or replace function pg_temp.cp_submit(
   p_pin uuid, p_dev uuid, p_op text, p_order uuid, p_price bigint,
-  p_type text, p_table uuid, p_mode text, p_phone text)
+  p_type text, p_table uuid, p_mode text, p_phone text,
+  p_order_note text default null, p_item_note text default null)
   returns jsonb language sql as $$
   select app.sync_push(p_pin, p_dev,
     jsonb_build_array(jsonb_build_object(
@@ -93,10 +94,14 @@ create or replace function pg_temp.cp_submit(
           'order_items', jsonb_build_array(jsonb_build_object(
             'menu_item_id', '00000000-0000-0000-0000-00cf0000dd01', 'quantity', 1,
             'unit_price_minor_snapshot', p_price,
-            'menu_item_name_snapshot', 'Burger', 'modifiers', '[]'::jsonb)),
+            'menu_item_name_snapshot', 'Burger', 'modifiers', '[]'::jsonb)
+            || case when p_item_note is null then '{}'::jsonb
+                    else jsonb_build_object('notes', p_item_note) end),
           'subtotal_minor', p_price, 'discount_total_minor', 0,
           'tax_total_minor', 0, 'grand_total_minor', p_price,
           'dispatch_mode', p_mode)
+        || case when p_order_note is null then '{}'::jsonb
+                else jsonb_build_object('notes', p_order_note) end
         || case when p_phone is null then '{}'::jsonb
                 else jsonb_build_object('customer_phone', p_phone) end)));
 $$;
@@ -298,6 +303,35 @@ select ok(
       where n.nspname = 'app' and p.proname = 'pos_order_snapshots'
         and pg_get_functiondef(p.oid) like '%customer_phone%'),
   '41 the phone is not in audit free-text and not in pos_order_snapshots');
+
+-- BIZBOT-WEB-FULFILLMENT-002-NOTES. Reuse the two-branch cashier fixture.
+-- An offline retry must keep the original order instructions and line note.
+select is(pg_temp.cp_submit(
+    '00000000-0000-0000-0000-00cf00c50a01', '00000000-0000-0000-0000-00cf00d0aa01',
+    'cp-note', '00000000-0000-0000-0000-00cf00000f01', 500, 'takeaway', null, 'kds',
+    null, 'Split into two bags', 'No onion') #>> '{results,0,status}',
+  'applied', 'POS note reaches sync_push');
+select is(pg_temp.cp_submit(
+    '00000000-0000-0000-0000-00cf00c50a01', '00000000-0000-0000-0000-00cf00d0aa01',
+    'cp-note', '00000000-0000-0000-0000-00cf00000f01', 500, 'takeaway', null, 'kds',
+    null, 'Split into two bags', 'No onion') #>> '{results,0,idempotency_replay}',
+  'true', 'identical note submission replays the original order');
+create temp table _cp_note_detail as
+  select app.pos_order_detail(
+    '00000000-0000-0000-0000-00cf00c50a01', '00000000-0000-0000-0000-00cf00d0aa01',
+    '00000000-0000-0000-0000-00cf00000f01') as res;
+select is((select res #>> '{order,order_note}' from _cp_note_detail),
+  'Split into two bags', 'authorized reprint sees the order note');
+select is((select res #>> '{items,0,notes}' from _cp_note_detail),
+  'No onion', 'item instructions remain separate');
+select is(app.pos_order_detail(
+    '00000000-0000-0000-0000-00cf00c50a02', '00000000-0000-0000-0000-00cf00d0aa02',
+    '00000000-0000-0000-0000-00cf00000f01') ->> 'error',
+  'order_not_found', 'another branch cannot read the order or its note');
+select is(app.pos_order_detail(
+    '00000000-0000-0000-0000-00cf00c50a01', '00000000-0000-0000-0000-00cf00d0aa01',
+    '00000000-0000-0000-0000-00cf00000d01') #> '{order,order_note}',
+  'null'::jsonb, 'an order submitted with no note remains unannotated');
 
 select * from finish();
 rollback;

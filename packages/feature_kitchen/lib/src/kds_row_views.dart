@@ -52,10 +52,9 @@ class KdsOrderHeader {
     // ORDER-CUSTOMER-001: the OPTIONAL customer display name (money-free pluck,
     // trimmed + empty->null). Present on the kitchen wire row because
     // app.redact_money only strips *_minor/receipt keys, not this display text.
-    final customerName = orderType == 'delivery' ? null : o['customer_name'];
-    // POS-CUSTOMER-PHONE-DINEIN-CLOSE-001: the OPTIONAL phone (money-free scalar
-    // pluck, trimmed + empty->null). Present on the kitchen wire row because
-    // app.redact_money only strips *_minor/receipt keys, not this display text.
+    final customerName = o['customer_name'];
+    // Delivery tickets identify the customer by name only. Ignore a phone
+    // even if an older cache still contains one.
     final customerPhone = orderType == 'delivery' ? null : o['customer_phone'];
     // PSC-001D: the cancellation card's honest void time + source state —
     // money-free scalar plucks, present only on a pending-ack void.

@@ -77,6 +77,12 @@ function publicResult(result, input, version2) {
   if (!Number.isSafeInteger(fee) || fee < 0 || fee > MAX_TOTAL_MINOR
     || (delivery && totals.tax_total_minor !== 0)
     || totals.subtotal_minor + totals.tax_total_minor + fee !== totals.grand_total_minor) return null;
+  let pickup;
+  if (input.include_pickup && result.status === "accepted" && !delivery) {
+    const phase = result.pickup?.phase;
+    if (!["preparing", "ready", "picked_up", "cancelled"].includes(phase)) return null;
+    pickup = {phase};
+  } else if (input.include_pickup && result.pickup != null) return null;
   let progress;
   if (delivery && !["expired","rejected"].includes(result.status)) {
     const {phase, transit_minutes} = result.delivery ?? {};
@@ -101,6 +107,7 @@ function publicResult(result, input, version2) {
       totals: { currency_code: "ILS", subtotal_minor: totals.subtotal_minor, tax_total_minor: totals.tax_total_minor, grand_total_minor: totals.grand_total_minor,
         ...(delivery ? {delivery_fee_minor: fee} : {}) },
       ...(progress ? {delivery: progress} : {}),
+      ...(pickup ? {pickup} : {}),
       replayed: result.replayed,
       ...(publicReason !== undefined ? { customer_rejection_reason: publicReason } : {}),
       ...(estimate ? { acceptance_eta: estimate } : {}),
@@ -110,6 +117,7 @@ function publicResult(result, input, version2) {
 
 async function callRpc({ input, configuration, fetchImpl, timeoutMs, tokenHash, testPermit, pilotSubmission, version2 }) {
   const rpc = input.order?.delivery ? "submit_web_delivery_request"
+    : input.include_pickup ? "get_web_order_request_status_v4"
     : input.include_delivery ? "get_web_order_request_status_v3"
     : input.action === "submit" ? (testPermit ? "submit_web_order_test_request" : pilotSubmission ? "submit_web_order_pilot_request" : "submit_web_order_platform_request")
     : (version2 ? "get_web_order_request_status_v2" : "get_web_order_request_status");

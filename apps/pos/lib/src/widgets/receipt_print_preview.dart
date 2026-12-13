@@ -12,6 +12,7 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
 import '../format/delivery_copy.dart';
 import '../data/payment.dart';
 import '../format/money_format.dart';
+import '../format/order_note_copy.dart';
 import '../format/payment_method_label.dart';
 import '../print/print_document.dart';
 import '../print/print_service.dart';
@@ -200,6 +201,11 @@ class ReceiptPrintPreview extends ConsumerWidget {
                                     '  ${l10n.posItemNoteLabel}: ${line.note}',
                                 value: '',
                               ),
+                          ],
+                          if (order.orderNote?.trim() case final note?
+                              when note.isNotEmpty) ...[
+                            const _Rule(),
+                            _Centered(text: l10n.receiptOrderNote(note)),
                           ],
                           const _Rule(),
                           // RF-117: subtotal/discount/tax breakout when present.
@@ -522,6 +528,10 @@ PrintDocument _buildCustomerDocument(
         for (final modifier in items[i].modifiers) PrintLine.sub('+ $modifier'),
         if (items[i].note != null)
           PrintLine.sub('${l10n.posItemNoteLabel}: ${items[i].note}'),
+      ],
+      if (order.orderNote?.trim() case final note? when note.isNotEmpty) ...[
+        PrintLine.rule(),
+        PrintLine.note(l10n.receiptOrderNote(note)),
       ],
       PrintLine.rule(),
       // Totals — money/tax formatting is UNCHANGED (MoneyFormatter); the TOTAL

@@ -312,6 +312,7 @@ void main() {
     final cart = c.read(cartControllerProvider.notifier);
     cart.addItem(_cola);
     cart.addItem(_burgerB);
+    cart.updateOrderNote('Two bags');
     c
         .read(orderSetupControllerProvider.notifier)
         .setOrderType(OrderType.takeaway);
@@ -344,6 +345,8 @@ void main() {
         .read(orderSetupControllerProvider.notifier)
         .setOrderType(OrderType.takeaway);
     await tester.pump();
+    expect(transport.orderSubmitOps.first['payload']['notes'], 'Two bags');
+    expect(c.read(cartControllerProvider).orderNote, 'Two bags');
     return (ref, context, e1);
   }
 
@@ -442,6 +445,7 @@ void main() {
       final lines = c.read(cartControllerProvider).lines;
       expect(lines, hasLength(1));
       expect(lines.single.menuItemId, 'burger-b');
+      expect(c.read(cartControllerProvider).orderNote, 'Two bags');
     },
   );
 

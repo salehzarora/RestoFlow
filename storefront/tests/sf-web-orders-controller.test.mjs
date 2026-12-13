@@ -114,7 +114,7 @@ test('public rejection reason survives capability-only recovery without persiste
   const reloaded = setup(fetchImpl, { storage }).controller;
   assert.equal((await reloaded.recover()).result.customer_rejection_reason, reason);
   assert.equal(actions.filter((body) => body.action === 'submit').length, 1);
-  assert.ok(actions.filter((body) => body.action === 'status').every((body) => Object.keys(body).sort().join(',') === 'action,include_delivery,request_id,slug,status_token'));
+  assert.ok(actions.filter((body) => body.action === 'status').every((body) => Object.keys(body).sort().join(',') === 'action,include_delivery,include_pickup,request_id,slug,status_token'));
   assert.equal([...storage.map.values()].some((value) => value.includes(reason)), false);
 });
 test('confirmed terminal status never regresses and known requests never become write retries', async () => {
@@ -323,4 +323,31 @@ test('order again denies an active status flight and preserves terminal recovery
   const denied = controller.startNewOrder();
   assert.equal(denied.error, 'storage_unavailable'); assert.equal(denied.result.status, 'accepted');
   assert.equal(storage.getItem(recoveryKey(SLUG)), saved);
+});
+
+test('pickup moves forward after payment and releases checkout on collection without accepting stale state', async () => {
+  let phase = 'preparing';
+  let submits = 0;
+  const { controller } = setup(async (_url, init) => {
+    if (JSON.parse(init.body).action === 'submit') {
+      submits++;
+      return response(result());
+    }
+    return response(result('accepted', { pickup: { phase } }));
+  });
+  await controller.submit(order());
+  assert.equal(holdsOrder(await controller.refresh()), true);
+  phase = 'ready';
+  assert.equal((await controller.refresh()).result.pickup.phase, 'ready');
+  phase = 'preparing';
+  assert.equal((await controller.refresh()).result.pickup.phase, 'ready');
+  phase = 'picked_up';
+  assert.equal(holdsOrder(await controller.refresh()), false);
+  phase = 'cancelled';
+  assert.equal((await controller.refresh()).result.pickup.phase, 'cancelled');
+  assert.equal(submits, 1);
+  assert.equal(controller.startNewOrder().phase, 'idle');
+  for (const phase of ['out_for_delivery', 'delivered', 'failed']) {
+    assert.equal(holdsOrder({ result: result('accepted', { delivery: { phase } }) }), phase === 'out_for_delivery');
+  }
 });

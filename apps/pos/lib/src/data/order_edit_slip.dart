@@ -27,8 +27,8 @@
 ///    200, and the staff name is the first space-separated token, capped at
 ///    40 — every cap counts characters, like PostgreSQL's `left()`.
 ///
-/// GAP G1: `pos_order_detail` carries no `orders.notes`, so the hand-built
-/// slip has no order note (the server slip prints it). POS orders set none.
+/// The detail includes the order note, trimmed and capped at 500 on paper.
+/// Older details can omit it. Never infer an order note from an item note.
 ///
 /// FAIL CLOSED: a missing line, row or edit yields NULL, never a partial slip.
 ///
@@ -417,9 +417,8 @@ OrderChangeSlipView? buildOrderEditChangeSlipFromLines({
     editNumber: editNumber,
     orderType: fresh.deliveryFeeMinor == null ? fresh.orderType : 'delivery',
     tableLabel: fresh.tableLabel,
-    customerName: fresh.deliveryFeeMinor == null
-        ? _pgText(fresh.customerName, 80)
-        : null,
+    customerName: _pgText(fresh.customerName, 80),
+    orderNote: _pgText(fresh.orderNote, 500),
     editedAt: edit.createdAt?.toLocal(),
     reasonCode: edit.reasonCode,
     reasonText: _pgText(edit.reasonText, 200),
@@ -446,9 +445,8 @@ OrderChangeSlipView? orderNowSlipFromDetail(PosOrderDetail detail) {
     editNumber: number,
     orderType: detail.deliveryFeeMinor == null ? detail.orderType : 'delivery',
     tableLabel: detail.tableLabel,
-    customerName: detail.deliveryFeeMinor == null
-        ? _pgText(detail.customerName, 80)
-        : null,
+    customerName: _pgText(detail.customerName, 80),
+    orderNote: _pgText(detail.orderNote, 500),
     editedAt: latest?.createdAt?.toLocal(),
     reasonCode: latest?.reasonCode,
     reasonText: _pgText(latest?.reasonText, 200),

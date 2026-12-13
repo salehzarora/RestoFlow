@@ -26,6 +26,7 @@ Map<String, Object?> _order(int fee) => {
   'currency_code': 'ILS',
   'fulfillment': 'delivery',
   'customer_name': 'Synthetic customer',
+  'order_note': 'Sauce separately',
   'customer_phone': '00000000',
   'subtotal_minor': 10000,
   'discount_total_minor': 0,
@@ -56,12 +57,18 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
   String phase = 'preparing';
   String paymentStatus = 'unpaid';
   int transitions = 0;
+  bool dispatchedAddress = false;
   @override
   Future<PosDeliveryDetail> getDelivery(String orderId) async =>
       PosDeliveryDetail.fromJson({
         'ok': true,
         ..._order(1000),
+        'customer_phone': '+972520000001',
         'payment_status': paymentStatus,
+        if (dispatchedAddress) ...{
+          'server_now': '2026-12-12T10:00:00Z',
+          'reminder_until': '2026-12-12T10:00:03Z',
+        },
         'delivery': {
           'zone_name': 'Zone A',
           'address': 'Synthetic street 23',
@@ -83,6 +90,45 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
 }
 
 void main() {
+  testWidgets(
+    'a dispatched driver slip expires while the order panel stays open',
+    (tester) async {
+      final repo = _Repo()
+        ..phase = 'out_for_delivery'
+        ..dispatchedAddress = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            onlineOrderInboxRepositoryProvider.overrideWithValue(repo),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: restoflowLocalizationsDelegates,
+            supportedLocales: kSupportedLocales,
+            home: Scaffold(
+              body: DeliveryPanel(
+                repository: repo,
+                orderId: canonicalId,
+                orderCode: '#100',
+                currency: 'ILS',
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.pumpAndSettle();
+      expect(find.text('Synthetic street 23'), findsOneWidget);
+      expect(find.text('Driver handoff'), findsOneWidget);
+      expect(find.text('Delivered'), findsNothing);
+      repo.dispatchedAddress = false;
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Synthetic street 23'), findsNothing);
+      expect(find.text('Driver handoff'), findsNothing);
+      expect(repo.transitions, 0);
+    },
+  );
   test(
     '100 + 10 gives 110 on the closed bill, receipt, reprint and board; explicit zero stays visible',
     () async {
@@ -128,6 +174,10 @@ void main() {
             expect(rows, contains(l10n.deliveryLabel));
             expect(rows, contains(l10n.deliveryTaxInclusive));
             expect(
+              rows.where((s) => s.contains('Sauce separately')),
+              hasLength(1),
+            );
+            expect(
               rows.where(
                 (s) =>
                     s.contains(l10n.deliveryFee) &&
@@ -149,7 +199,8 @@ void main() {
         final ticket = kdsTicketViewFromSubmittedOrder(order);
         expect(ticket.orderType, 'delivery');
         expect(ticket.customerPhone, isNull);
-        expect(ticket.customerName, isNull);
+        expect(ticket.customerName, 'Synthetic customer');
+        expect(ticket.notes, 'Sauce separately');
       }
     },
   );
@@ -226,11 +277,7 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpAndSettle();
-      for (final next in [
-        'Ready for delivery',
-        'Out for delivery',
-        'Delivered',
-      ]) {
+      for (final next in ['Ready for delivery', 'Out for delivery']) {
         await tester.tap(find.text(next));
         await tester.pumpAndSettle();
         await tester.tap(find.text('OK'));
@@ -238,10 +285,11 @@ void main() {
         expect(find.text(next), findsOneWidget);
         expect(
           find.text('Driver handoff'),
-          next == 'Delivered' ? findsNothing : findsOneWidget,
+          next == 'Out for delivery' ? findsNothing : findsOneWidget,
         );
       }
-      expect(repo.transitions, 3);
+      expect(repo.transitions, 2);
+      expect(find.text('Delivered'), findsNothing);
       expect(find.text('Synthetic street 23'), findsNothing);
       expect(find.text('Side gate'), findsNothing);
       final l10n = await AppLocalizations.delegate.load(const Locale('en'));
@@ -255,6 +303,8 @@ void main() {
       repo.phase = 'ready';
       final detail = await repo.getDelivery(canonicalId);
       final driver = buildDriverHandoff(l10n, detail, '#100', 'ILS');
+      expect(driver.lines.map((line) => line.left), contains('0520000001'));
+      expect(detail.customerPhone, '+972520000001');
       expect(
         driver.lines.map((l) => l.left),
         contains(detail.delivery.address),
@@ -287,7 +337,7 @@ void main() {
       expect(find.text('Side gate'), findsNothing);
       expect(find.text('Delivery failed'), findsOneWidget);
       expect(find.text('Driver handoff'), findsNothing);
-      expect(repo.transitions, 3);
+      expect(repo.transitions, 2);
     },
   );
 }

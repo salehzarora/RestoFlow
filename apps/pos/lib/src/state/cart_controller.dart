@@ -6,6 +6,7 @@ import '../data/demo_menu.dart';
 import '../data/order_edit_baseline.dart';
 import '../data/order_edit_diff.dart';
 import '../data/order_edit_read_model.dart' show PosLineStage;
+import '../data/order_note.dart';
 import 'pos_menu_provider.dart';
 import 'submitted_order_view.dart';
 
@@ -659,6 +660,7 @@ class CartViewState {
     required this.subtotalMinor,
     required this.currencyCode,
     this.submittedOrder,
+    this.orderNote,
     this.lockedByAddition = false,
     this.editContext,
   });
@@ -671,6 +673,7 @@ class CartViewState {
   factory CartViewState.fromCart(
     Cart cart, {
     SubmittedOrderView? submittedOrder,
+    String? orderNote,
     Map<String, List<SelectedModifier>> lineModifiers = const {},
     Map<String, String> lineNotes = const {},
     Map<String, (int, int)> lineDisplayOrders = const {},
@@ -740,6 +743,7 @@ class CartViewState {
           : orderEditSubtotalMinor(edit.baseline, _editLinesOf(views)),
       currencyCode: cart.currencyCode,
       submittedOrder: submittedOrder,
+      orderNote: orderNote,
       lockedByAddition: lockedByAddition,
       editContext: edit,
     );
@@ -752,6 +756,7 @@ class CartViewState {
   /// Snapshot of the last locally-submitted demo order, or null when none is
   /// being confirmed (RF-101). When non-null, the cart UI shows the confirmation.
   final SubmittedOrderView? submittedOrder;
+  final String? orderNote;
 
   /// PSC-001C cart-safety: a frozen addition attempt owns the cart — every
   /// visible mutation control must be disabled (the controller refuses the
@@ -809,7 +814,13 @@ List<OrderEditCartLine> _editLinesOf(List<CartLineView> lines) => [
 /// captured at submit time so a rejected (item_unavailable) attempt can be
 /// restored for deliberate correction. Carries the rebuildable truth per line.
 class CartDraftSnapshot {
-  const CartDraftSnapshot({required this.currencyCode, required this.lines});
+  const CartDraftSnapshot({
+    required this.currencyCode,
+    required this.lines,
+    this.orderNote,
+  });
+
+  final String? orderNote;
 
   final String currencyCode;
   final List<CartDraftLine> lines;
@@ -820,6 +831,7 @@ class CartDraftSnapshot {
   /// (with its Dashboard menu ranks) survives an app restart.
   Map<String, Object?> toJson() => <String, Object?>{
     'currency_code': currencyCode,
+    if (orderNote != null) 'order_note': orderNote,
     'lines': [for (final l in lines) l.toJson()],
   };
 
@@ -883,7 +895,15 @@ class CartDraftSnapshot {
         '${rawCurrency.runtimeType}',
       );
     }
-    return CartDraftSnapshot(currencyCode: currencyCode, lines: lines);
+    final note = json['order_note'];
+    if (note != null && note is! String) {
+      throw const FormatException('Invalid cart draft order note');
+    }
+    return CartDraftSnapshot(
+      currencyCode: currencyCode,
+      lines: lines,
+      orderNote: normalizeOrderNote(note as String?),
+    );
   }
 }
 
@@ -1102,6 +1122,7 @@ class CartController extends Notifier<CartViewState> {
   /// Optional cashier note per line id ("بدون بصل") — carried alongside like
   /// the modifiers; sent as the payload item's `notes`.
   final Map<String, String> _lineNotes = {};
+  String? _orderNote;
 
   /// MENU-ORDER-001: the item's Dashboard print-order ranks per line id
   /// (categoryDisplayOrder, itemDisplayOrder), captured from the DemoMenuItem at
@@ -1152,6 +1173,7 @@ class CartController extends Notifier<CartViewState> {
     _submittedOrder = null;
     _lineModifiers.clear();
     _lineNotes.clear();
+    _orderNote = null;
     _lineDisplayOrders.clear();
     _linePrep.clear();
     _lockOwner = null;
@@ -1213,6 +1235,7 @@ class CartController extends Notifier<CartViewState> {
     _cart = _freshCart();
     _lineModifiers.clear();
     _lineNotes.clear();
+    _orderNote = null;
     _emit();
     return true;
   }
@@ -1406,6 +1429,21 @@ class CartController extends Notifier<CartViewState> {
     return CartMutationResult.applied;
   }
 
+  /// Instructions for the entire new order travel with the draft through
+  /// parking, correction and offline submission.
+  CartMutationResult updateOrderNote(String? note) {
+    if (_locked) return CartMutationResult.lockedByAddition;
+    if (_edit != null) return CartMutationResult.lockedByEdit;
+    if (_submittedOrder != null) return CartMutationResult.invalidDraft;
+    try {
+      _orderNote = normalizeOrderNote(note);
+    } on FormatException {
+      return CartMutationResult.invalidDraft;
+    }
+    _emit();
+    return CartMutationResult.applied;
+  }
+
   /// Increases the quantity of [lineId] by one.
   ///
   /// ORDER-EDIT-001E: in edit mode a line stops at 999 (the `order.edit`
@@ -1440,6 +1478,7 @@ class CartController extends Notifier<CartViewState> {
         _removed.add(lineId);
       } else {
         _cart.removeLine(lineId);
+        if (_cart.isEmpty) _orderNote = null;
         _forgetEditLine(lineId);
       }
     } else {
@@ -1462,6 +1501,7 @@ class CartController extends Notifier<CartViewState> {
       return CartMutationResult.applied;
     }
     _cart.removeLine(lineId);
+    if (_cart.isEmpty) _orderNote = null;
     _lineModifiers.remove(lineId);
     _lineNotes.remove(lineId);
     _forgetEditLine(lineId);
@@ -1543,6 +1583,7 @@ class CartController extends Notifier<CartViewState> {
     _cart = _freshCart();
     _lineModifiers.clear();
     _lineNotes.clear();
+    _orderNote = null;
     // Abandoning the cart ends any in-progress correction: a later unrelated
     // submit must not resolve the previously-restored recovery.
     ref.read(posActiveCorrectionSourceProvider.notifier).clear();
@@ -1556,6 +1597,7 @@ class CartController extends Notifier<CartViewState> {
   /// forcing the cashier to re-key the whole order.
   CartDraftSnapshot captureDraft() => CartDraftSnapshot(
     currencyCode: _cart.currencyCode,
+    orderNote: _orderNote,
     lines: <CartDraftLine>[
       for (final line in _cart.lines)
         CartDraftLine(
@@ -1607,6 +1649,13 @@ class CartController extends Notifier<CartViewState> {
   CartMutationResult restoreDraft(CartDraftSnapshot draft) {
     if (_locked) return CartMutationResult.lockedByAddition;
     if (_edit != null) return CartMutationResult.lockedByEdit;
+
+    final String? nextOrderNote;
+    try {
+      nextOrderNote = normalizeOrderNote(draft.orderNote);
+    } on FormatException {
+      return CartMutationResult.invalidDraft;
+    }
 
     // ---- build into TEMPORARIES; the live state is not touched yet ---------
     final nextCart = Cart(
@@ -1692,6 +1741,7 @@ class CartController extends Notifier<CartViewState> {
 
     // ---- ONE committed swap ------------------------------------------------
     _cart = nextCart;
+    _orderNote = nextOrderNote;
     _lineModifiers
       ..clear()
       ..addAll(nextModifiers);
@@ -1720,6 +1770,7 @@ class CartController extends Notifier<CartViewState> {
     String? tableLabel,
     String? customerName,
     String? customerPhone,
+    CartDraftSnapshot? submittedDraft,
     String? orderNumber,
     String? outboxEntryId,
     String? localOperationId,
@@ -1816,6 +1867,7 @@ class CartController extends Notifier<CartViewState> {
       tableLabel: tableLabel,
       customerName: customerName,
       customerPhone: customerPhone,
+      orderNote: submittedDraft == null ? _orderNote : submittedDraft.orderNote,
       outboxEntryId: outboxEntryId,
       localOperationId: localOperationId,
       orderId: orderId,
@@ -1830,6 +1882,7 @@ class CartController extends Notifier<CartViewState> {
     _cart = _freshCart();
     _lineModifiers.clear();
     _lineNotes.clear();
+    _orderNote = null;
     _lineDisplayOrders.clear();
     _linePrep.clear();
     _emit();
@@ -1927,6 +1980,7 @@ class CartController extends Notifier<CartViewState> {
       tableLabel: tableLabel,
       customerName: customerName,
       customerPhone: customerPhone,
+      orderNote: draft.orderNote,
       outboxEntryId: outboxEntryId,
       localOperationId: localOperationId,
       orderId: orderId,
@@ -1989,6 +2043,7 @@ class CartController extends Notifier<CartViewState> {
     _cart = _freshCart();
     _lineModifiers.clear();
     _lineNotes.clear();
+    _orderNote = null;
     _lineDisplayOrders.clear();
     _linePrep.clear();
     // A fresh order ends any in-progress correction (see [clear]).
@@ -2116,6 +2171,7 @@ class CartController extends Notifier<CartViewState> {
 
     // ---- ONE committed swap ------------------------------------------------
     _cart = nextCart;
+    _orderNote = null;
     _lineModifiers
       ..clear()
       ..addAll(nextModifiers);
@@ -2176,6 +2232,7 @@ class CartController extends Notifier<CartViewState> {
     _cart = _freshCart();
     _lineModifiers.clear();
     _lineNotes.clear();
+    _orderNote = null;
     _lineDisplayOrders.clear();
     _linePrep.clear();
     _lineSource.clear();
@@ -2223,6 +2280,7 @@ class CartController extends Notifier<CartViewState> {
   void _emit() => state = CartViewState.fromCart(
     _cart,
     submittedOrder: _submittedOrder,
+    orderNote: _orderNote,
     lineModifiers: _lineModifiers,
     lineNotes: _lineNotes,
     lineDisplayOrders: _lineDisplayOrders,

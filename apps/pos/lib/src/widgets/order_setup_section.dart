@@ -4,7 +4,10 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_domain/restoflow_domain.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../data/order_note.dart';
 import '../design/pos_visual_tokens.dart' show PosThemePair;
+import '../format/order_note_copy.dart';
+import '../state/cart_controller.dart';
 import '../state/order_setup_controller.dart';
 import 'customer_directory_sheet.dart';
 import 'customer_suggestion_fields.dart';
@@ -14,13 +17,87 @@ import 'table_picker_sheet.dart';
 /// selector (Dine-in / Takeaway) and, for dine-in, the table-assignment row with
 /// validation. Reads/mutates [orderSetupControllerProvider]. In-memory demo only.
 class OrderSetupSection extends ConsumerWidget {
-  const OrderSetupSection({super.key});
+  const OrderSetupSection({super.key, this.submitting = false});
+
+  final bool submitting;
+
+  void _directory(BuildContext context) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    CustomerDirectorySheet.show(context);
+  }
+
+  Future<void> _editNote(BuildContext context, WidgetRef ref) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    final draft = ref.read(cartControllerProvider);
+    final l10n = AppLocalizations.of(context);
+    final form = GlobalKey<FormState>();
+    var value = draft.orderNote ?? '';
+    final result = await showDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        scrollable: true,
+        title: Text(l10n.orderNoteTitle),
+        content: SizedBox(
+          width: 400,
+          child: Form(
+            key: form,
+            child: TextFormField(
+              key: const Key('pos-order-note-field'),
+              initialValue: value,
+              autofocus: true,
+              minLines: 2,
+              maxLines: 4,
+              maxLength: posOrderNoteLimit,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                helperText: l10n.orderNotePrintHint,
+                helperMaxLines: 3,
+              ),
+              onChanged: (text) => value = text,
+              // Flutter's maxLength counts graphemes. The server counts
+              // Unicode code points, which can include combining marks.
+              validator: (text) => (text?.runes.length ?? 0) > posOrderNoteLimit
+                  ? l10n.orderNoteLimitError(posOrderNoteLimit)
+                  : null,
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            key: const Key('pos-order-note-cancel'),
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l10n.menuCancelAction),
+          ),
+          FilledButton(
+            key: const Key('pos-order-note-save'),
+            onPressed: () {
+              if (form.currentState!.validate()) Navigator.pop(dialog, value);
+            },
+            child: Text(l10n.menuSaveAction),
+          ),
+        ],
+      ),
+    );
+    // A PIN handover or cart reset while the editor was open must not
+    // apply these instructions to another order.
+    if (!context.mounted ||
+        result == null ||
+        !identical(draft, ref.read(cartControllerProvider))) {
+      return;
+    }
+    ref.read(cartControllerProvider.notifier).updateOrderNote(result);
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final setup = ref.watch(orderSetupControllerProvider);
+    final note = ref.watch(
+      cartControllerProvider.select((cart) => cart.orderNote),
+    );
+    final editNote = submitting ? null : () => _editNote(context, ref);
     final controller = ref.read(orderSetupControllerProvider.notifier);
 
     // Design-polish: a denser idle footprint (tighter paddings) with a
@@ -35,27 +112,66 @@ class OrderSetupSection extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  l10n.posOrderTypeLabel,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w700,
+          // Keep actions on the original header row so short till screens
+          // still show totals without scrolling when the note is empty.
+          LayoutBuilder(
+            builder: (context, bounds) {
+              final compact =
+                  bounds.maxWidth < MediaQuery.textScalerOf(context).scale(380);
+              return Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.posOrderTypeLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              TextButton.icon(
-                key: const Key('pos-open-customer-directory'),
-                onPressed: () {
-                  FocusManager.instance.primaryFocus?.unfocus();
-                  CustomerDirectorySheet.show(context);
-                },
-                icon: const Icon(Icons.contacts_outlined, size: 18),
-                label: Text(l10n.posCustomerDirectoryTitle),
-              ),
-            ],
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: bounds.maxWidth * .52,
+                    ),
+                    child: Tooltip(
+                      message: l10n.orderNoteTitle,
+                      child: TextButton.icon(
+                        key: const Key('pos-order-note'),
+                        onPressed: editNote,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                        ),
+                        icon: Icon(
+                          note == null ? Icons.edit_note : Icons.sticky_note_2,
+                          size: 20,
+                        ),
+                        label: Text(
+                          l10n.orderNoteButton,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (compact)
+                    IconButton(
+                      key: const Key('pos-open-customer-directory'),
+                      tooltip: l10n.posCustomerDirectoryTitle,
+                      onPressed: () => _directory(context),
+                      icon: const Icon(Icons.contacts_outlined, size: 20),
+                    )
+                  else
+                    TextButton.icon(
+                      key: const Key('pos-open-customer-directory'),
+                      onPressed: () => _directory(context),
+                      icon: const Icon(Icons.contacts_outlined, size: 18),
+                      label: Text(l10n.posCustomerDirectoryTitle),
+                    ),
+                ],
+              );
+            },
           ),
           const SizedBox(height: RestoflowSpacing.xs),
           // POS-DESIGN-HANDOFF-IMPLEMENTATION-004: the approved SLIDING-THUMB
@@ -78,6 +194,13 @@ class OrderSetupSection extends ConsumerWidget {
             _TakeawayHint(message: l10n.posTableNotNeeded),
           const SizedBox(height: RestoflowSpacing.sm),
           const CustomerSuggestionFields(),
+          if (note != null)
+            TextButton.icon(
+              key: const Key('pos-order-note-preview'),
+              onPressed: editNote,
+              icon: const Icon(Icons.edit_outlined, size: 16),
+              label: Text(note, maxLines: 2, overflow: TextOverflow.ellipsis),
+            ),
         ],
       ),
     );

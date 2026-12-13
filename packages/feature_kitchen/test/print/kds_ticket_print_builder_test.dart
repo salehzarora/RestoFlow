@@ -95,7 +95,7 @@ KdsTicketView _ticket({DateTime? submittedAt}) => KdsTicketView(
 );
 
 void main() {
-  test('delivery prints its own service badge and never a name or phone', () {
+  test('delivery prints badge, customer name and note without phone', () {
     final doc = buildKdsTicketPrintDocument(
       ticket: KdsTicketView(
         kitchenTicketId: 'o1',
@@ -105,14 +105,33 @@ void main() {
         orderType: 'delivery',
         customerPhone: '00000000',
         customerName: 'Synthetic',
+        notes: 'Separate sauce',
         items: [KdsItemView(name: 'Food', quantity: 1, modifiers: [])],
       ),
       labels: _labels(),
     );
     final text = doc.lines.map((line) => line.left).join(' ');
     expect(text, contains('>>> Delivery >>>'));
-    expect(text, isNot(contains('Synthetic')));
+    expect(text, contains('Synthetic'));
+    expect(text, contains('Separate sauce'));
     expect(text, isNot(contains('00000000')));
+  });
+
+  test('pickup prints a local mobile without altering its source', () {
+    final ticket = KdsTicketView(
+      kitchenTicketId: 'o2',
+      orderNumber: '#101',
+      stationId: 'grill',
+      status: KitchenTicketStatus.newTicket,
+      orderType: 'takeaway',
+      customerPhone: '+972520000001',
+      items: [KdsItemView(name: 'Food', quantity: 1, modifiers: [])],
+    );
+    final doc = buildKdsTicketPrintDocument(ticket: ticket, labels: _labels());
+    final text = doc.lines.map((line) => line.left).join(' ');
+    expect(text, contains('0520000001'));
+    expect(text, isNot(contains('+972')));
+    expect(ticket.customerPhone, '+972520000001');
   });
 
   group('the shared kitchen-ticket document (canonical detail)', () {

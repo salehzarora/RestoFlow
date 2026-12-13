@@ -5,7 +5,7 @@ import 'package:restoflow_feature_kitchen/restoflow_feature_kitchen.dart';
 /// RF-063 (approved decision A4): minimal, MONEY-FREE mapping of `sync_pull`
 /// rows to KDS tickets.
 void main() {
-  test('delivery marker reaches kitchen while all contact fields stay out', () {
+  test('delivery kitchen ticket carries name and order note but no phone', () {
     final ticket = KdsTicketMapper.map(
       orders: [
         {
@@ -14,6 +14,7 @@ void main() {
           'order_type': 'takeaway',
           'fulfillment': 'delivery',
           'customer_name': 'Test',
+          'notes': 'Separate sauce',
           'customer_phone': '00000000',
         },
       ],
@@ -30,7 +31,8 @@ void main() {
       modifiers: const [],
     ).single;
     expect(ticket.orderType, 'delivery');
-    expect(ticket.customerName, isNull);
+    expect(ticket.customerName, 'Test');
+    expect(ticket.notes, 'Separate sauce');
     expect(ticket.customerPhone, isNull);
   });
 

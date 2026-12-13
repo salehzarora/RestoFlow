@@ -23,6 +23,7 @@ import 'package:restoflow_pos/src/state/ready_notifications_controller.dart';
 import 'package:restoflow_pos/src/widgets/device_settings_menu.dart';
 import 'package:restoflow_pos/src/widgets/language_selector.dart';
 import 'package:restoflow_pos/src/widgets/online_order_inbox_sheet.dart';
+import 'package:restoflow_pos/src/widgets/online_order_tabs.dart';
 import 'package:restoflow_pos/src/state/pos_offline_state.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_pos/src/widgets/outbox_status_indicator.dart';
@@ -220,6 +221,7 @@ Future<_Controller> pumpInbox(
   Size size = const Size(390, 844),
   double scale = 1,
   OnlineOrderInboxState? state,
+  OnlineOrderInboxRepository? orders,
   bool button = false,
   bool compact = false,
   PosMenuData? menu,
@@ -244,6 +246,8 @@ Future<_Controller> pumpInbox(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        if (orders != null)
+          onlineOrderInboxRepositoryProvider.overrideWithValue(orders),
         if (backgroundBridge != null) ...[
           backgroundOrderAlertsBuildEnabledProvider.overrideWithValue(true),
           backgroundOrderAlertBridgeProvider.overrideWithValue(
@@ -319,7 +323,216 @@ Future<_Controller> pumpInbox(
   return controller;
 }
 
+class _AcceptedOrders extends UnavailableOnlineOrderInboxRepository
+    implements FulfillmentRepository {
+  bool pickup = true, delivery = false, courier = false, offline = false;
+  int reads = 0;
+  Completer<void>? delay;
+
+  @override
+  Future<List<FulfillmentOrder>> acceptedOrders() async {
+    reads++;
+    if (offline) throw TimeoutException('offline');
+    Map<String, Object?> row(String id, String name, String phase, bool sent) =>
+        {
+          'order_id': id,
+          'order_number': '#123456',
+          'customer_name': name,
+          'phase': phase,
+          'fulfillment': id == canonicalId ? 'pickup' : 'delivery',
+          'payment_status': id == canonicalId ? 'paid' : 'unpaid',
+          'grand_total_minor': 4000,
+          'accepted_at': '2026-12-12T12:55:00Z',
+          if (sent) 'reminder_until': '2026-12-12T13:00:04Z',
+        };
+    final result = FulfillmentOrder.decodeQueue({
+      'ok': true,
+      'server_now': '2026-12-12T13:00:00Z',
+      'orders': [
+        if (pickup) row(canonicalId, 'Synthetic pickup', 'ready', false),
+        if (delivery)
+          row(
+            'aaaaaaab-1234-4123-8123-000000000013',
+            'Synthetic delivery',
+            'preparing',
+            false,
+          ),
+        if (courier)
+          row(
+            'aaaaaaac-1234-4123-8123-000000000014',
+            'Courier',
+            'out_for_delivery',
+            true,
+          ),
+      ],
+    });
+    await delay?.future;
+    return result;
+  }
+
+  @override
+  Future<void> advanceAccepted(FulfillmentOrder order) async =>
+      fail('navigation never changes an order');
+}
+
 void main() {
+  final count = find.byKey(const Key('accepted-active-count'));
+  final pending = find.byKey(const Key('pending-order-count'));
+  final courier = find.byKey(const Key('accepted-reminder-count'));
+
+  for (final language in ['ar', 'he', 'en']) {
+    testWidgets('narrow $language tabs keep large counts visible at 150%', (
+      t,
+    ) async {
+      bool? selected;
+      await t.pumpWidget(
+        MaterialApp(
+          locale: Locale(language),
+          supportedLocales: kSupportedLocales,
+          localizationsDelegates: restoflowLocalizationsDelegates,
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+              child: SizedBox(
+                width: 300,
+                child: OnlineOrderTabs(
+                  accepted: false,
+                  pendingCount: 12,
+                  acceptedCount: 123,
+                  reminderCount: 10,
+                  failed: false,
+                  onSelect: (value) => selected = value,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+      expect(t.widget<Text>(count).data, '123');
+      expect(t.getTopLeft(count).dy, greaterThan(t.getBottomLeft(pending).dy));
+      expect(t.getRect(count).overlaps(t.getRect(courier)), isFalse);
+      await t.tap(count);
+      expect(selected, isTrue);
+    });
+  }
+
+  testWidgets(
+    'live count on pending distinguishes work, dispatched reminders and unavailable reads',
+    (t) async {
+      final repo = _AcceptedOrders()
+        ..delivery = true
+        ..courier = true;
+      await pumpInbox(
+        t,
+        locale: 'ar',
+        size: const Size(1024, 600),
+        orders: repo,
+      );
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(pending).data, '1');
+      expect(t.widget<Text>(count).data, '2');
+      expect(t.widget<Text>(courier).data, '1');
+      expect(find.text('Synthetic pickup'), findsNothing);
+      expect(repo.reads, 1);
+      await t.pump(const Duration(seconds: 5));
+      expect(courier, findsNothing);
+      expect(t.widget<Text>(count).data, '2');
+      repo
+        ..pickup = false
+        ..courier = false;
+      await t.pump(const Duration(seconds: 8));
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(count).data, '1');
+      expect(repo.reads, 2);
+      repo.offline = true;
+      await t.pump(const Duration(seconds: 13));
+      await t.pumpAndSettle();
+      expect(count, findsNothing);
+      expect(find.byIcon(Icons.cloud_off_outlined), findsWidgets);
+      repo
+        ..delivery = false
+        ..offline = false;
+      await t.tap(find.byKey(const Key('online-inbox-refresh')));
+      await t.pumpAndSettle();
+      expect(t.widget<Text>(count).data, '0');
+      expect(t.widget<Text>(pending).data, '1');
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'acceptance racing an older read refreshes the badge without opening the tab',
+    (t) async {
+      final gate = Completer<void>();
+      final repo = _AcceptedOrders()
+        ..pickup = false
+        ..delay = gate;
+      final controller = await pumpInbox(t, orders: repo);
+      expect(repo.reads, 1);
+      expect(count, findsNothing);
+      await controller.decide(
+        requestId,
+        OnlineOrderDecision.accept,
+        preparationMinutes: 20,
+      );
+      repo
+        ..pickup = true
+        ..delay = null;
+      controller.replace(OnlineOrderInboxState(serverTime: inboxNow));
+      gate.complete();
+      await t.pumpAndSettle();
+      expect(repo.reads, 2);
+      expect(t.widget<Text>(count).data, '1');
+      expect(t.widget<Text>(pending).data, '0');
+      expect(find.text('Synthetic pickup'), findsNothing);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  for (final locale in ['ar', 'he', 'en']) {
+    testWidgets(
+      'accepted tab in $locale keeps pending independent and clears on cashier change',
+      (t) async {
+        final scope = StateProvider<String?>((_) => 'scope-one');
+        await pumpInbox(
+          t,
+          locale: locale,
+          size: const Size(800, 540),
+          orders: _AcceptedOrders(),
+          authority: scope,
+        );
+        final accepted = find.byKey(const Key('site-accepted-tab'));
+        await t.pumpAndSettle();
+        expect(t.widget<Text>(count).data, '1');
+        expect(t.widget<Text>(pending).data, '1');
+        expect(find.text('Synthetic pickup'), findsNothing);
+        await t.tap(accepted);
+        await t.pumpAndSettle();
+        expect(find.text('Synthetic pickup'), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('advance-$canonicalId')),
+          findsOneWidget,
+        );
+        await t.tap(find.byKey(const Key('site-pending-tab')));
+        await t.pumpAndSettle();
+        expect(find.text('Synthetic pickup'), findsNothing);
+        await t.tap(accepted);
+        await t.pumpAndSettle();
+        final container = ProviderScope.containerOf(
+          t.element(accepted),
+          listen: false,
+        );
+        container.read(scope.notifier).state = null;
+        await t.pumpAndSettle();
+        expect(find.text('Synthetic pickup'), findsNothing);
+        expect(accepted, findsNothing);
+        await t.pumpWidget(const SizedBox());
+      },
+    );
+  }
+
   for (final compact in [false, true]) {
     testWidgets(
       'home pickup icon tracks intake and the current device grant, compact=$compact',

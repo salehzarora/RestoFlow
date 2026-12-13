@@ -77,6 +77,7 @@ class PosAdditionJournalRecord {
     this.tableLabel,
     this.customerName,
     this.customerPhone,
+    this.orderNote,
     this.attemptCount = 0,
     this.lastErrorCode,
     this.appliedRoundId,
@@ -97,6 +98,7 @@ class PosAdditionJournalRecord {
   final String? tableLabel;
   final String? customerName;
   final String? customerPhone;
+  final String? orderNote;
 
   /// The cart-lock generation this attempt owned. Persisted because
   /// `CartLockOwner` compares all three fields, so reconstructing the token
@@ -184,6 +186,7 @@ class PosAdditionJournalRecord {
     tableLabel: tableLabel,
     customerName: customerName,
     customerPhone: customerPhone,
+    orderNote: orderNote,
     attemptCount: attemptCount ?? this.attemptCount,
     lastErrorCode: clearError ? null : (lastErrorCode ?? this.lastErrorCode),
     appliedRoundId: appliedRoundId ?? this.appliedRoundId,
@@ -209,6 +212,7 @@ class PosAdditionJournalRecord {
     'table_label': tableLabel,
     'customer_name': customerName,
     'customer_phone': customerPhone,
+    if (orderNote != null) 'order_note': orderNote,
     'attempt_count': attemptCount,
     'last_error_code': lastErrorCode,
     'applied_round_id': appliedRoundId,
@@ -312,6 +316,7 @@ class PosAdditionJournalRecord {
       tableLabel: json['table_label'] as String?,
       customerName: json['customer_name'] as String?,
       customerPhone: json['customer_phone'] as String?,
+      orderNote: json['order_note'] as String?,
       attemptCount: requireInt('attempt_count'),
       lastErrorCode: json['last_error_code'] as String?,
       appliedRoundId: json['applied_round_id'] as String?,

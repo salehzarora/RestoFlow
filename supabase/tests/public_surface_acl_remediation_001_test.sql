@@ -180,6 +180,7 @@ select is(
     union all select 'get_web_order_request_status(text,uuid,text)'
     union all select 'get_web_order_request_status_v2(text,uuid,text)'
     union all select 'get_web_order_request_status_v3(text,uuid,text)'
+    union all select 'get_web_order_request_status_v4(text,uuid,text)'
     union all select 'pos_order_alert_status(uuid,text)'
     union all select 'pos_disable_order_alert(uuid,text)'
     union all select 'pos_claim_order_alert_deliveries(integer)'
@@ -201,7 +202,7 @@ select is(
     union all select 'card_attempt_mark_recording_result(uuid,uuid,text,text,text,uuid)'
     union all select 'card_attempt_mark_release_requested(uuid,uuid,text,text,uuid)'
   ) denied),
-  'D1. authenticated excludes anon-only readers, fourteen web-request/notification wrappers, four shift/device-alert wrappers and seven card-attempt wrappers by exact signature');
+  'D1. authenticated excludes anon-only readers, fifteen web-request/notification wrappers, four shift/device-alert wrappers and seven card-attempt wrappers by exact signature');
 
 -- device / pairing
 select ok(has_function_privilege('authenticated', 'public.redeem_device_pairing(text, text)', 'EXECUTE'),

@@ -271,8 +271,7 @@ final class KitchenDispatchDocument {
     }
     final orderType = fulfillment ?? service;
     final tableLabel = r.optionalString('table_label');
-    final name = r.optionalString('customer_display_name');
-    final customerDisplayName = orderType == 'delivery' ? null : name;
+    final customerDisplayName = r.optionalString('customer_display_name');
     final orderNote = r.optionalString('order_note');
     final createdAt = r.optionalString('created_at');
     // ORDER-EDIT-001C: the kind decides WHICH keys are consumed; finish()

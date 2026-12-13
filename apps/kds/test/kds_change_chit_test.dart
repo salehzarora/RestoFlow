@@ -104,6 +104,7 @@ KdsTicketView _unit({
   bool emptied = false,
   String? formerStage,
   String? orderNumber = '#ABC123',
+  String? orderNote,
   int? openedBy,
   bool withChange = true,
 }) {
@@ -115,6 +116,7 @@ KdsTicketView _unit({
     orderNumber: orderNumber,
     orderType: 'takeaway',
     customerName: 'Dana',
+    notes: orderNote,
     roundId: roundId,
     roundNumber: roundId == null ? null : 3,
     status: status,
@@ -271,6 +273,20 @@ void main() {
     expect(view.staffFirstName, isNull);
     expect(view.orderNow, isEmpty);
     expect(view.orderNote, isNull);
+  });
+
+  test('a change chit repeats the standing order note once', () async {
+    final en = await _l10n('en');
+    final view = kdsChangeChitView(
+      orderId: 'o1',
+      upToEditNumber: 2,
+      board: [
+        _unit(orderNote: 'Extra plates', removed: [_removed('Fries', edit: 2)]),
+      ],
+      facts: _localJob(),
+    )!;
+    final texts = _texts(buildKdsChangeChitDocument(en, view));
+    expect(texts.where((line) => line.contains('Extra plates')), hasLength(1));
   });
 
   test('the header names the newest covered edit: its time (local) and its '

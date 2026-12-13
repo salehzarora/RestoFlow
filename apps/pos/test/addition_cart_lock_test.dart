@@ -273,6 +273,7 @@ void expectAllMutationsRefused(ProviderContainer container) {
   expect(cart.increaseQuantity(lineId), locked);
   expect(cart.decreaseQuantity(lineId), locked);
   expect(cart.removeLine(lineId), locked);
+  expect(cart.updateOrderNote('Do not replace'), locked);
   expect(cart.clear(), locked);
   expect(
     cart.restoreDraft(const CartDraftSnapshot(currencyCode: 'ILS', lines: [])),

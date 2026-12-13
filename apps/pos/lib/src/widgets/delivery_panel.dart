@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:restoflow_printing/restoflow_printing.dart'
-    show BridgeSubmitOutcome;
+    show BridgeSubmitOutcome, formatReceiptCustomerPhone;
 
 import '../data/online_order_inbox.dart';
 import '../format/delivery_copy.dart';
@@ -29,7 +29,7 @@ PrintDocument buildDriverHandoff(
       PrintLine.title(l10n.deliveryDriver),
       PrintLine.subtitle(l10n.posReceiptOrderHeading(orderCode)),
       PrintLine.center(detail.customerName),
-      PrintLine.center(detail.customerPhone),
+      PrintLine.center(formatReceiptCustomerPhone(detail.customerPhone)),
       PrintLine.rule(),
       PrintLine.center(delivery.zoneName),
       PrintLine.note(delivery.address),
@@ -68,11 +68,13 @@ class DeliveryPanel extends ConsumerStatefulWidget {
     required this.orderId,
     required this.orderCode,
     required this.currency,
+    this.managePhase = true,
   });
   final PosDeliveryRepository repository;
   final String orderId;
   final String orderCode;
   final String currency;
+  final bool managePhase;
 
   @override
   ConsumerState<DeliveryPanel> createState() => _DeliveryPanelState();
@@ -134,6 +136,9 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
     setState(() {
       _busy = true;
       _printStatus = null;
+      // Never leave a dispatched address on screen while its refresh or a
+      // second handoff print waits on the network.
+      if (_detail?.delivery.phase == 'out_for_delivery') _detail = null;
     });
     try {
       if (next != null) {
@@ -159,10 +164,25 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
         );
         if (confirmed != true || !_current(token)) return;
       }
+      final requestAge = Stopwatch()..start();
       final detail = next == null
           ? await widget.repository.getDelivery(widget.orderId)
           : await widget.repository.advanceDelivery(_detail!, next);
       if (!_current(token)) return;
+      if (detail.delivery.phase == 'out_for_delivery' &&
+          detail.reminderRemaining != null &&
+          detail.delivery.address.isNotEmpty) {
+        final left = detail.reminderRemaining! - requestAge.elapsed;
+        if (left <= Duration.zero) {
+          _detail = null;
+          return;
+        }
+        _refreshTimer = Timer(left, () {
+          if (!_current(token)) return;
+          setState(() => _detail = null);
+          if (!_busy) unawaited(_read());
+        });
+      }
       _detail = detail;
       if (handoff && detail.canHandoff) {
         if (!mounted) return;
@@ -203,7 +223,7 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
       if (readiness != ReceiptReadiness.configured)
         return l10n.printStatusNotConfigured;
       final bridge = await ref.read(posActivePrintBridgeReadyProvider.future);
-      if (!_current(token) || bridge == null)
+      if (!_current(token) || !identical(_detail, detail) || bridge == null)
         return l10n.printStatusNotConfigured;
       final result = await bridge.submit(
         buildDriverHandoff(l10n, detail, widget.orderCode, widget.currency),
@@ -253,7 +273,7 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
             if (detail != null) ...[
               Text(detail.customerName),
               SelectableText(
-                detail.customerPhone,
+                formatReceiptCustomerPhone(detail.customerPhone),
                 textDirection: TextDirection.ltr,
               ),
               const Divider(),
@@ -271,20 +291,21 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
                   spacing: 8,
                   runSpacing: 4,
                   children: [
-                    for (final phase in detail.delivery.nextPhases)
-                      if (phase != 'failed')
-                        FilledButton(
-                          onPressed: _busy ? null : () => _read(next: phase),
-                          child: Text(l10n.deliveryPhase(phase)),
-                        )
-                      else
-                        TextButton(
-                          onPressed: _busy ? null : () => _read(next: phase),
-                          child: Text(
-                            l10n.deliveryPhase(phase),
-                            style: TextStyle(color: theme.colorScheme.error),
+                    if (widget.managePhase)
+                      for (final phase in detail.delivery.nextPhases)
+                        if (phase != 'failed')
+                          FilledButton(
+                            onPressed: _busy ? null : () => _read(next: phase),
+                            child: Text(l10n.deliveryPhase(phase)),
+                          )
+                        else
+                          TextButton(
+                            onPressed: _busy ? null : () => _read(next: phase),
+                            child: Text(
+                              l10n.deliveryPhase(phase),
+                              style: TextStyle(color: theme.colorScheme.error),
+                            ),
                           ),
-                        ),
                     if (detail.canHandoff)
                       OutlinedButton.icon(
                         icon: const Icon(Icons.print),

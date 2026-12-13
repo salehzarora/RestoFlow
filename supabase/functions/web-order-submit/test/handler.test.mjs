@@ -690,3 +690,22 @@ test("delivery status requires opt-in, never echoes address and rejects impossib
   response.status = "rejected";
   assert.equal(Object.hasOwn((await result(handler,status,options)).body,"delivery"),false);
 });
+
+test("pickup readiness uses a negotiated private read without changing legacy reads", async () => {
+  const payload = success({status:"accepted",pickup:{phase:"ready",name:"private",phone:"private"}});
+  const {handler,calls}=harness({fetchImpl:async()=>Response.json(payload)});
+  const opt={headers:{"X-BIZBOT-Order-Response-Version":"2"}};
+  const read={...statusRequest(),include_delivery:true,include_pickup:true};
+  assert.equal((await result(handler,read)).response.status,400);
+  assert.equal((await result(handler,{...statusRequest(),include_pickup:true},opt)).response.status,400);
+  assert.equal(calls.length,0);
+  const current=await result(handler,read,opt);
+  assert.deepEqual(current.body.pickup,{phase:"ready"});
+  assert.ok(calls[0].url.endsWith("/get_web_order_request_status_v4"));
+  const legacy=await result(handler,{...statusRequest(),include_delivery:true},opt);
+  assert.equal(legacy.response.status,200);
+  assert.equal(Object.hasOwn(legacy.body,'pickup'),false);
+  assert.ok(calls[1].url.endsWith("/get_web_order_request_status_v3"));
+  payload.pickup.phase='out_for_delivery';
+  assert.notEqual((await result(handler,read,opt)).response.status,200);
+});

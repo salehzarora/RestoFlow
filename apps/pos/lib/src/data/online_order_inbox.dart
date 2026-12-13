@@ -156,11 +156,15 @@ class OnlineDelivery {
   List<String> get nextPhases => switch (phase) {
     'preparing' => const ['ready'],
     'ready' => const ['out_for_delivery', 'failed'],
-    'out_for_delivery' => const ['delivered', 'failed'],
+    // Dispatch ends the restaurant's part. Payment remains independent.
     _ => const [],
   };
 
-  factory OnlineDelivery.fromJson(Object? raw, {bool active = true}) {
+  factory OnlineDelivery.fromJson(
+    Object? raw, {
+    bool active = true,
+    bool allowDispatchedAddress = false,
+  }) {
     final delivery = _object(raw);
     final phase = _text(delivery['phase']);
     if (!const {
@@ -174,7 +178,11 @@ class OnlineDelivery {
       _malformed();
     // Terminal lookups are used for decision reconciliation only. Discard
     // private fields even if an older backend still returns them.
-    final visible = active && phase != 'delivered' && phase != 'failed';
+    final visible =
+        active &&
+        phase != 'delivered' &&
+        phase != 'failed' &&
+        (phase != 'out_for_delivery' || allowDispatchedAddress);
     final instructions = visible
         ? _optionalText(delivery['instructions'])
         : null;
@@ -215,7 +223,9 @@ class PosDeliveryDetail {
     required this.paymentStatus,
     required this.customerName,
     required this.customerPhone,
+    this.reminderRemaining,
   });
+  final Duration? reminderRemaining;
   final String orderId;
   final OnlineDelivery delivery;
   final int feeMinor;
@@ -226,14 +236,23 @@ class PosDeliveryDetail {
 
   bool get canHandoff =>
       (paymentStatus != 'not_chargeable' || grandTotalMinor == 0) &&
+      delivery.address.isNotEmpty &&
       (delivery.phase == 'ready' || delivery.phase == 'out_for_delivery');
 
   factory PosDeliveryDetail.fromJson(Object? raw, String expectedId) {
     final json = _success(raw);
     if (_id(json['order_id']) != expectedId) _malformed();
+    final remaining = _remaining(json['reminder_until'], json['server_now']);
     final result = PosDeliveryDetail(
       orderId: expectedId,
-      delivery: OnlineDelivery.fromJson(json['delivery']),
+      delivery: OnlineDelivery.fromJson(
+        json['delivery'],
+        allowDispatchedAddress:
+            remaining != null &&
+            remaining > Duration.zero &&
+            _object(json['delivery'])['address'] != null,
+      ),
+      reminderRemaining: remaining,
       feeMinor: _integer(json['delivery_fee_minor']),
       grandTotalMinor: _integer(json['grand_total_minor']),
       paymentStatus: _text(json['payment_status']),
@@ -483,6 +502,88 @@ Map _success(Object? raw) {
   });
 }
 
+Duration? _remaining(Object? until, Object? serverNow) {
+  if (until == null) return null;
+  final delta = _time(until).difference(_time(serverNow));
+  if (delta > const Duration(minutes: 5)) _malformed();
+  return delta.isNegative ? Duration.zero : delta;
+}
+
+/// Accepted web orders are kept only in memory while a paired cashier views
+/// this sheet. The balance never determines whether the kitchen has finished.
+class FulfillmentOrder {
+  const FulfillmentOrder._(
+    this.orderId,
+    this.orderNumber,
+    this.customerName,
+    this.acceptedAt,
+    this.delivery,
+    this.phase,
+    this.paymentStatus,
+    this.grandTotalMinor,
+    this.reminderRemaining,
+  );
+  final String orderId, orderNumber, customerName, phase, paymentStatus;
+  final DateTime acceptedAt;
+  final bool delivery;
+  final int grandTotalMinor;
+  final Duration? reminderRemaining;
+
+  String? get next => switch (phase) {
+    'preparing' => 'ready',
+    'ready' => delivery ? 'out_for_delivery' : 'picked_up',
+    _ => null,
+  };
+
+  static List<FulfillmentOrder> decodeQueue(Object? raw) {
+    final json = _success(raw);
+    final now = _time(json['server_now']);
+    final ids = <String>{};
+    final orders = <FulfillmentOrder>[];
+    for (final row in _array(json['orders'])) {
+      final item = _object(row);
+      final id = _id(item['order_id']);
+      final status = _text(item['payment_status']);
+      final total = _integer(item['grand_total_minor']);
+      final phase = _text(item['phase']);
+      final delivery = item['fulfillment'] == 'delivery';
+      final remaining = _remaining(item['reminder_until'], json['server_now']);
+      final accepted = _time(item['accepted_at']);
+      if (!ids.add(id) ||
+          accepted.isAfter(now) ||
+          (!delivery && item['fulfillment'] != 'pickup') ||
+          (status != 'paid' &&
+              status != 'unpaid' &&
+              !(status == 'not_chargeable' && total == 0)) ||
+          (phase != 'preparing' &&
+              phase != 'ready' &&
+              !(phase == 'out_for_delivery' && delivery)) ||
+          (remaining != null) != (phase == 'out_for_delivery'))
+        _malformed();
+      if (remaining == Duration.zero) continue;
+      orders.add(
+        FulfillmentOrder._(
+          id,
+          _deliveryText(item['order_number']),
+          _deliveryText(item['customer_name']),
+          accepted,
+          delivery,
+          phase,
+          status,
+          total,
+          remaining,
+        ),
+      );
+    }
+    return List.unmodifiable(orders);
+  }
+}
+
+abstract interface class FulfillmentRepository {
+  Future<List<FulfillmentOrder>> acceptedOrders();
+  Future<void> advanceAccepted(FulfillmentOrder order);
+}
+
 abstract class OnlineOrderInboxRepository {
   Future<OnlineInboxPage> fetch({String? requestId, OnlineInboxCursor? cursor});
   Future<OnlineInboxDecisionResult> decide({
@@ -496,7 +597,10 @@ abstract class OnlineOrderInboxRepository {
 }
 
 class RealOnlineOrderInboxRepository
-    implements OnlineOrderInboxRepository, PosDeliveryRepository {
+    implements
+        OnlineOrderInboxRepository,
+        PosDeliveryRepository,
+        FulfillmentRepository {
   const RealOnlineOrderInboxRepository({
     required SyncRpcTransport transport,
     required SyncSession session,
@@ -579,6 +683,38 @@ class RealOnlineOrderInboxRepository
         await _invoke('pos_web_order_inbox', params),
       );
     }
+  }
+
+  @override
+  Future<List<FulfillmentOrder>> acceptedOrders() async {
+    final raw = await _invoke('pos_web_fulfillment_queue', {});
+    if (isCurrent?.call() == false) {
+      throw const OnlineInboxException(OnlineInboxFailure.invalidSession);
+    }
+    return FulfillmentOrder.decodeQueue(raw);
+  }
+
+  @override
+  Future<void> advanceAccepted(FulfillmentOrder order) async {
+    final next = order.next;
+    if (next == null)
+      throw const OnlineInboxException(OnlineInboxFailure.invalidRequest);
+    final raw = await _invoke(
+      order.delivery ? 'advance_pos_delivery' : 'advance_pos_pickup',
+      {
+        'p_order_id': order.orderId,
+        'p_expected_status': order.phase,
+        'p_status': next,
+      },
+    );
+    if (isCurrent?.call() == false) {
+      throw const OnlineInboxException(OnlineInboxFailure.invalidSession);
+    }
+    final json = _success(raw);
+    if (_id(json['order_id']) != order.orderId ||
+        (order.delivery ? _object(json['delivery'])['phase'] : json['phase']) !=
+            next)
+      _malformed();
   }
 
   @override

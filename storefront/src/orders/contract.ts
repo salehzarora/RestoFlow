@@ -70,7 +70,10 @@ export interface DeliveryStatus {
   readonly phase: DeliveryPhase;
   readonly transit_minutes: number;
 }
+export const PICKUP_PHASES = ['preparing', 'ready', 'picked_up', 'cancelled'] as const;
+export type PickupPhase = typeof PICKUP_PHASES[number];
 export interface WebOrderResult {
+  readonly pickup?: { readonly phase: PickupPhase };
   readonly delivery?: DeliveryStatus;
   readonly ok: true;
   readonly request_id: string;

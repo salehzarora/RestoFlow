@@ -29,21 +29,25 @@ export function LiveRequestRuntime({ m, locale, copy, menuHref, controller, snap
   const fee = result?.totals.delivery_fee_minor;
   const delivery = result?.delivery;
   const phase = delivery?.phase;
-  const done = phase === 'delivered' || phase === 'failed';
-  const current = phase && phase !== 'pending' ? {
+  const pickup = result?.pickup?.phase;
+  const done = pickup === 'picked_up' || pickup === 'cancelled' || phase === 'delivered' || phase === 'failed';
+  const current = pickup === 'ready' ? { title: d.pickupReady, body: d.collect }
+    : pickup === 'picked_up' ? { title: d.pickedUp, body: d.thanks }
+    : pickup === 'cancelled' ? { title: d.cancelled, body: d.contact }
+    : phase && phase !== 'pending' ? {
     title: d[phase], body: phase === 'failed' ? d.contact : phase === 'delivered' ? d.thanks : d.pay,
   } : result ? orderStatusCopy(result.status, copy) : null;
-  const eta = status === 'accepted' && result?.acceptance_eta ? acceptanceEtaCopy(result.acceptance_eta, locale, copy) : null;
+  const eta = pickup !== 'ready' && status === 'accepted' && result?.acceptance_eta ? acceptanceEtaCopy(result.acceptance_eta, locale, copy) : null;
   const message = controller === null ? copy.noRecovery : orderSnapshotCopy(snapshot, copy) ?? (result === null ? recoveryReady ? copy.noRecovery : copy.checking : null);
   const arrival = result?.acceptance_eta && delivery && !done ? new Intl.DateTimeFormat(locale, {
     timeZone: result.acceptance_eta.timezone, dateStyle: 'medium', timeStyle: 'short',
   }).format(Date.parse(result.acceptance_eta.ready_at) + delivery.transit_minutes * 60_000) : null;
-  const tone = phase === 'failed' ? s.toneBad : status === 'accepted' ? s.toneOk : status === 'rejected' ? s.toneBad : status === 'expired' ? s.toneNeutral : s.toneInfo;
+  const tone = pickup === 'cancelled' || phase === 'failed' ? s.toneBad : status === 'accepted' ? s.toneOk : status === 'rejected' ? s.toneBad : status === 'expired' ? s.toneNeutral : s.toneInfo;
   return <div className={s.screen} data-sf-screen="status" data-sf-web-order="status" data-sf-live-status={status ?? snapshot.phase}>
     <header className={s.head}><BackLink href={menuHref} label={m.back} /><span className={s.headLogo} aria-hidden="true"><span className={s.logoInner}>{tenant.logo === null ? <span className={s.logoInitial}>{tenant.name.trim().slice(0, 1)}</span> : /* eslint-disable-next-line @next/next/no-img-element */ <img src={tenant.logo} alt="" width={40} height={40} decoding="async" />}</span></span><div className={s.headText}><div className={s.headCode}>{copy.status}</div><div className={s.headSub}><TenantText>{tenant.name}</TenantText>{result && <> · {fee !== undefined ? m.delivery : m.pickup}</>}</div></div></header>
     <div className={s.body}>
-      {current ? <div className={`${s.card} ${tone}`} data-sf-status-card={status}>
-        <span className={s.cardIcon} aria-hidden="true">{status === 'accepted' ? <CheckIcon /> : status === 'rejected' ? <CloseIcon /> : <ClockIcon />}</span>
+      {current ? <div className={`${s.card} ${tone}`} data-sf-status-card={status} data-sf-pickup-phase={pickup}>
+        <span className={s.cardIcon} aria-hidden="true">{tone === s.toneBad ? <CloseIcon /> : status === 'accepted' ? <CheckIcon /> : <ClockIcon />}</span>
         <div className={s.cardText} role="status" aria-live="polite"><h1 className={s.cardTitle}>{current.title}</h1><p className={s.cardBody}>{current.body}</p>{status === 'rejected' && result?.customer_rejection_reason ? <p className={`${s.cardBody} ${s.customerReason}`} data-sf-customer-rejection-reason="">{copy.rejectionReasonLabel} <TenantText>{result.customer_rejection_reason}</TenantText></p> : null}</div>
       </div> : null}
       {delivery && !declined && !done ? <div className={s.statusSummary} data-sf-delivery-phase={phase}>

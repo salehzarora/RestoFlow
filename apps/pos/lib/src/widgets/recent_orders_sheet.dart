@@ -43,6 +43,7 @@ import '../state/order_setup_controller.dart' show tablesSnapshotProvider;
 import '../state/order_sync_controller.dart';
 import '../state/outbox_controller.dart';
 import '../state/pos_offline_state.dart';
+import '../state/fulfillment_feed.dart';
 import '../state/pos_order_complete_controller.dart';
 import '../state/recent_orders_controller.dart';
 import '../state/submitted_order_view.dart' show SubmittedOrderView;
@@ -1029,7 +1030,11 @@ class _OrderCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final serverStatus = order.serverStatus;
+    final serverStatus = visibleOrderStatus(
+      ref,
+      order,
+      cancelling: actions.pendingKind == PosPendingKind.cancellation,
+    );
 
     final meta = <String>[
       // The order TYPE, always visible (RESTAURANT-OPERATIONS-V1-001): a floor

@@ -38,6 +38,7 @@ class PosOrderDetail {
     this.tableLabel,
     this.customerName,
     this.customerPhone,
+    this.orderNote,
     this.receiptNumber,
     this.payment,
     this.createdAt,
@@ -63,6 +64,7 @@ class PosOrderDetail {
   final String? tableLabel;
   final String? customerName;
   final String? customerPhone;
+  final String? orderNote;
   final String? receiptNumber;
   final List<PosOrderDetailItem> items;
   final List<PosOrderDetailRound> rounds;
@@ -137,6 +139,8 @@ class PosOrderDetail {
     final orderCode = order['order_code'];
     final status = order['status'];
     final currency = order['currency_code'];
+    final note = order['order_note'];
+    if (note != null && note is! String) return null;
     if (orderId is! String ||
         orderCode is! String ||
         status is! String ||
@@ -225,6 +229,7 @@ class PosOrderDetail {
       customerPhone: order['customer_phone'] is String
           ? order['customer_phone'] as String
           : null,
+      orderNote: note as String?,
       receiptNumber: order['receipt_number'] is String
           ? order['receipt_number'] as String
           : null,
@@ -694,6 +699,7 @@ SubmittedOrderView submittedOrderViewFromDetail(PosOrderDetail d) {
     tableLabel: d.tableLabel,
     customerName: d.customerName,
     customerPhone: d.customerPhone,
+    orderNote: d.orderNote,
     orderId: d.orderId,
     // KIOSK-PRINT-114B.6: the server creation instant, local time for the header.
     createdAt: d.createdAt?.toLocal(),

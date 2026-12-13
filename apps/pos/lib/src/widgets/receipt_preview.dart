@@ -9,6 +9,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import '../format/delivery_copy.dart';
 import '../data/payment.dart';
 import '../format/money_format.dart';
+import '../format/order_note_copy.dart';
 import '../format/payment_method_label.dart';
 import '../state/receipt_print_controller.dart';
 import '../state/submitted_order_view.dart';
@@ -115,6 +116,11 @@ class ReceiptPreview extends ConsumerWidget {
                   label: '  ${l10n.posItemNoteLabel}: ${line.note}',
                   value: '',
                 ),
+            ],
+            if (order.orderNote?.trim() case final note?
+                when note.isNotEmpty) ...[
+              const _DashedRule(),
+              Text(l10n.receiptOrderNote(note)),
             ],
             const _DashedRule(),
             // RF-117: when there's a discount or tax, break out subtotal /

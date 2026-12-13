@@ -112,7 +112,7 @@ export function validateRequest(body) {
   if (body.action !== "submit" && body.action !== "status") invalid();
   const required = ["action", "slug", "request_id", "status_token"];
   if (body.action === "submit") required.push("order");
-  exactObject(body, required, body.action === "submit" ? ["reviewed_quote"] : ["include_delivery"]);
+  exactObject(body, required, body.action === "submit" ? ["reviewed_quote"] : ["include_delivery", "include_pickup"]);
   if (typeof body.slug !== "string" || body.slug.length < 3 || body.slug.length > 48 || !SLUG.test(body.slug)) invalid();
   const requestId = uuid(body.request_id, true);
   if (typeof body.status_token !== "string" || !STATUS_TOKEN.test(body.status_token)) invalid();
@@ -124,6 +124,10 @@ export function validateRequest(body) {
   } else if (Object.hasOwn(body, "include_delivery")) {
     if (body.include_delivery !== true) invalid();
     normalized.include_delivery = true;
+  }
+  if (Object.hasOwn(body, "include_pickup")) {
+    if (!normalized.include_delivery || body.include_pickup !== true) invalid();
+    normalized.include_pickup = true;
   }
   return normalized;
 }
