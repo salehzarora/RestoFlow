@@ -7,9 +7,11 @@ import 'package:restoflow_domain/restoflow_domain.dart' show OrderType;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../format/delivery_copy.dart';
+import '../data/order_actions.dart' show PosPendingKind;
 import '../data/order_actions_assembly.dart';
 import '../data/order_center_view.dart';
 import '../data/recent_order.dart';
+import '../state/fulfillment_feed.dart';
 import '../state/order_sync_controller.dart';
 import '../state/recent_orders_controller.dart';
 import 'order_detail_preview.dart';
@@ -141,6 +143,8 @@ class _OpenOrdersStripState extends ConsumerState<OpenOrdersStrip>
           final order = open[i];
           return _OpenOrderCard(
             order: order,
+            cancelling:
+                assembly.pendingFor(order) == PosPendingKind.cancellation,
             customerName: (names[order.orderId] ?? order.order?.customerName)
                 ?.trim(),
             l10n: l10n,
@@ -200,10 +204,11 @@ String posOpenOrderElapsedLabel(
   );
 }
 
-class _OpenOrderCard extends StatelessWidget {
+class _OpenOrderCard extends ConsumerWidget {
   const _OpenOrderCard({
     required this.order,
     required this.customerName,
+    required this.cancelling,
     required this.l10n,
     required this.now,
     required this.compact,
@@ -212,15 +217,16 @@ class _OpenOrderCard extends StatelessWidget {
 
   final PosRecentOrder order;
   final String? customerName;
+  final bool cancelling;
   final AppLocalizations l10n;
   final DateTime now;
   final bool compact;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final status = order.serverStatus;
+    final status = visibleOrderStatus(ref, order, cancelling: cancelling);
     // ORDER-EDIT-001E: the snapshot's live-round flag (STATE_MACHINES §1).
     final activeRound = order.hasActiveRound;
     final tone = posOpenOrderStripTone(

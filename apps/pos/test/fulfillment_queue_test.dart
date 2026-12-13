@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:restoflow_pos/src/data/online_order_inbox.dart';
@@ -57,11 +58,13 @@ class _Repo implements FulfillmentRepository {
   }
 }
 
-Widget _app(_Repo repo, [String language = 'en']) => MaterialApp(
-  locale: Locale(language),
-  localizationsDelegates: restoflowLocalizationsDelegates,
-  supportedLocales: kSupportedLocales,
-  home: Scaffold(body: FulfillmentQueue(repository: repo, refresh: 0)),
+Widget _app(_Repo repo, [String language = 'en']) => ProviderScope(
+  child: MaterialApp(
+    locale: Locale(language),
+    localizationsDelegates: restoflowLocalizationsDelegates,
+    supportedLocales: kSupportedLocales,
+    home: Scaffold(body: FulfillmentQueue(repository: repo)),
+  ),
 );
 
 void main() {

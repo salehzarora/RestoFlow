@@ -55,3 +55,13 @@ The courier row is orange and has no second completion action. Its time limit co
 2. Update POS and KDS together. Confirm the same paid pickup on two tills, mark it ready once, check the phone and confirm collection. For delivery, verify the driver slip, dispatch on one till and check both tills after five minutes. The customer should still see dispatch. Test on synthetic orders or with the owner's approval.
 3. Verify a long general note and a separate item note on physical kitchen and paid receipts. Check a reprint from the second till, including a local 05 number and a single delivery fee. Keep delivery address, phone and amounts off delivery kitchen paper.
 4. To roll back the interface, restore the previous Storefront deployment and compatible clients first. Keep the additive database changes and served status shapes available for orders in flight. Preserve print history and existing payment records.
+
+### POS pickup shortcut and counts
+
+BIZBOT-POS-ACCEPTED-003 · 2026-12-13
+
+The **Accepted** count includes preparing and ready website orders, including paid orders. An orange courier badge counts the five-minute reminders separately. The badges stay visible on the pending tab. A failed read shows an unavailable indicator until the next successful read.
+
+Open a website pickup from the home strip or the Orders list. Confirm **Ready for pickup**, then confirm collection when the customer arrives. Both entry points use the same order ID and branch queue as **Accepted**. The pickup phase takes precedence over a printer-only kitchen status while the order is in that queue. Payment and order-list membership follow their existing rules.
+
+This shortcut uses the v93 services. To check it on two tills, mark a pickup ready in the first till's preview and verify the status on the second till and the customer page. Confirm collection on the second till and check that the first till's count falls once. An unpaid order should still be available for payment.

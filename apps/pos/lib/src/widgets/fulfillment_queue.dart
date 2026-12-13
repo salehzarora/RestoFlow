@@ -1,196 +1,77 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
+
 import '../data/online_order_inbox.dart';
 import '../format/delivery_copy.dart';
 import '../format/fulfillment_copy.dart';
 import '../format/money_format.dart';
+import '../state/fulfillment_feed.dart';
 import 'delivery_panel.dart';
 
-/// Mounted only on the accepted tab. No order, phone or address is cached here
-/// outside the current authenticated session. A failed mutation is read back,
-/// never retried automatically.
-class FulfillmentQueue extends StatefulWidget {
-  const FulfillmentQueue({
-    super.key,
-    required this.repository,
-    required this.refresh,
-  });
+/// Keep selection local to the tab. Counts and actions share a single
+/// authenticated read with the inbox header and the order preview.
+class FulfillmentQueue extends ConsumerStatefulWidget {
+  const FulfillmentQueue({super.key, required this.repository});
   final FulfillmentRepository repository;
-  final int refresh;
   @override
-  State<FulfillmentQueue> createState() => _QueueState();
+  ConsumerState<FulfillmentQueue> createState() => _QueueState();
 }
 
-class _QueueState extends State<FulfillmentQueue> with WidgetsBindingObserver {
-  List<FulfillmentOrder>? _rows;
-  bool _active = true, _busy = false, _readFailed = false, _uncertain = false;
+class _QueueState extends ConsumerState<FulfillmentQueue> {
   String? _expanded;
   (String, String)? _confirm;
-  int _epoch = 0;
-  Timer? _refresh, _expiry;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _active =
-        WidgetsBinding.instance.lifecycleState == null ||
-        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
-    unawaited(_load());
-  }
 
   @override
   void didUpdateWidget(FulfillmentQueue oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository) {
-      _clear();
-      unawaited(_load());
-    } else if (oldWidget.refresh != widget.refresh) {
-      unawaited(_load());
-    }
-  }
-
-  void _clear() {
-    _epoch++;
-    _expiry?.cancel();
-    _refresh?.cancel();
-    _rows = null;
-    _confirm = null;
-    _expanded = null;
-    _busy = false;
-    _readFailed = false;
-    _uncertain = false;
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!mounted) return;
-    setState(() {
-      _active = state == AppLifecycleState.resumed;
-      _clear();
-    });
-    if (_active) unawaited(_load());
-  }
-
-  @override
-  void dispose() {
-    _clear();
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
-
-  // Deadlines are relative to database time. Slow network responses must not
-  // renew a reminder or extend how long driver details can be opened.
-  void _show(
-    List<FulfillmentOrder> rows,
-    Stopwatch elapsed, [
-    Duration floor = Duration.zero,
-  ]) {
-    final measured = elapsed.elapsed;
-    final age = measured > floor ? measured : floor;
-    _expiry?.cancel();
-    Duration? nearest;
-    final visible = <FulfillmentOrder>[];
-    for (final row in rows) {
-      if (row.reminderRemaining case final ttl?) {
-        final left = ttl - age;
-        if (left <= Duration.zero) continue;
-        if (nearest == null || left < nearest) nearest = left;
-      }
-      visible.add(row);
-    }
-    setState(() {
-      _rows = visible;
-      if (!visible.any((o) => o.orderId == _expanded)) _expanded = null;
-      if (!visible.any((o) => (o.orderId, o.phase) == _confirm))
-        _confirm = null;
-    });
-    if (nearest != null) {
-      final cutoff = age + nearest;
-      _expiry = Timer(nearest, () {
-        if (mounted && _active) _show(visible, elapsed, cutoff);
-      });
-    }
-  }
-
-  Future<void> _load([FulfillmentOrder? change]) async {
-    if (_busy || !_active) return;
-    _refresh?.cancel();
-    final token = ++_epoch;
-    bool current() => mounted && _active && token == _epoch;
-    setState(() {
-      _busy = true;
-      _readFailed = false;
-      if (change != null) {
-        _confirm = null;
-        _uncertain = false;
-        _expanded = null;
-      }
-    });
-    final repo = widget.repository;
-    try {
-      if (change != null) {
-        try {
-          await repo
-              .advanceAccepted(change)
-              .timeout(const Duration(seconds: 15));
-        } catch (_) {
-          if (!current()) return;
-          _uncertain = true;
-        }
-        if (!current()) return;
-      }
-      final elapsed = Stopwatch()..start();
-      final fetched = await repo.acceptedOrders().timeout(
-        const Duration(seconds: 12),
-      );
-      if (current()) _show(fetched, elapsed);
-    } catch (_) {
-      if (!current()) return;
-      _expiry?.cancel();
-      _rows = null;
-      _readFailed = true;
-      _confirm = null;
       _expanded = null;
-    } finally {
-      if (current()) {
-        setState(() => _busy = false);
-        _refresh = Timer(const Duration(seconds: 12), () {
-          if (current()) unawaited(_load());
-        });
-      }
+      _confirm = null;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!_active) return const SizedBox.shrink();
+    final provider = fulfillmentFeedProvider(widget.repository);
+    final feed = ref.watch(provider);
+    ref.listen(provider, (_, value) {
+      final rows = value.rows;
+      if (rows == null || !rows.any((o) => o.orderId == _expanded)) {
+        _expanded = null;
+      }
+      if (rows == null || !rows.any((o) => (o.orderId, o.phase) == _confirm)) {
+        _confirm = null;
+      }
+    });
+    if (!feed.active) return const SizedBox.shrink();
     final l = AppLocalizations.of(context);
-    final rows = _rows;
-    if (_readFailed || rows == null || rows.isEmpty) {
+    final rows = feed.rows;
+    if (feed.readFailed || rows == null || rows.isEmpty) {
       return Center(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_busy && rows == null)
+              if (feed.busy && rows == null)
                 const CircularProgressIndicator()
               else ...[
                 Icon(
-                  _readFailed
+                  feed.readFailed
                       ? Icons.cloud_off_outlined
                       : Icons.task_alt_outlined,
                   size: 38,
                 ),
-                if (_uncertain)
+                if (feed.uncertainId != null)
                   Text(l.recheckPhase, textAlign: TextAlign.center),
                 Text(
-                  _readFailed ? l.acceptedError : l.noAccepted,
+                  feed.readFailed ? l.acceptedError : l.noAccepted,
                   textAlign: TextAlign.center,
                 ),
                 TextButton.icon(
-                  onPressed: _busy ? null : () => _load(),
+                  onPressed: feed.busy ? null : feed.refresh,
                   icon: const Icon(Icons.refresh),
                   label: Text(l.posOnlineInboxRefresh),
                 ),
@@ -206,9 +87,9 @@ class _QueueState extends State<FulfillmentQueue> with WidgetsBindingObserver {
       children: [
         SizedBox(
           height: 4,
-          child: _busy ? const LinearProgressIndicator() : null,
+          child: feed.busy ? const LinearProgressIndicator() : null,
         ),
-        if (_uncertain)
+        if (feed.uncertainId != null)
           Text(
             l.recheckPhase,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
@@ -343,11 +224,15 @@ class _QueueState extends State<FulfillmentQueue> with WidgetsBindingObserver {
                                     : Icons.task_alt,
                               ),
                               label: Text(confirm ? l.confirmStatus : next),
-                              onPressed: _busy
+                              onPressed: feed.busy
                                   ? null
                                   : () {
                                       if (confirm) {
-                                        unawaited(_load(row));
+                                        setState(() {
+                                          _confirm = null;
+                                          _expanded = null;
+                                        });
+                                        unawaited(feed.advance(row));
                                       } else {
                                         setState(
                                           () => _confirm = (id, row.phase),

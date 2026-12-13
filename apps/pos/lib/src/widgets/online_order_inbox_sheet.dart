@@ -7,7 +7,8 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 
 import '../format/delivery_copy.dart';
-import '../format/fulfillment_copy.dart';
+import '../state/fulfillment_feed.dart';
+import 'online_order_tabs.dart';
 import 'fulfillment_queue.dart';
 import '../data/online_order_inbox.dart';
 import '../design/pos_visual_tokens.dart';
@@ -484,7 +485,6 @@ class _InboxContent extends ConsumerStatefulWidget {
 class _InboxContentState extends ConsumerState<_InboxContent> {
   String? _selectedId;
   bool _accepted = false;
-  int _refresh = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -496,7 +496,20 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
     final canTrack =
         repo is FulfillmentRepository &&
         ref.watch(onlineOrderInboxIdentityProvider) != null;
-    final accepted = canTrack && _accepted;
+    final feed = canTrack
+        ? ref.watch(fulfillmentFeedProvider(repo as FulfillmentRepository))
+        : null;
+    if (feed != null) {
+      // Also refresh after an acceptance recovered from a lost response.
+      ref.listen(onlineOrderInboxControllerProvider, (previous, next) {
+        if (previous?.intent?.decision == OnlineOrderDecision.accept &&
+            next.intent == null &&
+            !next.deciding) {
+          unawaited(feed.refresh());
+        }
+      });
+    }
+    final accepted = feed != null && _accepted;
     final printOutcome = state.printOutcome;
     final controller = ref.read(onlineOrderInboxControllerProvider.notifier);
     final selected = state.requests
@@ -532,12 +545,19 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
                             key: const Key('online-inbox-refresh'),
                             tooltip: l10n.posOnlineInboxRefresh,
                             onPressed: accepted
-                                ? () => setState(() => _refresh++)
+                                ? feed.busy
+                                      ? null
+                                      : feed.refresh
                                 : state.loading || state.deciding
                                 ? null
-                                : () => state.intent != null
-                                      ? controller.recoverDecision()
-                                      : controller.refresh(),
+                                : () {
+                                    if (feed != null) unawaited(feed.refresh());
+                                    if (state.intent != null) {
+                                      unawaited(controller.recoverDecision());
+                                    } else {
+                                      unawaited(controller.refresh());
+                                    }
+                                  },
                             icon: const Icon(Icons.refresh),
                           ),
                           IconButton(
@@ -549,33 +569,21 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
                           ),
                         ],
                       ),
-                      if (canTrack)
-                        Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            children: [
-                              for (final track in [false, true])
-                                ChoiceChip(
-                                  key: Key(
-                                    track
-                                        ? 'site-accepted-tab'
-                                        : 'site-pending-tab',
-                                  ),
-                                  selected: track == accepted,
-                                  label: Text(
-                                    track
-                                        ? l10n.siteAccepted
-                                        : '${l10n.sitePending} (${state.pendingCountAt(controller.now())})',
-                                  ),
-                                  onSelected: (_) => setState(() {
-                                    _accepted = track;
-                                    _selectedId = null;
-                                  }),
-                                ),
-                            ],
-                          ),
+                      if (feed != null)
+                        OnlineOrderTabs(
+                          accepted: accepted,
+                          pendingCount: state.pendingCountAt(controller.now()),
+                          acceptedCount: feed.actionableCount,
+                          reminderCount: feed.reminderCount,
+                          failed: feed.readFailed,
+                          onSelect: (track) {
+                            if (track && !feed.busy) unawaited(feed.refresh());
+                            if (track == accepted) return;
+                            setState(() {
+                              _accepted = track;
+                              _selectedId = null;
+                            });
+                          },
                         ),
                       if (!accepted) const _BackgroundOrderAlertControl(),
                       if (state.loading || state.deciding)
@@ -639,7 +647,6 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
                 child: accepted
                     ? FulfillmentQueue(
                         repository: repo as FulfillmentRepository,
-                        refresh: _refresh,
                       )
                     : LayoutBuilder(
                         builder: (context, bounds) {

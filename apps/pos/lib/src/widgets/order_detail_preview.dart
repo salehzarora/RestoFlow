@@ -5,27 +5,28 @@ import 'package:restoflow_domain/restoflow_domain.dart' show OrderType;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/online_order_inbox.dart';
-import 'delivery_panel.dart';
-import '../format/delivery_copy.dart';
 import '../data/order_actions.dart';
 import '../data/order_preview_model.dart';
 import '../data/recent_order.dart';
+import '../format/delivery_copy.dart';
 import '../format/money_format.dart';
 import '../format/payment_method_label.dart';
+import '../state/fulfillment_feed.dart';
 import '../state/order_preview_controller.dart';
+import 'delivery_panel.dart';
 import 'order_action_row.dart';
 import 'order_edit_messages.dart' show orderEditHoldLabel;
 import 'order_status_pills.dart';
+import 'pickup_panel.dart';
 
-/// ORDER-DETAIL-PREVIEW-001 — the READ-ONLY order detail preview.
+/// ORDER-DETAIL-PREVIEW-001 — the order detail preview.
 ///
 /// Opened by tapping an Orders row. It renders what the server already stored —
 /// the order-time item snapshots, the authoritative header totals and, when one
 /// exists, the real completed payment — and it changes NOTHING by being opened,
-/// scrolled, retried or closed. The only controls that can ever mutate anything
-/// are the EXISTING action buttons, rendered through the shared
-/// [OrderActionRow] with the SAME eligibility object and the SAME handlers the
-/// Orders sheet uses.
+/// scrolled, retried or closed. Payment and order actions still use the shared
+/// [OrderActionRow] with the eligibility resolved by the Orders sheet.
+/// A confirmed website handoff affects only the separate fulfillment state.
 ///
 /// This is NOT a receipt: it does not render printer bytes, ESC/POS output or a
 /// raster preview. It is a screen for a cashier, and it stays responsive and
@@ -62,11 +63,32 @@ class OrderDetailPreview extends ConsumerWidget {
     builder: (_) => OrderDetailPreview(order: order, actions: actions),
   );
 
+  // Payment can close an order before the customer picks it up. Only an
+  // accepted web pickup with the exact canonical ID can be advanced.
+  bool _canCheckPickup(OrderDetailPreviewModel model, bool staleLocalCopy) {
+    const cancelled = {'voided', 'cancelled'};
+    return model.isAuthoritative &&
+        !staleLocalCopy &&
+        actions.pendingKind != PosPendingKind.cancellation &&
+        !order.isVoided &&
+        !cancelled.contains(order.serverStatus) &&
+        !cancelled.contains(model.status) &&
+        model.orderId != null &&
+        model.orderId == order.orderId &&
+        model.orderType == OrderType.takeaway &&
+        model.deliveryFeeMinor == null;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final state = ref.watch(orderPreviewControllerProvider(order));
+    final checkPickup =
+        state.isReady && _canCheckPickup(state.model!, state.staleLocalCopy);
+    final pickupPhase = checkPickup
+        ? ref.watch(acceptedPickupPhaseProvider(order.orderId!))
+        : null;
 
     return ConstrainedBox(
       key: const Key('order-detail-preview'),
@@ -82,6 +104,7 @@ class OrderDetailPreview extends ConsumerWidget {
             order: order,
             actions: actions,
             model: state.model,
+            pickupPhase: pickupPhase,
           ),
           const Divider(height: 1),
           Flexible(
@@ -93,6 +116,7 @@ class OrderDetailPreview extends ConsumerWidget {
                 model: state.model!,
                 order: order,
                 staleLocalCopy: state.staleLocalCopy,
+                checkPickup: checkPickup,
               ),
             },
           ),
@@ -147,7 +171,10 @@ class _Header extends StatelessWidget {
     required this.order,
     required this.actions,
     required this.model,
+    required this.pickupPhase,
   });
+
+  final String? pickupPhase;
 
   final AppLocalizations l10n;
   final PosRecentOrder order;
@@ -226,7 +253,7 @@ class _Header extends StatelessWidget {
               // and the confirmation screen speak, including the order-type-aware
               // wording for a completed takeaway.
               OrderStatusPills(
-                serverStatus: order.serverStatus,
+                serverStatus: pickupPhase ?? order.serverStatus,
                 settlement: order.settlement,
                 keySuffix: 'preview-${order.orderNumber}',
                 delivery: order.deliveryFeeMinor != null,
@@ -379,12 +406,14 @@ class _Body extends ConsumerWidget {
     required this.model,
     required this.order,
     required this.staleLocalCopy,
+    required this.checkPickup,
   });
 
   final AppLocalizations l10n;
   final OrderDetailPreviewModel model;
   final PosRecentOrder order;
   final bool staleLocalCopy;
+  final bool checkPickup;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -406,6 +435,7 @@ class _Body extends ConsumerWidget {
           ),
           const SizedBox(height: RestoflowSpacing.md),
         ],
+        if (checkPickup) PickupPanel(orderId: model.orderId!),
         if (deliveryRepo is PosDeliveryRepository && model.orderId != null) ...[
           DeliveryPanel(
             key: ValueKey((deliveryRepo, model.orderId)),
