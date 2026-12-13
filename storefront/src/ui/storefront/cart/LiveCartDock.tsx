@@ -17,11 +17,8 @@
  * no-image thumbnail fallback and a subtotal that moves.
  *
  * THE CTA IS LIVE FROM PHASE D. Its approved destination is the `cart` route
- * (INTERACTIONS.md:78), which now exists, so it is a real link. While ordering
- * is closed or paused it states the reason instead and does not navigate -
- * rendered as a `span` rather than a dead link, so nothing focusable leads
- * nowhere. The dock only exists below 900px anyway; at wide the aside replaces
- * it and goes straight to checkout.
+ * (INTERACTIONS.md:78). While ordering is closed or paused it states the
+ * reason unless a cart needs review. Customers can still correct that cart.
  */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -54,7 +51,7 @@ export function LiveCartDock({
   m: StorefrontMessages;
   motion: MotionMode;
   state: ServiceState;
-  /** False for a browse-only storefront: the CTA states the reason, never links. */
+  /** False for a browse-only storefront. Cart review remains available. */
   orderingEnabled: boolean;
   opensAt: string;
   cartHref: string;
@@ -81,12 +78,15 @@ export function LiveCartDock({
   // Hidden while the cart is empty, exactly as the design specifies.
   if (count === 0) return null;
   // The ONE shared reason (eligibility.ts): browse-only first, then closed / paused.
-  const reason = orderingReason(orderingBlocker(state, orderingEnabled), m, opensAt);
+  // A changed cart can still be reviewed while ordering is closed.
+  const reason = amount === null ? null : orderingReason(orderingBlocker(state, orderingEnabled), m, opensAt);
 
   const contents = <>
     <span className={styles.dockText}>
       <span className={`${styles.dockItems} ${bump && motion !== 'calm' ? styles.dockBump : ''}`}>{countLabel(count, m)}</span>
-      <span className={`${styles.dockTotal} ${styles.ltr}`} dir="ltr">{formatMoney(amount)}</span>
+      {amount === null
+        ? <span className={styles.dockItems} role="status" data-sf-cart-review="dock">{m.changedTitle}</span>
+        : <span className={`${styles.dockTotal} ${styles.ltr}`} dir="ltr">{formatMoney(amount)}</span>}
     </span>
     <span className={`${styles.dockCta} ${reason ? styles.dockDisabled : ''}`} data-sf-dock-cta={reason ? 'blocked' : 'cart'}><TrolleyIcon />{reason ?? m.viewCart}</span>
   </>;

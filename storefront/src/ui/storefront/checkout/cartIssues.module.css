@@ -1,0 +1,42 @@
+.panel {
+  margin-block: 4px 12px;
+  padding: 14px;
+  border: 1px solid color-mix(in srgb, var(--acct) 40%, var(--hair2));
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--acc) 6%, var(--bg));
+  color: var(--tx);
+  font: 500 14px / 1.55 var(--font);
+  overflow-wrap: anywhere;
+}
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: 750 16px / 1.45 var(--font);
+}
+.title svg { flex: none; inline-size: 20px; block-size: 20px; fill: none; stroke: var(--acct); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.helper { margin: 6px 0 0; color: var(--tx2); font-size: 13px; }
+.list { margin: 0; padding: 0; list-style: none; }
+.issue { display: grid; gap: 4px; margin-block-start: 12px; padding-block-start: 12px; border-block-start: 1px solid var(--hair2); }
+.name { font-size: 15px; }
+.name bdi { color: var(--acct); font-variant-numeric: tabular-nums; }
+.detail, .note { color: var(--tx2); font-size: 13px; }
+.note { padding-inline-start: 8px; border-inline-start: 2px solid var(--acct); white-space: pre-wrap; }
+.prices, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.prices { color: var(--tx2); font-variant-numeric: tabular-nums; }
+.prices strong { color: var(--tx); font-size: 16px; }
+.accept, .actions button {
+  min-block-size: 44px;
+  padding: 6px 14px;
+  border: 1px solid var(--hair2);
+  border-radius: 10px;
+  font: 700 14px / 1.5 var(--font);
+  color: var(--tx);
+  background: var(--bg);
+  cursor: pointer;
+}
+.actions { margin-block-start: 4px; }
+.actions button[data-sf-item] { color: var(--acct); border-color: currentColor; }
+.accept { margin-block-start: 14px; inline-size: 100%; color: var(--onacc); background: var(--acc); border-color: transparent; }
+.accept:disabled { color: var(--tx2); background: var(--sf2); border-color: var(--hair2); cursor: default; }

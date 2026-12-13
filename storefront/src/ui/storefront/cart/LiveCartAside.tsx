@@ -45,6 +45,7 @@ export function LiveCartAside({
   state,
   orderingEnabled,
   opensAt,
+  reviewHref,
   checkoutHref: canonicalCheckoutHref,
 }: {
   /** Null until this visitor's own cart has been read. */
@@ -59,9 +60,11 @@ export function LiveCartAside({
   remove: ((lineId: string) => void) | null;
   m: StorefrontMessages;
   state: ServiceState;
-  /** False for a browse-only storefront: the CTA states the reason, never navigates. */
+  /** False for a browse-only storefront. Cart review remains available. */
   orderingEnabled: boolean;
   opensAt: string;
+  /** Only the full cart can resolve unavailable lines and changed prices. */
+  reviewHref: string | null;
   checkoutHref: string;
 }) {
   const router = useRouter();
@@ -73,11 +76,8 @@ export function LiveCartAside({
   const count = summary?.itemCount ?? 0;
 
   /*
-   * THREE STATES, NOT TWO.
-   *
-   * The head's count and the body's empty sentence must come from the SAME fact,
-   * or the panel says "3 items" and "your cart is empty" in the same frame - which
-   * it did, measurably, on every wide load. Both now derive from `lines`.
+   * The count includes unavailable units. Show the review prompt before
+   * checking priced lines so an entirely unavailable cart never reads empty.
    *
    * A priced total is a separate question. Between the cart being read and its
    * first quote resolving there is a moment with real lines and no total: that
@@ -105,7 +105,15 @@ export function LiveCartAside({
         </span>
       </div>
 
-      {!hasLines ? (
+      {reviewHref ? (
+        <div className={styles.asideTotals} data-sf-cart-review="aside">
+          <span role="status">{m.changedBody}</span>
+          <button type="button" className={styles.asideCta} data-sf-aside-cta="cart"
+            onClick={() => router.push(cartNavigationHref(reviewHref, pathname))}>
+            {m.viewCart}
+          </button>
+        </div>
+      ) : !hasLines ? (
         /* One centred line. The aside's empty state is not the page's. */
         <p className={styles.asideEmpty} data-sf-aside-empty="">
           {m.emptyCartBody}

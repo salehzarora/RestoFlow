@@ -27,7 +27,7 @@
 import { checkoutOpeningTime } from '../home/hoursCopy';
 import { dirOf, type Locale } from '@/i18n/locales';
 import { storefrontMessages } from '@/i18n/storefront';
-import { checkoutPath, menuPath } from '@/routes/routes';
+import { cartPath, checkoutPath, menuPath } from '@/routes/routes';
 import { buildMenuBrand } from '@/theme/buildMenuBrand';
 import { buildSiteTheme, siteThemeClass } from '@/theme/buildSiteTheme';
 import type { StorefrontResolution } from '@/source/types';
@@ -94,6 +94,7 @@ export function Search({
           <AsideSlot
             state={tenant.service.state}
             opensAt={opensAt}
+            cartHref={cartPath(locale, slug)}
             checkoutHref={checkoutPath(locale, slug)}
           />
         </div>

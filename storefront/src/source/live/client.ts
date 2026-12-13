@@ -85,12 +85,13 @@ async function missingMenu(response: Response, version: 7 | 8 | 9 | 10 | 11 | 12
  * ISR keeps the last good document for a cached URL and a never-cached URL
  * gets the framework error page, never a fabricated menu.
  */
-export async function fetchStorefrontMenu(slug: string, config?: LiveConfig): Promise<StorefrontMenuV13Envelope | StorefrontMenuV12Envelope | StorefrontMenuV11Envelope> {
+export async function fetchStorefrontMenu(slug: string, config?: LiveConfig, fresh = false): Promise<StorefrontMenuV13Envelope | StorefrontMenuV12Envelope | StorefrontMenuV11Envelope> {
   if (typeof window !== 'undefined') {
     throw new Error('storefront live client is server-only');
   }
   const cfg = config ?? liveConfig();
   const { url, init } = storefrontMenuRequest(cfg, slug);
+  if (fresh) init.cache = 'no-store';
   const v13 = await fetch(url, init);
   if (v13.ok) return decodeStorefrontMenuV13(await v13.json());
   if (!await missingMenu(v13, 13)) throw new Error(`storefront_menu: HTTP ${v13.status}`);

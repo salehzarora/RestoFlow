@@ -13,7 +13,7 @@ import { cartPath } from '@/routes/routes';
 import { formatMoney } from '@/money/format';
 import { MenuBanner } from './MenuBanner';
 import { cartNavigationHref } from '@/routes/cart-navigation';
-import { CloseIcon, SearchIcon, TrolleyIcon, StoreIcon, DeliveryIcon } from '../icons';
+import { AlertIcon, CloseIcon, SearchIcon, TrolleyIcon, StoreIcon, DeliveryIcon } from '../icons';
 import { TenantText } from '../TenantText';
 
 import { RestaurantContact } from '../RestaurantContact';
@@ -175,7 +175,16 @@ export function HomeChrome({ addMore, tenant, locale, slug, language, categories
       <div className={`${styles.inner} ${styles.headerInner}`}>
         <a className={styles.brandLink} href="#" aria-label={tenant.displayName}><BrandLockup tenant={tenant} /></a>
         <nav className={styles.headerNav} aria-label={m.menuLabel}><a href="#sf-menu">{m.menuLabel}</a><button type="button" onClick={() => { setPicks(true); setQuery(''); document.getElementById('sf-menu')?.scrollIntoView({block:'start', behavior:'auto'}); }}>{m.chefPicks}</button><a href="#sf-find">{m.findUs}</a></nav>
-        <div className={styles.headerActions}><RestaurantContact publicPhone={tenant.phone} label={m.callRestaurant} iconOnly className={styles.headerPhone} />{language}<button className={brand.cartTrigger} data-sf-cart-trigger="" aria-label={`${m.cart}: ${count} · ${formatMoney(subtotal)}`} type="button" onClick={() => setCartOpen(true)}><span className={brand.cartGlyph}><TrolleyIcon /><b>{count}</b></span><span className={brand.headerTotal} dir="ltr">{formatMoney(subtotal)}</span><span className={styles.srOnly}>{m.yourChoices}</span></button></div>
+        <div className={styles.headerActions}>
+          <RestaurantContact publicPhone={tenant.phone} label={m.callRestaurant} iconOnly className={styles.headerPhone} />{language}
+          <button className={brand.cartTrigger} data-sf-cart-trigger="" type="button" onClick={() => setCartOpen(true)}
+            aria-label={`${m.cart}: ${count} · ${subtotal === null ? m.changedTitle : formatMoney(subtotal)}`}>
+            <span className={brand.cartGlyph}><TrolleyIcon /><b>{count}</b></span>
+            {subtotal === null ? <span title={m.changedTitle} data-sf-cart-review="header"><AlertIcon /></span>
+              : <span className={brand.headerTotal} dir="ltr">{formatMoney(subtotal)}</span>}
+            <span className={styles.srOnly}>{m.yourChoices}</span>
+          </button>
+        </div>
       </div>
     </header>
     <div className={`${brand.orderStatus} ${styles.inner}`} data-sf-order-status="">

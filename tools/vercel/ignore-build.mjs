@@ -453,6 +453,7 @@ export function inspectGraph(repoRoot, revision = 'HEAD') {
 // D-047: these literal storefront imports remain fully inspected inputs.
 // No computed path, other loader file, duplicate call or require is permitted.
 const CHECKOUT_LOADER_TARGETS = Object.freeze({
+  'storefront/src/ui/storefront/StorefrontRuntime.tsx': ['./product/ProductSheet'],
   'storefront/src/ui/storefront/home/HomeChrome.tsx': ['../checkout/DeliveryPicker'],
   'storefront/src/ui/storefront/checkout/LiveFlowBody.tsx': ['./CartScreen', './DetailsScreen', './LiveReviewScreen'],
   'storefront/src/ui/storefront/checkout/FlowEntry.tsx': ['./FlowRuntime', './LiveFlowRuntime'],

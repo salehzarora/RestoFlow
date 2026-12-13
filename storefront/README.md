@@ -17,6 +17,26 @@ Checkout uses authoritative server prices and preserves its original request
 identity across reconciliation. Customer contact fields remain memory-only.
 Online card payments are a separate feature.
 
+### Live cart review (BIZBOT-SF-CART-KEEP-001)
+
+Live carts are scoped to a restaurant slug and one browser tab. Each cart edit
+renews a two-hour expiry. The tab stores line IDs, quantities, choices, item
+notes and a bounded copy of public item labels and prices for comparison.
+A browser that refuses storage can retain the draft in memory during soft
+navigation. Contact and delivery details and the general order note stay in
+memory. Recovery of a previous order uses its own request identity.
+
+Cart, checkout and review refresh the public catalog through a read-only
+server action with the slug as its sole input. A final uncached read checks
+the complete displayed quote before submission. The server still validates
+the order atomically. Menu changes can occur without a new version number.
+Unavailable items and invalid selections stay visible and do not contribute
+to totals. The customer must resolve those lines, approve changed prices or
+labels and reconfirm the current restaurant location if the profile changed.
+A failed menu check retains the draft and offers a retry without sending.
+
+## Historical implementation notes
+
 The historical implementation notes below describe the original browse-only
 read slice; they do not override the current platform ordering contract.
 

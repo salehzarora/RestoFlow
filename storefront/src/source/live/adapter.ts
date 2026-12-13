@@ -286,13 +286,13 @@ export function adaptStorefront(envelope: StorefrontMenuOk | StorefrontMenuV2Ok 
  * cached like any document); any other failure envelope or transport error ->
  * throw (never the fixture, never a fabricated menu).
  */
-export function liveStorefrontSource(config?: LiveConfig): StorefrontSource {
+export function liveStorefrontSource(config?: LiveConfig, fresh = false): StorefrontSource {
   return {
     kind: 'live',
     async getStorefront(slug: string): Promise<StorefrontResolution | null> {
       if (!isValidSlug(slug)) return null;
       const cfg = config ?? liveConfig();
-      const envelope = await fetchStorefrontMenu(slug, cfg);
+      const envelope = await fetchStorefrontMenu(slug, cfg, fresh);
       if (!envelope.ok) {
         if (envelope.error === 'not_found') return null;
         throw new Error(`storefront_menu answered ${envelope.error}`);
