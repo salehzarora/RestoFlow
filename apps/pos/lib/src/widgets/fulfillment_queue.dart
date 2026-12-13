@@ -206,7 +206,7 @@ class _QueueState extends ConsumerState<FulfillmentQueue> {
                       if (confirm)
                         Padding(
                           padding: const EdgeInsets.only(top: 10),
-                          child: Text('$next · ${l.independentPayment}'),
+                          child: Text(l.fulfillmentConfirmation(next)),
                         ),
                       Wrap(
                         spacing: 10,

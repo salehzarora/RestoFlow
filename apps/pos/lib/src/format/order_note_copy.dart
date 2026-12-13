@@ -13,6 +13,8 @@ extension OrderNoteCopy on AppLocalizations {
     _ => 'Note for the whole order',
   };
 
+  String receiptOrderNote(String note) => '$kdsNoteLabel: $note';
+
   String get orderNotePrintHint => switch (localeName.split('_').first) {
     'ar' => 'تُطبع على تذكرة المطبخ وإيصال الزبون.',
     'he' => 'ההערה תודפס בכרטיס המטבח ובקבלה של הלקוח.',

@@ -105,7 +105,7 @@ class _PickupActionState extends State<_PickupAction> {
                 l.recheckPhase,
                 style: TextStyle(color: theme.colorScheme.error),
               ),
-            if (_confirm) Text('$next · ${l.independentPayment}'),
+            if (_confirm) Text(l.fulfillmentConfirmation(next)),
             Wrap(
               spacing: 8,
               runSpacing: 4,

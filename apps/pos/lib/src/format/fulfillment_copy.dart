@@ -36,6 +36,9 @@ extension FulfillmentCopy on AppLocalizations {
     'מוצג כתזכורת לחמש דקות לאחר היציאה',
     'Shown for five minutes after dispatch',
   );
+  String fulfillmentConfirmation(String action) =>
+      '$action · $independentPayment';
+
   String get independentPayment => _tr(
     'تحديث الحالة لا يسجّل دفعة.',
     'שינוי המצב אינו רושם תשלום.',
