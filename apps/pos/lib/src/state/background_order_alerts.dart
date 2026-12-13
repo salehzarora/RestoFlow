@@ -42,6 +42,44 @@ enum BackgroundOrderAlertRegistrationResult {
   uncertain,
 }
 
+/// Feedback for an explicit tap, independent of the native grant. A read after
+/// cancelling a reservation must not erase the error that led to the cleanup.
+enum DutyActivationIssue {
+  unauthorized,
+  disabled,
+  busy,
+  stale,
+  unavailable,
+  permission,
+  channel,
+  firebase,
+  token,
+  unconfirmed,
+  binding;
+
+  static DutyActivationIssue fromReply(
+    Object? reply, {
+    required bool enrolling,
+  }) {
+    final fallback = enrolling ? unconfirmed : unavailable;
+    if (reply is! Map || reply['ok'] != false) return fallback;
+    return switch (reply['error']) {
+      'unauthorized' || 'invalid_session' => unauthorized,
+      'disabled' => disabled,
+      'busy' => busy,
+      'stale_consent' => stale,
+      'unavailable' => unavailable,
+      _ => fallback,
+    };
+  }
+}
+
+// Never persist an identifier, platform exception or a server response.
+final dutyActivationIssueProvider = StateProvider<DutyActivationIssue?>((ref) {
+  ref.watch(onlineOrderInboxIdentityProvider);
+  return null;
+});
+
 /// A redacted activation snapshot. It contains classifications and booleans,
 /// never IDs, tokens, secrets, raw responses or platform exception details.
 class BackgroundOrderAlertDiagnostics {
@@ -689,6 +727,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
   }
 
   Future<void> setEnabled(bool value) {
+    ref.read(dutyActivationIssueProvider.notifier).state = null;
     if (!value)
       return _cancel(
         reason: BackgroundAlertRevocationReason.userNotificationOff,
@@ -1360,8 +1399,14 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
     final bridge = _bridge;
     if (!canPreviewShift ||
         bridge is! BackgroundAlertDutyBridge ||
-        endpoint == null)
+        endpoint == null) {
+      if (!_dutyWriting && !state.enabled && _foreground) {
+        ref.read(dutyActivationIssueProvider.notifier).state =
+            DutyActivationIssue.unavailable;
+      }
       return null;
+    }
+    ref.read(dutyActivationIssueProvider.notifier).state = null;
     final native = bridge as BackgroundAlertDutyBridge;
     final gen = _generation, epoch = ++_dutyEpoch, identity = _identity!;
     bool current() => _dutyCurrent(epoch, gen);
@@ -1374,6 +1419,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
       shiftPhase: ShiftAlertPhase.pending,
     );
     _DutyAttempt? staged;
+    var issue = DutyActivationIssue.unavailable;
     try {
       final prep = await native.prepareDutyPreview({
         'identity': identity,
@@ -1417,7 +1463,10 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
           raw['ok'] == false &&
           raw['error'] == 'no_approved_duty') {
         onNoApprovedShift?.call();
+        await cancelShiftPreview();
+        return null;
       }
+      issue = DutyActivationIssue.fromReply(raw, enrolling: false);
       final preview = ShiftAlertPreview.parse(
         raw,
         consent: staged.consent,
@@ -1434,7 +1483,10 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
       staged.preview = preview;
       return preview;
     } catch (_) {
-      if (current()) await cancelShiftPreview();
+      if (current()) {
+        ref.read(dutyActivationIssueProvider.notifier).state = issue;
+        await cancelShiftPreview();
+      }
       return null;
     }
   }
@@ -1453,9 +1505,14 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         !_proofClock().isBefore(staged.previewStarted!) &&
         _proofClock().isBefore(staged.confirmBy!);
     if (!current() || !withinConfirmation()) {
+      if (current()) {
+        ref.read(dutyActivationIssueProvider.notifier).state =
+            DutyActivationIssue.stale;
+      }
       await cancelShiftPreview();
       return false;
     }
+    var issue = DutyActivationIssue.unavailable;
     try {
       // Android's permission overlay may report inactive and deliver its result
       // before resumed. Keep only this exact unarmed consent, bounded by its own
@@ -1475,6 +1532,16 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
             !identical(_dutyAttempt, staged) ||
             _dutyEpoch != epoch ||
             !_current(gen)) {
+          if (!permission &&
+              identical(_dutyAttempt, staged) &&
+              _dutyEpoch == epoch &&
+              _current(gen)) {
+            ref
+                .read(dutyActivationIssueProvider.notifier)
+                .state = withinConfirmation()
+                ? DutyActivationIssue.permission
+                : DutyActivationIssue.stale;
+          }
           if (identical(_dutyAttempt, staged)) await cancelShiftPreview();
           return false;
         }
@@ -1488,14 +1555,33 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         if (identical(_permissionOverlay, staged)) _permissionOverlay = null;
       }
       if (!current() || !withinConfirmation()) {
+        if (current()) {
+          ref.read(dutyActivationIssueProvider.notifier).state =
+              DutyActivationIssue.stale;
+        }
         if (identical(_dutyAttempt, staged)) await cancelShiftPreview();
         return false;
       }
-      final prep = await staged.bridge.prepareDuty({
-        ...staged.fence,
-        'endpoint': staged.endpoint,
-      });
+      // Renewing a previous pairing can require two Firebase operations. Bound
+      // the wait before enrollment and ignore a late result after cancellation.
+      final remaining = staged.confirmBy!.difference(_proofClock());
+      const limit = Duration(seconds: 60);
+      final prep = await staged.bridge
+          .prepareDuty({...staged.fence, 'endpoint': staged.endpoint})
+          .timeout(
+            remaining < limit ? remaining : limit,
+            onTimeout: () => const {'failure_reason': 'token_unavailable'},
+          );
       if (!current()) return false;
+      if (dutyFields(prep, {'failure_reason'})) {
+        issue = switch (prep!['failure_reason']) {
+          'channel_blocked' => DutyActivationIssue.channel,
+          'firebase_unavailable' => DutyActivationIssue.firebase,
+          'token_unavailable' => DutyActivationIssue.token,
+          _ => DutyActivationIssue.unavailable,
+        };
+        throw const FormatException();
+      }
       if (!dutyFields(prep, {
             'installation_id',
             'consent_id',
@@ -1511,7 +1597,11 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
           prep['fcm_token'] is! String ||
           !RegExp(r'^[^\s\x00-\x1f\x7f]{20,4096}$').hasMatch(prep['fcm_token']))
         throw const FormatException();
-      if (!withinConfirmation()) throw const FormatException();
+      if (!withinConfirmation()) {
+        issue = DutyActivationIssue.stale;
+        throw const FormatException();
+      }
+      issue = DutyActivationIssue.unconfirmed;
       final raw = await ref.read(shiftAlertRpcProvider)(
         preview.deviceMode
             ? ShiftAlertCall.enrollDevice
@@ -1529,6 +1619,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         current,
       );
       if (!current()) return false;
+      issue = DutyActivationIssue.fromReply(raw, enrolling: true);
       final issued = ShiftAlertPreview.parse(
         raw,
         consent: staged.consent,
@@ -1537,6 +1628,7 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
       );
       if (issued == null || !preview.matches(issued))
         throw const FormatException();
+      issue = DutyActivationIssue.binding;
       final bound = await staged.bridge.bindDuty({
         ...staged.fence,
         'installation_id': staged.installation,
@@ -1558,11 +1650,17 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         expectedGeneration: raw['generation'] as String,
       );
       if (state.shiftPhase != ShiftAlertPhase.active || !state.enabled) {
+        if (_current(gen) && !_dutyWriting && !state.enabled) {
+          ref.read(dutyActivationIssueProvider.notifier).state =
+              DutyActivationIssue.binding;
+        }
         await staged.bridge.cancelDuty(staged.fence);
         return false;
       }
       return state.shiftPhase == ShiftAlertPhase.active && state.enabled;
     } catch (_) {
+      if (current())
+        ref.read(dutyActivationIssueProvider.notifier).state = issue;
       if (identical(staged, _dutyAttempt)) await cancelShiftPreview();
       return false;
     }

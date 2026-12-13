@@ -6,6 +6,55 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.UUID
 
+/** A delivery address belongs to one pairing, never to a cashier. The digest is
+ * local routing metadata, not proof of ownership. The server still authorizes
+ * every new preview and enrollment against the paired device and current PIN. */
+internal object AlertInstallation {
+    private const val PAIRING = "alert_pairing_hash"
+    private const val RENEW = "renew_alert_transport"
+
+    private fun pairing(identity: String): String? {
+        val device = identity.substringBefore('|').substringAfterLast('.')
+        return DeviceRing.pairing(identity, device)?.let(DutyJournal::hash)
+    }
+
+    fun needsRenewal(value: JSONObject) = value.opt(RENEW) == true
+
+    // Only explicit OFF -> preview can migrate an installation. A stopped v94
+    // record may have nothing but a UUID (including after a completed re-pair).
+    // Never adopt that UUID for an unknown owner or copy the old credentials.
+    fun forPreview(old: JSONObject, identity: String): JSONObject? {
+        if (old.opt("enabled") == true || old.has("consent_id") || old.has(DutyJournal.STAGED)) return null
+        val owner = pairing(identity) ?: return null
+        val id = old.optString("installation_id")
+        val reuse = owner == old.opt(PAIRING) && BackgroundOrderAlertProtocol.uuid(id)
+        return JSONObject().apply {
+            put("installation_id", if (reuse) id else UUID.randomUUID().toString())
+            put(PAIRING, owner)
+            if (needsRenewal(old) || (!reuse && old.has("installation_id"))) put(RENEW, true)
+            DutyJournal.setQueue(this, DutyJournal.queue(old))
+        }
+    }
+
+    // Preserve the exact scope across OFF, process death and temporary fallback.
+    // On a healthy v94 upgrade we can recover it from the still-bound identity.
+    fun stopped(value: JSONObject): JSONObject = JSONObject().apply {
+        val id = value.optString("installation_id")
+        if (BackgroundOrderAlertProtocol.uuid(id)) {
+            put("installation_id", id)
+            val scope = value.opt(PAIRING) as? String ?: when {
+                DutyJournal.isDevice(value) -> DutyJournal.hash(value.getString("identity"))
+                value.has("registration_id") -> pairing(value.optString("identity"))
+                else -> null
+            }
+            if (scope != null) put(PAIRING, scope)
+            if (needsRenewal(value)) put(RENEW, true)
+        }
+    }
+
+    fun renewed(value: JSONObject): JSONObject = JSONObject(value.toString()).apply { remove(RENEW) }
+}
+
 /** All fields are inside the existing Keystore-encrypted record, including the revoke-only queue. */
 internal object DutyJournal {
     const val DEVICE = "device_mode"
@@ -54,6 +103,7 @@ internal object DutyJournal {
         .put("boot_count", boot).put("consent_id", UUID.randomUUID().toString()).put("revoke_secret", token())
 
     fun bind(staged: JSONObject, args: Map<*,*>, now: Long, old: JSONObject): JSONObject? {
+        if (AlertInstallation.needsRenewal(old)) return null
         if (!staged.has("started_tick") || !staged.has("status_secret") ||
             staged.getString("installation_id") != args["installation_id"] || staged.getString("consent_id") != args["consent_id"] ||
             staged.getString("identity") != args["identity"] || staged.getString("endpoint") != args["endpoint"]) return null
@@ -156,8 +206,7 @@ internal object DutyJournal {
                 pending = BackgroundOrderAlertDuty.enqueue(pending, proof(it))
         }
         if (record.has("consent_id")) pending = BackgroundOrderAlertDuty.enqueue(pending, proof(record))
-        return JSONObject().also {
-            if (record.has("installation_id")) it.put("installation_id", record.getString("installation_id"))
+        return AlertInstallation.stopped(record).also {
             if (retainOptIn && record.opt("opt_in") == true) it.put("opt_in", true)
             if (expired) it.put("duty_expired", true)
             setQueue(it, pending)

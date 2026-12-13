@@ -204,6 +204,8 @@ class _DutyBridge extends _Bridge implements BackgroundAlertDutyBridge {
   }
 
   Completer<bool>? permission;
+  Completer<Map?>? delayedToken;
+  String? dutyPreparationFailure;
   int dutyPermissionRequests = 0;
   @override
   Future<bool> requestDutyPermission(Map<String, dynamic> args) async {
@@ -216,6 +218,10 @@ class _DutyBridge extends _Bridge implements BackgroundAlertDutyBridge {
   Future<Map?> prepareDuty(Map<String, dynamic> args) async {
     assert(args['consent_id'] == consent);
     assert(args['generation'] == 3);
+    if (delayedToken != null) return delayedToken!.future;
+    if (dutyPreparationFailure != null) {
+      return {'failure_reason': dutyPreparationFailure};
+    }
     armed = true;
     grantsPrepared++;
     return {
@@ -508,6 +514,86 @@ void main() {
   );
 
   for (final language in ['ar', 'he', 'en']) {
+    testWidgets(
+      'denial stays visible in the Inbox until a fresh explicit attempt, $language',
+      (tester) async {
+        final bridge = _DeviceDutyBridge();
+        final calls = <ShiftAlertCall>[];
+        await _run(
+          tester,
+          (c, b, repo, registrations) async {
+            await tester.pumpWidget(
+              UncontrolledProviderScope(
+                container: c,
+                child: MaterialApp(
+                  locale: Locale(language),
+                  localizationsDelegates:
+                      AppLocalizations.localizationsDelegates,
+                  supportedLocales: AppLocalizations.supportedLocales,
+                  home: const Scaffold(body: OnlineOrderInboxSheet()),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            final toggle = find.byKey(
+              const Key('background-order-alert-switch'),
+            );
+            final error = find.byKey(
+              const Key('background-alert-activation-error'),
+            );
+            await tester.tap(toggle);
+            await tester.pumpAndSettle();
+            await tester.pump(const Duration(seconds: 10));
+            expect(error, findsOneWidget);
+            expect(
+              tester.widget<Text>(error).data,
+              contains(switch (language) {
+                'ar' => 'لا تفكّ الاقتران',
+                'he' => 'אין לבטל את הצימוד',
+                _ => 'Keep the till paired',
+              }),
+            );
+            expect(find.textContaining('sensitive-debug'), findsNothing);
+            expect(find.byType(AlertDialog), findsNothing);
+            expect(calls, [ShiftAlertCall.preview]);
+            expect(bridge.dutyPermissionRequests, 0);
+            expect(bridge.cancelled, 1);
+            await tester.tap(toggle);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
+            expect(error, findsNothing);
+            await tester.tap(find.byKey(const Key('device-alert-confirm')));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 350));
+            expect(calls, [
+              ShiftAlertCall.preview,
+              ShiftAlertCall.preview,
+              ShiftAlertCall.enrollDevice,
+            ]);
+            expect(c.read(dutyActivationIssueProvider), isNull);
+            expect(c.read(backgroundOrderAlertsProvider).enabled, isTrue);
+            expect(registrations, isEmpty);
+            expect(repo.decisions, isEmpty);
+            await tester.pumpWidget(const SizedBox.shrink());
+          },
+          suppliedBridge: bridge,
+          nativeEnabled: false,
+          clock: () => _start,
+          deviceContext: _paired,
+          dutyRpc: (call, input, current) async {
+            calls.add(call);
+            if (calls.length == 1) {
+              return {
+                'ok': false,
+                'error': 'unauthorized',
+                'detail': 'sensitive-debug',
+              };
+            }
+            return _deviceGrant(issued: call == ShiftAlertCall.enrollDevice);
+          },
+        );
+      },
+    );
     testWidgets(
       'explicit continuous opt-in and status with no shift or wire date, $language',
       (tester) async {
@@ -870,6 +956,101 @@ void main() {
       );
     },
   );
+  for (final failure in {
+    'permission': DutyActivationIssue.permission,
+    'channel_blocked': DutyActivationIssue.channel,
+    'firebase_unavailable': DutyActivationIssue.firebase,
+    'token_unavailable': DutyActivationIssue.token,
+    'unknown_private_reason': DutyActivationIssue.unavailable,
+  }.entries) {
+    testWidgets(
+      'failed Android activation is scoped and redacted, ${failure.key}',
+      (tester) async {
+        final bridge = _DeviceDutyBridge()
+          ..dutyPreparationFailure = failure.key;
+        if (failure.key == 'permission')
+          bridge.permission = Completer<bool>()..complete(false);
+        final calls = <ShiftAlertCall>[];
+        await _run(
+          tester,
+          (c, b, repo, legacy) async {
+            final owner = c.read(backgroundOrderAlertsProvider.notifier);
+            final preview = await owner.previewShift();
+            expect(await owner.confirmShift(preview!), isFalse);
+            expect(c.read(dutyActivationIssueProvider), failure.value);
+            expect(bridge.cancelled, 1);
+            expect(calls, [ShiftAlertCall.preview]);
+            expect(legacy, isEmpty);
+            c.read(_identity.notifier).state = 'other';
+            await tester.pump();
+            expect(c.read(dutyActivationIssueProvider), isNull);
+          },
+          suppliedBridge: bridge,
+          nativeEnabled: false,
+          clock: () => _start,
+          deviceContext: _paired,
+          dutyRpc: (call, input, current) async {
+            calls.add(call);
+            return _deviceGrant();
+          },
+        );
+      },
+    );
+  }
+  testWidgets('a stalled token replacement cannot enroll after timeout', (
+    tester,
+  ) async {
+    final delayed = Completer<Map?>();
+    final bridge = _DeviceDutyBridge()..delayedToken = delayed;
+    final calls = <ShiftAlertCall>[];
+    await _run(
+      tester,
+      (c, b, repo, legacy) async {
+        final owner = c.read(backgroundOrderAlertsProvider.notifier);
+        final preview = await owner.previewShift();
+        final attempt = owner.confirmShift(preview!);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 61));
+        expect(await attempt, isFalse);
+        expect(c.read(dutyActivationIssueProvider), DutyActivationIssue.token);
+        expect(bridge.cancelled, 1);
+        delayed.complete(_prepared());
+        await tester.pump();
+        expect(calls, [ShiftAlertCall.preview]);
+        expect(bridge.bindingsDuty, 0);
+        expect(legacy, isEmpty);
+      },
+      suppliedBridge: bridge,
+      nativeEnabled: false,
+      clock: () => _start,
+      deviceContext: _paired,
+      dutyRpc: (call, input, current) async {
+        calls.add(call);
+        return _deviceGrant();
+      },
+    );
+  });
+  test('server errors stay in the closed notification vocabulary', () {
+    for (final error in {
+      'busy': DutyActivationIssue.busy,
+      'disabled': DutyActivationIssue.disabled,
+      'stale_consent': DutyActivationIssue.stale,
+      'unauthorized': DutyActivationIssue.unauthorized,
+      'unavailable': DutyActivationIssue.unavailable,
+    }.entries) {
+      expect(
+        DutyActivationIssue.fromReply({
+          'ok': false,
+          'error': error.key,
+        }, enrolling: true),
+        error.value,
+      );
+    }
+    expect(
+      DutyActivationIssue.fromReply(null, enrolling: true),
+      DutyActivationIssue.unconfirmed,
+    );
+  });
   for (final unavailable in [true, false]) {
     testWidgets(
       'ineligible or old server preserves explicit legacy path; missing RPC=$unavailable',
@@ -881,6 +1062,8 @@ void main() {
           (c, b, repo, registrations) async {
             final owner = c.read(backgroundOrderAlertsProvider.notifier);
             expect(await owner.previewShift(), isNull);
+            if (!unavailable)
+              expect(c.read(dutyActivationIssueProvider), isNull);
             expect(bridge.grantsPrepared, 0);
             expect(bridge.cancelled, 1);
             expect(registrations, isEmpty);
@@ -920,6 +1103,7 @@ void main() {
           reply.complete(_grant(issued: true));
           await tester.pump();
           expect(await pending, false);
+          expect(c.read(dutyActivationIssueProvider), isNull);
           expect(bridge.bindingsDuty, 0);
           owner.onResume();
           bridge.tokenChanged!();
@@ -952,6 +1136,10 @@ void main() {
           final p = await owner.previewShift();
           expect(p, isNotNull);
           expect(await owner.confirmShift(p!), false);
+          expect(
+            c.read(dutyActivationIssueProvider),
+            DutyActivationIssue.unconfirmed,
+          );
           expect(bridge.cancelled, 1);
           expect(bridge.bindingsDuty, 0);
           owner.onResume();
@@ -984,6 +1172,10 @@ void main() {
           final p = await owner.previewShift();
           now = now.add(const Duration(minutes: 5));
           expect(await owner.confirmShift(p!), false);
+          expect(
+            c.read(dutyActivationIssueProvider),
+            DutyActivationIssue.stale,
+          );
           expect(bridge.grantsPrepared, 0);
           expect(bridge.cancelled, 1);
           expect(legacy, isEmpty);

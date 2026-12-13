@@ -5,6 +5,43 @@ package com.restoflow.pos
 internal data class DutyScope(val consent: String, val installation: String, val identity: String,
     val shift: String, val registration: String, val transport: String, val policy: String)
 
+/** The Firebase token is shared by the app process. Serialize replacement with
+ * all foreground token reads, even across OFF, without transferring an old grant.
+ * All calls and completions run on the main thread. */
+internal class AlertTokenLookup {
+    var busy = false
+        private set
+
+    fun start(
+        renew: Boolean,
+        current: () -> Boolean,
+        remove: ((Boolean) -> Unit) -> Unit,
+        read: ((String?) -> Unit) -> Unit,
+        commitRenewal: () -> Unit,
+        done: (String?) -> Unit,
+    ) {
+        if (busy || !current()) { done(null); return }
+        busy = true
+        fun finish(token: String?) {
+            val accepted = try {
+                if (token != null && BackgroundOrderAlertTokenRefresh.validToken(token) && current()) {
+                    if (renew) commitRenewal()
+                    token
+                } else null
+            } catch (_: Exception) { null }
+            busy = false
+            done(accepted)
+        }
+        fun fetch() {
+            try { read(::finish) } catch (_: Exception) { finish(null) }
+        }
+        if (!renew) { fetch(); return }
+        try {
+            remove { success -> if (success && current()) fetch() else finish(null) }
+        } catch (_: Exception) { finish(null) }
+    }
+}
+
 /** A device registration is created once under the cashier PIN. Only the validated
  * tenant, restaurant, branch, till and pairing session enter the sealed device scope.
  * The complete authenticated identity stays in memory for foreground ownership. */

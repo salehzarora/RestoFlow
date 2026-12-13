@@ -112,7 +112,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     private var deviceVerifiedAt: Long? = null
     private var validatingDuty: DutyReadFence.Read? = null
     private var revokeInFlight = false
-    private var dutyTokenLookup: String? = null
+    private val alertTokens = AlertTokenLookup()
     private var recoveringToken: DutyScope? = null
     private var durableStopUncertain = unreadableVault
     private val fallbackJobs = BackgroundOrderAlertJobOwnership()
@@ -293,7 +293,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             "phase" to phase, "ready" to ready, "opt_in" to (record.opt("opt_in") == true),
             "can_start_consent" to (BuildConfig.BIZBOT_BACKGROUND_ORDER_ALERTS && !identity.isNullOrBlank() &&
                 uiLock.activityForeground && !uiLock.inactivityLocked && vault.bootCount() >= 0 &&
-                !durableStopUncertain && !vault.dutyStopRequested() && record.opt("enabled") != true &&
+                !durableStopUncertain && !vault.dutyStopRequested() && !alertTokens.busy && record.opt("enabled") != true &&
                 !record.has("consent_id") && !record.has(DutyJournal.STAGED) &&
                 DutyJournal.queue(record).size < BackgroundOrderAlertDuty.MAX_PENDING_REVOKES))
         if (matches && device) {
@@ -390,11 +390,12 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         if (!BuildConfig.BIZBOT_BACKGROUND_ORDER_ALERTS || !uiLock.activityForeground || uiLock.inactivityLocked ||
             identity.isBlank() || identity.length > 512 ||
             !exactEndpoint(endpoint) || vault.bootCount() < 0 || durableStopUncertain || vault.dutyStopRequested() ||
-            record.opt("enabled") == true || record.has("consent_id") || record.has(DutyJournal.STAGED) ||
+            alertTokens.busy ||
             DutyJournal.queue(record).size >= BackgroundOrderAlertDuty.MAX_PENDING_REVOKES) return emptyMap()
-        val installation = record.optString("installation_id").takeIf(::uuid) ?: UUID.randomUUID().toString()
+        val next = AlertInstallation.forPreview(record, identity) ?: return emptyMap()
+        val installation = next.getString("installation_id")
         val staged = DutyJournal.stage(installation, identity, endpoint, vault.bootCount())
-        val next = JSONObject(record.toString()).put("installation_id", installation).put(DutyJournal.STAGED, staged)
+        next.put(DutyJournal.STAGED, staged)
         vault.write(next)
         record = next
         drainDutyRevokes()
@@ -411,35 +412,52 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             it.optString("endpoint") == args["endpoint"] && !vault.dutyStopRequested()
     } == true
 
+    // Run only after explicit confirmation for a replacement address. A failed
+    // deletion/read or interrupted write leaves renewal pending for the next tap.
+    // Never delete the Firebase installation, app data or POS credentials.
+    private fun registrationToken(current: () -> Boolean, done: (String?) -> Unit) {
+        val installation = record.getString("installation_id")
+        val expected = generation
+        val renew = AlertInstallation.needsRenewal(record)
+        alertTokens.start(renew, current = {
+            generation == expected && record.opt("installation_id") == installation &&
+                (!renew || (uiLock.activityForeground && !uiLock.inactivityLocked)) && current()
+        }, remove = { complete ->
+            val fcm = FirebaseMessaging.getInstance()
+            fcm.isAutoInitEnabled = false
+            fcm.deleteToken().addOnCompleteListener { complete(it.isSuccessful) }
+        }, read = { complete ->
+            val fcm = FirebaseMessaging.getInstance()
+            fcm.isAutoInitEnabled = true
+            fcm.token.addOnCompleteListener { complete(if (it.isSuccessful) it.result else null) }
+        }, commitRenewal = {
+            val next = AlertInstallation.renewed(record)
+            vault.write(next)
+            record = next
+        }, done = done)
+    }
+
     fun prepareDuty(args: Map<*, *>, callback: (Map<String, Any?>) -> Unit) {
-        if (!stagedDuty(args) || !initializeFirebase(context)) { callback(emptyMap()); return }
+        if (!stagedDuty(args)) { callback(emptyMap()); return }
+        if (!initializeFirebase(context)) { callback(mapOf("failure_reason" to "firebase_unavailable")); return }
         createChannel()
         val policy = channelPolicy()
-        if (policy == null || policy.failureReason != null) { callback(emptyMap()); return }
+        if (policy == null || policy.failureReason != null) { callback(mapOf("failure_reason" to "channel_blocked")); return }
         val staged = record.getJSONObject(DutyJournal.STAGED)
         val consent = staged.getString("consent_id")
-        if (staged.has("started_tick") || dutyTokenLookup == consent) { callback(emptyMap()); return }
-        dutyTokenLookup = consent
-        try {
-            FirebaseMessaging.getInstance().isAutoInitEnabled = true
-            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
-                if (dutyTokenLookup == consent) dutyTokenLookup = null
-                if (!stagedDuty(args) || !task.isSuccessful || !BackgroundOrderAlertTokenRefresh.validToken(task.result ?: "")) {
-                    callback(emptyMap()); return@addOnCompleteListener
-                }
-                try {
-                    // Only this handoff permits Dart to issue enroll. An abandoned OS prompt or
-                    // failed SDK lookup leaves a harmless, expiring preview-only reservation.
-                    val current = record.getJSONObject(DutyJournal.STAGED)
-                    current.put("started_tick",SystemClock.elapsedRealtime()).put("status_secret",DutyJournal.token())
-                    persist()
-                    callback(mapOf("installation_id" to current.getString("installation_id"), "consent_id" to consent,
-                        "generation" to generation, "status_secret" to current.getString("status_secret"), "fcm_token" to task.result))
-                } catch (_: Exception) { callback(emptyMap()) }
-            }
-        } catch (_: Exception) {
-            if (dutyTokenLookup == consent) dutyTokenLookup = null
-            callback(emptyMap())
+        if (staged.has("started_tick") || alertTokens.busy) { callback(emptyMap()); return }
+        registrationToken({ stagedDuty(args) }) { token ->
+            if (!stagedDuty(args)) { callback(emptyMap()); return@registrationToken }
+            if (token == null) { callback(mapOf("failure_reason" to "token_unavailable")); return@registrationToken }
+            try {
+                // Only this handoff permits Dart to issue enroll. An abandoned OS prompt or
+                // failed SDK lookup leaves a harmless, expiring preview-only reservation.
+                val current = record.getJSONObject(DutyJournal.STAGED)
+                current.put("started_tick",SystemClock.elapsedRealtime()).put("status_secret",DutyJournal.token())
+                persist()
+                callback(mapOf("installation_id" to current.getString("installation_id"), "consent_id" to consent,
+                    "generation" to generation, "status_secret" to current.getString("status_secret"), "fcm_token" to token))
+            } catch (_: Exception) { callback(emptyMap()) }
         }
     }
 
@@ -556,7 +574,8 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
     fun bridge(): MethodChannel? = channel
 
     fun prepare(activity: Activity, requestPermission: Boolean, callback: (Map<String, Any?>) -> Unit) {
-        if (DutyJournal.owns(record) || durableStopUncertain || (!requestPermission && record.has("duty_expired"))) {
+        if (DutyJournal.owns(record) || durableStopUncertain || alertTokens.busy ||
+            (!requestPermission && (record.has("duty_expired") || AlertInstallation.needsRenewal(record)))) {
             callback(mapOf("available" to true, "enabled" to false)); return
         }
         if (!initializeFirebase(context)) { callback(preparationResult(false, false, "firebase_unavailable", firebaseInitialized = false)); return }
@@ -573,20 +592,22 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
                 record.put("status_secret", bytes.joinToString("") { "%02x".format(it.toInt() and 255) })
             }
             record.put("enabled", true).put("opt_in", true)
-            persist()
+            // The temporary fallback has no STAGED recovery record. Keep its
+            // durable OFF state until registrationToken atomically commits the
+            // refreshed address. A crash mid-refresh must allow another preview.
+            if (!AlertInstallation.needsRenewal(record)) persist()
             tokenLane.prepare()
-            FirebaseMessaging.getInstance().isAutoInitEnabled = true
             val expected = generation
-            FirebaseMessaging.getInstance().token.addOnCompleteListener { task ->
+            registrationToken({ record.optBoolean("enabled") && !DutyJournal.owns(record) }) { token ->
                 if (expected != generation) {
-                    callback(preparationResult(true, false, "preparation_cancelled", policy, true)); return@addOnCompleteListener
+                    callback(preparationResult(true, false, "preparation_cancelled", policy, true)); return@registrationToken
                 }
-                if (!record.optBoolean("enabled") || !task.isSuccessful || task.result.isNullOrBlank()) {
+                if (token == null) {
                     tokenLane.finishPreparation()
-                    callback(preparationResult(true, false, "token_unavailable", policy, true, false)); return@addOnCompleteListener
+                    callback(preparationResult(true, false, "token_unavailable", policy, true, false)); return@registrationToken
                 }
                 callback(preparationResult(true, true, policy = policy, firebaseInitialized = true, tokenAcquired = true) + mapOf(
-                    "installation_id" to record.getString("installation_id"), "fcm_token" to task.result,
+                    "installation_id" to record.getString("installation_id"), "fcm_token" to token,
                     "status_secret" to record.getString("status_secret"), "generation" to generation))
             }
         } catch (_: Exception) { clearAuthority(); callback(preparationResult(true, false, "native_unavailable", policy, true)) }
@@ -843,7 +864,6 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
         hints.clear()
         playback.stop()
         stopBackground()
-        val install = record.optString("installation_id")
         optIn.clear(retainOptIn)
         if (hadDuty) {
             if (!durableStopUncertain && DutyJournal.queue(record).isNotEmpty()) {
@@ -852,8 +872,7 @@ internal class BackgroundOrderAlertCoordinator private constructor(context: Cont
             }
             return !durableStopUncertain
         }
-        record = JSONObject().apply {
-            if (uuid(install)) put("installation_id", install)
+        record = AlertInstallation.stopped(record).apply {
             if (optIn.enabled) put("opt_in", true)
         }
         try { vault.clear(); if (record.length() > 0) persist() } catch (_: Exception) { /* No in-memory authority remains. */ }

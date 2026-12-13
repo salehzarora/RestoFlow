@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../media/background_order_alert_bridge.dart';
 import '../state/background_alert_attempt_report.dart';
@@ -59,7 +60,27 @@ String sessionAlertFallbackExplanation(BuildContext context) => _Copy(
 String checkingAlertLabel(BuildContext context) =>
     _Copy(Localizations.localeOf(context).languageCode).text('checking');
 
-enum ShiftAlertChoice { finished, noApprovedShift }
+String dutyActivationMessage(BuildContext context, DutyActivationIssue issue) {
+  final l10n = AppLocalizations.of(context);
+  final copy = _Copy(Localizations.localeOf(context).languageCode);
+  return switch (issue) {
+    DutyActivationIssue.unauthorized => copy.text('activation_denied'),
+    DutyActivationIssue.busy => copy.text('activation_busy'),
+    DutyActivationIssue.stale => copy.text('activation_expired'),
+    DutyActivationIssue.unavailable => copy.text('activation_unavailable'),
+    DutyActivationIssue.unconfirmed => copy.text('activation_unconfirmed'),
+    DutyActivationIssue.permission => copy.text('activation_permission'),
+    DutyActivationIssue.disabled =>
+      l10n.posBackgroundOrderAlertsRegistrationDisabled,
+    DutyActivationIssue.channel => l10n.posBackgroundOrderAlertsChannelBlocked,
+    DutyActivationIssue.token => l10n.posBackgroundOrderAlertsTokenUnavailable,
+    DutyActivationIssue.firebase =>
+      l10n.posBackgroundOrderAlertsFirebaseUnavailable,
+    DutyActivationIssue.binding => l10n.posBackgroundOrderAlertsBindingFailed,
+  };
+}
+
+enum ShiftAlertChoice { finished, noApprovedShift, failed }
 
 /// The same confirmation handles both a POS inbox switch and a duty upgrade.
 Future<ShiftAlertChoice> chooseShiftAlerts(
@@ -73,11 +94,7 @@ Future<ShiftAlertChoice> chooseShiftAlerts(
   );
   if (preview == null) {
     if (noApproval) return ShiftAlertChoice.noApprovedShift;
-    if (context.mounted)
-      ScaffoldMessenger.maybeOf(
-        context,
-      )?.showSnackBar(SnackBar(content: Text(copy.text('shift_unavailable'))));
-    return ShiftAlertChoice.finished;
+    return ShiftAlertChoice.failed;
   }
   if (!context.mounted) {
     await controller.cancelShiftPreview(preview);
@@ -117,11 +134,7 @@ Future<ShiftAlertChoice> chooseShiftAlerts(
     return ShiftAlertChoice.finished;
   }
   final ok = await controller.confirmShift(preview);
-  if (!ok && context.mounted)
-    ScaffoldMessenger.maybeOf(
-      context,
-    )?.showSnackBar(SnackBar(content: Text(copy.text('shift_unavailable'))));
-  return ShiftAlertChoice.finished;
+  return ok ? ShiftAlertChoice.finished : ShiftAlertChoice.failed;
 }
 
 /// Presents the server-approved alert type before any enrollment RPC.
@@ -142,7 +155,7 @@ class _ShiftAlertControlState extends ConsumerState<ShiftAlertControl> {
         context,
         ref.read(backgroundOrderAlertsProvider.notifier),
       );
-      if (result == ShiftAlertChoice.noApprovedShift && mounted) {
+      if (result != ShiftAlertChoice.finished && mounted) {
         final copy = _Copy(Localizations.localeOf(context).languageCode);
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text(copy.text('shift_unavailable'))),
@@ -458,6 +471,36 @@ class _Copy {
   }
 
   static const _words = <String, List<String>>{
+    'activation_denied': [
+      'تعذّر تأكيد صلاحية الرن لهذا الكاشير. سجّل دخول الموظف مجددًا وتحقق من الفرع. لا تفكّ الاقتران.',
+      'לא ניתן לאמת הרשאה לצלצול בקופה זו. יש להתחבר מחדש כעובד ולבדוק את הסניף. אין לבטל את הצימוד.',
+      'Could not verify alert access for this till. Sign in again and check the branch. Keep the till paired.',
+    ],
+    'activation_busy': [
+      'هناك تفعيل معلّق أو بلغت حدّ المحاولات. حاول مجددًا بعد ٥ دقائق. إذا استمرت المشكلة تواصل مع الدعم.',
+      'יש הפעלה בתהליך או שהגעת למגבלת הניסיונות. אפשר לנסות שוב בעוד 5 דקות. אם הבעיה נמשכת, יש לפנות לתמיכה.',
+      'Activation is pending or the attempt limit was reached. Try again in 5 minutes. If this continues, contact support.',
+    ],
+    'activation_expired': [
+      'انتهت صلاحية طلب التفعيل أو تغيّرت إعدادات الفرع. اضغط زر الرن مجددًا لمراجعة الإعداد الحالي.',
+      'בקשת ההפעלה פגה או שהגדרות הסניף השתנו. יש ללחוץ שוב על מתג ההתראות לבדיקת ההגדרה הנוכחית.',
+      'Activation expired or the branch setting changed. Tap the switch again to review the current setting.',
+    ],
+    'activation_unavailable': [
+      'تعذّر تفعيل الرن. افحص الاتصال وتفاصيل تفعيل التنبيهات أدناه.',
+      'לא ניתן להפעיל צלצול. יש לבדוק את החיבור ואת פרטי הפעלת ההתראות למטה.',
+      'Could not enable alerts. Check your connection and the activation details below.',
+    ],
+    'activation_unconfirmed': [
+      'لم يصل تأكيد التفعيل. تابع الطلبات من هذه الشاشة إلى أن تتأكد حالة الرن.',
+      'לא התקבל אישור הפעלה. יש לעקוב כאן אחרי ההזמנות עד לאימות מצב ההתראות.',
+      'Activation was not confirmed. Monitor orders here until alert status is verified.',
+    ],
+    'activation_permission': [
+      'تعذّر تأكيد إذن الإشعارات. تحقق من السماح بإشعارات POS في إعدادات Android.',
+      'לא ניתן לאמת הרשאת התראות. יש לבדוק שהתראות POS מותרות בהגדרות Android.',
+      'Could not confirm notification permission. Check that Android allows POS notifications.',
+    ],
     'device_enable': [
       'تفعيل الرن المستمر على هذا الكاشير؟',
       'להפעיל צלצול קבוע בקופה זו?',
