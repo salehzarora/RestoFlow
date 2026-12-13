@@ -17,7 +17,9 @@ import { cartNavigationHref } from '@/routes/cart-navigation';
 import { useCartApi } from '../cart/CartContext';
 import { useCheckoutDraft, EMPTY_DRAFT } from './CheckoutDraftProvider';
 import type { FlowProps } from './FlowRuntime';
-import { CartHeader } from './flowParts';
+import type { MenuCheck } from './LiveFlowRuntime';
+import { InfoIcon } from '../icons';
+import { Banner, CartHeader } from './flowParts';
 import { orderingBlocker, orderingReason } from './eligibility';
 import { validateCheckout } from './validation';
 import { useLiveOrder } from './useLiveOrder';
@@ -31,8 +33,10 @@ const DetailsScreen = lazy(() => import('./DetailsScreen').then(m => ({ default:
 const LiveReviewScreen = lazy(() => import('./LiveReviewScreen').then(m => ({ default: m.LiveReviewScreen })));
 
 /** Live checkout never reads demo tokens or constructs the fixture gateway. */
-export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
+export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages; menuCheck: MenuCheck }) {
   const { locale, slug, screen, tenant, state, motion, items, groups, taxRateBp, orderEndpointOrigin } = props;
+  const { menuCheck } = props;
+  const verified = menuCheck.phase === 'ready' || menuCheck.phase === 'changed';
   const m = props.m;
   const copy = props.orderCopy;
   const router = useRouter();
@@ -42,19 +46,30 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
   const draft = draftApi?.draft ?? EMPTY_DRAFT;
   const { controller, snapshot, recoveryReady } = useLiveOrder(orderEndpointOrigin);
   const leaving = useRef(false);
+  const feedback = useRef<HTMLDivElement>(null);
   const [offlineReceipt, setOfflineReceipt] = useState(false);
   const mounted = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const latest = useRef({ cart: cart?.state, draft, screen });
+  useEffect(() => { latest.current = { cart: cart?.state, draft, screen }; }, [cart?.state, draft, screen]);
   const zone = zoneFor(draft.zoneId, props.zones);
   const service = draft.service === 'pickup' && !tenant.pickupEnabled && tenant.deliveryEnabled ? 'delivery' : draft.service;
-  const quote = useMemo(() => cart ? buildQuote({ source: 'live', cart: cart.state, items, groups, service, zone, taxRateBp }) : null,
+  const quote = useMemo(() => cart ? buildQuote({ source: 'live', cart: cart.pricedState, items, groups, service, zone, taxRateBp }) : null,
     [cart, items, groups, service, zone, taxRateBp]);
   const ready = cart !== null && cart.ready && quote !== null;
   const details = quote ? validateCheckout(draft, quote, { pickup: tenant.pickupEnabled, delivery: tenant.deliveryEnabled }, true) : null;
   const withinLimits = cart !== null && cart.state.lines.length <= 20 && cart.summary.itemCount <= 50;
   const reason = orderingReason(orderingBlocker(state, tenant.orderingEnabled), m, tenant.opensAt);
-  const blocked = reason ?? (!tenant.pickupEnabled && !tenant.deliveryEnabled ? copy.orderingUnavailable : controller === null ? copy.unsupported
+  const needsReview = !!cart?.issues.length;
+  const menuBlock = !verified ? menuCheck.phase === 'failed' ? copy.menuReadFailed : copy.checkingMenu
+    : needsReview ? props.draftCopy?.reviewCart ?? m.changedTitle : null;
+  const blocked = menuBlock ?? reason ?? (!tenant.pickupEnabled && !tenant.deliveryEnabled ? copy.orderingUnavailable : controller === null ? copy.unsupported
     : !recoveryReady ? copy.checking : holdsOrder(snapshot) ? copy.resolveFirst : null);
+  useEffect(() => {
+    if (menuCheck.phase === 'failed' || menuCheck.phase === 'changed') {
+      feedback.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [menuCheck.phase]);
   const hrefs = {
     menu: cartNavigationHref(menuPath(locale, slug), pathname),
     cart: cartNavigationHref(cartPath(locale, slug), pathname),
@@ -72,18 +87,18 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
   }, [offlineReceipt, router, hrefs.track, screen]);
 
   useEffect(() => {
-    if (leaving.current || !recoveryReady || !ready || screen === 'cart' || screen === 'track') return;
+    if (leaving.current || !verified || !recoveryReady || !ready || screen === 'cart' || screen === 'track') return;
     const current = controller?.getSnapshot() ?? snapshot;
     // Old versions bookmarked the receipt at /review. Migrate only an empty
     // review; a visitor carrying a fresh draft always keeps that draft.
-    if (screen === 'review' && quote.lines.length === 0 && hasRequest(current)) router.replace(hrefs.track);
-    else if (holdsOrder(current) || !tenant.orderingEnabled || !withinLimits || quote.lines.length === 0) router.replace(hrefs.cart);
+    if (screen === 'review' && cart.state.lines.length === 0 && hasRequest(current)) router.replace(hrefs.track);
+    else if (needsReview || holdsOrder(current) || !tenant.orderingEnabled || !withinLimits || quote.lines.length === 0) router.replace(hrefs.cart);
     else if (screen === 'payment') router.replace(details?.ok ? hrefs.review : hrefs.checkout);
     else if (screen === 'review' && !details?.ok) {
       if (cart?.draftNotice && (!draft.fullName || !draft.phone)) draftApi?.markDetailsMissing();
       router.replace(hrefs.checkout);
     }
-  }, [controller, snapshot, recoveryReady, ready, screen, tenant.orderingEnabled, withinLimits, quote, details?.ok, router, hrefs.cart, hrefs.checkout, hrefs.review, hrefs.track, cart?.draftNotice, draft.fullName, draft.phone, draftApi]);
+  }, [controller, snapshot, verified, needsReview, cart?.state, recoveryReady, ready, screen, tenant.orderingEnabled, withinLimits, quote, details?.ok, router, hrefs.cart, hrefs.checkout, hrefs.review, hrefs.track, cart?.draftNotice, draft.fullName, draft.phone, draftApi]);
 
   if (screen === 'track' || (screen === 'review' && offlineReceipt)) {
     return <LiveRequestRuntime m={m} locale={locale} copy={copy} menuHref={hrefs.menu} controller={controller} snapshot={snapshot} recoveryReady={recoveryReady} tenant={{ name: tenant.name, logo: tenant.logo ?? null }} publicPhone={tenant.publicPhone} onOrderAgain={() => {
@@ -96,10 +111,15 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
     if (!cart || !controller || leaving.current || !recoveryReady || blocked) return;
     const current = controller.getSnapshot();
     if (holdsOrder(current)) return;
-    if (current.result && controller.startNewOrder().phase !== 'idle') return;
     leaving.current = true;
     let navigating = false;
     try {
+      // No request identity, marker or network write until the final public
+      // read matches this exact review. Ignore a late response after navigation.
+      if (!await menuCheck.verify(cart.state, order, reviewed) || !mounted.current ||
+          latest.current.cart !== cart.state || latest.current.draft !== draft || latest.current.screen !== 'review' ||
+          controller.getSnapshot() !== current) return;
+      if (current.result && controller.startNewOrder().phase !== 'idle') return;
       const ids = cart.state.lines.map(line => line.lineId);
       let marked = false;
       const after = await controller.submit(order, reviewed, requestId => {
@@ -123,12 +143,20 @@ export function LiveFlowBody(props: FlowProps & { orderCopy: OrderMessages }) {
 
   const trackLink = hasRequest(snapshot) ? <Link href={hrefs.track} prefetch={false} className={tracking.link} data-sf-track-order="">{snapshot.result?.status === 'pending' ? copy.pendingTrack : copy.trackOrder}</Link> : null;
   const pending = <div className={s.screen} data-sf-screen={screen} data-sf-pending=""><CartHeader m={m} backHref={hrefs.menu} count={0} /><div className={s.body} /></div>;
-  if (!ready) return pending;
+  if (!ready || (screen !== 'cart' && verified && needsReview)) return pending;
   const step = screen === 'cart' ? <CartScreen
-    draftCopy={props.draftCopy}
+    draftCopy={props.draftCopy} canAcceptChanges={verified}
+    branchLabel={[tenant.name, tenant.city, tenant.address].filter(Boolean).join(' · ')}
     servicePicker={tenant.deliveryEnabled && <DeliveryPicker m={m} zones={props.zones} pickup={tenant.pickupEnabled} cartQuote={quote} />}
     m={m} cart={cart} quote={quote} menuHref={hrefs.menu} state={state} orderingEnabled={tenant.orderingEnabled} opensAt={tenant.opensAt} motion={motion} notice={null} pending={false} onDismissNotice={() => undefined} onCheckout={() => { if (!blocked && withinLimits) router.push(hrefs.checkout); }} checkoutBlock={withinLimits ? blocked : copy.limits} estimateCopy={copy.estimate} />
     : screen === 'checkout' || screen === 'payment' ? <DetailsScreen m={m} draft={draft} set={draftApi?.set ?? (() => undefined)} quote={quote} tenant={tenant} zones={props.zones} motion={motion} backHref={hrefs.cart} pending={false} blockedReason={blocked} onContinue={() => { if (!blocked && withinLimits && details?.ok) router.push(hrefs.review); }} onAddItems={() => router.push(hrefs.menu)} pickupCopy={copy} DeliveryFields={LiveDeliveryFields} />
     : <LiveReviewScreen m={m} copy={copy} cart={cart} draft={draft} quote={quote} tenant={tenant} motion={motion} backHref={hrefs.checkout} blockedReason={blocked} submittable={recoveryReady && withinLimits && details?.ok === true && tenant.orderingEnabled && state === 'open'} controller={controller} snapshot={snapshot} onSend={send} onEditCart={() => router.push(hrefs.cart)} onEditDetails={() => router.push(hrefs.checkout)} />;
-  return <>{trackLink}<Suspense fallback={pending}>{step}</Suspense></>;
+  return <>{trackLink}
+    {menuCheck.phase === 'failed' || menuCheck.phase === 'changed' ? <div ref={feedback} className={s.menuFeedback}>
+    {menuCheck.phase === 'failed' ? <Banner tone="warn" icon={<InfoIcon />} title={copy.menuReadFailed}
+      action={{ label: m.retry, onAction: menuCheck.retry }} testId="menu-retry" /> : null}
+    {menuCheck.phase === 'changed' && !needsReview ? <Banner tone="warn" icon={<InfoIcon />}
+      title={copy.menuUpdated} testId="menu-updated" /> : null}
+    </div> : null}
+    <Suspense fallback={pending}>{step}</Suspense></>;
 }

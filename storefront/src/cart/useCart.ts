@@ -5,6 +5,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { addLine, newLineId, removeLine, summarise, updateLine, type CartSummary } from './cartModel';
 import { clearPersistedCart, emptyCart, loadCart, saveCart } from './cartStorage';
 import { LIVE_CART_TTL, isSubmittedLine, restoreLiveCart, writeLiveCartDraft, type DraftNotice } from './liveCartDraft';
+import { acknowledge, reviewCart, type CartIssue } from './cartReview';
 import { useMemoryCart } from './CartMemoryProvider';
 import type { CartState, MenuItem, ModifierGroup, ModifierSelections } from '@/source/types';
 
@@ -16,13 +17,16 @@ export interface CartDraft {
 }
 
 export interface CartApi {
-  /** The resolved view: only lines whose item still exists in the menu. */
+  readonly issues: readonly CartIssue[];
+  readonly pricedState: CartState;
+  readonly acceptChanges: () => void;
+  /** Counts all saved units. Only valid lines contribute to the estimate. */
   readonly summary: CartSummary;
   /** False until the stored cart has been read, i.e. until after hydration. */
   readonly ready: boolean;
   readonly draftNotice: DraftNotice;
   readonly add: (draft: CartDraft) => void;
-  readonly update: (lineId: string, draft: Omit<CartDraft, 'itemId'>) => void;
+  readonly update: (lineId: string, draft: Omit<CartDraft, 'itemId'>, from?: 'sheet') => void;
   readonly remove: (lineId: string) => void;
   /** Clear the draft after a confirmed live submission or when starting a new order. */
   readonly clear: () => void;
@@ -92,18 +96,29 @@ export function useCart(
     setDraftNotice(null);
   }, [persist, memory]);
 
-  const add = useCallback((draft: CartDraft) => commit(addLine(stateRef.current, draft)), [commit]);
+  const add = useCallback((draft: CartDraft) => {
+    const next = addLine(stateRef.current, draft);
+    if (next === stateRef.current) return;
+    commit(persist ? next : acknowledge(next, items, groups, next.lines[next.lines.length - 1].lineId));
+  }, [commit, items, groups, persist]);
+
+  const acceptChanges = useCallback(() => {
+    if (!persist) commit(acknowledge(stateRef.current, items, groups));
+  }, [commit, items, groups, persist]);
 
   const update = useCallback(
-    (lineId: string, draft: Omit<CartDraft, 'itemId'>) => {
-      const next = updateLine(stateRef.current, lineId, draft);
-      if (next === stateRef.current || persist || !isSubmittedLine(slug, lineId)) return commit(next);
+    (lineId: string, draft: Omit<CartDraft, 'itemId'>, from?: 'sheet') => {
+      let next = updateLine(stateRef.current, lineId, draft);
+      if (next === stateRef.current || persist) return commit(next);
+      // Only the product sheet displays the new configured price before save.
+      if (from === 'sheet') next = acknowledge(next, items, groups, lineId);
+      if (!isSubmittedLine(slug, lineId)) return commit(next);
       // This edit belongs to the new draft, even if the earlier send is
       // confirmed a moment later with the same item and modifiers.
       const replacement = newLineId(next.lines);
       commit({ ...next, lines: next.lines.map(line => line.lineId === lineId ? { ...line, lineId: replacement } : line) });
     },
-    [commit, persist, slug],
+    [commit, persist, slug, items, groups],
   );
 
   const remove = useCallback(
@@ -116,7 +131,12 @@ export function useCart(
     commit(emptyCart(slug, menuVersion));
   }, [commit, menuVersion, slug]);
 
-  const summary = useMemo(() => summarise(state, items, groups), [state, items, groups]);
+  const { issues, pricedState } = useMemo(() => persist ? { issues: [], pricedState: state }
+    : reviewCart(state, items, groups), [persist, state, items, groups]);
+  const summary = useMemo(() => {
+    const resolved = summarise(pricedState, items, groups);
+    return pricedState === state ? resolved : { ...resolved, itemCount: state.lines.reduce((sum, line) => sum + line.qty, 0) };
+  }, [pricedState, state, items, groups]);
 
-  return { summary, ready, draftNotice, add, update, remove, clear, state };
+  return { summary, ready, draftNotice, add, update, remove, clear, state, issues, pricedState, acceptChanges };
 }

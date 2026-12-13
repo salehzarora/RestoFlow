@@ -297,7 +297,17 @@ export type ModifierSelections = Readonly<Record<string, readonly string[]>>;
  * primitives only - never a resolved name, price or image, because those come
  * from the menu and must not be trusted from storage.
  */
+/** Public display evidence only. Never a quote, payment input or order field. */
+export interface CartDisplay {
+  readonly profile: string;
+  readonly name?: string;
+  readonly unit?: Minor;
+  readonly components?: readonly Minor[];
+  readonly optionLabels?: readonly string[];
+}
+
 export interface CartLine {
+  readonly seen?: CartDisplay;
   readonly lineId: string;
   readonly itemId: string;
   /** 1..20, integer. */

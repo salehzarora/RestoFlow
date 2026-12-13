@@ -4,9 +4,9 @@
  * Kept separate from both the persistence layer and the hook so the rules can
  * be tested directly, without a browser and without touching localStorage.
  *
- * Resolution rule: a stored line carries IDS ONLY. Every name, price and image
- * is resolved from the CURRENT menu at render time. A line whose item no longer
- * exists resolves to null and is skipped rather than rendered from stale data.
+ * Resolve all prices, names and images from the current menu. A live line's
+ * previous display is only for review and never participates in pricing.
+ * The live caller checks availability and selected options before resolution.
  */
 import { formatMoney } from '@/money/format';
 import { boundedSelection } from '@/money/pricing';

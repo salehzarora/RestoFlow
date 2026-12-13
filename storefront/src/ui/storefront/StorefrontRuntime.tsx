@@ -31,9 +31,33 @@ import type { Locale } from '@/i18n/locales';
 import { groupsFor } from '@/source/lookup';
 import type { BasisPoints, DeliveryZone, MenuItem, ModifierGroup, MotionMode, ServiceState } from '@/source/types';
 import { CartScope, type MenuData } from './cart/CartContext';
-import { ProductSheet, type SheetDraft } from './product/ProductSheet';
+import type { ProductSheet as SheetComponent, SheetDraft } from './product/ProductSheet';
 import product from './product/product.module.css';
 import { productNoteMessages } from '@/i18n/productNotes';
+
+// Customers who only browse or review a cart do not need the product editor.
+// Keep a failed chunk local to the sheet so the rest of the cart remains usable.
+function ProductSheet(props: React.ComponentProps<typeof SheetComponent>) {
+  const [Sheet, setSheet] = useState<typeof SheetComponent | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    void import('./product/ProductSheet').then(module => {
+      if (active) setSheet(() => module.ProductSheet);
+    }, () => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [attempt]);
+  if (Sheet) return <Sheet {...props} />;
+  return <div className={product.host}>
+    <button type="button" className={product.scrim} aria-label={props.m.close} onClick={props.onClose} />
+    <div className={product.toast} role="status">
+      {failed ? <button type="button" className={product.loadRetry}
+        onClick={() => { setFailed(false); setAttempt(n => n + 1); }}>{props.m.retry}</button>
+        : <span className={product.toastPill} aria-busy="true">{props.item.name}…</span>}
+    </div>
+  </div>;
+}
 
 /** How long a toast stays up, matching the prototype (Storefront.dc.html:703). */
 const TOAST_MS = 2200;
@@ -266,7 +290,7 @@ export function StorefrontRuntime({
       if (item === null) return;
       const name = item.name;
       if (editingLine !== null) {
-        cart.update(editingLine.lineId, draft);
+        cart.update(editingLine.lineId, draft, 'sheet');
         showToast(`${m.updateItem} · ${name}`);
       } else {
         const full: CartDraft = { itemId: item.id, ...draft };

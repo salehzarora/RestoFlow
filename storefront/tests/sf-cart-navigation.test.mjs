@@ -19,6 +19,7 @@ test('the whole pre-submit journey preserves the explicit Arabic root, including
     assert.equal(cartNavigationHref(`/s/alpha/${target}`, '/ar/s/alpha/payment'), `/ar/s/alpha/${target}`);
   }
   assert.equal(cartNavigationHref('/s/alpha/checkout', '/ar/s/alpha/search'), '/ar/s/alpha/checkout');
+  assert.equal(cartNavigationHref('/s/alpha/cart', '/ar/s/alpha/search'), '/ar/s/alpha/cart');
   for (const page of ['/ar/s/alpha', '/ar/s/alpha/search']) {
     assert.equal(cartNavigationHref('/s/alpha/track', page), '/ar/s/alpha/track');
     assert.equal(cartNavigationHref('/s/bravo/track', page), '/s/bravo/track');
@@ -39,7 +40,7 @@ test('canonical, non-Arabic and unrelated destinations are not rewritten', () =>
     ['/en/s/alpha/cart', '/en/s/alpha/menu'], ['/s/bravo/cart', '/ar/s/alpha/menu'],
     ['/he/s/alpha/cart', '/ar/s/alpha/menu'], ['/s/bravo/checkout', '/ar/s/alpha/cart'],
     ['/s/alpha/cart', '/ar/s/alpha/unknown'], ['/s/alpha/cart', null],
-    ['/s/alpha/cart', '/ar/s/alpha/search'], ['/s/alpha/review', '/ar/s/alpha/search'],
+    ['/s/bravo/cart', '/ar/s/alpha/search'], ['/s/alpha/review', '/ar/s/alpha/search'],
     ['/s/alpha/payment', '/ar/s/alpha/checkout'], ['/r/abc123', '/ar/s/alpha/review'],
     ['/s/alpha/menu', '/ar/s/alpha/payment'],
     ['/s/alpha/checkout?x=1', '/ar/s/alpha/cart'], ['/s/alpha/review#x', '/ar/s/alpha/checkout'],
@@ -61,6 +62,6 @@ test('live checkout and private tracking navigate within the same locale and ten
   }
   assert.match(flow, /router\.replace\(hrefs\.cart\)/);
   assert.match(flow, /details\?\.ok \? hrefs\.review : hrefs\.checkout/);
-  assert.match(flow, /screen === 'review' && quote\.lines\.length === 0 && hasRequest\(current\)\) router\.replace\(hrefs\.track\)/);
+  assert.match(flow, /screen === 'review' && cart\.state\.lines\.length === 0 && hasRequest\(current\)\) router\.replace\(hrefs\.track\)/);
   assert.match(flow, /router\.push\(hrefs\.menu\)/);
 });

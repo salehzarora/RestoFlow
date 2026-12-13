@@ -225,3 +225,4 @@
 
 /* Keep journey-only styles in the checkout route's CSS dependency graph. */
 .journey { composes: journey from './journey.module.css'; }
+.menuFeedback{width:min(720px,100%);margin-inline:auto;}

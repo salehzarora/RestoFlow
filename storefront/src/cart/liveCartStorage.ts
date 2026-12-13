@@ -66,7 +66,7 @@ export function forgetLiveCartDraft(slug: string): void {
   try { window.sessionStorage.removeItem(draftKey(slug)); } catch { /* Storage can be refused. */ }
 }
 
-/** Only IDs, quantities and per-item kitchen notes belong in this tab's cart. */
+/** Only selections, kitchen notes and the last accepted public menu display. */
 export function writeLiveCartDraft(cart: CartState, expiresAt: number): void {
   if (!isValidSlug(cart.slug)) return;
   if (!cart.lines.length || !MENU_VERSION.test(cart.menuVersion)) {
@@ -74,7 +74,10 @@ export function writeLiveCartDraft(cart: CartState, expiresAt: number): void {
     return;
   }
   try {
-    const lines = cart.lines.map(({ lineId, itemId, qty, selections, note }) => ({ lineId, itemId, qty, selections, note }));
+    const lines = cart.lines.map(({ lineId, itemId, qty, selections, note, seen }) => ({
+      lineId, itemId, qty, selections, note,
+      seen: seen && { profile: seen.profile, name: seen.name, unit: seen.unit, components: seen.components, optionLabels: seen.optionLabels },
+    }));
     const text = JSON.stringify({ schema: 1, slug: cart.slug, menuVersion: cart.menuVersion, expiresAt, lines });
     if (text.length <= MAX_DRAFT_LENGTH) {
       window.sessionStorage.setItem(draftKey(cart.slug), text);

@@ -1988,6 +1988,13 @@ test('checkout literal loaders: exact paths only, never computed or other files'
     assert.equal(checkoutLiteralImports(steps, code), null, code);
   }
   assert.equal(checkoutLiteralImports(provider, "import('./CartScreen')"), null);
+  const runtime = 'storefront/src/ui/storefront/StorefrontRuntime.tsx';
+  const sheet = "import('./product/ProductSheet')";
+  assert.deepEqual(checkoutLiteralImports(runtime, sheet), ['./product/ProductSheet']);
+  assert.equal(checkoutLiteralImports(menu, sheet), null);
+  for (const code of ["import('./product/Other')", "import('./product/' + name)", sheet + ';' + sheet]) {
+    assert.equal(checkoutLiteralImports(runtime, code), null, code);
+  }
   const picker = "import('../checkout/DeliveryPicker')";
   assert.deepEqual(checkoutLiteralImports(menu, picker), ['../checkout/DeliveryPicker']);
   assert.equal(checkoutLiteralImports(provider, picker), null);

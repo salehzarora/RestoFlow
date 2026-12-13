@@ -9,13 +9,12 @@
  * offering the menu (DESIGN_HANDOFF.md:110-116).
  *
  * WHAT THIS SCREEN DOES NOT DO:
- *   - It never computes money. Every figure comes from the Quote.
+ *   - It never computes money. Totals come from the Quote, price comparisons
+ *     from the cart's review of the current menu.
  *   - It never repairs the cart on the visitor's behalf. A notice TELLS; it
  *     does not remove a line, substitute a product or change a price
  *     (README.md:42-49 truth rules).
- *   - It never raises a notice itself. Which lines changed is a server answer
- *     that does not exist yet (OPEN_QUESTIONS.md:42-43, SNAP-001), so the
- *     notice is INJECTED and this screen only renders it.
+ *   - It never infers menu changes from display text or a cart total.
  *
  * DECREMENTING BELOW ONE REMOVES THE LINE, with no undo, because no undo is
  * designed (INTERACTIONS.md:82). The removal is ANNOUNCED, which is the one
@@ -28,6 +27,7 @@ import { productFrameClass, productImageClass } from '../contentPresentation';
 import contentStyles from '../storefront.module.css';
 import { useCallback, useState, type ReactNode } from 'react';
 import type { CartApi } from '@/cart/useCart';
+import type { cartDraftCopy } from '@/i18n/cartDraft';
 import { optionSummary, type ResolvedCartLine } from '@/cart/cartModel';
 import type { StorefrontMessages } from '@/i18n/storefront';
 import { formatMoney } from '@/money/format';
@@ -40,6 +40,7 @@ import { fill } from '@/i18n/fill';
 import { orderingBlocker, orderingReason } from './eligibility';
 import s from './flow.module.css';
 import lineStyles from '../cart/cartLine.module.css';
+import issues from './cartIssues.module.css';
 
 /**
  * The three designed notices. The KIND is injected; the copy, tone and
@@ -170,6 +171,87 @@ function CartLineCard({
   );
 }
 
+type DraftCopy = ReturnType<typeof cartDraftCopy>;
+
+/** Unavailable lines stay in the draft, separately from the priced rows. */
+function CartChanges({ cart, m, copy, branchLabel, canAccept, onRemove }: {
+  cart: CartApi;
+  m: StorefrontMessages;
+  copy: DraftCopy;
+  branchLabel?: string;
+  canAccept: boolean;
+  onRemove: (lineId: string, name: string) => void;
+}) {
+  const branchChanged = cart.issues.some(issue => issue.kind === 'profile');
+  const needsConsent = branchChanged || cart.issues.some(issue => issue.kind === 'price' || issue.kind === 'review');
+  const excluded = cart.issues.some(issue => issue.kind === 'unavailable' || issue.kind === 'options');
+
+  return (
+    <section className={issues.panel} aria-label={copy.reviewCart}>
+      <h2 className={issues.title}><AlertIcon /><span role="alert">{copy.reviewCart}</span></h2>
+      {excluded ? <p className={issues.helper}>{copy.excluded}</p> : null}
+      <ul className={issues.list}>
+        {cart.issues.map(({ kind, line, name, previous, current, editable }) => {
+          const priced = line && cart.summary.lines.find(row => row.line.lineId === line.lineId);
+          const label = name || priced?.item.name || copy.unnamed;
+          const options = priced && optionSummary(priced);
+          const needsEdit = kind === 'options' || kind === 'unavailable';
+          const canEdit = kind === 'options' && editable;
+          return (
+            <li key={kind + '-' + (line?.lineId ?? '')} className={issues.issue}
+              data-sf-cart-issue={kind} data-sf-cart-line={needsEdit ? line?.lineId : undefined}>
+              {line ? (
+                <>
+                  <strong className={issues.name}><TenantText>{label}</TenantText> <bdi dir="ltr">×{line.qty}</bdi></strong>
+                  {options ? <span className={issues.detail}><TenantText>{options}</TenantText></span> : null}
+                  {line.note ? <span className={issues.note}><TenantText>{line.note}</TenantText></span> : null}
+                </>
+              ) : null}
+              {kind === 'profile' ? (
+                <>
+                  <span>{copy.profile}</span>
+                  {branchLabel ? <strong>{copy.branch} · <TenantText>{branchLabel}</TenantText></strong> : null}
+                </>
+              ) : null}
+              {kind === 'review' && line ? <>
+                <span>{copy.renamed}</span>
+                <span className={issues.detail}>{copy.previous} · <TenantText>{line.seen?.optionLabels?.join(' · ') ?? ''}</TenantText></span>
+              </> : kind === 'review' ? <span>{copy.review}</span> : null}
+              {kind === 'price' ? (
+                <>
+                  <span>{copy.price}</span>
+                  <div className={issues.prices}>
+                    {previous !== undefined ? <span>{copy.previous} <s><Money minor={previous} /></s></span> : null}
+                    {current !== undefined ? <strong>{copy.current} <Money minor={current} /></strong> : null}
+                  </div>
+                </>
+              ) : null}
+              {needsEdit && line ? (
+                <>
+                  <span>{canEdit ? copy.options : copy.unavailable}</span>
+                  <div className={issues.actions}>
+                    {canEdit ? <button type="button" data-sf-item={line.itemId} data-sf-line={line.lineId}>
+                      {m.edit}
+                    </button> : null}
+                    <button type="button" data-sf-remove="" onClick={() => onRemove(line.lineId, label)}>
+                      {m.remove}
+                    </button>
+                  </div>
+                </>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+      {/* A branch confirmation must cover every retained line, including edited options. */}
+      {needsConsent && !(branchChanged && excluded) ? <button type="button" className={issues.accept} data-sf-accept-changes=""
+        disabled={!canAccept} onClick={cart.acceptChanges}>
+        {branchChanged ? copy.acceptBranch : copy.accept}
+      </button> : null}
+    </section>
+  );
+}
+
 export function CartScreen({
   m,
   cart,
@@ -186,6 +268,8 @@ export function CartScreen({
   checkoutBlock,
   estimateCopy,
   draftCopy,
+  canAcceptChanges = true,
+  branchLabel,
   servicePicker,
 }: {
   m: StorefrontMessages;
@@ -205,13 +289,17 @@ export function CartScreen({
   checkoutBlock?: string | null;
   estimateCopy?: string;
   servicePicker?: ReactNode;
-  draftCopy?: { restored: string; adjusted: string; addMore: string };
+  draftCopy?: DraftCopy;
+  canAcceptChanges?: boolean;
+  branchLabel?: string;
 }) {
   const [announcement, setAnnouncement] = useState('');
   const navigationHref = cartNavigationHref(menuHref, usePathname());
   const lines = cart.summary.lines;
+  const hasIssues = draftCopy && cart.issues.length > 0;
   // The dock and cart explain the same ordering decision.
-  const reason = orderingReason(orderingBlocker(state, orderingEnabled), m, opensAt) ?? checkoutBlock ?? null;
+  const reason = orderingReason(orderingBlocker(state, orderingEnabled), m, opensAt) ?? checkoutBlock
+    ?? (hasIssues ? draftCopy.reviewCart : null);
 
   const setQty = useCallback(
     (line: ResolvedCartLine, next: number) => {
@@ -237,7 +325,13 @@ export function CartScreen({
       <CartHeader m={m} backHref={navigationHref} count={cart.summary.itemCount} />
 
       <div className={s.body}>
-        {cart.draftNotice && draftCopy ? (
+        {hasIssues ? (
+          <CartChanges cart={cart} m={m} copy={draftCopy} branchLabel={branchLabel} canAccept={canAcceptChanges}
+            onRemove={(id, name) => {
+              cart.remove(id);
+              setAnnouncement(`${m.remove} · ${name}`);
+            }} />
+        ) : cart.draftNotice && draftCopy ? (
           <p className={s.draftNotice} role="status" data-sf-cart-draft={cart.draftNotice}>
             {draftCopy[cart.draftNotice]}
           </p>
@@ -280,7 +374,7 @@ export function CartScreen({
           />
         )}
 
-        {lines.length === 0 ? (
+        {lines.length === 0 && !hasIssues ? (
           <div className={s.empty} data-sf-empty="cart">
             <span className={s.emptyTile} aria-hidden="true">
               <TrolleyIcon />
@@ -295,7 +389,7 @@ export function CartScreen({
           </div>
         ) : (
           <>
-            <ul className={s.lines}>
+            {lines.length > 0 ? <ul className={s.lines}>
               {lines.map((line) => (
                 <CartLineCard
                   key={line.line.lineId}
@@ -305,13 +399,13 @@ export function CartScreen({
                   onRemove={() => setQty(line, 0)}
                 />
               ))}
-            </ul>
+            </ul> : null}
             {draftCopy ? <Link className={s.addMore} href={navigationHref} prefetch={false} data-sf-add-more="">
               <PlusIcon />{draftCopy.addMore}
             </Link> : null}
-            {servicePicker}
-            {estimateCopy ? <p className={s.help} data-sf-estimate="">{estimateCopy}</p> : null}
-            {checkoutBlock ? <Banner tone="warn" icon={<InfoIcon />} title={checkoutBlock} alert={false} testId="checkout-block" /> : null}
+            {lines.length > 0 ? servicePicker : null}
+            {lines.length > 0 && estimateCopy ? <p className={s.help} data-sf-estimate="">{estimateCopy}</p> : null}
+            {checkoutBlock && (!hasIssues || checkoutBlock !== draftCopy.reviewCart) ? <Banner tone="warn" icon={<InfoIcon />} title={checkoutBlock} alert={false} testId="checkout-block" /> : null}
           </>
         )}
 

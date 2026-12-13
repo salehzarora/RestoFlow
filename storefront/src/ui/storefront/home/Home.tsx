@@ -46,7 +46,7 @@ export function Home({ resolution, locale, slug, hrefFor }: {
             heroTitle={modules.campaign.title} heroSubline={modules.campaign.subline} heroContent={modules.campaign.hero}
             notice={tenant.service.orderingEnabled && tenant.service.state === 'open' ? null : <div className={styles.notices}>{tenant.service.state === 'open' ? null : <StateNotice state={tenant.service.state} tenant={tenant} m={m} />}{tenant.service.state === 'open' && !tenant.service.orderingEnabled ? <OrderingOffNotice m={m} /> : null}</div>}
             empty={items.length === 0 ? <EmptyMenu tenant={tenant} m={m} /> : null}
-            cart={<AsideSlot state={tenant.service.state} opensAt={opensAt} checkoutHref={checkoutPath(locale, slug)} />}
+            cart={<AsideSlot state={tenant.service.state} opensAt={opensAt} cartHref={cartPath(locale, slug)} checkoutHref={checkoutPath(locale, slug)} />}
           />
           {items.length === 0 || modules.promo === null ? null : <PromoBanner promo={modules.promo} m={m} />}
           {items.length === 0 || modules.story === null ? null : <StoryCard story={modules.story} />}

@@ -11,7 +11,7 @@ export function cartNavigationHref(href: string, pathname: string | null): strin
   const currentUrl = current.kind === 'storefront' ? `/ar/s/${current.slug}` : `/ar/s/${current.slug}/${current.kind}`;
   const sourceAllowed = journey.includes(current.kind) ||
     (current.kind === 'payment' && ['cart', 'checkout', 'review'].includes(target.kind)) ||
-    (current.kind === 'search' && ['checkout', 'track'].includes(target.kind)) ||
+    (current.kind === 'search' && ['cart', 'checkout', 'track'].includes(target.kind)) ||
     (current.kind === 'storefront' && target.kind === 'track');
   if (current.locale !== 'ar' || !current.slug || !sourceAllowed || target.locale !== 'ar' ||
       target.slug !== current.slug || !journey.includes(target.kind) ||

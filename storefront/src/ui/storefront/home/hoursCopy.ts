@@ -32,12 +32,12 @@ export function weekdayName(m: StorefrontMessages, weekday: number): string {
   return key === undefined ? '' : m[key];
 }
 
-function hasWindow(tenant: Tenant): boolean {
+function hasWindow(tenant: Pick<Tenant, 'hours'>): boolean {
   return tenant.hours.opens !== '' && tenant.hours.closes !== '';
 }
 
 // The live service reports the next open instant in the branch's timezone.
-export function checkoutOpeningTime(tenant: Tenant, m: StorefrontMessages, live: boolean): string {
+export function checkoutOpeningTime(tenant: Pick<Tenant, 'hours' | 'service'>, m: StorefrontMessages, live: boolean): string {
   if (!live || tenant.service.state !== 'closed' || hasWindow(tenant)) return tenant.hours.opens;
   const next = tenant.hours.nextOpenAt;
   if (!next) return '';

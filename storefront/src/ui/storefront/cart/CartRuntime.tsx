@@ -90,10 +90,12 @@ export function DockSlot({
 export function AsideSlot({
   state,
   opensAt,
+  cartHref,
   checkoutHref,
 }: {
   state: ServiceState;
   opensAt: string;
+  cartHref: string;
   checkoutHref: string;
 }) {
   const m = useMenuMessages();
@@ -125,7 +127,7 @@ export function AsideSlot({
 
   const input: QuoteInput = useMemo(
     () => ({
-      cart: cart?.state ?? EMPTY_CART,
+      cart: cart?.pricedState ?? EMPTY_CART,
       items: menu.items,
       groups: menu.groups,
       source: menu.source,
@@ -133,13 +135,14 @@ export function AsideSlot({
       zone: zoneFor(draft.zoneId, menu.zones),
       taxRateBp: menu.taxRateBp,
     }),
-    [cart?.state, draft.service, draft.zoneId, menu],
+    [cart?.pricedState, draft.service, draft.zoneId, menu],
   );
   const { quote, pending } = useQuote(input, isQuoteRace(fx) ? raceQuoteSource : undefined);
 
   return (
     <LiveCartAside
       summary={ready ? cart.summary : null}
+      reviewHref={ready && menu.source === 'live' && cart.issues.length ? cartHref : null}
       quote={quote}
       /*
        * BOTH halves of readiness reach the aside. Before, `pending` was
