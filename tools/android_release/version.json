@@ -1429,11 +1429,22 @@
       "notes": [
         "BIZBOT-POS-ACCEPTED-003 used this code on the official POS package. The owner reported a successful trial. KDS remains on the v93 pair."
       ]
+    },
+    {
+      "versionName": "0.0.95",
+      "versionCode": 95,
+      "packageId": "com.restoflow.pos",
+      "status": "BUILT / PRODUCTION-SIGNED / FIELD TEST / CONSUMED",
+      "sourceSha": "7302a403579384d0da5f804c25e2dbb376e1a9c1",
+      "apkSha256": "8dd6b1cfda74132b08beedf81d3a468a1ac0ddeb8f8ffcd001b689675c1afeb6",
+      "notes": [
+        "BIZBOT-POS-ALERT-REBIND-001 used code 95 for POS only. The owner accepted background alert activation after changing the device pairing. KDS remains on v93."
+      ]
     }
   ],
   "nextOfficialRelease": {
-    "versionName": "0.0.95",
-    "versionCode": 95,
+    "versionName": "0.0.96",
+    "versionCode": 96,
     "signing": "restoflow-production",
     "status": "RESERVED - NOT PLANNED / NOT BUILT / NOT INSTALLED",
     "intendedSource": "Bookkeeping only. Confirm the next free version against the shared field claims before another build.",
@@ -1442,6 +1453,21 @@
     ]
   },
   "ownerReportedAcceptanceRecords": [
+    {
+      "recordedDate": "2026-12-13",
+      "workId": "BIZBOT-POS-ALERT-REBIND-001",
+      "versionName": "0.0.95",
+      "versionCode": 95,
+      "packageId": "com.restoflow.pos",
+      "sourceSha": "7302a403579384d0da5f804c25e2dbb376e1a9c1",
+      "artifactSha256": "8dd6b1cfda74132b08beedf81d3a468a1ac0ddeb8f8ffcd001b689675c1afeb6",
+      "evidence": "The owner confirmed that the POS notification fix worked and accepted the field trial.",
+      "adbVerified": false,
+      "observations": [
+        "A read-only check found one active continuous alert registration for the paired test POS on its current branch."
+      ],
+      "limitations": "Physical acceptance is owner-reported. Verification of the signed APK was local. Overnight delivery and other devices remain unverified."
+    },
     {
       "recordedDate": "2026-10-15",
       "workId": "BIZBOT-ANDROID-RELEASE-V60-PREP",
