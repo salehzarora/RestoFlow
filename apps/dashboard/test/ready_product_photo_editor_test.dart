@@ -78,7 +78,42 @@ Future<void> _show(
 bool _canPublish(WidgetTester t) =>
     t.widget<FilledButton>(find.byKey(const Key(_publish))).onPressed != null;
 
+// The publisher assigns a selection ID even when the owner chose Original.
+class _OriginalSelection extends Gateway {
+  @override
+  Future<ProductCutoutOriginal> loadOriginal(
+    MenuItem item, {
+    bool includeSelectedCutout = false,
+  }) async => ProductCutoutOriginal(
+    bytes: _file().bytes,
+    mimeType: 'image/png',
+    sourceKey: item.imagePath!,
+    sourceGeneration: 'original-generation',
+    selectedDerivativeId: 'published-original',
+  );
+}
+
 void main() {
+  testWidgets('reviewing a published original does not report a failed load', (
+    t,
+  ) async {
+    final gateway = _OriginalSelection();
+    final processor = Processor();
+    await _show(t, gateway, processor);
+    await tap(t, _review);
+    expect(find.text('Original'), findsWidgets);
+    expect(find.textContaining('Could not load'), findsNothing);
+    expect(
+      find.textContaining('Only the original is available'),
+      findsOneWidget,
+    );
+    expect(gateway.requests, isEmpty);
+    expect(processor.runs, 0);
+    await tap(t, _pick);
+    expect(find.textContaining('Only the original is available'), findsNothing);
+    expect(find.byKey(const Key(_ready)), findsOneWidget);
+  });
+
   testWidgets('discard restores the currently published photo with no write', (
     t,
   ) async {

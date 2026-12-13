@@ -312,15 +312,6 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
           _publishedImage = null;
         }
         _restorePublished(original);
-        if (reviewSelection &&
-            original.selectedDerivativeId != null &&
-            original.selectedCutout == null) {
-          _error = _t(
-            'Could not load the website photo. Only the original is shown.',
-            'تعذّر عرض صورة الموقع. المعروض حاليًا هو الأصل فقط.',
-            'לא ניתן לטעון את תמונת האתר. מוצגת רק תמונת המקור.',
-          );
-        }
         _requestId = null;
         _loadingOriginal = false;
         _stage = null;
@@ -666,6 +657,22 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
               ),
             const SizedBox(height: 12),
             if (original != null) ...[
+              // The original can itself be the published selection. A missing
+              // alternate preview alone does not prove that loading failed.
+              if (_canPick &&
+                  original.selectedDerivativeId != null &&
+                  _readyPhoto == null &&
+                  candidate == null &&
+                  _error == null &&
+                  _status == null)
+                Text(
+                  _t(
+                    'Only the original is available for preview right now.',
+                    'المتاح للمعاينة حاليًا هو الصورة الأصلية فقط.',
+                    'כרגע רק תמונת המקור זמינה לתצוגה מקדימה.',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               if (_readyPhoto case final ready?)
                 _photoOptions(original, candidate, ready)
               else
