@@ -5,9 +5,29 @@ Work ID: BIZBOT-STOREFRONT-VISUAL-PARITY-001 (shared editor seam: -MEDIA).
 This is a non-generative saliency segmentation pipeline. RGB comes from the
 original photograph; only alpha changes. It does not repaint food, replace a
 scene, sharpen or synthesize detail. A separate candidate stays local until the
-owner explicitly publishes Original or Remove background. The menu image pointer
-and private original stay unchanged. The Dashboard gateway owns authenticated
+owner explicitly publishes their choice. The menu image pointer and private
+original stay unchanged. The Dashboard gateway owns authenticated
 source-generation/selection-version checks and existing media publication.
+
+## Website-only photos
+
+BIZBOT-DASHBOARD-SITE-PHOTO-001 adds a file picker beside the existing
+background removal controls for a product with a saved original. The owner
+can preview a prepared PNG, JPEG or WebP, compare it with the original and
+the current cutout when available, then publish the selected image. Choosing
+a file does not load the segmentation model or upload the file.
+
+Use a static image up to 5 MiB and 8,388,608 pixels with an aspect ratio
+between 1:8 and 8:1. The editor preserves transparency and aspect ratio,
+limits the longest edge to 960 pixels and re-encodes a fresh PNG. The private
+candidate has a fixed PNG tEXt marker so a photo taken at a different angle
+is never mistaken for a mask aligned to the original on reopen. The marker
+is only a presentation hint. The publisher strips it from public variants.
+
+Publication uses the existing product selection and replaces the active menu
+variant. A separately published detail original still takes precedence in
+the product sheet. Replacing the base image invalidates the previous website
+selection through the existing source-generation check.
 
 ## Release: optional explicit preparation
 
