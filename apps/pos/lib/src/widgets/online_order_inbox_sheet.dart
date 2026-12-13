@@ -337,6 +337,7 @@ class _BackgroundOrderAlertControlState
             ref.read(onlineOrderInboxIdentityProvider) != identity ||
             controller.authorityGeneration != generation)
           return;
+        if (choice == ShiftAlertChoice.failed) return;
         if (choice != ShiftAlertChoice.noApprovedShift &&
             (!replaceTemporary ||
                 ref.read(backgroundOrderAlertsProvider).enabled))
@@ -383,6 +384,7 @@ class _BackgroundOrderAlertControlState
     final alerts = ref.watch(backgroundOrderAlertsProvider);
     if (!alerts.available) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context);
+    final issue = ref.watch(dutyActivationIssueProvider);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -400,11 +402,26 @@ class _BackgroundOrderAlertControlState
             key: const Key('background-order-alert-switch'),
             contentPadding: EdgeInsets.zero,
             title: Text(l10n.posBackgroundOrderAlerts),
-            subtitle: Text(
-              alerts.checking
-                  ? checkingAlertLabel(context)
-                  : _feedback(l10n, alerts),
-            ),
+            subtitle:
+                issue != null &&
+                    !alerts.enabled &&
+                    !alerts.checking &&
+                    !alerts.busy
+                ? Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      dutyActivationMessage(context, issue),
+                      key: const Key('background-alert-activation-error'),
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  )
+                : Text(
+                    alerts.checking
+                        ? checkingAlertLabel(context)
+                        : _feedback(l10n, alerts),
+                  ),
             // A pending check isn't an opt-out. Keep the device preference
             // visible while the separate readiness indicator stays amber.
             value: alerts.enabled || alerts.deviceMode && alerts.checking,
