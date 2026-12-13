@@ -77,6 +77,54 @@ fun main(args: Array<String>) {
     check(!DutyJournal.isDevice(deviceOff) && !deviceOff.has(DutyJournal.VERIFIED))
     check(DutyJournal.afterDeviceBoot(deviceOff,7,0) == null)
     check(DutyJournal.queue(deviceOff).single() == DutyJournal.proof(boot))
+    // v94 after re-pair: the only local fact is an installation owned elsewhere.
+    val legacy = JSONObject().put("installation_id",install)
+    val migrated = AlertInstallation.forPreview(legacy,identity)!!
+    val newId = migrated.getString("installation_id")
+    check(BackgroundOrderAlertProtocol.uuid(newId) && newId != install)
+    check(AlertInstallation.needsRenewal(migrated) && !migrated.has("enabled"))
+    check(!migrated.toString().contains(install) && !migrated.toString().contains(session))
+    check(AlertInstallation.forPreview(legacy,"invalid") == null)
+    check(AlertInstallation.forPreview(deviceRecord,identity) == null)
+    check(AlertInstallation.forPreview(unarmed,identity) == null)
+    check(AlertInstallation.forPreview(JSONObject().put("enabled",true),identity) == null)
+    check(!AlertInstallation.needsRenewal(AlertInstallation.forPreview(JSONObject(),identity)!!))
+    val preview = DutyJournal.stage(newId,identity,endpoint,5)
+    migrated.put(DutyJournal.STAGED,preview)
+    val cancelled = DutyJournal.stopped(JSONObject(migrated.toString()),false,false)
+    check(!DutyJournal.owns(cancelled) && AlertInstallation.needsRenewal(cancelled))
+    val temporary = AlertInstallation.stopped(cancelled)
+    check(temporary.getString("installation_id") == newId && AlertInstallation.needsRenewal(temporary))
+    val retry = AlertInstallation.forPreview(temporary,nextPin)!!
+    check(retry.getString("installation_id") == newId && AlertInstallation.needsRenewal(retry))
+    val newStage = DutyJournal.stage(newId,nextPin,endpoint,5).put("started_tick",100L).put("status_secret",DutyJournal.token())
+    val newBind = deviceBind + mapOf("identity" to nextPin, "installation_id" to newId,
+        "consent_id" to newStage.getString("consent_id"))
+    check(DutyJournal.bind(newStage,newBind,200,retry) == null)
+    val rebound = DutyJournal.bind(newStage,newBind,200,AlertInstallation.renewed(retry))!!
+    check(DutyJournal.isDevice(rebound) && DutyJournal.matchesIdentity(rebound,identity))
+    val priorScope = DutyJournal.scope(boot)!!
+    check(!BackgroundOrderAlertDuty.wakeMatches(priorScope.consent,priorScope.transport,DutyJournal.scope(rebound)))
+    val same = AlertInstallation.forPreview(DutyJournal.stopped(rebound,false,false),identity)!!
+    check(same.getString("installation_id") == newId && !AlertInstallation.needsRenewal(same))
+    println("PASS v94 orphan gets one new address, never grants on preview, survives cancel, temporary fallback and fresh cashier")
+
+    // A still-bound v94 installation has enough evidence to keep its address on
+    // the same pairing. A different pairing cannot inherit it or its credentials.
+    val known = AlertInstallation.forPreview(deviceOff,nextPin)!!
+    check(known.getString("installation_id") == install && !AlertInstallation.needsRenewal(known))
+    for (changed in listOf("$session.$install.$session.$device|$session|$install",
+            "$install.$session.$session.$device|$session|$install",
+            "$install.$install.$device.$device|$session|$install",
+            "$install.$install.$session.$session|$session|$install",
+            "$install.$install.$session.$device|$device|$install")) {
+        val moved = AlertInstallation.forPreview(JSONObject(deviceOff.toString()),changed)!!
+        check(AlertInstallation.needsRenewal(moved) && moved.getString("installation_id") != install)
+        check(!moved.has("status_secret") && !moved.has("identity") && !moved.has("opt_in"))
+        check(DutyJournal.queue(moved).single() == DutyJournal.proof(boot))
+        check(!DutyJournal.matchesIdentity(rebound,changed))
+    }
+    println("PASS pairing changes isolate notification ownership without dropping earlier revocations")
     println("PASS device authority survives same pairing, process and token rotation, requires verification on reboot, OFF removes the grant")
     val scope = DutyJournal.scope(active)!!
     check(scope.policy == issued.getString("policy_revision"))

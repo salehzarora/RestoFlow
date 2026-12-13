@@ -1562,10 +1562,16 @@ class BackgroundOrderAlerts extends Notifier<BackgroundOrderAlertState> {
         if (identical(_dutyAttempt, staged)) await cancelShiftPreview();
         return false;
       }
-      final prep = await staged.bridge.prepareDuty({
-        ...staged.fence,
-        'endpoint': staged.endpoint,
-      });
+      // Renewing a previous pairing can require two Firebase operations. Bound
+      // the wait before enrollment and ignore a late result after cancellation.
+      final remaining = staged.confirmBy!.difference(_proofClock());
+      const limit = Duration(seconds: 60);
+      final prep = await staged.bridge
+          .prepareDuty({...staged.fence, 'endpoint': staged.endpoint})
+          .timeout(
+            remaining < limit ? remaining : limit,
+            onTimeout: () => const {'failure_reason': 'token_unavailable'},
+          );
       if (!current()) return false;
       if (dutyFields(prep, {'failure_reason'})) {
         issue = switch (prep!['failure_reason']) {

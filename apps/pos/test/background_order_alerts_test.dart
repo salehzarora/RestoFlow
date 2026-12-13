@@ -204,6 +204,7 @@ class _DutyBridge extends _Bridge implements BackgroundAlertDutyBridge {
   }
 
   Completer<bool>? permission;
+  Completer<Map?>? delayedToken;
   String? dutyPreparationFailure;
   int dutyPermissionRequests = 0;
   @override
@@ -217,6 +218,7 @@ class _DutyBridge extends _Bridge implements BackgroundAlertDutyBridge {
   Future<Map?> prepareDuty(Map<String, dynamic> args) async {
     assert(args['consent_id'] == consent);
     assert(args['generation'] == 3);
+    if (delayedToken != null) return delayedToken!.future;
     if (dutyPreparationFailure != null) {
       return {'failure_reason': dutyPreparationFailure};
     }
@@ -995,6 +997,39 @@ void main() {
       },
     );
   }
+  testWidgets('a stalled token replacement cannot enroll after timeout', (
+    tester,
+  ) async {
+    final delayed = Completer<Map?>();
+    final bridge = _DeviceDutyBridge()..delayedToken = delayed;
+    final calls = <ShiftAlertCall>[];
+    await _run(
+      tester,
+      (c, b, repo, legacy) async {
+        final owner = c.read(backgroundOrderAlertsProvider.notifier);
+        final preview = await owner.previewShift();
+        final attempt = owner.confirmShift(preview!);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 61));
+        expect(await attempt, isFalse);
+        expect(c.read(dutyActivationIssueProvider), DutyActivationIssue.token);
+        expect(bridge.cancelled, 1);
+        delayed.complete(_prepared());
+        await tester.pump();
+        expect(calls, [ShiftAlertCall.preview]);
+        expect(bridge.bindingsDuty, 0);
+        expect(legacy, isEmpty);
+      },
+      suppliedBridge: bridge,
+      nativeEnabled: false,
+      clock: () => _start,
+      deviceContext: _paired,
+      dutyRpc: (call, input, current) async {
+        calls.add(call);
+        return _deviceGrant();
+      },
+    );
+  });
   test('server errors stay in the closed notification vocabulary', () {
     for (final error in {
       'busy': DutyActivationIssue.busy,

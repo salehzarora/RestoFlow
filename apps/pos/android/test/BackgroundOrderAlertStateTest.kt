@@ -8,6 +8,55 @@ fun main() {
     val b = "20000000-0000-4000-8000-000000000002"
     val rotation = "30000000-0000-4000-8000-000000000003"
     val scope = DutyScope(a, "installation", "principal/branch", "shift", b, rotation, "policy")
+    scenario("foreground token handover serializes OFF, re-pair and late Firebase callbacks") {
+        val lookup = AlertTokenLookup()
+        var current = true
+        var removed: ((Boolean) -> Unit)? = null
+        var fetched: ((String?) -> Unit)? = null
+        val results = mutableListOf<String?>()
+        var commits = 0
+        fun start(renew: Boolean = true) = lookup.start(renew, { current },
+            { removed = it }, { fetched = it }, { commits++ }, { results.add(it) })
+        start()
+        check(lookup.busy && fetched == null)
+        start(false)
+        check(results.single() == null && fetched == null && lookup.busy)
+        current = false
+        removed!!(true)
+        check(!lookup.busy && fetched == null && results.size == 2)
+        current = true
+        start()
+        removed!!(false)
+        check(fetched == null && !lookup.busy)
+        start()
+        removed!!(true)
+        current = false
+        fetched!!("stale-synthetic-token-00001")
+        check(commits == 0 && !lookup.busy && results.all { it == null })
+        current = true
+        start()
+        removed!!(true)
+        fetched!!(null)
+        check(commits == 0 && results.last() == null && !lookup.busy)
+        start()
+        removed!!(true)
+        fetched!!("updated-synthetic-token-0001")
+        check(commits == 1 && !lookup.busy && results.last() == "updated-synthetic-token-0001")
+        removed = null
+        start(false)
+        fetched!!("unchanged-synthetic-token-001")
+        check(removed == null && commits == 1 && results.last() == "unchanged-synthetic-token-001")
+    }
+    scenario("failed SDK operation or failed vault write never releases a token") {
+        val lookup = AlertTokenLookup()
+        var completions = 0
+        for (step in 1..3) {
+            lookup.start(true, { true }, { check(step != 1); it(true) },
+                { check(step != 2); it("test-transport-000000000") }, { error("simulated vault failure") },
+                { check(it == null); completions++ })
+            check(!lookup.busy && completions == step)
+        }
+    }
     scenario("device scope permits a fresh cashier only within the same canonical pairing") {
         val org = a
         val branch = rotation
