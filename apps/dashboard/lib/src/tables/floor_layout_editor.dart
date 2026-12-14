@@ -28,6 +28,7 @@ import 'package:restoflow_domain/restoflow_domain.dart'
         packLinkedCluster;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import 'studio_section.dart';
 import 'table_models.dart';
 import 'table_status_visuals.dart';
 
@@ -53,6 +54,7 @@ class FloorLayoutEditor extends StatefulWidget {
   const FloorLayoutEditor({
     super.key,
     required this.snapshot,
+    this.onStudio,
     required this.arrange,
     required this.onRenameSection,
     required this.onDeleteSection,
@@ -81,6 +83,7 @@ class FloorLayoutEditor extends StatefulWidget {
   onSetRoomFrame;
 
   final TablesFloorSnapshot snapshot;
+  final ValueChanged<DashboardTableSection>? onStudio;
   final bool arrange;
   final void Function(DashboardTableSection section) onRenameSection;
   final void Function(DashboardTableSection section) onDeleteSection;
@@ -172,7 +175,7 @@ class _FloorLayoutEditorState extends State<FloorLayoutEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // 027: the explicit arrange SUBMODE toggle (owner decision 7).
-        if (widget.arrange)
+        if (widget.arrange && sections.any((s) => s.plan == null))
           Padding(
             padding: const EdgeInsets.only(bottom: RestoflowSpacing.sm),
             child: Wrap(
@@ -275,7 +278,14 @@ class _FloorLayoutEditorState extends State<FloorLayoutEditor> {
     }
 
     final controls = <Widget>[
-      if (widget.arrange && _elementsMode)
+      if (widget.onStudio != null && section.planRevision != null)
+        FilledButton.tonalIcon(
+          key: ValueKey('studio-' + section.id),
+          onPressed: () => widget.onStudio!(section),
+          icon: const Icon(Icons.dashboard_customize_outlined),
+          label: Text(l10n.studioTitle),
+        ),
+      if (widget.arrange && _elementsMode && section.plan == null)
         // 027: the per-section fixture palette (owner decision 4 kinds).
         PopupMenuButton<String>(
           key: Key('floor-add-element-${section.id}'),
@@ -291,7 +301,7 @@ class _FloorLayoutEditorState extends State<FloorLayoutEditor> {
               ),
           ],
         ),
-      if (widget.arrange) ...[
+      if (widget.arrange && section.plan == null) ...[
         // 118: the per-section FLOOR STYLE picker (the control center of
         // the shared floor look; the POS + kiosk render the same preset).
         PopupMenuButton<FloorPreset>(
@@ -360,6 +370,8 @@ class _FloorLayoutEditorState extends State<FloorLayoutEditor> {
               ),
           ],
         ),
+      ],
+      if (widget.arrange) ...[
         IconButton(
           key: Key('section-up-${section.id}'),
           tooltip: l10n.tablesArrange,
@@ -419,7 +431,8 @@ class _FloorLayoutEditorState extends State<FloorLayoutEditor> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final narrow =
-              constraints.maxWidth.isFinite && constraints.maxWidth < 430;
+              constraints.maxWidth.isFinite &&
+              constraints.maxWidth < (widget.onStudio == null ? 430 : 680);
           if (narrow && controls.isNotEmpty) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -442,6 +455,7 @@ class _FloorLayoutEditorState extends State<FloorLayoutEditor> {
   ) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    if (section.plan != null) return StudioSection(room: section, rows: tables);
     // 121: the section's room frame drives EVERY projection below (rects,
     // overlap, drag spans, canvas ratio) — one frame, one truth.
     final frame = section.roomFramePreset;

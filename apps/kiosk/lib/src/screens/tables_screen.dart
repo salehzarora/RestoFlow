@@ -6,9 +6,11 @@ import 'package:restoflow_design_system/restoflow_design_system.dart'
         RestoflowFloorPlacedTile,
         RestoflowFloorPresetPalette,
         RestoflowFloorSectionCanvas,
-        RestoflowFloorTable;
+        RestoflowFloorTable,
+        StudioDeviceMap,
+        StudioTableFace;
 import 'package:restoflow_domain/restoflow_domain.dart'
-    show floorElementRoomRect, floorTableRoomRect;
+    show StudioTable, floorElementRoomRect, floorTableRoomRect;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/kiosk_fixtures.dart';
@@ -337,17 +339,17 @@ class _KioskTablesScreenState extends ConsumerState<KioskTablesScreen> {
                     const SizedBox(height: 20),
                     // 118: placed tables render on the SHARED room map;
                     // unplaced ones keep the list card grid below it.
-                    if (zone.tables.any((t) => t.isPlaced)) ...[
+                    if (zone.tables.any(zone.isOnMap)) ...[
                       _KioskZoneMap(
                         zone: zone,
                         isSelected: isSelected,
                         onTap: (table) =>
                             controller.toggleTable(table.label, id: table.id),
                       ),
-                      if (zone.tables.any((t) => !t.isPlaced))
+                      if (zone.tables.any((t) => !zone.isOnMap(t)))
                         const SizedBox(height: 20),
                     ],
-                    if (zone.tables.any((t) => !t.isPlaced))
+                    if (zone.tables.any((t) => !zone.isOnMap(t)))
                       GridView.count(
                         crossAxisCount: 4,
                         shrinkWrap: true,
@@ -357,7 +359,7 @@ class _KioskTablesScreenState extends ConsumerState<KioskTablesScreen> {
                         childAspectRatio: (976 - 3 * 20) / 4 / 196,
                         children: [
                           for (final table in zone.tables)
-                            if (!table.isPlaced)
+                            if (!zone.isOnMap(table))
                               _TableCard(
                                 table: table,
                                 selected: isSelected(table),
@@ -642,6 +644,31 @@ class _KioskZoneMap extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = RestoflowFloorPresetPalette.of(zone.floorPreset);
+    final plan = zone.plan;
+    Widget tile(KioskFixtureTable table, [StudioTable? style]) =>
+        _KioskFloorTile(
+          table: table,
+          style: style,
+          depth3d: plan?.depth3d ?? true,
+          palette: palette,
+          selected: isSelected(table),
+          onTap: table.state == KioskTableState.available
+              ? () => onTap(table)
+              : null,
+        );
+    if (plan != null) {
+      return RepaintBoundary(
+        key: Key('kiosk-floor-canvas-${zone.id}'),
+        child: StudioDeviceMap<KioskFixtureTable>(
+          plan: plan,
+          tables: {
+            for (final t in zone.tables)
+              if (t.id != null) t.id!: t,
+          },
+          tableBuilder: tile,
+        ),
+      );
+    }
     return RepaintBoundary(
       key: Key('kiosk-floor-canvas-${zone.id}'),
       child: Container(
@@ -701,14 +728,7 @@ class _KioskZoneMap extends StatelessWidget {
                         table.layoutY!,
                         frame: zone.roomFramePreset,
                       ),
-                      child: _KioskFloorTile(
-                        table: table,
-                        palette: palette,
-                        selected: isSelected(table),
-                        onTap: table.state == KioskTableState.available
-                            ? () => onTap(table)
-                            : null,
-                      ),
+                      child: tile(table),
                     ),
               ],
             ),
@@ -727,12 +747,16 @@ class _KioskZoneMap extends StatelessWidget {
 class _KioskFloorTile extends StatelessWidget {
   const _KioskFloorTile({
     required this.table,
+    required this.style,
+    required this.depth3d,
     required this.palette,
     required this.selected,
     required this.onTap,
   });
 
   final KioskFixtureTable table;
+  final StudioTable? style;
+  final bool depth3d;
   final RestoflowFloorPresetPalette palette;
   final bool selected;
   final VoidCallback? onTap;
@@ -800,20 +824,35 @@ class _KioskFloorTile extends StatelessWidget {
                       ]
                     : null,
               ),
-              child: RestoflowFloorTable(
-                label: table.label,
-                seats: table.seats,
-                preset: table.visualPreset,
-                material: table.visualMaterial,
-                fill: fill,
-                onFill: onFill,
-                border: border,
-                borderWidth: selected ? 3 : 2,
-                statusIcon: selected
-                    ? Icon(Icons.check_rounded, size: 15, color: onFill)
-                    : null,
-                footnote: statusLabel?.toUpperCase(),
-              ),
+              child: style == null
+                  ? RestoflowFloorTable(
+                      label: table.label,
+                      seats: table.seats,
+                      preset: table.visualPreset,
+                      material: table.visualMaterial,
+                      fill: fill,
+                      onFill: onFill,
+                      border: border,
+                      borderWidth: selected ? 3 : 2,
+                      statusIcon: selected
+                          ? Icon(Icons.check_rounded, size: 15, color: onFill)
+                          : null,
+                      footnote: statusLabel?.toUpperCase(),
+                    )
+                  : StudioTableFace(
+                      style: style!,
+                      depth3d: depth3d,
+                      label: table.label,
+                      seats: table.seats,
+                      status: statusLabel ?? l10n.kioskTableAvailable,
+                      fill: selected ? KioskColors.ring : stateColor,
+                      ink: selected
+                          ? KioskColors.onAction
+                          : stateColor.computeLuminance() > .18
+                          ? Colors.black
+                          : Colors.white,
+                      selection: selected ? KioskColors.ring : null,
+                    ),
             ),
             // 118F: the customer-safe state dot the legend promises — on
             // EVERY placed tile (green = available), swapped for the accent
@@ -835,8 +874,8 @@ class _KioskFloorTile extends StatelessWidget {
               ),
             if (selected)
               Positioned(
-                top: -12,
-                left: -12,
+                top: style == null ? -12 : 0,
+                left: style == null ? -12 : 0,
                 child: Container(
                   key: Key('kiosk-floor-selected-$key'),
                   width: 34,

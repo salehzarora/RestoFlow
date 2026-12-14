@@ -19060,6 +19060,366 @@ abstract class AppLocalizations {
   /// **'Orders and payments'**
   String get overviewRecordsTitle;
 
+  /// No description provided for @studioZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom and pan'**
+  String get studioZoom;
+
+  /// No description provided for @studioReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit room'**
+  String get studioReset;
+
+  /// No description provided for @studioPan.
+  ///
+  /// In en, this message translates to:
+  /// **'Pan to a section, then tap the pencil to edit at this zoom.'**
+  String get studioPan;
+
+  /// No description provided for @studioTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Design floor plan'**
+  String get studioTitle;
+
+  /// No description provided for @studioMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Tables|Furnishings|Doors and light|Room layout|Floor'**
+  String get studioMode;
+
+  /// No description provided for @studioTabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Dimensions|Interior walls'**
+  String get studioTabs;
+
+  /// No description provided for @studioMeasures.
+  ///
+  /// In en, this message translates to:
+  /// **'Width|Length|Opening width|Cut depth|Opening offset|Wall length|Thickness|From left|From top'**
+  String get studioMeasures;
+
+  /// No description provided for @studioM.
+  ///
+  /// In en, this message translates to:
+  /// **'m'**
+  String get studioM;
+
+  /// No description provided for @studioCm.
+  ///
+  /// In en, this message translates to:
+  /// **'cm'**
+  String get studioCm;
+
+  /// No description provided for @studioOutline.
+  ///
+  /// In en, this message translates to:
+  /// **'Full|L shape|U shape|T shape'**
+  String get studioOutline;
+
+  /// No description provided for @studioFrames.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard|Compact|Square|Wide|Portrait|Corridor'**
+  String get studioFrames;
+
+  /// No description provided for @studioPresets.
+  ///
+  /// In en, this message translates to:
+  /// **'Preset dimensions'**
+  String get studioPresets;
+
+  /// No description provided for @studioManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom dimensions'**
+  String get studioManual;
+
+  /// No description provided for @studioApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply dimensions'**
+  String get studioApply;
+
+  /// No description provided for @studioWrong.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 2–50 m for each dimension. Leave at least 30 cm on each side.'**
+  String get studioWrong;
+
+  /// No description provided for @studioWall.
+  ///
+  /// In en, this message translates to:
+  /// **'Wall'**
+  String get studioWall;
+
+  /// No description provided for @studioDraw.
+  ///
+  /// In en, this message translates to:
+  /// **'Draw wall'**
+  String get studioDraw;
+
+  /// No description provided for @studioBySize.
+  ///
+  /// In en, this message translates to:
+  /// **'By size'**
+  String get studioBySize;
+
+  /// No description provided for @studioJoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Add corner'**
+  String get studioJoin;
+
+  /// No description provided for @studioAxis.
+  ///
+  /// In en, this message translates to:
+  /// **'Horizontal|Vertical'**
+  String get studioAxis;
+
+  /// No description provided for @studioInvalidWall.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the wall inside, clear of openings. Minimum length 30 cm, thickness 6–40 cm.'**
+  String get studioInvalidWall;
+
+  /// No description provided for @studioDrawTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag or tap the two ends of the wall'**
+  String get studioDrawTip;
+
+  /// No description provided for @studioMoveTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag an item to move it or a wall end to resize it'**
+  String get studioMoveTip;
+
+  /// No description provided for @studioLightTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag a door or window to its wall'**
+  String get studioLightTip;
+
+  /// No description provided for @studioWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for space'**
+  String get studioWaiting;
+
+  /// No description provided for @studioOutside.
+  ///
+  /// In en, this message translates to:
+  /// **'No room here. Choose another spot.'**
+  String get studioOutside;
+
+  /// No description provided for @studioAdjusted.
+  ///
+  /// In en, this message translates to:
+  /// **'Some items were repositioned to fit. You can undo this.'**
+  String get studioAdjusted;
+
+  /// No description provided for @studioShortened.
+  ///
+  /// In en, this message translates to:
+  /// **'A wall was shortened to fit. You can undo this.'**
+  String get studioShortened;
+
+  /// No description provided for @studioObjects.
+  ///
+  /// In en, this message translates to:
+  /// **'Sofa|Planter|Drink fridge|Dessert case|Straight stairs|Restroom|Aquarium|Floor lamp|Till|Plant|Window|Entrance|Wood divider|Screen|Custom sign|Large fridge|Mini fridge|Large drink fridge|Bar|Large till|Service counter|Coffee station|Buffet|Rug|Round rug|L stairs|U stairs|Spiral stairs|Fountain|Bakery rack|Bench'**
+  String get studioObjects;
+
+  /// No description provided for @studioGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Service|Fridges|Furniture|Stairs|More'**
+  String get studioGroups;
+
+  /// No description provided for @studioFloors.
+  ///
+  /// In en, this message translates to:
+  /// **'Cream tile|Warm wood|Herringbone|Light oak|Walnut|Slate|Carrara|Terrazzo|Grass|Terracotta|Checker|Patterned'**
+  String get studioFloors;
+
+  /// No description provided for @studioShapes.
+  ///
+  /// In en, this message translates to:
+  /// **'Rectangle|Round|Booth|Barrels|Square|Oval|Family|Counter|Corner'**
+  String get studioShapes;
+
+  /// No description provided for @studioMaterials.
+  ///
+  /// In en, this message translates to:
+  /// **'Oak|Walnut|Birch|Rustic|Plastic|Neutral|White marble|Black marble|Terrazzo|Concrete|Bamboo|Brushed steel'**
+  String get studioMaterials;
+
+  /// No description provided for @studioChairs.
+  ///
+  /// In en, this message translates to:
+  /// **'Padded|Round|Slatted|Armchair'**
+  String get studioChairs;
+
+  /// No description provided for @studioTools.
+  ///
+  /// In en, this message translates to:
+  /// **'Shape|Chairs|Material'**
+  String get studioTools;
+
+  /// No description provided for @studioLighting.
+  ///
+  /// In en, this message translates to:
+  /// **'Brightness|Direction|Reach|Wall position|Size'**
+  String get studioLighting;
+
+  /// No description provided for @studioTones.
+  ///
+  /// In en, this message translates to:
+  /// **'Sun|Warm|White'**
+  String get studioTones;
+
+  /// No description provided for @studioUndo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get studioUndo;
+
+  /// No description provided for @studioRedo.
+  ///
+  /// In en, this message translates to:
+  /// **'Redo'**
+  String get studioRedo;
+
+  /// No description provided for @studioRotate.
+  ///
+  /// In en, this message translates to:
+  /// **'Rotate'**
+  String get studioRotate;
+
+  /// No description provided for @studioRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from plan'**
+  String get studioRemove;
+
+  /// No description provided for @studioCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get studioCopy;
+
+  /// No description provided for @studioAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get studioAdd;
+
+  /// No description provided for @studioChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get studioChange;
+
+  /// No description provided for @studioSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save plan'**
+  String get studioSave;
+
+  /// No description provided for @studioCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get studioCancel;
+
+  /// No description provided for @studioDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsaved layout changes?'**
+  String get studioDiscard;
+
+  /// No description provided for @studioReject.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save. Refresh the page and check branch permissions.'**
+  String get studioReject;
+
+  /// No description provided for @studioConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The plan or tables changed elsewhere. Reopen this section to load the latest version.'**
+  String get studioConflict;
+
+  /// No description provided for @studioLegacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore legacy map'**
+  String get studioLegacy;
+
+  /// No description provided for @studioLegacyConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this custom design and restore the original layout?'**
+  String get studioLegacyConfirm;
+
+  /// No description provided for @studioAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get studioAuto;
+
+  /// No description provided for @studioCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom colour'**
+  String get studioCustom;
+
+  /// No description provided for @studioTableNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Table details save immediately. Save the plan to keep the position.'**
+  String get studioTableNote;
+
+  /// No description provided for @studioPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Table created. Assign it from the unassigned list.'**
+  String get studioPartial;
+
+  /// No description provided for @studioPlanLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'This section is at capacity'**
+  String get studioPlanLimit;
+
+  /// No description provided for @studioDepth.
+  ///
+  /// In en, this message translates to:
+  /// **'Dimensional view'**
+  String get studioDepth;
+
+  /// No description provided for @studioItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Item name'**
+  String get studioItem;
+
+  /// No description provided for @studioAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'In this room'**
+  String get studioAvailable;
+
+  /// No description provided for @studioPlace.
+  ///
+  /// In en, this message translates to:
+  /// **'Place on plan'**
+  String get studioPlace;
+
   /// No description provided for @overviewPayments.
   ///
   /// In en, this message translates to:

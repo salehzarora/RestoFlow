@@ -215,6 +215,7 @@ export const excludedSuccessors = Object.freeze([
   Object.freeze({ label: 'Web order fulfillment', name: '20261212210500_bizbot_web_fulfillment_002.sql', sha256: '72167a8e662b76474ad5a3aeb80ce65d002c5e29571ff94ce9af4e1c43dabac3' }),
   Object.freeze({ label: 'POS general order note', name: '20261212210525_bizbot_pos_order_note.sql', sha256: '3aae75c31bb131f6d0d2331443fa0b49238f623b8d6759f23eb71476a60add14' }),
   Object.freeze({ label: 'Kitchen delivery print', name: '20261212210630_bizbot_web_fulfillment_print_002.sql', sha256: '622de08141e6165acf04696d64d6921b085098e37bdd5c71e56a529cad70f36f' }),
+  Object.freeze({ label: 'Floor studio section plans', name: '20261214004417_bizbot_floor_studio_contract_001.sql', sha256: '80cc10f57e4e5bd75dd5f0c6f1508d8b4e173ad00a70192f78efc377735b64b7' }),
 ]);
 
 export const targetFunctions = [

@@ -6,11 +6,17 @@ import 'package:restoflow_design_system/restoflow_design_system.dart'
         RestoflowFloorClusterSeam,
         RestoflowFloorFixture,
         RestoflowTableShapePainter,
+        StudioMap,
+        StudioObjectArt,
+        StudioTableFace,
         kRestoflowFloorSectionAspect;
 import 'package:restoflow_domain/restoflow_domain.dart'
     show
         DiningTable,
         OrderType,
+        StudioObject,
+        StudioPlan,
+        StudioTable,
         TableVisualMaterial,
         floorElementRoomRect,
         floorTableRoomRect;
@@ -48,6 +54,7 @@ DemoTable _t(
   int? x,
   int? y,
   TableVisualMaterial? material,
+  StudioPlan? plan,
 }) => DemoTable(
   table: DiningTable(
     tableId: id,
@@ -69,6 +76,7 @@ DemoTable _t(
   layoutX: x,
   layoutY: y,
   visualMaterial: material,
+  sectionPlan: plan,
 );
 
 class _FakeTablesRepo extends TablesRepository {
@@ -169,7 +177,121 @@ List<DemoTable> _sectionedFloor() => [
   _t('l1', 'T1'),
 ];
 
+List<DemoTable> _studioFloor({bool linked = false}) {
+  const plan = StudioPlan(
+    w: 680,
+    h: 460,
+    depth3d: false,
+    tables: {
+      't1': StudioTable(x: 120, y: 100, a: 5),
+      't2': StudioTable(x: 350, y: 100, m: 3),
+      't3': StudioTable(),
+      'blocked': StudioTable(x: 550, y: 330),
+      'old': StudioTable(x: 120, y: 330),
+    },
+  );
+  return withGroupAggregation([
+    for (final id in ['t1', 't2', 't3', 'new', 'blocked'])
+      _t(
+        id,
+        id.toUpperCase(),
+        sectionId: 's1',
+        sectionName: 'Hall',
+        group: linked && (id == 't1' || id == 't2') ? 'group' : null,
+        effective: id == 'blocked' ? 'out_of_service' : 'available',
+        plan: plan,
+        // Superseded legacy coordinates cannot make a parked table disappear.
+        x: id == 't3' ? 1000 : null,
+        y: id == 't3' ? 1000 : null,
+      ),
+  ]);
+}
+
 void main() {
+  testWidgets(
+    'RTL plan draws live rows only and keeps parked/new rows usable',
+    (tester) async {
+      final state = await _pumpPicker(
+        tester,
+        tables: _studioFloor(),
+        locale: const Locale('ar'),
+      );
+      Finder tile(String id) => find.byKey(Key('table-floor-tile-$id'));
+      expect(find.byType(StudioTableFace), findsNWidgets(3));
+      expect(tile('old'), findsNothing);
+      final map = tester.getRect(find.byType(StudioMap));
+      final first = tester.getCenter(tile('t1'));
+      expect(first.dx, closeTo(map.left + map.width * 120 / 680, .5));
+      expect(first.dy, closeTo(map.top + map.height * 100 / 460, .5));
+      for (final id in ['t3', 'new']) {
+        expect(tester.getCenter(tile(id)).dy, greaterThan(map.bottom));
+      }
+      await tester.tap(tile('blocked'));
+      await tester.pumpAndSettle();
+      expect(state.read(orderSetupControllerProvider).assignedTable, isNull);
+      await tester.tap(tile('t2'));
+      await tester.pumpAndSettle();
+      expect(
+        state.read(orderSetupControllerProvider).assignedTable?.tableId,
+        't2',
+      );
+    },
+  );
+
+  testWidgets('measured linked tables still open the member chooser', (
+    tester,
+  ) async {
+    final state = await _pumpPicker(tester, tables: _studioFloor(linked: true));
+    await tester.tap(find.byKey(const Key('table-floor-tile-t1')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TableGroupDetailSheet), findsOneWidget);
+    expect(state.read(orderSetupControllerProvider).assignedTable, isNull);
+  });
+
+  testWidgets(
+    'wide room scrolls to a usable far table, fixtures remain passive',
+    (tester) async {
+      const plan = StudioPlan(
+        w: 5000,
+        h: 420,
+        objects: [
+          StudioObject(k: 7, x: 150, y: 200),
+          StudioObject(k: 14, x: 450, y: 210, rot: 1, label: 'Hall'),
+          StudioObject(k: 23, x: 4860, y: 200),
+          StudioObject(k: 7),
+        ],
+        tables: {'far': StudioTable(x: 4860, y: 200)},
+      );
+      final state = await _pumpPicker(
+        tester,
+        tables: [
+          _t(
+            'far',
+            'Table 29',
+            sectionId: 's',
+            sectionName: 'West',
+            plan: plan,
+          ),
+        ],
+      );
+      final art = find.byType(StudioObjectArt);
+      expect(art, findsNWidgets(3));
+      expect(tester.widget<StudioObjectArt>(art.first).object.rug, isTrue);
+      final table = find.byKey(const Key('table-floor-tile-far'));
+      expect(tester.getSize(table).width, greaterThanOrEqualTo(90));
+      expect(table.hitTestable(), findsNothing);
+      await tester.ensureVisible(table);
+      await tester.pumpAndSettle();
+      expect(table.hitTestable(), findsOneWidget);
+      await tester.tap(table);
+      await tester.pumpAndSettle();
+      expect(
+        state.read(orderSetupControllerProvider).assignedTable?.tableId,
+        'far',
+      );
+    },
+  );
+
   group('splitTablesBySection (pure)', () {
     test('sections come out in owner order; the rest is legacy', () {
       final split = splitTablesBySection(_sectionedFloor());
@@ -639,6 +761,58 @@ void main() {
         tableLabel: 'T1',
         currencyCode: 'ILS',
       ),
+    );
+
+    testWidgets(
+      'move sheet preserves current and blocked rules on measured maps',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              posMoveTableRepositoryProvider.overrideWithValue(
+                _NeverCalledMoves(),
+              ),
+              tablesProvider.overrideWith((ref) async => _studioFloor()),
+            ],
+            child: MaterialApp(
+              localizationsDelegates: restoflowLocalizationsDelegates,
+              supportedLocales: kSupportedLocales,
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: IconButton(
+                    onPressed: () =>
+                        MoveTableSheet.show(context, order: order()),
+                    icon: const Icon(Icons.swap_horiz),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(IconButton));
+        await tester.pumpAndSettle();
+        Finder tile(String id) => find.byKey(Key('move-table-tile-$id'));
+        bool canConfirm() =>
+            tester
+                .widget<FilledButton>(
+                  find.byKey(const Key('move-table-confirm-button')),
+                )
+                .onPressed !=
+            null;
+        expect(find.byType(StudioTableFace), findsNWidgets(2));
+        expect(tile('blocked'), findsNothing);
+        expect(tile('t3'), findsOneWidget);
+        await tester.tap(tile('t1'));
+        await tester.pumpAndSettle();
+        expect(canConfirm(), isFalse);
+        await tester.tap(tile('t2'));
+        await tester.pumpAndSettle();
+        expect(canConfirm(), isTrue);
+      },
     );
 
     testWidgets('sectioned tables render on the saved canvas; a canvas tile '

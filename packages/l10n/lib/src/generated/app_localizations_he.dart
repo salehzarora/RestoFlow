@@ -10609,5 +10609,197 @@ class AppLocalizationsHe extends AppLocalizations {
   String get overviewRecordsTitle => 'הזמנות ותשלומים';
 
   @override
+  String get studioZoom => 'הגדלה והזזה';
+
+  @override
+  String get studioReset => 'הצגת החדר כולו';
+
+  @override
+  String get studioPan => 'הזיזו את התצוגה ולחצו על העיפרון לעריכה בהגדלה זו.';
+
+  @override
+  String get studioTitle => 'עיצוב החלל';
+
+  @override
+  String get studioMode => 'שולחנות|ריהוט|פתחים ותאורה|מבנה החלל|ריצוף';
+
+  @override
+  String get studioTabs => 'מידות|קירות פנימיים';
+
+  @override
+  String get studioMeasures =>
+      'רוחב|אורך|רוחב המפתח|עומק הפינה|תחילת הפתח|אורך הקיר|עובי|משמאל|מלמעלה';
+
+  @override
+  String get studioM => 'מ׳';
+
+  @override
+  String get studioCm => 'ס״מ';
+
+  @override
+  String get studioOutline => 'מלא|פינת L|צורת U|צורת T';
+
+  @override
+  String get studioFrames => 'רגיל|קומפקטי|ריבוע|רחב|לגובה|מסדרון';
+
+  @override
+  String get studioPresets => 'מידות מוכנות';
+
+  @override
+  String get studioManual => 'מידות ידניות';
+
+  @override
+  String get studioApply => 'החלת מידות';
+
+  @override
+  String get studioWrong =>
+      'כל מידה בין 2 ל־50 מ׳. יש להשאיר לפחות 30 ס״מ לכל צלע.';
+
+  @override
+  String get studioWall => 'קיר';
+
+  @override
+  String get studioDraw => 'שרטוט קיר';
+
+  @override
+  String get studioBySize => 'לפי מידה';
+
+  @override
+  String get studioJoin => 'הוספת פינה';
+
+  @override
+  String get studioAxis => 'אופקי|אנכי';
+
+  @override
+  String get studioInvalidWall =>
+      'הקיר צריך להיות בפנים ולא לחסום פתחים. אורך מינימלי 30 ס״מ, עובי 6–40 ס״מ.';
+
+  @override
+  String get studioDrawTip => 'גררו או הקישו על שתי נקודות הקצה';
+
+  @override
+  String get studioMoveTip => 'גררו פריט להזזה או קצה קיר לשינוי האורך';
+
+  @override
+  String get studioLightTip => 'גררו דלת או חלון לקיר הרצוי';
+
+  @override
+  String get studioWaiting => 'ממתינים לשיבוץ';
+
+  @override
+  String get studioOutside => 'אין כאן מספיק מקום. בחרו מקום אחר.';
+
+  @override
+  String get studioAdjusted =>
+      'מיקום חלק מהפריטים השתנה כדי להתאים לחלל. אפשר לבטל את הפעולה.';
+
+  @override
+  String get studioShortened =>
+      'קיר קוצר כדי להתאים לחלל. אפשר לבטל את הפעולה.';
+
+  @override
+  String get studioObjects =>
+      'ספה|אדנית|מקרר שתייה|ויטרינת קינוחים|מדרגות ישרות|שירותים|אקווריום|מנורת רצפה|קופה|עציץ|חלון|כניסה|מחיצת עץ|מסך|שלט אישי|מקרר גדול|מקרר קטן|מקרר שתייה גדול|בר|קופה גדולה|דלפק שירות|עמדת קפה|מזנון|שטיח|שטיח עגול|מדרגות פינה|מדרגות פרסה|מדרגות לולייניות|מזרקה|מדף מאפים|ספסל';
+
+  @override
+  String get studioGroups => 'שירות|מקררים|ריהוט|מדרגות|עוד';
+
+  @override
+  String get studioFloors =>
+      'אריחי שמנת|עץ חם|פרקט פישבון|אלון בהיר|אגוז כהה|צפחה|קררה|טרצו|דשא|טרקוטה|משבצות|אריחים מעוטרים';
+
+  @override
+  String get studioShapes => 'מלבן|עגול|תא|חביות|ריבוע|אליפסה|משפחתי|דלפק|פינה';
+
+  @override
+  String get studioMaterials =>
+      'אלון|אגוז|עץ בהיר|כפרי|פלסטיק|ניטרלי|שיש לבן|שיש שחור|טרצו|בטון|במבוק|פלדה מט';
+
+  @override
+  String get studioChairs => 'מרופד|עגול|שלבים|כורסה';
+
+  @override
+  String get studioTools => 'צורה|כיסאות|חומר';
+
+  @override
+  String get studioLighting => 'עוצמת אור|כיוון|טווח|מיקום על הקיר|גודל';
+
+  @override
+  String get studioTones => 'שמש|חם|לבן';
+
+  @override
+  String get studioUndo => 'ביטול פעולה';
+
+  @override
+  String get studioRedo => 'ביצוע חוזר';
+
+  @override
+  String get studioRotate => 'סיבוב';
+
+  @override
+  String get studioRemove => 'הסרה מהתכנית';
+
+  @override
+  String get studioCopy => 'שכפול';
+
+  @override
+  String get studioAdd => 'הוספה';
+
+  @override
+  String get studioChange => 'החלה';
+
+  @override
+  String get studioSave => 'שמירת התכנית';
+
+  @override
+  String get studioCancel => 'ביטול';
+
+  @override
+  String get studioDiscard => 'למחוק את השינויים שלא נשמרו?';
+
+  @override
+  String get studioReject => 'השמירה נכשלה. רעננו ובדקו הרשאות לסניף.';
+
+  @override
+  String get studioConflict =>
+      'התכנית או השולחנות השתנו במכשיר אחר. פתחו מחדש את האזור לטעינת הגרסה העדכנית.';
+
+  @override
+  String get studioLegacy => 'שחזור המפה הקודמת';
+
+  @override
+  String get studioLegacyConfirm =>
+      'להסיר את העיצוב המותאם ולחזור למפה המקורית?';
+
+  @override
+  String get studioAuto => 'אוטומטי';
+
+  @override
+  String get studioCustom => 'צבע מותאם';
+
+  @override
+  String get studioTableNote =>
+      'פרטי השולחן נשמרים מיד. שמרו את התכנית כדי לשמור את המיקום.';
+
+  @override
+  String get studioPartial =>
+      'השולחן נוצר. יש לשייך אותו מרשימת השולחנות שלא שובצו.';
+
+  @override
+  String get studioPlanLimit => 'האזור הגיע לקיבולת המרבית';
+
+  @override
+  String get studioDepth => 'תצוגה עם עומק';
+
+  @override
+  String get studioItem => 'שם הפריט';
+
+  @override
+  String get studioAvailable => 'בחלל';
+
+  @override
+  String get studioPlace => 'מיקום במפה';
+
+  @override
   String get overviewPayments => 'תשלומים';
 }

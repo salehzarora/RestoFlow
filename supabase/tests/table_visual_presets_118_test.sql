@@ -226,8 +226,8 @@ select ok((select t->>'visual_preset' is null from lt, jsonb_array_elements(res-
           'a legacy row serves a NULL preset (client default)');
 select is(
   (select array(select jsonb_object_keys(res->'sections'->0) order by 1) from lt),
-  array['branch_id','display_order','floor_preset','id','is_active','name','room_frame_preset'],
-  'list_tables sections pin EXACTLY the 021 five keys + floor_preset (+ the 121 room_frame_preset)');
+  array['branch_id','display_order','floor_plan','floor_plan_revision','floor_preset','id','is_active','name','room_frame_preset'],
+  'list_tables sections pin all legacy keys plus floor_plan and floor_plan_revision');
 select ok(
   (select (select s->>'floor_preset' from jsonb_array_elements(res->'sections') s where s->>'name' = 'Main Hall') = 'wood_dark'
       and (select s->>'floor_preset' is null from jsonb_array_elements(res->'sections') s where s->>'name' = 'Terrace')

@@ -10780,5 +10780,202 @@ class AppLocalizationsEn extends AppLocalizations {
   String get overviewRecordsTitle => 'Orders and payments';
 
   @override
+  String get studioZoom => 'Zoom and pan';
+
+  @override
+  String get studioReset => 'Fit room';
+
+  @override
+  String get studioPan =>
+      'Pan to a section, then tap the pencil to edit at this zoom.';
+
+  @override
+  String get studioTitle => 'Design floor plan';
+
+  @override
+  String get studioMode =>
+      'Tables|Furnishings|Doors and light|Room layout|Floor';
+
+  @override
+  String get studioTabs => 'Dimensions|Interior walls';
+
+  @override
+  String get studioMeasures =>
+      'Width|Length|Opening width|Cut depth|Opening offset|Wall length|Thickness|From left|From top';
+
+  @override
+  String get studioM => 'm';
+
+  @override
+  String get studioCm => 'cm';
+
+  @override
+  String get studioOutline => 'Full|L shape|U shape|T shape';
+
+  @override
+  String get studioFrames => 'Standard|Compact|Square|Wide|Portrait|Corridor';
+
+  @override
+  String get studioPresets => 'Preset dimensions';
+
+  @override
+  String get studioManual => 'Custom dimensions';
+
+  @override
+  String get studioApply => 'Apply dimensions';
+
+  @override
+  String get studioWrong =>
+      'Use 2–50 m for each dimension. Leave at least 30 cm on each side.';
+
+  @override
+  String get studioWall => 'Wall';
+
+  @override
+  String get studioDraw => 'Draw wall';
+
+  @override
+  String get studioBySize => 'By size';
+
+  @override
+  String get studioJoin => 'Add corner';
+
+  @override
+  String get studioAxis => 'Horizontal|Vertical';
+
+  @override
+  String get studioInvalidWall =>
+      'Keep the wall inside, clear of openings. Minimum length 30 cm, thickness 6–40 cm.';
+
+  @override
+  String get studioDrawTip => 'Drag or tap the two ends of the wall';
+
+  @override
+  String get studioMoveTip =>
+      'Drag an item to move it or a wall end to resize it';
+
+  @override
+  String get studioLightTip => 'Drag a door or window to its wall';
+
+  @override
+  String get studioWaiting => 'Waiting for space';
+
+  @override
+  String get studioOutside => 'No room here. Choose another spot.';
+
+  @override
+  String get studioAdjusted =>
+      'Some items were repositioned to fit. You can undo this.';
+
+  @override
+  String get studioShortened =>
+      'A wall was shortened to fit. You can undo this.';
+
+  @override
+  String get studioObjects =>
+      'Sofa|Planter|Drink fridge|Dessert case|Straight stairs|Restroom|Aquarium|Floor lamp|Till|Plant|Window|Entrance|Wood divider|Screen|Custom sign|Large fridge|Mini fridge|Large drink fridge|Bar|Large till|Service counter|Coffee station|Buffet|Rug|Round rug|L stairs|U stairs|Spiral stairs|Fountain|Bakery rack|Bench';
+
+  @override
+  String get studioGroups => 'Service|Fridges|Furniture|Stairs|More';
+
+  @override
+  String get studioFloors =>
+      'Cream tile|Warm wood|Herringbone|Light oak|Walnut|Slate|Carrara|Terrazzo|Grass|Terracotta|Checker|Patterned';
+
+  @override
+  String get studioShapes =>
+      'Rectangle|Round|Booth|Barrels|Square|Oval|Family|Counter|Corner';
+
+  @override
+  String get studioMaterials =>
+      'Oak|Walnut|Birch|Rustic|Plastic|Neutral|White marble|Black marble|Terrazzo|Concrete|Bamboo|Brushed steel';
+
+  @override
+  String get studioChairs => 'Padded|Round|Slatted|Armchair';
+
+  @override
+  String get studioTools => 'Shape|Chairs|Material';
+
+  @override
+  String get studioLighting => 'Brightness|Direction|Reach|Wall position|Size';
+
+  @override
+  String get studioTones => 'Sun|Warm|White';
+
+  @override
+  String get studioUndo => 'Undo';
+
+  @override
+  String get studioRedo => 'Redo';
+
+  @override
+  String get studioRotate => 'Rotate';
+
+  @override
+  String get studioRemove => 'Remove from plan';
+
+  @override
+  String get studioCopy => 'Copy';
+
+  @override
+  String get studioAdd => 'Add';
+
+  @override
+  String get studioChange => 'Apply';
+
+  @override
+  String get studioSave => 'Save plan';
+
+  @override
+  String get studioCancel => 'Cancel';
+
+  @override
+  String get studioDiscard => 'Discard unsaved layout changes?';
+
+  @override
+  String get studioReject =>
+      'Could not save. Refresh the page and check branch permissions.';
+
+  @override
+  String get studioConflict =>
+      'The plan or tables changed elsewhere. Reopen this section to load the latest version.';
+
+  @override
+  String get studioLegacy => 'Restore legacy map';
+
+  @override
+  String get studioLegacyConfirm =>
+      'Remove this custom design and restore the original layout?';
+
+  @override
+  String get studioAuto => 'Automatic';
+
+  @override
+  String get studioCustom => 'Custom colour';
+
+  @override
+  String get studioTableNote =>
+      'Table details save immediately. Save the plan to keep the position.';
+
+  @override
+  String get studioPartial =>
+      'Table created. Assign it from the unassigned list.';
+
+  @override
+  String get studioPlanLimit => 'This section is at capacity';
+
+  @override
+  String get studioDepth => 'Dimensional view';
+
+  @override
+  String get studioItem => 'Item name';
+
+  @override
+  String get studioAvailable => 'In this room';
+
+  @override
+  String get studioPlace => 'Place on plan';
+
+  @override
   String get overviewPayments => 'Payments';
 }

@@ -9,6 +9,7 @@ library;
 import 'package:restoflow_domain/restoflow_domain.dart'
     show
         FloorPreset,
+        StudioPlan,
         TableSectionRoomFramePreset,
         TableVisualMaterial,
         TableVisualPreset,
@@ -50,6 +51,8 @@ class DashboardTableSection {
     required this.branchId,
     this.floorPreset = FloorPreset.plainLight,
     this.roomFramePreset,
+    this.plan,
+    this.planRevision,
   });
 
   final String id;
@@ -67,6 +70,10 @@ class DashboardTableSection {
   /// (`table_sections.room_frame_preset`, NULL = Standard = the legacy
   /// room). Written only through the dedicated setter.
   final TableSectionRoomFramePreset? roomFramePreset;
+  final StudioPlan? plan;
+
+  /// Null when a legacy or incompatible backend cannot safely edit this plan.
+  final int? planRevision;
 
   DashboardTableSection copyWith({
     String? name,
@@ -75,6 +82,9 @@ class DashboardTableSection {
     FloorPreset? floorPreset,
     TableSectionRoomFramePreset? roomFramePreset,
     bool clearRoomFramePreset = false,
+    StudioPlan? plan,
+    int? planRevision,
+    bool clearPlan = false,
   }) => DashboardTableSection(
     id: id,
     name: name ?? this.name,
@@ -82,6 +92,8 @@ class DashboardTableSection {
     isActive: isActive ?? this.isActive,
     branchId: branchId,
     floorPreset: floorPreset ?? this.floorPreset,
+    plan: clearPlan ? null : (plan ?? this.plan),
+    planRevision: planRevision ?? this.planRevision,
     roomFramePreset: clearRoomFramePreset
         ? null
         : (roomFramePreset ?? this.roomFramePreset),

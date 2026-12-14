@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart' show IconData;
 import 'package:restoflow_domain/restoflow_domain.dart'
     show
         FloorPreset,
+        StudioPlan,
         TableSectionRoomFramePreset,
         TableVisualMaterial,
         TableVisualPreset;
@@ -242,6 +243,7 @@ class KioskFixtureZone {
     this.displayName,
     this.floorPreset = FloorPreset.plainLight,
     this.roomFramePreset,
+    this.plan,
     this.elements = const [],
   });
 
@@ -262,6 +264,12 @@ class KioskFixtureZone {
   /// TABLE-ROOM-FRAME-121: the section's room size/shape (NULL = Standard =
   /// the legacy room) — the same frame every other surface projects with.
   final TableSectionRoomFramePreset? roomFramePreset;
+
+  /// The customer-facing map, matched only against this zone's live rows.
+  final StudioPlan? plan;
+
+  bool isOnMap(KioskFixtureTable table) =>
+      plan == null ? table.isPlaced : plan!.tables[table.id]?.parked == false;
 }
 
 /// Brand block — the artifact's demo brand. Wordmark stays Latin in every
