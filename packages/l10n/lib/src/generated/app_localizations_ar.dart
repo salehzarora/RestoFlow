@@ -10690,5 +10690,191 @@ class AppLocalizationsAr extends AppLocalizations {
   String get overviewRecordsTitle => 'الطلبات والدفعات';
 
   @override
+  String get studioTitle => 'تصميم الصالة';
+
+  @override
+  String get studioMode =>
+      'الطاولات|عناصر الصالة|المداخل والإضاءة|شكل الصالة|الأرضية';
+
+  @override
+  String get studioTabs => 'الأبعاد|الحيطان';
+
+  @override
+  String get studioMeasures =>
+      'العرض|الطول|عرض الفتحة|عمق الزاوية|بداية الفتحة|طول الحائط|السماكة|من اليسار|من الأعلى';
+
+  @override
+  String get studioM => 'م';
+
+  @override
+  String get studioCm => 'سم';
+
+  @override
+  String get studioOutline => 'كامل|زاوية L|تجويف U|شكل T';
+
+  @override
+  String get studioFrames => 'قياسي|مدمج|مربع|عريض|طولي|ممر طويل';
+
+  @override
+  String get studioPresets => 'المقاسات الجاهزة';
+
+  @override
+  String get studioManual => 'مقاس يدوي';
+
+  @override
+  String get studioApply => 'تطبيق المقاس';
+
+  @override
+  String get studioWrong =>
+      'راجع المقاسات. الطول والعرض بين ٢ و٥٠ م. اترك ٣٠ سم على الأقل لكل ضلع.';
+
+  @override
+  String get studioWall => 'حائط';
+
+  @override
+  String get studioDraw => 'رسم حائط';
+
+  @override
+  String get studioBySize => 'بالقياس';
+
+  @override
+  String get studioJoin => 'وصلة زاوية';
+
+  @override
+  String get studioAxis => 'أفقي|عمودي';
+
+  @override
+  String get studioInvalidWall =>
+      'ضع الحائط داخل المخطط بعيدًا عن الفتحات. أقل طول ٣٠ سم والسماكة من ٦ إلى ٤٠ سم.';
+
+  @override
+  String get studioDrawTip => 'اسحب لرسم حائط أو اضغط نقطتي البداية والنهاية';
+
+  @override
+  String get studioMoveTip => 'اسحب العنصر لنقله أو طرف الحائط لتغيير طوله';
+
+  @override
+  String get studioLightTip => 'اسحب المدخل أو النافذة إلى الجدار المطلوب';
+
+  @override
+  String get studioWaiting => 'بانتظار التوزيع';
+
+  @override
+  String get studioOutside => 'لا توجد مساحة كافية هنا. اختر موضعًا آخر.';
+
+  @override
+  String get studioAdjusted =>
+      'تغيّر موضع بعض القطع لتناسب الحدود. يمكنك التراجع.';
+
+  @override
+  String get studioShortened => 'قُصّر حائط ليلائم الحدود. يمكنك التراجع.';
+
+  @override
+  String get studioObjects =>
+      'كنبة انتظار|فاصل نباتي|ثلاجة مشروبات|واجهة حلويات|درج مستقيم|دورة مياه|حوض سمك|مصباح أرضي|كاشير|نبتة|نافذة|مدخل|فاصل خشبي|شاشة|عنصر خاص|ثلاجة كبيرة|ثلاجة صغيرة|ثلاجة مشروبات كبيرة|بار|كاشير كبير|طاولة خدمة كبيرة|محطة قهوة|بوفيه|سجادة شرقية|سجادة دائرية|درج بزاوية|درج راجع|درج حلزوني|نافورة|رف مخبوزات|مقعد طويل';
+
+  @override
+  String get studioGroups => 'الخدمة|الثلاجات|الأثاث|الدرج|المزيد';
+
+  @override
+  String get studioFloors =>
+      'بلاط كريمي|خشب دافئ|باركيه متعرّج|بلوط فاتح|جوز داكن|حجر فحمي|رخام كرارا|تيرازو|عشب|فخّار|مربعات|بلاط مزخرف';
+
+  @override
+  String get studioShapes =>
+      'مستطيلة|دائرية|مقصورة|براميل|مربّعة|بيضاوية|عائلية|كاونتر|زاوية';
+
+  @override
+  String get studioMaterials =>
+      'خشب|خشب داكن|خشب فاتح|خشب ريفي|بلاستيك|محايدة|رخام أبيض|رخام أسود|تيرازو|خرسانة|خيزران|ستانلس مطفي';
+
+  @override
+  String get studioChairs => 'مبطّن|دائري|شرائح|بذراعين';
+
+  @override
+  String get studioTools => 'الشكل|الكراسي|الخامة';
+
+  @override
+  String get studioLighting =>
+      'شدّة الضوء|اتجاه الضوء|امتداد الضوء|الموضع على الجدار|الحجم';
+
+  @override
+  String get studioTones => 'شمس|دافئ|أبيض';
+
+  @override
+  String get studioUndo => 'تراجع';
+
+  @override
+  String get studioRedo => 'إعادة';
+
+  @override
+  String get studioRotate => 'تدوير';
+
+  @override
+  String get studioRemove => 'إزالة من المخطط';
+
+  @override
+  String get studioCopy => 'نسخ';
+
+  @override
+  String get studioAdd => 'إضافة';
+
+  @override
+  String get studioChange => 'تطبيق';
+
+  @override
+  String get studioSave => 'حفظ المخطط';
+
+  @override
+  String get studioCancel => 'إلغاء';
+
+  @override
+  String get studioDiscard => 'تجاهل التعديلات غير المحفوظة؟';
+
+  @override
+  String get studioReject =>
+      'تعذّر حفظ المخطط. حدّث الصفحة وتحقق من صلاحيات الفرع.';
+
+  @override
+  String get studioConflict =>
+      'تغيّر المخطط أو الطاولات على جهاز آخر. أعد فتح القسم لتحميل آخر نسخة.';
+
+  @override
+  String get studioLegacy => 'استعادة المخطط السابق';
+
+  @override
+  String get studioLegacyConfirm =>
+      'إلغاء التصميم المخصّص لهذا القسم والعودة للمخطط السابق؟';
+
+  @override
+  String get studioAuto => 'تلقائي';
+
+  @override
+  String get studioCustom => 'لون مخصّص';
+
+  @override
+  String get studioTableNote =>
+      'حفظ بيانات الطاولة فوري. احفظ المخطط لاعتماد مكانها.';
+
+  @override
+  String get studioPartial =>
+      'تم إنشاء الطاولة. تعذّر ربطها بالقسم، اخترها من الطاولات غير الموزّعة.';
+
+  @override
+  String get studioPlanLimit => 'وصلت إلى الحد المسموح لهذا القسم';
+
+  @override
+  String get studioDepth => 'عرض مجسّم';
+
+  @override
+  String get studioItem => 'اسم العنصر';
+
+  @override
+  String get studioAvailable => 'الموجود في الصالة';
+
+  @override
+  String get studioPlace => 'وضع في المخطط';
+
+  @override
   String get overviewPayments => 'الدفعات';
 }
