@@ -426,7 +426,8 @@
           "Table selection",
           "Online requests"
         ],
-        "alt": "A cashier entering burger orders at a touchscreen till"
+        "alt": "A cashier entering burger orders at a touchscreen till",
+        "actions": ["New online order", "Review order", "Set 15 min prep", "Order accepted", "Ready for pickup"]
       }
     },
     {
@@ -489,7 +490,8 @@
           "Cash reconciliation",
           "Staff permissions"
         ],
-        "alt": "A restaurant owner reviewing a sales chart on a tablet"
+        "alt": "A restaurant owner reviewing a sales chart on a tablet",
+        "actions": ["Last 7 days", "Today’s sales", "Peak hours"]
       }
     },
     {
@@ -556,7 +558,8 @@
           "Basket review",
           "Kitchen tickets"
         ],
-        "alt": "A guest choosing a burger on a self-service kiosk"
+        "alt": "A guest choosing a burger on a self-service kiosk",
+        "actions": ["Pick a burger", "Make it double", "Added to cart", "Add fries", "Send order", "Order #039 sent"]
       }
     },
     {
@@ -587,7 +590,8 @@
           "Kiosk orders",
           "Ready for pickup"
         ],
-        "alt": "A chef reading order tickets on a kitchen display"
+        "alt": "A chef reading order tickets on a kitchen display",
+        "actions": ["New order #039", "Ticket received", "Cooking", "Order ready"]
       }
     },
     {
@@ -706,7 +710,8 @@
           "Cashier confirmation",
           "Order tracking"
         ],
-        "alt": "A customer choosing a dessert on a restaurant website"
+        "alt": "A customer choosing a dessert on a restaurant website",
+        "actions": ["Browse desserts", "Choose a cake", "Awaiting reply", "Order accepted", "Ready for pickup"]
       }
     }
   ],

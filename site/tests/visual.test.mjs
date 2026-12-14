@@ -133,9 +133,9 @@ test('all five role cards pair localized stories and photos with their own galle
       const photo = card.match(/<img\b[^>]*>/g)?.find(tag => tag.includes('src="' + asset + '"'));
       assert.ok(photo && photo.includes('alt="' + escapeText(story.alt) + '"'), code + ' photo for ' + id);
       assert.ok(statSync(join(dist, asset)).size, asset);
-      const display = { pos:'pos', dashboard:'owner-week', kiosk:'kiosk', kds:'kds', website:'petal-menu' }[id];
+      const display = { pos:'pos', dashboard:'owner-week', kiosk:'kiosk-empty', kds:'kds', website:'petal-menu' }[id];
       const frame = '/assets/tour/' + display + '-' + code + '.webp';
-      assert.ok(card.includes('class="role-glass"><img src="' + frame + '"'), code + ' screen for ' + id);
+      assert.ok(card.includes('class="role-surface"><img src="' + frame + '"'), code + ' screen for ' + id);
       assert.ok(statSync(join(dist, frame)).size, frame);
       assert.match(card, /<button[^>]*data-role-zoom[^>]*aria-haspopup="dialog"[^>]*><span class="device-zoom"/);
       for (const text of [story.role, story.headline, story.benefit, story.summary, ...story.features]) {
@@ -152,6 +152,34 @@ test('all five role cards pair localized stories and photos with their own galle
       assert.ok(steps.some(([tag, step]) => step === direction && tag.includes('aria-label="' + escapeText(label) + '"')));
     }
     assert.match(tour, /<button\b[^>]*\sdata-to-roles\b/);
+  }
+});
+
+test('role walkthroughs use ordered, localized captures with a single pause control', () => {
+  const order = {
+    pos: ['pos','maps-review','maps-accept','maps-prep','maps-done'],
+    dashboard: ['owner-week','dashboard','dashboard'],
+    kiosk: ['kiosk-empty','item','kiosk','kiosk-side','cart','confirm'],
+    kds: ['kds','kds-accepted','kds-preparing','kds-ready'],
+    website: ['petal-menu','petal-2-menu','petal-2-pending','petal-2-preparing','petal-2-ready'],
+  };
+  for (const [code, doc] of Object.entries(html)) {
+    const { motion, screens } = locale(code);
+    const controls = doc.match(/<button[^>]+data-animation="roles"[^>]*>/g);
+    assert.equal(controls.length,1);
+    assert.ok(controls[0].includes('data-play="'+escapeText(motion.play)+'"'));
+    assert.ok(controls[0].includes('data-pause="'+escapeText(motion.pause)+'"'));
+    for (const { id, story } of screens) {
+      const card = doc.split('data-role-card="'+id+'"')[1].split('</article>')[0];
+      const frames = [...card.matchAll(/<img src="([^"]+)"[^>]*data-tap="([\d.]+)% ([\d.]+)%"[^>]*>/g)];
+      assert.deepEqual(frames.map(m=>m[1]),order[id].map(name=>'/assets/tour/'+name+'-'+code+'.webp'));
+      assert.equal(story.actions.length,frames.length);
+      frames.forEach(([tag,src,x,y],i) => {
+        assert.ok(statSync(join(dist,src)).size && +x<=100 && +y<=100);
+        assert.ok(tag.includes('alt="'+escapeText(story.actions[i])+'"') && tag.includes('loading="lazy"'));
+        assert.equal(tag.includes(' hidden'),i>0);
+      });
+    }
   }
 });
 

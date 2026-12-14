@@ -141,14 +141,15 @@ function boot(code, initialReduced = false) {
 
 test('normal scrolling and reduced-motion preferences are preserved', () => {
   assert.doesNotMatch(source, /addEventListener\(\s*['"](?:wheel|mousewheel|touchmove|touchstart)['"]/);
-  // Repeating decoration belongs only to the two scenes with a pause control.
+  // Repeating decoration belongs only to scenes with a pause control.
   // Their live controls, visibility gates and timers are exercised below.
   const loops = css.matchAll(/([^{}]+)\{[^{}]*animation(?:-iteration-count)?\s*:[^{};]*\binfinite\b[^{}]*\}/gi);
   for (const [, selectors] of loops) {
-    for (const selector of selectors.split(',')) {
-      assert.match(selector, /\.(?:studio|relay|growth|rise|rise-head|rise-shadow|columns|receipt-main|receipt-kiosk|paper-slot|paper|touch-ring|tap-wave|kitchen-flash|payment-flash)\b/,
+    for (const selector of selectors.split(/,(?![^()]*\))/)) {
+      assert.match(selector, /\.(?:studio|relay|growth|rise|rise-head|rise-shadow|columns|receipt-main|receipt-kiosk|paper-slot|paper|touch-ring|tap-wave|kitchen-flash|payment-flash|role-surface)\b/,
         'loop outside a pausable scene: ' + selector.trim());
     }
+    assert.match(css, /\.role-deck\.paused \.role-surface::after[^{}]*\{[^}]*animation-play-state\s*:\s*paused/);
     for (const scene of ['studio', 'relay']) {
       assert.match(css, new RegExp('\\.' + scene + '\\.paused\\s*\\*[^{}]*\\{[^}]*animation-play-state\\s*:\\s*paused'));
     }

@@ -252,7 +252,8 @@ export function build({ quiet = false } = {}) {
 
   const pages = [];
   for (const t of locales) {
-    const html = renderPage(t, { cfg, locales, assets });
+    // Drop indentation before HTML tags, retaining line breaks between them.
+    const html = renderPage(t, { cfg, locales, assets }).replace(/^[ \t]+(?=<)/gm, '');
     const out = t.path === '/' ? join(DIST, 'index.html') : join(DIST, t.path.replace(/^\//, ''), 'index.html');
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, html);

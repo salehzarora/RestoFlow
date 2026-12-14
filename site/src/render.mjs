@@ -281,6 +281,45 @@ function shopTour(t, s, shots) {
 }
 
 // The story is the entry point to the actual, zoomable screen below it.
+// One sequence per role. The two coordinates mark the outgoing touch on
+// the Arabic capture, as percentages of the device screen before projection.
+// The corresponding English controls are mirrored. A final still has no tap.
+const walkthrough = {
+  pos: [
+    ['pos', 20, 4],
+    ['maps-review', 53, 90, 'open'],
+    ['maps-accept', 37, 67, 'open'],
+    ['maps-prep', 87, 36, 'accepted'],
+    ['maps-done', 0, 0, 'ready'],
+  ],
+  dashboard: [
+    ['owner-week', 11, 4, 'week'],
+    ['dashboard', 15, 46, 'sales'],
+    ['dashboard', 11, 4, 'chart'],
+  ],
+  kiosk: [
+    ['kiosk-empty', 54, 30],
+    ['item', 50, 95, 'sheet'],
+    ['kiosk', 20, 86, 'basket'],
+    ['kiosk-side', 50, 95, 'sheet'],
+    ['cart', 50, 93, 'sheet'],
+    ['confirm', 0, 0, 'ready'],
+  ],
+  kds: [
+    ['kds', 87, 50.5],
+    ['kds-accepted', 62.3, 53.9, 'receive'],
+    ['kds-preparing', 62.3, 53.9, 'cook'],
+    ['kds-ready', 0, 0, 'serve'],
+  ],
+  website: [
+    ['petal-menu', 12, 84],
+    ['petal-2-menu', 18, 94, 'swipe'],
+    ['petal-2-pending', 0, 0, 'open'],
+    ['petal-2-preparing', 0, 0, 'accepted'],
+    ['petal-2-ready', 0, 0, 'ready'],
+  ],
+};
+
 function roles(t, choices) {
   const g = t.gallery;
   const symbols = {
@@ -290,20 +329,23 @@ function roles(t, choices) {
     kds: ['orders','pulse','kiosk','check'],
     website: ['mobile','touch','terminal','check'],
   };
-  const cards = t.screens.map(({id, label, icon:appIcon, story:s, shots},i) => {
-    // Use the same localized app captures as the detailed view, including
-    // the pastry shop matching the customer's setting in the phone photo.
-    const display = id === 'website' ? 'petal-menu' : shots[0].src;
+  const cards = t.screens.map(({id, label, icon:appIcon, story:s},i) => {
+    const frames = walkthrough[id].map(([src,x,y,effect],j) => {
+      const label = s.actions[j];
+      const url = asset(src+'-'+t.code);
+      const tap = (x && t.code === 'en' ? 100-x : x)+'% '+y+'%';
+      return `<img src="${url}" loading="lazy" alt="${esc(label)}" data-tap="${tap}"${effect ? ' data-fx="'+effect+'"' : ''}${j ? ' hidden' : ''}>`;
+    }).join('');
     const place = i > 2 ? i - t.screens.length : i;
     return `<article class="role-card" data-role-card="${id}" data-place="${place}">
       <div class="role-viewport"><div class="role-art">
         <img class="role-photo" src="${asset('role-'+id)}" width="880" height="1100" alt="${esc(s.alt)}" loading="lazy" decoding="async" draggable="false">
-        <div class="role-glass"><img src="${capture(t,display)}" alt="" loading="lazy" decoding="async" draggable="false"></div>
+        <div class="role-glass" aria-hidden="true"><div class="role-surface">${frames}</div></div>
       </div>
         <button type="button" data-role-zoom aria-haspopup="dialog" aria-label="${esc(g.enlarge+' · '+label)}">${zoomHint()}</button>
       </div>
       <div class="role-story">
-        <span class="role-badge">${icon(appIcon)}${esc(s.role)}</span>
+        <div class="role-meta"><span class="role-badge">${icon(appIcon)}${esc(s.role)}</span></div>
         <h3>${esc(s.headline)}</h3>
         <p>${esc(s.benefit)}</p>
         <ul>${s.features.map((item,j)=>`<li>${icon(symbols[id][j])}${esc(item)}</li>`).join('')}</ul>
@@ -322,6 +364,7 @@ function roles(t, choices) {
     <div class="screen-picker" role="group" aria-label="${esc(t.nav.products)}">${choices}</div>
     <div class="role-deck" role="group" aria-label="${esc(g.eyebrow)}">
       <div class="role-stage">${cards}</div>
+      <div class="role-player">${motionToggle(t,'roles')}<span></span></div>
       <button type="button" data-role-step="-1" aria-label="${esc(g.previous)}"><span>${icon('arrow')}</span></button>
       <button type="button" data-role-step="1" aria-label="${esc(g.next)}">${icon('arrow')}</button>
     </div>

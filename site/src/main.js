@@ -93,7 +93,7 @@
     all('[data-caption]', stage).forEach(el => { el.hidden = Number(el.dataset.caption) !== phase; });
   }
 
-  function animation(element, interval, advance) {
+  function animation(element, interval, advance, onPlay) {
     const toggle = one('[data-animation]', element);
     let stopped = reduced.matches;
     let visible = !('IntersectionObserver' in window);
@@ -104,6 +104,7 @@
       toggle.setAttribute('aria-label', stopped ? toggle.dataset.play : toggle.dataset.pause);
       toggle.dataset.paused = stopped ? 'yes' : 'no';
       clearInterval(timer);
+      if (playing && onPlay) onPlay();
       if (interval && playing) timer = setInterval(advance, interval);
     }
     function pause(on) { stopped = on; sync(); }
@@ -271,6 +272,31 @@
   const deck = one('.role-deck');
   const cards = all('[data-role-card]');
   const dots = all('[data-role-dot]');
+  const player = one('.role-player');
+  function showAction(card, next) {
+    const surface = one('.role-surface',card);
+    const frames = all('img',surface);
+    const old = one('img:not([hidden])',surface);
+    const image = next || frames[0];
+    const fx = image.dataset.fx || '';
+    frames.forEach(frame => {
+      frame.classList.toggle('trail', frame === old && !!next);
+      frame.hidden = frame !== image;
+    });
+    surface.dataset.fx = fx;
+    const [x,y] = image.dataset.tap.split(' ');
+    surface.style.setProperty('--tx', x);
+    surface.style.setProperty('--ty', y);
+    if (card.dataset.place !== '0') return;
+    one(':scope > span',player).textContent = image.alt;
+    player.dataset.fx = fx;
+    player.style.setProperty('--progress', (frames.indexOf(image)+1) / frames.length);
+    if (!deck.classList.contains('paused')) warmAction();
+  }
+  function warmAction() {
+    const frame = one('[data-place="0"] .role-surface img:not([hidden])',deck);
+    if (frame.nextElementSibling) frame.nextElementSibling.loading = 'eager';
+  }
   function showRole(i) {
     cards.forEach((card,k) => {
       const offset = (k - i + cards.length) % cards.length;
@@ -279,7 +305,11 @@
       card.inert = Math.abs(place) > 1;
       pressed(dots[k],k === i);
     });
+    if (!deck) return;
+    if (group !== i) showAction(cards[group]);
     const current = cards[i];
+    one('.role-meta',current).append(player);
+    showAction(current);
     if (current) one('.role-announcement').textContent =
       screens[i].textContent.trim() + ' · ' + one('h3',current).textContent;
   }
@@ -294,6 +324,17 @@
     demo.scrollIntoView({block:'start'});
   }
   if (deck) {
+    animation(deck, 0, null, warmAction);
+    // A single CSS timeline drives the press and the scene change. Pausing it
+    // while enlarged preserves both the exact capture and the time remaining.
+    deck.addEventListener('animationiteration', e => {
+      if (e.animationName !== 'role-press' || deck.classList.contains('paused')) return;
+      const card = e.target.closest('[data-place="0"]');
+      if (!card) return;
+      const next = one('img:not([hidden])',e.target).nextElementSibling;
+      if (!next || (next.complete && next.naturalWidth)) showAction(card, next);
+      else if (next.complete) showAction(card);
+    });
     all('[data-explore]',deck).forEach(b => b.addEventListener('click',toDemo));
     all('[data-role-step]',deck).forEach(b => b.addEventListener('click',() => chooseRole(group + Number(b.dataset.roleStep))));
     dots.forEach((b,i) => b.addEventListener('click',() => chooseRole(i)));
@@ -505,11 +546,11 @@
   // the selected gallery item or the customer's order below.
   cards.forEach((card,i) => {
     const button = one('[data-role-zoom]',card);
-    const image = one('.role-glass img',card);
     button.addEventListener('click', () => {
+      const image = one('.role-glass img:not([hidden])',card);
       if (!viewer.showModal) return window.location.assign(image.src);
-      const alt = screens[i].textContent.trim();
-      present(image,button,alt,{src:image.src,alt});
+      const label = screens[i].textContent.trim() + ' · ' + image.alt;
+      present(image,button,label,image);
     });
   });
   all('[data-side-zoom]').forEach(button => {

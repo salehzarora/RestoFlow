@@ -15,7 +15,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome }
 await mkdir(out, { recursive: true });
 const report = {
   head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  browser: browser.version(), matrix: [], roles: [], roleZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
+  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
@@ -61,6 +61,52 @@ async function save(p, name, target) {
   report.screenshots.push(name);
 }
 
+async function liveRoles(p,lang) {
+  // Start with reduced motion, as on the layout checks, then opt into playback.
+  const deck = p.locator('.role-deck');
+  const toggle = deck.locator('[data-animation="roles"]');
+  const frame = deck.locator('[data-place="0"] .role-surface img:not([hidden])');
+  await p.locator('#showcase').evaluate(el=>el.scrollIntoView({behavior:'instant'}));
+  assert.equal(await toggle.getAttribute('data-paused'),'yes');
+  await deck.evaluate(el=>el.style.setProperty('--cycle','680ms'));
+  await p.emulateMedia({reducedMotion:'no-preference'});
+  await p.waitForSelector('.role-deck:not(.paused)');
+  for(const id of ['kiosk','kds','dashboard','website','pos']) {
+    await p.locator('[data-screen="'+id+'"]').click();
+    const frames=deck.locator('[data-place="0"] .role-surface img');
+    const count=await frames.count();
+    for(let i=0;i<count;i++){
+      await p.waitForFunction(n=>{
+        const screen = document.querySelector('[data-place="0"] .role-surface');
+        return !screen.children[n].hidden;
+      },i);
+      const action = await frame.getAttribute('alt');
+      assert.equal(await deck.locator('.role-player > span').textContent(),action);
+      if (id==='kiosk' && i===1) {
+        await toggle.tap();
+        const shown=await frame.getAttribute('src');
+        await p.waitForTimeout(800);
+        assert.equal(await frame.getAttribute('src'),shown);
+        await toggle.tap();
+      }
+      if(id==='kds' && i===2) {
+        const shown=await frame.getAttribute('src');
+        await deck.locator('[data-place="0"] [data-role-zoom]').tap();
+        await p.waitForSelector('#viewer[open]');
+        await p.waitForTimeout(840);
+        assert.equal(await frame.getAttribute('src'),shown);
+        assert.equal(await p.locator('.viewer-canvas > img').evaluate(el=>new URL(el.src).pathname),shown);
+        await p.locator('[data-close]').tap();
+        await p.waitForSelector('#viewer[open]', {state:'detached'});
+      }
+      report.actions.push(lang+'-'+id+'-'+i);
+    }
+    await p.waitForFunction(()=>!document.querySelector('[data-place="0"] .role-surface img').hidden);
+  }
+  await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+  await p.waitForSelector('.role-deck.paused');
+}
+
 async function roles(p,label,lang,width) {
   const ids = ['pos','dashboard','kiosk','kds','website'];
   const selected = async id => {
@@ -78,14 +124,15 @@ async function roles(p,label,lang,width) {
     const bounds = await p.locator('.role-card[data-place="0"]').evaluate(card=>{
       const box = card.getBoundingClientRect();
       return [...card.querySelectorAll('.role-story *')].filter(el=>{
+        if (!el.getClientRects().length) return false; // Hidden play/pause glyph
         const r = el.getBoundingClientRect();
         return r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right || el.scrollWidth>el.clientWidth+2;
       }).map(el=>el.tagName);
     });
     assert.deepEqual(bounds,[],label+' card '+id);
     if (lang==='ar' && [390,1440].includes(width)) await save(p,label+'-role-'+id);
-    const photo = p.locator('[data-place="0"] .role-glass img');
-    const mapped = {pos:'pos',dashboard:'owner-week',kiosk:'kiosk',kds:'kds',website:'petal-menu'};
+    const photo = p.locator('[data-place="0"] .role-glass img:not([hidden])');
+    const mapped = {pos:'pos',dashboard:'owner-week',kiosk:'kiosk-empty',kds:'kds',website:'petal-menu'};
     const url = '/assets/tour/'+mapped[id]+'-'+lang+'.webp';
     assert.equal(await photo.getAttribute('src'),url);
     assert.ok(await photo.evaluate(img => {
@@ -402,6 +449,9 @@ try {
       report.matrix.push(id);
       await p.close();
     }
+    const live = await visit(lang,390,844);
+    await liveRoles(live,lang);
+    await live.close();
     for (const w of [320,1280]) {
       const p = await visit(lang,w,820,false);
       await geometry(p,'fallback-'+lang+'-'+w);
@@ -432,7 +482,7 @@ try {
   assert.equal(report.mockedLeads,1);
   assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
+  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.actions.length,'automatic frames,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
 } finally {
   await browser.close();
   await writeFile(join(out,'report.json'), JSON.stringify({...report, errors},null,2));
