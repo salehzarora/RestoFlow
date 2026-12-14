@@ -14,6 +14,7 @@ function node(dataset = {}, children = {}) {
   const classes = new Set();
   return {
     dataset,
+    style: { setProperty(key,value) { this[key] = value; } },
     insertBefore(child) { child.parentElement = this; },
     append(child) { child.parentElement = this; },
     classList: {

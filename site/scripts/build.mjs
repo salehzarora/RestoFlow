@@ -246,7 +246,9 @@ export function build({ quiet = false } = {}) {
   const css = Buffer.from(minifyCss(readFileSync(join(SRC, 'styles.css'), 'utf8')));
   // Keep line boundaries for automatic semicolon insertion. The client
   // uses single-line literals, so indentation is unnecessary on the wire.
-  const js = Buffer.from(readFileSync(join(SRC, 'main.js'), 'utf8').replace(/^[ \t]+/gm, ''));
+  const js = Buffer.from(readFileSync(join(SRC, 'main.js'), 'utf8')
+    .replace(/^[ \t]*\/\/[^\r\n]*/gm, '')
+    .replace(/^[ \t]+/gm, ''));
   const assets = { css: `site.${hash(css)}.css`, js: `site.${hash(js)}.js` };
   writeFileSync(join(DIST, 'assets', assets.css), css);
   writeFileSync(join(DIST, 'assets', assets.js), js);

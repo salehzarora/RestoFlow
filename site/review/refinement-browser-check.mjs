@@ -15,7 +15,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome }
 await mkdir(out, { recursive: true });
 const report = {
   head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], heroPlayback: [], playingZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
+  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], swipes: [], heroPlayback: [], playingZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
@@ -59,6 +59,39 @@ async function save(p, name, target) {
   await p.waitForTimeout(120);
   await p.screenshot({path:join(out,name+'.png')});
   report.screenshots.push(name);
+}
+
+async function liveSlides(p,lang) {
+  const deck = p.locator('.role-stage');
+  await deck.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await p.locator('[data-screen=website]').evaluate(el=>el.click());
+  await p.waitForTimeout(620);
+  const box = await deck.boundingBox();
+  const dir = lang==='en' ? -1 : 1;
+  const x = box.x+box.width/2, y=box.y+box.height*.29;
+  const crop = () => p.locator('[data-role-card=pos] .role-viewport').evaluate(el=>
+    [el.offsetWidth,el.offsetHeight,getComputedStyle(el).getPropertyValue('--crop')]);
+  const original = await crop();
+  const before = await p.evaluate(()=>scrollY);
+  await p.mouse.move(x,y);
+  await p.mouse.down();
+  await p.mouse.move(x+dir*80,y,{steps:5});
+  assert.ok(((await deck.boundingBox()).x-box.x)*dir>16,lang+' photo follows drag');
+  await p.mouse.up();
+  await p.waitForTimeout(620);
+  assert.equal(await p.locator('.role-card[data-place="0"]').getAttribute('data-role-card'),'pos');
+  assert.deepEqual(await crop(),original,lang+' mobile photo crop is stable');
+  assert.equal(await p.locator('#viewer').isVisible(),false);
+  assert.equal(await p.evaluate(()=>scrollY),before);
+  assert.ok(Math.abs((await deck.boundingBox()).x-box.x)<1);
+  await p.locator('[data-role-step="-1"]').tap();
+  await p.waitForTimeout(620);
+  assert.equal(await p.locator('.role-card[data-place="0"]').getAttribute('data-role-card'),'website');
+  await p.locator('[data-screen=kiosk]').tap();
+  await p.locator('[data-screen=pos]').tap();
+  await p.waitForTimeout(620);
+  assert.equal(await p.locator('.role-card[data-place="0"]').getAttribute('data-role-card'),'pos');
+  report.swipes.push(lang);
 }
 
 async function liveEquipment(p,lang) {
@@ -425,6 +458,8 @@ async function interactions(p, lang, width) {
   const panel = '#panel-website';
   const shot = p.locator(panel+' [data-shot]:visible');
   const current = () => shot.getAttribute('data-shot');
+  assert.match(await shot.getAttribute('href'),/louza-menu-/);
+  await click(panel+' [data-select="0"]');
   const forward = lang === 'en' ? 'ArrowRight' : 'ArrowLeft';
   await click('[data-scroll="1"]');
   assert.equal(await current(),'1');
@@ -550,6 +585,7 @@ try {
     const live = await visit(lang,390,844);
     await liveRoles(live,lang);
     await liveEquipment(live,lang);
+    await liveSlides(live,lang);
     await live.close();
     for (const w of [320,1280]) {
       const p = await visit(lang,w,820,false);
@@ -581,7 +617,7 @@ try {
   assert.equal(report.mockedLeads,1);
   assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.heroPlayback.length,'hero animations,',report.actions.length,'automatic frames,',report.playingZoom.length,'playing in zoom,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
+  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.swipes.length,'live swipes,',report.heroPlayback.length,'hero animations,',report.actions.length,'automatic frames,',report.playingZoom.length,'playing in zoom,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
 } finally {
   await browser.close();
   await writeFile(join(out,'report.json'), JSON.stringify({...report, errors},null,2));

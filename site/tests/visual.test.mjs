@@ -315,8 +315,12 @@ test('each animated scene has its own localized control and five frames follow o
     assert.doesNotMatch(demo, /data-(?:brand|dish|qty)=/);
     assert.equal((demo.match(/aria-current="step"/g) || []).length, 1);
     assert.equal((demo.match(/\sdata-step=/g) || []).length, 5);
-    const phone = ['maps-menu', 'maps-pending', 'maps-pending', 'maps-preparing', 'maps-ready'];
-    const till = ['pos', 'maps-review', 'maps-accept', 'maps-prep', 'maps-done'];
+    const phone = ['louza-menu', 'louza-pending', 'louza-pending', 'louza-preparing', 'louza-ready'];
+    const till = ['louza-pos', 'louza-review', 'louza-accept', 'louza-prep', 'louza-done'];
+    assert.ok(demo.includes(capture('louza-2-menu',code)));
+    assert.doesNotMatch(demo, /\/(?:maps-|petal-)/);
+    const start = Number(demo.match(/data-start="(\d+)"/)[1]);
+    assert.equal(locale(code).screens.find(s=>s.id==='website').shots[start].src,phone[0]);
     for (const [i, label] of motion.labels.entries()) {
       assert.ok(demo.includes('data-step="' + i + '"') && demo.includes(escapeText(label)));
       assert.ok(demo.includes('data-caption="' + i + '"') && demo.includes(escapeText(motion.captions[i])));

@@ -654,8 +654,9 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 .shot-choices [aria-pressed=true]::before { background: currentColor; }
 .screen-copy .btn { background: #5be6ad; color: #012f21; margin-top: 22px; }
 .captures { min-height: 530px; display: grid; align-items: center; justify-items: center; background: radial-gradient(ellipse at center, #276b57, transparent 70%); }
-.capture { display: block; position: relative; border-radius: 16px; outline: 1px solid #ffffff36; box-shadow: 0 26px 56px -25px #001810b3; cursor: zoom-in; animation: arrive .3s var(--ease); }
-.capture img { border-radius:inherit; max-height: min(75vh,720px); width: auto; object-fit: contain; }
+.capture { display: block; position: relative; border-radius: 16px; outline: 1px solid #ffffff36; box-shadow: 0 26px 56px -25px #001810b3; cursor: zoom-in; }
+.capture::before { content:''; position:absolute; inset:0; background:var(--prior,none) center/contain no-repeat; border-radius:inherit; animation:role-out .36s both; }
+.capture img { position:relative; animation:arrive .33s ease-out; border-radius:inherit; max-height: min(75vh,720px); width: auto; object-fit: contain; }
 .capture.tall { border: 7px solid #0c1514; border-radius: 26px; }
 .capture.tall img { max-height: clamp(480px,72vh,740px); }
 .no-js .device-zoom, [data-preview]:disabled .device-zoom { display:none; }
@@ -850,11 +851,15 @@ body:has(#viewer[open]) { overflow: hidden; }
 [data-phase="0"] .swiping { display:block; animation: slide-food 3.8s var(--ease) both; }
 @keyframes slide-food { 0%,17% { transform:translateX(-101%); } 34%,58% { transform: none; } 78%,100% { transform:translateX(-101%); } }
 .touch-ring { position:absolute; left:25%; bottom:4%; width:11%; aspect-ratio:1; border:2px solid white; border-radius:50%; background:#09aaa873; box-shadow: 0 0 0 5px #4dffbf65; animation: point 3.8s ease-out infinite; pointer-events:none; }
-.terminal-shell .touch-ring { width:5%; bottom:7%; left:49%; }
+.relay .touch-ring { background:#c41d6982; box-shadow:0 0 0 5px #f98fb774; }
+.terminal-shell .touch-ring { width:5%; bottom:7%; left:50%; }
 .relay:not([data-phase="0"]) .mobile-shell .touch-ring, .relay:is([data-phase="0"],[data-phase="4"]) .terminal-shell .touch-ring { display:none; }
-[data-phase="2"] .terminal-shell .touch-ring { bottom:37%; left:38%; }
-[data-phase="3"] .terminal-shell .touch-ring { bottom:65%; left:79%; }
-html[lang=en] .touch-ring { left:auto; right:28%; }
+[data-phase="2"] .terminal-shell .touch-ring { bottom:29%; left:35%; }
+[data-phase="3"] .terminal-shell .touch-ring { bottom:60%; left:84%; }
+html[lang=en] .touch-ring { left:auto; right:24%; }
+html[lang=en] .terminal-shell .touch-ring { left:45%; }
+html[lang=en] [data-phase="2"] .terminal-shell .touch-ring { left:60%; }
+html[lang=en] [data-phase="3"] .terminal-shell .touch-ring { left:11%; }
 @keyframes point { 0%,54%,100% {opacity:0; transform: scale(.6);} 70%,84% { opacity:1; transform:scale(1); } }
 @keyframes appear { from { opacity:.55; } }
 .stand { position: relative; width:35%; margin-inline:auto; }
@@ -907,12 +912,13 @@ html[dir=rtl] :is([data-phase="3"],[data-phase="4"],[data-progress="2"],[data-pr
 .phone-swipe { touch-action:pan-y pinch-zoom; user-select:none; min-width:0; width:min(26vh,258px); border:6px solid #101617; border-radius:31px; box-shadow: 0 0 0 2px #6c8680,0 20px 44px #00181263; }
 .phone-swipe .capture.tall { border:0; border-radius:0; outline:none; box-shadow:none; }
 .phone-swipe .capture.tall img { max-height:none; width:100%; height:auto; aspect-ratio:390/844; }
-.phone-clip { display:block; border-radius:25px; overflow:hidden; }
+.phone-clip { display:block; position:relative; border-radius:25px; overflow:hidden; }
+.phone-swipe .capture::before { border-radius:25px; }
 .phone-swipe .capture .device-zoom { left:4%; top:3%; }
 [data-progress="0"] .phone-swipe .phone-clip img { animation: next-dish .42s var(--ease-out); }
 [data-progress="0"] .phone-swipe.from-left .phone-clip img { animation-name: previous-dish; }
-@keyframes next-dish { from {transform:translateX(75%);opacity:.6;} }
-@keyframes previous-dish { from {transform:translateX(-75%);opacity:.6;} }
+@keyframes next-dish { from {transform:translateX(9%);opacity:0;} }
+@keyframes previous-dish { from {transform:translateX(-9%);opacity:0;} }
 .menu-pages { display:flex; justify-content:center; padding:4px; }
 .menu-pages button { width:27px; height:28px; display:grid; place-items:center; padding:0; }
 .menu-pages button::after { content:''; width:7px; height:7px; border-radius:999px; background:#ffffff68; }
@@ -1112,7 +1118,7 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
 .role-show {
   position:relative; isolation:isolate; width:100vw; margin-inline:calc(50% - 50vw); overflow:clip;
   padding:clamp(20px,3.3vh,40px) 0 12px; background:#031f1b;
-  --mint-light:#66ffca; --slide:.59s cubic-bezier(.22,.8,.23,1);
+  --mint-light:#66ffca; --slide:.54s cubic-bezier(.26,.06,.21,1);
 }
 .role-room,.role-show::before,.role-show::after { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
 .role-room { object-fit:cover; z-index:-3; filter:blur(3px); transform:scale(1.02); }
@@ -1138,21 +1144,26 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
 .role-show .screen-picker [aria-pressed=true] { background:#79ffd1; color:#00291e; box-shadow:0 0 18px #34ffbc86,inset 0 2px 5px #e5fff8; }
 .role-announcement { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 .role-deck { width:min(90vw,1470px); margin:auto; position:relative; touch-action:pan-y pinch-zoom; user-select:none; }
-.role-stage { position:relative; height:clamp(430px,min(36vw,56vh),540px); container-type:inline-size; }
+.role-stage { position:relative; height:clamp(430px,min(36vw,56vh),540px); container-type:inline-size;
+  --pitch:38.95cqw; --far:64cqw; transition:transform var(--slide); }
+.role-stage.dragging { transition:none; }
 .role-card {
-  position:absolute; top:50%; left:50%; width:53%; height:100%; transform:translate(-50%,-50%);
+  position:absolute; top:50%; left:50%; width:53%; height:100%;
+  transform:translate(-50%,-50%) translateX(calc(var(--face) * var(--offset,0px))) scale(var(--size,1));
   overflow:hidden; isolation:isolate; border-radius:clamp(24px,2.6vw,40px); background:#072c26;
   border:1px solid #baffe2b3; box-shadow:0 16px 46px #001b187a,0 0 16px #73ffd637;
-  transition:left var(--slide), width var(--slide),height var(--slide),opacity .35s ease,box-shadow .42s;
+  transition:transform var(--slide),width var(--slide),height var(--slide),opacity .34s,box-shadow .42s,border-radius var(--slide),visibility 0s;
 }
 .role-card[data-place="0"] { z-index:2; background:radial-gradient(ellipse at 88% 115%,#00a879,transparent 33%),linear-gradient(154deg,#163c31,#03211c 88%);
   border-color:#9fffe6; box-shadow:0 16px 55px #011713a6,0 0 28px #5afbd84d,inset 0 -2px 8px #43ffbf99; }
 .role-card:not([data-place="0"]) { width:22.1%; height:84%; border-radius:clamp(20px,2vw,30px); border-color:#adffde7a; }
-.role-card[data-place="-1"] { left:calc(50% - var(--face)*38.95%); }
-.role-card[data-place="1"] { left:calc(50% + var(--face)*38.95%); }
-.role-card[data-place="-2"],.role-card[data-place="2"] { opacity:0; pointer-events:none; z-index:-1; height:68%; visibility:hidden; transition:opacity .28s ease,left var(--slide),visibility 0s .32s; }
-.role-card[data-place="-2"] { left:calc(50% - var(--face)*62%); }
-.role-card[data-place="2"] { left:calc(50% + var(--face)*62%); }
+.role-card[data-place="-1"] { --offset:calc(-1 * var(--pitch)); }
+.role-card[data-place="1"] { --offset:var(--pitch); }
+.role-card[data-place="-2"] { --offset:calc(-1 * var(--far)); }
+.role-card[data-place="2"] { --offset:var(--far); }
+.role-card:is([data-place="-2"],[data-place="2"]) { opacity:0; pointer-events:none; visibility:hidden; transition:transform var(--slide),opacity .33s,visibility 0s .36s; }
+/* A card wrapping around the ring must never fly across the selected photo. */
+.role-card.wrapping { transition:opacity .34s; }
 /* Keep the original photo and translated capture on the same 880 × 1100 plane.
    Each set of display corners starts at top left and runs clockwise in px.
    Perspective scales with that plane. The masks leave fingers in front. */
@@ -1190,8 +1201,9 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
 [data-role-zoom]:focus-visible { outline-offset:-6px; }
 .role-card:not([data-place="0"]) [data-role-zoom] { display:none; }
 .role-viewport { position:absolute; inset-block:0; inset-inline-end:0; width:100%; height:100%; container-type:size; overflow:hidden; pointer-events:none; z-index:-1;
-  transition:width var(--slide),filter .32s,transform .6s; }
-.role-card[data-place="0"] .role-viewport { width:55%; mask-image:linear-gradient(to right,#000 94%,transparent); }
+  transition:width var(--slide); }
+.role-card .role-viewport { width:calc(22.1cqw - 2px); }
+.role-card[data-place="0"] .role-viewport { width:calc(29.15cqw - 1px); mask-image:linear-gradient(to right,#000 94%,transparent); }
 [dir=ltr] .role-card[data-place="0"] .role-viewport { mask-image:linear-gradient(to left,#000 94%,transparent); }
 .role-story { display:flex; flex-direction:column; align-items:start; justify-content:center;
   width:24.38cqw; height:100%; padding:14px 1.65cqw; gap:clamp(11px,1.12cqw,19px); }
@@ -1234,18 +1246,21 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
 #panel-pos:has([data-select="0"][aria-pressed=true]) .captures { background:radial-gradient(ellipse at center,#bb70276b,transparent 76%); }
 
 @media (prefers-reduced-motion:no-preference) {
-  .role-story > :not(ul,.role-meta),.role-story li,.role-badge { animation:role-enter .44s var(--ease-out) .21s both; }
-  .role-story h3 { animation-delay:.21s; }
-  .role-story p { animation-delay:.28s; }
-  .role-story li { animation-delay:.35s; }
-  .role-story li:nth-child(2) { animation-delay:.41s; }
-  .role-story li:nth-child(3) { animation-delay:.47s; }
-  .role-story li:nth-child(4) { animation-delay:.53s; }
-  .role-story .role-cta { animation-delay:.56s; }
-  .role-pick { animation:role-enter .34s ease .22s both; }
+  .role-story,.role-pick { transition:opacity .18s,display .18s allow-discrete; }
+  .role-card[data-place="0"] .role-player { animation:appear .28s ease-out; }
+  .role-card:not([data-place="0"]) .role-story,.role-card[data-place="0"] .role-pick { pointer-events:none; opacity:0; }
+  .role-story > :not(ul,.role-meta),.role-story li,.role-badge { animation:role-enter .36s ease-out .15s both; }
+  .role-story h3 { animation-delay:.2s; }
+  .role-story p { animation-delay:.23s; }
+  .role-story li { animation-delay:.23s; }
+  .role-story li:nth-child(2) { animation-delay:.26s; }
+  .role-story li:nth-child(3) { animation-delay:.29s; }
+  .role-story li:nth-child(4) { animation-delay:.32s; }
+  .role-story .role-cta { animation-delay:.35s; }
+  .role-pick { animation:role-enter .32s ease .15s both; }
   .role-card[data-place="0"]::before { content:''; position:absolute; pointer-events:none; inset:0;
     background:linear-gradient(110deg,transparent 35%,#b3ffe61a,transparent 65%); animation:role-shine .86s ease-out both; }
-  @keyframes role-enter { from { transform:translateY(12px); opacity:0; } }
+  @keyframes role-enter { from { transform:translateY(6px); opacity:0; } }
   @keyframes role-shine { from { transform:translateX(-75%); } to { transform:translateX(80%); } }
 }
 .screen-demo { padding-top:16px; outline:none; }
@@ -1281,15 +1296,15 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   .role-deck { width:92vw; }
   .role-card[data-place="0"] { width:61%; }
   .role-card:not([data-place="0"]) { width:18%; height:79%; }
-  .role-card[data-place="-1"] { left:calc(50% - var(--face)*41%); }
-  .role-card[data-place="1"] { left:calc(50% + var(--face)*41%); }
+  .role-stage { --pitch:41cqw; }
   .role-pick { align-items:center; text-align:center; padding-bottom:19px; }
   .role-pick > span:not(.role-cta) { display:none; }
   .role-pick .role-cta { padding:6px 9px; }
   .role-pick .role-cta .ic { display:none; }
   .role-pick strong { font-size:15px; gap:6px; }
   .role-pick .role-cta { font-size:12px; }
-  .role-card[data-place="0"] .role-viewport { width:51%; }
+  .role-card .role-viewport { width:calc(18cqw - 2px); }
+  .role-card[data-place="0"] .role-viewport { width:calc(31.11cqw - 1px); }
   .role-story { width:31.1cqw; padding-inline:18px; }
   .role-stage { height:446px; }
 }
@@ -1297,17 +1312,16 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   .role-show .screen-picker { width:94%; border-radius:22px; }
   .role-show .screen-picker button { border-radius:18px; font-size:14px; padding:10px 2px; }
   .role-deck { width:100%; }
-  .role-stage { height:438px; }
-  .role-card[data-place="0"] { width:84%; }
-  .role-card:not([data-place="0"]) { width:80%; height:86%; }
-  .role-card[data-place="-1"] { left:calc(50% - var(--face)*84%); }
-  .role-card[data-place="1"] { left:calc(50% + var(--face)*84%); }
+  /* Keep the photo, projected screen and crop together on a fixed-size slide. */
+  .role-stage { height:438px; --pitch:83cqw; --far:168cqw; }
+  .role-card,.role-card:not([data-place="0"]) { width:84%; height:100%; }
+  .role-card:not([data-place="0"]) { --size:.9; }
   .role-pick > *,.role-pick > strong,.role-pick .role-cta { display:none; }
   .role-pick { background:#002f2363; }
   [data-role-step="-1"] { inset-inline-start:calc(5.2% - 16px); }
   [data-role-step="1"] { inset-inline-end:calc(5.2% - 16px); }
   .role-story { padding-inline:21px; width:42.84cqw; }
-  .role-card[data-place="0"] .role-viewport { width:51%; }
+  .role-card .role-viewport,.role-card[data-place="0"] .role-viewport { width:51%; }
   #panel-pos .shot-choices button:has(img) { width:calc(50% - 5px); justify-content:center; }
   .pos-notes { max-width:580px; margin:auto; }
 }
@@ -1329,15 +1343,14 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   .role-show .screen-picker button { font-size:clamp(11px,2.9vw,14px); padding:9px 1px; gap:4px; }
   .role-show .screen-picker .ic { font-size:20px; }
   .role-stage { height:calc(clamp(213px,59vw,300px) + 280px); }
-  .role-card[data-place="0"] { width:min(89%,475px); }
-  .role-card:not([data-place="0"]) { width:66%; height:88%; }
-  .role-card[data-place="-1"] { left:calc(50% - var(--face)*77%); }
-  .role-card[data-place="1"] { left:calc(50% + var(--face)*77%); }
-  .role-card .role-viewport { --crop:25%; }
-  .role-card[data-place="0"] .role-viewport,[dir=ltr] .role-card[data-place="0"] .role-viewport {
-    width:100%; height:calc(100% - 241px); --crop:17%; mask-image:linear-gradient(#000 82%,transparent); }
-  .role-card:is([data-role-card=dashboard],[data-role-card=pos])[data-place="0"] .role-viewport { --crop:36%; }
+  .role-stage { --pitch:min(86cqw,465px); }
+  .role-card,.role-card:not([data-place="0"]) { width:min(89%,475px); }
+  .role-card .role-viewport,.role-card[data-place="0"] .role-viewport,[dir=ltr] .role-card[data-place="0"] .role-viewport {
+    width:100%; height:calc(100% - 241px); mask-image:linear-gradient(#000 82%,transparent); }
+  .role-card .role-viewport { --crop:17%; }
+  .role-card:is([data-role-card=dashboard],[data-role-card=pos]) .role-viewport { --crop:36%; }
   [data-role-zoom] .device-zoom { top:25px; left:26px; }
+  .role-card[data-place="0"] .role-story > :not(ul,.role-meta),.role-card[data-place="0"] .role-story li { animation-delay:.1s; }
   .role-story { position:absolute; bottom:0; width:min(89cqw - 2px,473px); height:284px; padding:0 18px 17px; gap:11px; justify-content:end; }
   .role-badge { align-self:start; font-size:12px; padding:4px 10px; margin-bottom:1px; }
   .role-story h3 { font-size:clamp(20px,5.65vw,25px); line-height:1.3; }
@@ -1469,7 +1482,7 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   .role-meta { width:100%; flex-direction:column; align-items:flex-end; gap:6px; }
   [dir=ltr] .role-meta,[dir=rtl] [data-role-card=pos] .role-meta { align-items:flex-start; }
   [dir=ltr] [data-role-card=pos] .role-meta { align-items:flex-end; }
-  [data-role-card=kiosk].role-card[data-place="0"] .role-viewport { --crop:31%; }
+  [data-role-card=kiosk].role-card .role-viewport { --crop:31%; }
   .role-meta .role-badge { align-self:auto; font-size:clamp(10.5px,3vw,12px); padding:5px 9px; gap:.32em; }
   .role-player { position:relative; bottom:auto; min-width:0; transform:none; padding:3px; padding-inline-end:10px; gap:6px;
     font-size:clamp(11px,3.1vw,13px); background:#02362dee; }

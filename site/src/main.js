@@ -287,7 +287,7 @@
     const [x,y] = image.dataset.tap.split(' ');
     const render = target => {
       all('img',target).forEach((frame,i) => {
-        frame.classList.toggle('trail', frames[i] === old && !!next);
+        frame.classList.toggle('trail', frames[i] === old && image !== old);
         frame.hidden = frames[i] !== image;
       });
       target.dataset.fx = fx;
@@ -331,12 +331,12 @@
     cards.forEach((card,k) => {
       const offset = (k - i + cards.length) % cards.length;
       const place = offset > cards.length / 2 ? offset - cards.length : offset;
+      card.classList.toggle('wrapping', Math.abs(place - card.dataset.place) > 2);
       card.dataset.place = place;
       card.inert = Math.abs(place) > 1;
       pressed(dots[k],k === i);
     });
     if (!deck) return;
-    if (group !== i) showAction(cards[group]);
     const current = cards[i];
     one('.role-meta',current).append(player);
     showAction(current);
@@ -393,16 +393,30 @@
       chooseRole(group + ((e.key === 'ArrowRight') === (root.dir === 'ltr') ? 1 : -1));
       screens[group].focus({preventScroll:true});
     });
+    const track = one('.role-stage',deck);
     let down;
+    function release() {
+      down = null;
+      track.classList.remove('dragging');
+      track.style.transform = '';
+    }
     deck.addEventListener('pointerdown',e => {
-      if (e.isPrimary) down = {x:e.clientX,y:e.clientY};
+      if (e.isPrimary && e.button === 0) down = {x:e.clientX,y:e.clientY};
     });
-    deck.addEventListener('pointercancel',() => { down = null; });
+    deck.addEventListener('pointermove',e => {
+      if (!down || !e.isPrimary || reduced.matches) return;
+      const dx = e.clientX-down.x;
+      if (Math.abs(dx) < 5 || Math.abs(dx) < Math.abs(e.clientY-down.y)) return;
+      track.classList.add('dragging');
+      track.style.transform = 'translateX('+Math.max(-130,Math.min(130,dx*.65))+'px)';
+    });
+    deck.addEventListener('pointercancel',release);
+    deck.addEventListener('pointerleave',release);
     deck.addEventListener('pointerup',e => {
       if (!down || !e.isPrimary) return;
       const x = e.clientX - down.x;
       const y = e.clientY - down.y;
-      down = null;
+      release();
       if (Math.abs(x) < 36 || Math.abs(x) <= Math.abs(y)) return;
       chooseRole(group + Math.sign(x) * (root.dir === 'rtl' ? 1 : -1));
       const block = event => { event.preventDefault(); event.stopPropagation(); };
@@ -412,12 +426,18 @@
   }
 
   function selectScreen(i, j = 0) {
+    const previous = group === i && j !== index ? shots()[index] : null;
     if (group !== i) showRole(i);
     group = i;
     index = j;
     screens.forEach((b, k) => pressed(b, k === group));
     panels.forEach((panel, k) => { panel.hidden = k !== group; });
     const images = shots();
+    if (previous && !reduced.matches) {
+      // Crossfade like-sized shots while keeping only the new link interactive.
+      const sameShape = previous.classList.contains('tall') === images[j].classList.contains('tall');
+      images[j].style.setProperty('--prior',sameShape ? 'url("'+previous.href+'")' : 'none');
+    }
     images.forEach((shot, k) => { shot.hidden = k !== index; });
     const panel = panels[group];
     highlightNav();
@@ -584,6 +604,10 @@
       if (mirror) film.style.setProperty('--ratio', full.naturalWidth / full.naturalHeight);
       if (guide) readingMode(true);
       if (opening) travel(false);
+      else if (image && !reduced.matches) {
+        flight = full.animate?.([{opacity:.6,transform:'scale(.985)'},{opacity:1,transform:'none'}],
+          {duration:260,easing:'ease-out'});
+      }
     };
     if (image && full.complete === false) full.onload = ready;
     else ready();
@@ -654,11 +678,13 @@
   });
   if ('IntersectionObserver' in window) {
     const warmFrames = new IntersectionObserver(entries => {
-      if (!entries.some(entry => entry.isIntersecting)) return;
-      all('[data-frame]',stage).forEach(img => { img.loading = 'eager'; });
-      warmFrames.disconnect();
+      for (const {target,isIntersecting} of entries) {
+        if (!isIntersecting) continue;
+        all('[data-frame],.swiping,.role-photo,.role-glass img:first-child',target).forEach(img => { img.loading = 'eager'; });
+        warmFrames.unobserve(target);
+      }
     }, { rootMargin:'120px' });
-    all('.linked-devices',stage).forEach(el => warmFrames.observe(el));
+    all('.linked-devices,.role-stage').forEach(el => warmFrames.observe(el));
     const cues = new IntersectionObserver(entries => {
       for (const entry of entries) entry.target.classList.toggle('pulsing',entry.isIntersecting);
     });
@@ -686,7 +712,7 @@
     one('[data-enlarge]', panel).addEventListener('click', e => enlarge(e.currentTarget));
   });
   all('[data-tab]').forEach(a => a.addEventListener('click', () => {
-    selectScreen(screens.findIndex(b => b.dataset.screen === a.dataset.tab));
+    selectScreen(screens.findIndex(b => b.dataset.screen === a.dataset.tab),Number(a.dataset.start)||0);
   }));
   all('[data-move]').forEach(b => b.addEventListener('click', () => move(Number(b.dataset.move))));
   one('[data-close]').addEventListener('click', dismiss);

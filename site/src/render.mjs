@@ -92,8 +92,8 @@ function sectionHead(s, light = false) {
 // Product screens on the illustrated equipment are captures from the apps.
 const asset = (name) => `/assets/tour/${name}.webp`;
 function capture(t, name) {
-  const localized = ['pos', 'louza-pos', 'dashboard', 'owner-week', 'kiosk', 'table', 'item', 'cart', 'confirm', 'kds', 'pink-kds', 'pink-menu', 'pink-table', 'pink-item', 'pink-cart', 'maps-review', 'maps-accept', 'maps-prep', 'maps-done'];
-  return asset(localized.includes(name) || /-(menu|pending|preparing|ready)$/.test(name) ? `${name}-${t.code}` : name);
+  const localized = ['pos', 'louza-pos', 'dashboard', 'owner-week', 'kiosk', 'table', 'item', 'cart', 'confirm', 'kds', 'pink-kds', 'pink-menu', 'pink-table', 'pink-item', 'pink-cart'];
+  return asset(localized.includes(name) || /-(menu|pending|preparing|ready|review|accept|prep|done)$/.test(name) ? `${name}-${t.code}` : name);
 }
 
 function zoomHint() {
@@ -182,10 +182,11 @@ function motionToggle(t, id) {
 function online(t) {
   const m = t.motion;
   const o = t.order;
-  // Five frames from one pickup, matched to the customer state at each step.
+  // The same waffle follows the customer into the interactive menu.
+  const start = t.screens.find(s => s.id === 'website').shots.findIndex(s => s.src === 'louza-menu');
   const phases = m.labels.map((label,i) => `<button type="button" data-step="${i}" data-label="${esc(label)}"${i ? '' : ' aria-current="step"'}><bdi>0${i + 1}</bdi>${esc(label)}</button>`).join('');
   const images = (names, labels) => names.map((name,i) => `<img src="${capture(t,name)}" alt="${esc(labels[i])}" data-frame="${i}" loading="lazy" ${i ? 'hidden' : ''}>`).join('');
-  const status = ['pending','preparing','ready'].map(key => 'maps-' + key);
+  const status = ['pending','preparing','ready'].map(key => 'louza-' + key);
   return `<section class="section walkthrough" id="online">
     <div class="container">
       ${sectionHead(m)}
@@ -195,8 +196,8 @@ function online(t) {
             <span class="relay-caption">${icon('mobile')} ${esc(o.phone)}</span>
             <button class="mobile-shell" ${previewAttrs(t,'guest',o.phone)}>
               <span class="relay-screen">
-                ${images(['maps-menu',status[0],status[0],status[1],status[2]], [m.deviceSite,m.waiting,m.waiting,m.accepted,m.ready])}
-                <img src="${capture(t,'maps-2-menu')}" class="swiping" loading="lazy" alt=""><i class="touch-ring" aria-hidden="true"></i>
+                ${images(['louza-menu',status[0],status[0],status[1],status[2]], [m.deviceSite,m.waiting,m.waiting,m.accepted,m.ready])}
+                <img src="${capture(t,'louza-2-menu')}" class="swiping" loading="lazy" alt=""><i class="touch-ring" aria-hidden="true"></i>
               </span>${zoomHint()}
             </button>
           </div>
@@ -205,7 +206,7 @@ function online(t) {
             <span class="relay-caption">${icon('terminal')} ${esc(o.cashier)}</span>
             <button class="terminal-shell" ${previewAttrs(t,'desk',o.cashier)}>
               <span class="relay-screen">
-                ${images(['pos','maps-review','maps-accept','maps-prep','maps-done'], m.labels)}
+                ${images(['louza-pos','louza-review','louza-accept','louza-prep','louza-done'], m.labels)}
                 <i class="touch-ring" aria-hidden="true"></i>
               </span>${zoomHint()}
             </button>
@@ -218,7 +219,7 @@ function online(t) {
         </div>
         <div class="phase-description">
           ${m.captions.map((line,i) => `<p data-caption="${i}"${i ? ' hidden' : ''}>${esc(line)}</p>`).join('')}
-          <a href="#showcase" data-tab="website">${esc(m.more)} ${icon('arrow')}</a>
+          <a href="#showcase" data-tab="website" data-start="${start}">${esc(m.more)} ${icon('arrow')}</a>
         </div>
         <noscript><ol>${m.captions.slice(1).map(line => `<li>${esc(line)}</li>`).join('')}</ol></noscript>
       </div>

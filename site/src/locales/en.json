@@ -732,11 +732,11 @@
       "Ready for pickup"
     ],
     "captions": [
-      "Guests browse dishes on your website from their phone.",
-      "The request appears in the cashier’s inbox and waits for approval.",
-      "The cashier checks the order and chooses a prep time before confirming.",
-      "The guest sees the pickup estimate while the kitchen prepares the food.",
-      "Staff mark the order ready and the guest sees the update."
+      "The guest browses your dessert menu on their phone and chooses a pistachio waffle.",
+      "The waffle order reaches the till and waits for approval. The guest can follow it on their phone.",
+      "The cashier reviews the order, sets a 15-minute prep time and accepts it.",
+      "The guest sees the pickup time while the kitchen makes the waffle.",
+      "The cashier marks the waffle ready and the guest sees it’s time to pick it up."
     ],
     "send": "Send order",
     "accept": "Accept order",
