@@ -62,7 +62,13 @@ test('the header, shortcuts and footer still link to the corresponding gallery p
 });
 
 test('all five device previews are local buttons with one shared close control and localized titles', () => {
-  const images = { dashboard: 'owner-week', pos: 'wide-pos', kds: 'kds', kiosk: 'kiosk', website: 'maps-menu' };
+  const images = {
+    dashboard: ['owner-week','dashboard','dashboard'],
+    pos: ['wide-pos','maps-review','maps-accept','maps-prep','maps-done'],
+    kds: ['kds','kds-accepted','kds-preparing','kds-ready'],
+    kiosk: ['kiosk-empty','item','kiosk','kiosk-side','cart','confirm'],
+    website: ['maps-menu','maps-pending','maps-preparing','maps-ready'],
+  };
   for (const [code, doc] of Object.entries(html)) {
     const hero = doc.match(/<section\b[^>]*\bid="top"[\s\S]*?<\/section>/)[0];
     const start = hero.search(/<div\b[^>]*\sclass="(?:[^"]*\s)?studio(?:\s|")/);
@@ -77,7 +83,7 @@ test('all five device previews are local buttons with one shared close control a
     const previews = [...studio.matchAll(/<button\b[^>]*\sdata-device="([^"]+)"[^>]*>[\s\S]*?<\/button>/g)];
     assert.deepEqual(previews.map(m => m[1]).sort(), Object.keys(images).sort());
     assert.equal((studio.match(/\sid="device-controls"/g) || []).length, 1);
-    const controls = studio.match(/<div\b[^>]*\sid="device-controls"[^>]*>[\s\S]*?<\/div>/)?.[0];
+    const controls = studio.match(/<div\b[^>]*\sid="device-controls"[^>]*>[\s\S]*?data-device-close[\s\S]*?<\/div>/)?.[0];
     assert.ok(controls && /^<div\b[^>]*\shidden\b/.test(controls), code + ' controls hidden before expansion');
     const titles = [...controls.matchAll(/<span\b[^>]*\sdata-device-title="([^"]+)"[^>]*>[\s\S]*?<\/span>/g)];
     assert.deepEqual(titles.map(m => m[1]).sort(), Object.keys(images).sort());
@@ -91,7 +97,11 @@ test('all five device previews are local buttons with one shared close control a
       assert.match(preview, /(?:aria-label|alt)="[^"]+"/);
       assert.doesNotMatch(preview, /\s(?:href|data-tab)=/);
       assertZoomBadge(preview, code + ' hero ' + id);
-      assert.ok(preview.includes('src="' + capture(images[id], code) + '"'), code + ' preview for ' + id);
+      const frames = [...preview.matchAll(/<img src="([^"]+)"[^>]*alt="([^"]+)" data-tap="[^"]+"[^>]*>/g)];
+      assert.deepEqual(frames.map(m => m[1]), images[id].map(key => capture(key, code)), code + ' sequence for ' + id);
+      assert.equal(new Set(frames.map(m => m[2])).size, frames.length, code + ' distinct steps for ' + id);
+      assert.ok(frames.slice(1).every(([tag]) => tag.includes('loading="lazy"') && tag.includes(' hidden')));
+      assert.match(controls, /data-device-step/);
       if (id === 'dashboard') assert.doesNotMatch(preview, /fetchpriority="high"/);
       const { label } = locale(code).screens.find(s => s.id === id);
       assert.ok(titles.find(m => m[1] === id)[0].includes(escapeText(label)), code + ' device title for ' + id);

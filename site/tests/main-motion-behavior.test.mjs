@@ -14,6 +14,8 @@ function node(dataset = {}, children = {}) {
   const classes = new Set();
   return {
     dataset,
+    insertBefore(child) { child.parentElement = this; },
+    append(child) { child.parentElement = this; },
     classList: {
       add: name => classes.add(name),
       toggle(name, on = !classes.has(name)) { if (on) classes.add(name); else classes.delete(name); return on; },
@@ -285,6 +287,9 @@ test('all five devices expand in place and close by button, Escape or a second c
       const open = !!active;
       assert.equal(studio.classList.contains('device-open'), open, code + ' equipment state');
       assert.equal(controls.hidden, !open);
+      const playback = studio.querySelector('[data-animation]');
+      if (open) assert.equal(playback.parentElement, controls);
+      assert.ok(!playback.inert);
       if (open) {
         const id = active.dataset.device;
         assert.equal(studio.dataset.openDevice, id);

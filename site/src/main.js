@@ -124,7 +124,6 @@
     return pause;
   }
   const studio = one('.studio');
-  animation(studio);
 
   // The hero previews are independent of the gallery and its URL.
   const devices = all('[data-device]', studio);
@@ -146,7 +145,10 @@
         button.setAttribute('aria-expanded', String(expanded));
         button.setAttribute('aria-label', expanded ? button.dataset.hide : button.dataset.show);
       });
-      pause.inert = !!active;
+      if (active) {
+        controls.insertBefore(pause,close);
+        describeDevice(active);
+      } else studio.append(pause);
       titles.forEach(title => { title.hidden = title.dataset.deviceTitle !== studio.dataset.openDevice; });
       controls.hidden = !active;
       (active ? close : trigger).focus({ preventScroll: true });
@@ -163,7 +165,7 @@
       }
     });
     studio.addEventListener('click', e => {
-      if (active && !e.target.closest('[data-device], #device-controls')) showDevice(null);
+      if (active && !e.target.closest('[data-device], #device-controls, [data-animation]')) showDevice(null);
     });
   }
   const pauseJourney = animation(stage, 3800, () => setPhase((phase + 1) % steps.length));
@@ -293,6 +295,11 @@
       target.style.setProperty('--ty', y);
     };
     render(surface);
+    if (card.dataset.device) {
+      if (card.getAttribute('aria-expanded') === 'true') describeDevice(card);
+      if (!studio.classList.contains('paused')) warmFrame(image);
+      return;
+    }
     if (card.dataset.place !== '0') return;
     if (mirror) {
       render(mirror);
@@ -303,9 +310,22 @@
     player.style.setProperty('--progress', (frames.indexOf(image)+1) / frames.length);
     if (!deck.classList.contains('paused')) warmAction();
   }
+  function warmFrame(frame) {
+    if (frame?.nextElementSibling) frame.nextElementSibling.loading = 'eager';
+  }
   function warmAction() {
-    const frame = one('[data-place="0"] .role-surface img:not([hidden])',deck);
-    if (frame.nextElementSibling) frame.nextElementSibling.loading = 'eager';
+    warmFrame(one('[data-place="0"] .role-surface img:not([hidden])',deck));
+  }
+  function describeDevice(button) {
+    const frame = one('.role-surface img:not([hidden])',button);
+    if (!frame) return;
+    const line = one('[data-device-step]',studio);
+    line.textContent = frame.alt;
+    const frames = all('img',button);
+    line.style.setProperty('--progress',(frames.indexOf(frame)+1)/frames.length);
+  }
+  function warmDevices() {
+    for (const device of devices) warmFrame(one('img:not([hidden])',device));
   }
   function showRole(i) {
     cards.forEach((card,k) => {
@@ -333,21 +353,28 @@
     demo.focus({preventScroll:true});
     demo.scrollIntoView({block:'start'});
   }
-  if (deck) {
-    animation(deck, 0, null, warmAction);
-    // Finish the page change when paused so the old slide cannot obscure text.
-    one('[data-animation]',deck).addEventListener('click', () => {
-      if (deck.classList.contains('paused')) all('.role-surface .trail').forEach(el=>el.classList.remove('trail'));
+  // The equipment and the tour use the same transitions but independent
+  // playback controls. Only the surface whose press finished advances.
+  function playback(scene, warm) {
+    animation(scene, 0, null, warm);
+    one('[data-animation]',scene).addEventListener('click', () => {
+      if (!scene.classList.contains('paused')) return;
+      all('.role-surface .trail',scene).forEach(el=>el.classList.remove('trail'));
+      if (scene === deck) all('.role-surface .trail',viewer).forEach(el=>el.classList.remove('trail'));
     });
-    // Only the original surface advances the sequence, including in the viewer.
-    deck.addEventListener('animationiteration', e => {
-      if (e.animationName !== 'role-press' || deck.classList.contains('paused') || viewer.classList.contains('returning')) return;
-      const card = e.target.closest('[data-place="0"]');
-      if (!card) return;
+    scene.addEventListener('animationiteration', e => {
+      if (e.animationName !== 'role-press' || scene.classList.contains('paused') || viewer.classList.contains('returning')) return;
+      const card = e.target.closest('[data-place="0"],[data-device]');
+      if (!card || card.inert) return;
       const next = one('img:not([hidden])',e.target).nextElementSibling;
       if (!next || (next.complete && next.naturalWidth)) showAction(card, next);
       else if (next.complete) showAction(card);
     });
+  }
+  playback(studio,warmDevices);
+  for (const device of devices) if (one('.role-surface',device)) showAction(device);
+  if (deck) {
+    playback(deck,warmAction);
     all('[data-explore]',deck).forEach(b => b.addEventListener('click',toDemo));
     all('[data-role-step]',deck).forEach(b => b.addEventListener('click',() => chooseRole(group + Number(b.dataset.roleStep))));
     dots.forEach((b,i) => b.addEventListener('click',() => chooseRole(i)));

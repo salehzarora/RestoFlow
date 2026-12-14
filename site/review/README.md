@@ -14,4 +14,6 @@ The five role cards are checked at every width in each language. For each active
 
 The motion check uses a phone viewport in each language. It confirms the reduced-motion default, enables playback and checks the sequence of all 23 captions and screen states, looping back to the start on each device. It also checks pause and resume on the kiosk, zooming a paused kitchen order and suspension when scrolling away. A separate pass zooms each of the five running workflows, checks that the action advances with its caption and pauses in the dialog, verifies the mobile pan offset and miniature, and checks playback state and focus after closing. Only the test browser shortens the cycle.
 
+The same phone check exercises the five hero animations in each language. It checks that all five advance, then taps each magnifier to verify the current step, pause and resume, and that the other four stay still. Closing restores keyboard focus without scrolling or changing the URL. The visual tests check the order of all 22 hero steps and their distinct captions.
+
 The legacy subdirectory holds the previous site's media outside the public build directory.

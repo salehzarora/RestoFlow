@@ -15,7 +15,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome }
 await mkdir(out, { recursive: true });
 const report = {
   head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], playingZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
+  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], heroPlayback: [], playingZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
@@ -59,6 +59,63 @@ async function save(p, name, target) {
   await p.waitForTimeout(120);
   await p.screenshot({path:join(out,name+'.png')});
   report.screenshots.push(name);
+}
+
+async function liveEquipment(p,lang) {
+  const studio = p.locator('.studio');
+  const toggle = studio.locator('[data-animation="equipment"]');
+  const controls = studio.locator('#device-controls');
+  const snapshot = () => studio.locator('.glass img:not([hidden])').evaluateAll(imgs=>imgs.map(img=>img.alt));
+  await studio.evaluate(el=>{
+    el.scrollIntoView({behavior:'instant',block:'center'});
+    for (const surface of el.querySelectorAll('.role-surface')) {
+      surface.style.setProperty('--cycle','1250ms');
+      surface.style.setProperty('--stagger','0s');
+    }
+  });
+  await p.waitForSelector('.studio:not(.paused)');
+  await studio.locator('.glass img').evaluateAll(imgs=>Promise.all(imgs.map(img=>{ img.loading='eager'; return img.decode(); })));
+  const initial = await snapshot();
+  assert.equal(initial.length,5);
+  await p.waitForFunction(before => [...document.querySelectorAll('.glass img:not([hidden])')].every((img,i)=>img.alt!==before[i]),initial);
+  // Real touch coordinates avoid Playwright scrolling the target into view
+  // again on retries during the label and expansion transitions.
+  async function tap(target) {
+    const {x,y,width,height} = await target.boundingBox();
+    await p.touchscreen.tap(x+width/2,y+height/2);
+  }
+  const position = () => p.evaluate(()=>[scrollX,scrollY,location.href]);
+  for (const id of ['pos','kiosk','kds','website','dashboard']) {
+    const device = studio.locator('.glass-'+id);
+    const screen = device.locator('img:not([hidden])');
+    const before = await position();
+    await tap(device.locator('.device-zoom'));
+    await controls.waitFor();
+    await p.waitForTimeout(660);
+    assert.equal(await device.getAttribute('aria-expanded'),'true');
+    const advance = label=>p.waitForFunction(old=>document.querySelector('.glass[aria-expanded=true] img:not([hidden])').alt!==old,label);
+    const others = () => studio.locator('.glass[inert] img:not([hidden])').evaluateAll(imgs=>imgs.map(img=>img.alt));
+    const idle = await others();
+    assert.equal(idle.length,4);
+    await advance(await screen.getAttribute('alt'));
+    await tap(toggle);
+    const paused = await screen.getAttribute('alt');
+    assert.equal(await controls.locator('[data-device-step]').textContent(),paused);
+    assert.equal(await toggle.getAttribute('data-paused'),'yes');
+    assert.ok(await toggle.evaluate(el=>el.getBoundingClientRect().height>=40));
+    if (id==='kiosk') {
+      await p.waitForTimeout(1500);
+      assert.equal(await screen.getAttribute('alt'),paused);
+    }
+    await tap(toggle);
+    await advance(paused);
+    assert.deepEqual(await others(),idle);
+    await tap(controls.locator('[data-device-close]'));
+    await p.waitForTimeout(700);
+    assert.equal(await device.evaluate(el=>el===document.activeElement),true);
+    assert.deepEqual(await position(),before);
+    report.heroPlayback.push(lang+'-'+id);
+  }
 }
 
 async function liveRoles(p,lang) {
@@ -242,7 +299,7 @@ async function interactions(p, lang, width) {
     assert.ok(!(await p.locator('.locale-picker').evaluate(el => el.open)));
   }
   // All screens, including the angled dashboard, share one equipment view.
-  await p.locator('.studio .glass img').evaluateAll(imgs => Promise.all(imgs.map(el => el.decode())));
+  await p.locator('.studio .glass img:not([hidden])').evaluateAll(imgs => Promise.all(imgs.map(el => el.decode())));
   assert.equal(await p.locator('.studio .glass:visible').count(),5);
   assert.equal(await p.locator('section#dashboard,[data-hero-choice]').count(),0);
   const overlap = await p.evaluate(() => {
@@ -492,6 +549,7 @@ try {
     }
     const live = await visit(lang,390,844);
     await liveRoles(live,lang);
+    await liveEquipment(live,lang);
     await live.close();
     for (const w of [320,1280]) {
       const p = await visit(lang,w,820,false);
@@ -523,7 +581,7 @@ try {
   assert.equal(report.mockedLeads,1);
   assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.actions.length,'automatic frames,',report.playingZoom.length,'playing in zoom,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
+  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.heroPlayback.length,'hero animations,',report.actions.length,'automatic frames,',report.playingZoom.length,'playing in zoom,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
 } finally {
   await browser.close();
   await writeFile(join(out,'report.json'), JSON.stringify({...report, errors},null,2));

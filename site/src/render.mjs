@@ -106,14 +106,13 @@ function previewAttrs(t, id, label) {
 
 function hero(t) {
   const h = t.hero;
-  const overview = t.screens.find(s => s.id === 'dashboard');
-  const device = (id, image) => {
-    const { label } = t.screens.find(s => s.id === id);
+  const device = id => {
+    const screen = t.screens.find(s => s.id === id);
+    const { label } = screen;
     const show = id === 'dashboard' ? t.owner.explore : t.gallery.enlarge+' · '+label;
-    const sizing = id === 'dashboard' ? 'width="2048" height="1070"' : 'fetchpriority="high"';
     return `<button type="button" class="glass glass-${id}" data-device="${id}" aria-expanded="false" aria-controls="device-controls"
       aria-label="${esc(show)}" data-show="${esc(show)}" data-hide="${esc(t.nav.close+' · '+label)}" disabled>
-      <img src="${capture(t, image)}" ${sizing} alt="${esc(label+' · '+t.owner.example)}">
+      <span class="role-surface" aria-hidden="true">${playbackFrames(t,screen,true)}</span>
       ${zoomHint()}
     </button>`;
   };
@@ -131,11 +130,14 @@ function hero(t) {
       <div class="studio">
         <div class="equipment-scene">
           <div class="behind-devices">
-            ${device('dashboard', overview.shots[0].src)}
+            ${device('dashboard')}
           </div>
-          ${device('pos', 'wide-pos')}${device('kds', 'kds')}${device('kiosk', 'kiosk')}${device('website', 'maps-menu')}
+          ${device('pos')}${device('kds')}${device('kiosk')}${device('website')}
           <div id="device-controls" hidden>
-            ${t.screens.map(s => `<span data-device-title="${s.id}" hidden>${icon(s.icon)}${esc(s.label)} <small>${esc(t.owner.example)}</small></span>`).join('')}
+            <div class="device-info">
+              ${t.screens.map(s => `<span data-device-title="${s.id}" hidden>${icon(s.icon)}${esc(s.label)} <small>${esc(t.owner.example)}</small></span>`).join('')}
+              <span data-device-step></span>
+            </div>
             <button type="button" data-device-close>${icon('close')}${esc(t.nav.close)}</button>
           </div>
           <div class="hardware">
@@ -320,6 +322,24 @@ const walkthrough = {
   ],
 };
 
+// The hero phone follows the ₪40 pickup shown on the adjoining till.
+const pickup = [
+  ['maps-menu', 18, 94], ['maps-pending', 0, 0, 'open'],
+  ['maps-preparing', 0, 0, 'accepted'], ['maps-ready', 0, 0, 'ready'],
+];
+function playbackFrames(t, { id, story }, hero = false) {
+  const phone = hero && id === 'website';
+  const m = t.motion;
+  const labels = phone ? [m.labels[0], m.waiting, m.accepted, m.ready] : story.actions;
+  return (phone ? pickup : walkthrough[id]).map(([src,x,y,effect],j) => {
+    const first = hero && j === 0;
+    const url = asset(first && id === 'pos' ? 'wide-pos' : src+'-'+t.code);
+    const loading = first ? (id === 'dashboard' ? 'width="2048" height="1070"' : 'fetchpriority="high"') : 'loading="lazy"';
+    const tap = (x && t.code === 'en' && !(first && id === 'pos') ? 100-x : x)+'% '+y+'%';
+    return `<img src="${url}" ${loading} alt="${esc(labels[j])}" data-tap="${tap}"${effect ? ' data-fx="'+effect+'"' : ''}${j ? ' hidden' : ''}>`;
+  }).join('');
+}
+
 function roles(t, choices) {
   const g = t.gallery;
   const symbols = {
@@ -330,12 +350,7 @@ function roles(t, choices) {
     website: ['mobile','touch','terminal','check'],
   };
   const cards = t.screens.map(({id, label, icon:appIcon, story:s},i) => {
-    const frames = walkthrough[id].map(([src,x,y,effect],j) => {
-      const label = s.actions[j];
-      const url = asset(src+'-'+t.code);
-      const tap = (x && t.code === 'en' ? 100-x : x)+'% '+y+'%';
-      return `<img src="${url}" loading="lazy" alt="${esc(label)}" data-tap="${tap}"${effect ? ' data-fx="'+effect+'"' : ''}${j ? ' hidden' : ''}>`;
-    }).join('');
+    const frames = playbackFrames(t, t.screens[i]);
     const place = i > 2 ? i - t.screens.length : i;
     return `<article class="role-card" data-role-card="${id}" data-place="${place}">
       <div class="role-viewport"><div class="role-art">

@@ -477,8 +477,8 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 .hardware > :not(img) { z-index:3; }
 .studio.device-open .hardware { opacity:.09; }
 .studio.device-open .growth, .studio.device-open .glass[aria-expanded=false] { opacity:0; pointer-events:none; }
-.studio.device-open .hardware *, .studio.device-open .animation-toggle, .studio.device-open .device-zoom, .studio.device-open .device-zoom .ic { animation-play-state:paused !important; }
-.studio.device-open .animation-toggle { visibility:hidden; }
+.studio.device-open .hardware *, .studio.device-open .device-zoom, .studio.device-open .device-zoom .ic { animation-play-state:paused !important; }
+
 .studio[data-open-device=dashboard] .behind-devices { --front:100%; z-index:5; transition-delay:.04s,0s; }
 .glass[aria-expanded=true] { cursor:zoom-out; }
 .studio .glass-dashboard[aria-expanded=true] {
@@ -495,8 +495,8 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 @starting-style {
   #device-controls { opacity:0; transform:translateY(1cqw); }
 }
-#device-controls > span,[data-device-close] { display:inline-flex; gap:clamp(6px,1.1cqw,11px); align-items:center; }
-#device-controls > span .ic { color:var(--emerald-600); font-size:1.25em; }
+#device-controls .device-info > span,[data-device-close] { display:inline-flex; gap:clamp(6px,1.1cqw,11px); align-items:center; }
+#device-controls .device-info > span .ic { color:var(--emerald-600); font-size:1.25em; }
 #device-controls small { font-size:clamp(11px,1.8cqw,14px); color:#41605a; font-weight:450; }
 [data-device-close] {
   font-size:clamp(13px,2cqw,16px); padding:9px 15px; color:#fff; border-radius:99px;
@@ -517,7 +517,7 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
    scales project the image back onto the 1536 × 1024 equipment plate.
    Keep the returning screen above the other hardware for the full flight. */
 .equipment-scene > .glass { left:50%; top:28cqw; z-index:2;
-  transition:transform .62s cubic-bezier(.33,.12,.18,1),opacity .32s ease,border-radius .34s ease,box-shadow .28s ease,z-index 0s .62s; }
+  transition:height .46s ease,transform .62s cubic-bezier(.33,.12,.18,1),opacity .32s ease,border-radius .34s ease,box-shadow .28s ease,z-index 0s .62s; }
 .glass-pos { width:90cqw; height:46.62857cqw;
   transform:translate(-19.7266cqw,-3cqw) perspective(100cqw) matrix3d(0.9969697,-0.00158,0.0073765,0,-0.0292834,0.9634235,0.1707642,0,0,0,1,0,0,0,0,1) scale(0.4564522,0.4593593); }
 .glass-kiosk { width:36.0114cqw; height:64cqw;
@@ -625,6 +625,7 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 @keyframes sparkle { 0%,24%,62%,100% { transform:scale(0); } 32%,51% { transform:scale(1.25) rotate(35deg); } 40% { transform:scale(.6); } }
 .no-js .payment-flash { animation:none; }
 .no-js .equipment-scene * { animation:none; }
+.no-js .studio .role-surface::after { display:none; }
 
 @media (min-width: 1101px) and (max-width: 1280px) {
   .header-inner { gap:10px; }
@@ -1045,7 +1046,7 @@ html[dir=rtl] :is([data-phase="3"],[data-phase="4"],[data-progress="2"],[data-pr
   .shop-layout { width:100%; }
 }
 @media(prefers-reduced-motion:reduce) {
-  .studio .animation-toggle, .relay[data-phase] .swiping, .relay .touch-ring { display:none; }
+  .relay[data-phase] .swiping, .relay .touch-ring { display:none; }
 }
 
 /* Align the two menu controls with the corresponding carousel arrows in the capture. */
@@ -1393,7 +1394,7 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
 .role-player:is([data-fx=ready],[data-fx=serve]) { background:#005a41; color:#fff; }
 
 .role-deck { --cycle:2.35s; }
-:is(.role-card[data-place="0"],.viewer-film) .role-surface::after {
+:is(.role-card[data-place="0"],.viewer-film,.glass) .role-surface::after {
   content:''; position:absolute; left:var(--tx); top:var(--ty); opacity:0; z-index:4;
   width:17%; aspect-ratio:1; border-radius:50%; border:9px solid #fff;
   background:#78ffcf80; box-shadow:0 0 0 15px #00dd9b9e,0 0 60px #18f6ba;
@@ -1406,8 +1407,8 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   82% { transform:translate(-50%,-50%) scale(.42); opacity:1; }
   100% { transform:translate(-50%,-50%) scale(1.64); opacity:0; }
 }
-:is(.role-card[data-place="0"],.viewer-film) .role-surface:has(.trail) img:not([hidden]) { animation:role-in .38s var(--ease-out) both; }
-:is(.role-card[data-place="0"],.viewer-film) .role-surface img.trail[hidden] {
+:is(.role-card[data-place="0"],.viewer-film,.glass) .role-surface:has(.trail) img:not([hidden]) { animation:role-in .38s var(--ease-out) both; }
+:is(.role-card[data-place="0"],.viewer-film,.glass) .role-surface img.trail[hidden] {
   display:block !important; z-index:0; animation:role-out .48s both;
 }
 @keyframes role-in { from { opacity:.06; transform:translateY(var(--rise,1.5%)) scale(var(--pop,1)); } }
@@ -1418,7 +1419,7 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
 .role-surface:has(.trail) [data-fx=swipe]:not([hidden]) { animation-name:menu-swipe !important; }
 @keyframes menu-swipe { from { transform:translateX(calc(var(--face)*100%)); } }
 .role-surface::before { content:''; position:absolute; z-index:2; pointer-events:none; }
-:is([data-place="0"],.viewer-film) .role-surface:is([data-fx=receive],[data-fx=serve]) img.trail[hidden] {
+:is([data-place="0"],.viewer-film,.glass) .role-surface:is([data-fx=receive],[data-fx=serve]) img.trail[hidden] {
   z-index:3; animation:ticket-transfer .65s cubic-bezier(.16,.7,.27,1) both;
 }
 .role-surface[data-fx=receive] { --ticket: .7%; }
@@ -1430,7 +1431,7 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   75% { opacity:1; }
   to { clip-path:inset(12% calc(76% - var(--ticket)) 42% var(--ticket)); transform:translateX(calc(25% * var(--face))); opacity:0; visibility:hidden; }
 }
-:is([data-place="0"],.viewer-film) .role-surface[data-fx=basket]::before {
+:is([data-place="0"],.viewer-film,.glass) .role-surface[data-fx=basket]::before {
   width:33%; aspect-ratio:1; left:33.5%; top:12%; background:#693512 url('/assets/tour/maps-1.webp') center/cover;
   border-radius:50%; border:10px solid #ffb257; box-shadow:0 14px 30px #0c080777;
   animation:into-bag .83s cubic-bezier(.5,0,.6,.7) both;
@@ -1440,23 +1441,24 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   28% { transform:translateY(-25%) scale(1); }
   92%,to { transform:translate(calc(-90% * var(--face)),264%) scale(.18); opacity:0; }
 }
-:is([data-place="0"],.viewer-film) .role-surface:is([data-fx=week],[data-fx=chart],[data-fx=sales],[data-fx=cook],[data-fx=accepted],[data-fx=ready],[data-fx=serve])::before {
+:is([data-place="0"],.viewer-film,.glass) .role-surface:is([data-fx=week],[data-fx=chart],[data-fx=sales],[data-fx=cook],[data-fx=accepted],[data-fx=ready],[data-fx=serve])::before {
   inset-inline-start:72%; width:26%; top:46%; height:45%; border-radius:3%;
   box-shadow:var(--spot,0 0 0 8px #14e7ac,0 0 0 1400px #001e2273); animation:focus-stat var(--cycle) ease infinite;
 }
 @keyframes focus-stat { 0%,16%,79%,100% { opacity:0; } 36%,65% { opacity:1; } }
-:is([data-place="0"],.viewer-film) .role-surface[data-fx=sales]::before { inset-inline-start:16%; width:83%; top:17%; height:18%; }
-:is([data-place="0"],.viewer-film) .role-surface[data-fx=chart]::before { top:53%; height:40%; }
-:is([data-place="0"],.viewer-film) .role-surface[data-fx=cook]::before { inset-inline-start:26%; width:23%; top:12%; height:46%; }
-:is([data-place="0"],.viewer-film) .role-surface[data-fx=serve]::before { inset-inline-start:51%; width:23%; top:12%; height:43%; }
-:is([data-place="0"],.viewer-film) .role-surface:is([data-fx=accepted],[data-fx=ready])::before { inset-inline-start:6%; width:88%; top:24%; height:17%; }
-:is([data-role-card=website][data-place="0"],.viewer-film[data-kind=website]) .role-surface:is([data-fx=accepted],[data-fx=ready])::before { inset-inline-start:4%; width:92%; top:13%; height:13%; }
-:is([data-role-card=kiosk][data-place="0"],.viewer-film[data-kind=kiosk]) .role-surface[data-fx=ready]::before { inset-inline-start:17%; width:66%; top:21%; height:20%; }
+:is([data-place="0"],.viewer-film,.glass) .role-surface[data-fx=sales]::before { inset-inline-start:16%; width:83%; top:17%; height:18%; }
+:is([data-place="0"],.viewer-film,.glass) .role-surface[data-fx=chart]::before { top:53%; height:40%; }
+:is([data-place="0"],.viewer-film,.glass) .role-surface[data-fx=cook]::before { inset-inline-start:26%; width:23%; top:12%; height:46%; }
+:is([data-place="0"],.viewer-film,.glass) .role-surface[data-fx=serve]::before { inset-inline-start:51%; width:23%; top:12%; height:43%; }
+:is([data-place="0"],.viewer-film,.glass) .role-surface:is([data-fx=accepted],[data-fx=ready])::before { inset-inline-start:6%; width:88%; top:24%; height:17%; }
+:is([data-role-card=website][data-place="0"],.viewer-film[data-kind=website],.glass-website) .role-surface:is([data-fx=accepted],[data-fx=ready])::before { inset-inline-start:4%; width:92%; top:13%; height:13%; }
+:is([data-role-card=kiosk][data-place="0"],.viewer-film[data-kind=kiosk],.glass-kiosk) .role-surface[data-fx=ready]::before { inset-inline-start:17%; width:66%; top:21%; height:20%; }
 .role-deck.paused .role-surface::after,.role-deck.paused .role-surface::before,
 .role-deck.paused .role-surface img { animation-play-state:paused !important; }
 @media(prefers-reduced-motion:reduce) {
   /* Explicit play advances stills without moving or pulsing the controls. */
-  :is(.role-card[data-place="0"],.viewer-film) .role-surface::after { animation-duration:var(--cycle) !important; animation-iteration-count:infinite !important; visibility:hidden; }
+  #top .role-surface img.trail[hidden] { display:none !important; }
+  :is(.role-card[data-place="0"],.viewer-film,.glass) .role-surface::after { animation-duration:var(--cycle) !important; animation-iteration-count:infinite !important; visibility:hidden; }
   .role-surface::before { display:none; }
 }
 @media(max-width:1100px) {
@@ -1511,8 +1513,8 @@ body:has(.role-deck.paused) .viewer-film .role-surface img { animation-play-stat
 #viewer .role-player .animation-toggle::after { content:attr(aria-label); position:static; }
 #viewer .role-player .animation-toggle:focus-visible { outline-offset:3px; }
 #viewer.returning .role-player { opacity:0; }
-body:has([data-animation=roles][data-paused=yes]) .role-surface::before,
-body:has([data-animation=roles][data-paused=yes]) .role-surface::after { visibility:hidden; }
+body:has([data-animation=roles][data-paused=yes]) :is(.role-deck,.viewer-film) .role-surface::before,
+body:has([data-animation=roles][data-paused=yes]) :is(.role-deck,.viewer-film) .role-surface::after { visibility:hidden; }
 @media(max-width:700px) {
   #viewer .role-player { font-size:14px; border-radius:0; gap:9px; }
   #viewer .role-player .animation-toggle { min-width:108px; font-size:13px; padding:9px 12px; }
@@ -1520,4 +1522,54 @@ body:has([data-animation=roles][data-paused=yes]) .role-surface::after { visibil
 @media(max-height:480px) {
   #viewer .role-player { padding-block:5px; }
   #viewer .role-player .animation-toggle { min-height:40px; }
+}
+
+/* The five displays stay on the same planes when they animate and expand.
+   Stagger the presses, and freeze the other four while one is in front. */
+.studio { --cycle:3s; --spot:0 0 0 .34cqw #18e5af,0 0 0 150cqw #00271b26; }
+.glass .role-surface { display:block; border-radius:inherit; filter:none; pointer-events:none; }
+.glass-dashboard .role-surface { position:relative; height:auto; aspect-ratio:2048/1070; transition:aspect-ratio .46s ease; border-radius:1.4cqw; }
+.glass-website::before { z-index:1; }
+.glass-website .role-surface { --cycle:3.5s; --stagger:.15s; }
+.glass-kiosk .role-surface { --cycle:2.6s; --stagger:.45s; }
+.glass-dashboard .role-surface { --cycle:3.7s; --stagger:.85s; }
+.glass-pos .role-surface { --stagger:1.4s; }
+.glass-kds .role-surface { --cycle:3.4s; --stagger:1.8s; }
+.studio .glass .role-surface::after {
+  animation-delay:var(--stagger); width:clamp(14px,10%,7cqw); border-width:clamp(1px,.48cqw,4px);
+  box-shadow:0 0 0 .85cqw #00dd9b9e,0 0 3cqw #18f6ba;
+}
+.studio .glass .role-surface[data-fx=basket]::before { border-width:.65cqw; }
+.studio.paused .role-surface::after,.studio.paused .role-surface::before,
+.glass[inert] .role-surface::after,.glass[inert] .role-surface::before,.glass[inert] .role-surface img { animation-play-state:paused !important; }
+.studio:has([data-paused=yes]) .role-surface::after,
+.studio:has([data-paused=yes]) .role-surface::before { visibility:hidden; }
+.studio .glass-pos[aria-expanded=true]:has(.role-surface:not([data-fx=""])) { height:57.85cqw; }
+.glass-dashboard[aria-expanded=true] .role-surface:not([data-fx=week]) { aspect-ratio:1.6; }
+
+.device-info { flex:1; min-width:0; }
+#device-controls .device-info span { display:flex; gap:6px; align-items:center; }
+#device-controls [data-device-step] {
+  display:block; width:fit-content; position:relative; margin-top:2px; padding-bottom:4px;
+  font-weight:580; font-size:clamp(11px,1.94cqw,16px); color:#00664a;
+}
+[data-device-step]::after {
+  content:''; height:2px; position:absolute; bottom:0; inset-inline:0; border-radius:2px;
+  background:#09b480; transform:scaleX(var(--progress)); transform-origin:left; transition:transform .25s;
+}
+[dir=rtl] [data-device-step]::after { transform-origin:right; }
+#device-controls .animation-toggle {
+  position:static; display:flex; align-items:center; justify-content:center; gap:6px; flex:none;
+  width:auto; aspect-ratio:auto; padding:8px 14px; min-height:42px; color:#005a42; border:1px solid #7edcbe;
+  background:#cdffeb; font-size:clamp(12px,2cqw,16px); border-radius:30px;
+}
+#device-controls .animation-toggle::after { content:attr(aria-label); }
+#device-controls .animation-toggle:hover { background:#95f9d4; }
+@container (max-width:450px) {
+  #device-controls { gap:5px; font-size:13px; }
+  #device-controls .animation-toggle,[data-device-close] { min-height:40px; font-size:12px; padding:7px 10px; }
+}
+@container (max-width:388px) {
+  #device-controls .device-info .ic,[data-device-close] .ic { display:none; }
+  #device-controls .animation-toggle,[data-device-close] { font-size:11.5px; padding-inline:8px; }
 }
