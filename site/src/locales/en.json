@@ -669,11 +669,8 @@
     "view": "Enlarge"
   },
   "owner": {
-    "devices": "Devices",
     "paid": "Payment recorded",
     "explore": "Explore the dashboard",
-    "example": "Sample data",
-    "title": "Every branch <em>in one dashboard.</em>",
-    "desc": "See what you sold, how much you collected and which dishes guests order most."
+    "example": "Sample data"
   }
 }

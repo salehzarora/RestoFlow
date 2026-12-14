@@ -63,8 +63,9 @@ function boot(code, initialReduced = false) {
   };
   const screens = t.screens.map(s => Object.assign(node({ screen: s.id }), { textContent: s.label }));
   const panels = t.screens.map(s => Object.assign(node({}, {
-    '[data-shot]': s.shots.map(shot => Object.assign(node({}, { img: { alt: shot.caption } }), { href: shot.src })),
-    '[data-select]': (s.id === 'website' ? dishes : s.shots).map(() => node()),
+    '[data-shot]': s.shots.map((shot, i) => Object.assign(node({ shot: String(i) }, { img: { alt: shot.caption } }), { href: shot.src })),
+    '[data-select]': (s.id === 'website' ? dishes : s.shots).map((_, i) => node({ select: String(i) })),
+    '[data-detail]': s.id === 'dashboard' ? s.shots.map((_, i) => node({ detail: String(i) })) : [],
     '[data-offset]': s.id === 'kiosk' ? [-1, 1].map(offset => node({ offset: String(offset) }, { img: node() })) : [],
     '[data-enlarge]': node(),
     ...(s.id === 'website' ? checkout : {}),
@@ -84,7 +85,7 @@ function boot(code, initialReduced = false) {
   const document = node({}, {
     '.screen-picker': node(), '.nav-toggle': toggle, '.relay': stage, '.studio': studio, '#panel-website': shop,
     '[data-screen]': screens, '.screen-panel': panels, '#viewer': viewer,
-    '.viewer-canvas': canvas, '[data-zoom]': zoom, '[data-tab]': [node({ tab: 'website' })],
+    '.viewer-canvas': canvas, '[data-zoom]': zoom, '[data-tab]': t.screens.map(s => node({ tab: s.id })),
     '#viewer-label': node(), '[data-position]': node(), '[data-close]': node(),
     '[data-move]': [node({ move: '-1' }), node({ move: '1' })],
   });
@@ -173,8 +174,9 @@ test('the five phone and cashier frames play only while visible and can be pause
   const heroToggle = studio.querySelector('[data-animation]');
   assert.ok(stage.classList.contains('paused') && studio.classList.contains('paused'));
   assert.equal(intervals.size, 0);
-  visible(stage, true);
   visible(studio, true);
+  assert.equal(intervals.size, 0, 'equipment remains in view without a rotating hero timer');
+  visible(stage, true);
   assert.equal(intervals.size, 1);
   for (let i = 0; i < steps.length; i++) {
     assert.equal(Number(stage.dataset.phase), i);
@@ -233,27 +235,52 @@ test('reduced motion on initial load and on a preference change keeps direct nav
 });
 
 test('bookmarks from the previous product cards and floor story still open the correct gallery', () => {
-  const { t, screens, panels, window } = boot('ar');
+  const { t, screens, panels, window, document } = boot('ar');
   const dashboard = t.screens.find(screen => screen.id === 'dashboard').shots[0].src;
   for (const [hash, panelId, capture] of [
     ['#story', 'pos', 'tables'], ['#showcase-kds', 'kds', 'kds'],
-    ['#product-dashboard', 'dashboard', dashboard], ['#showcase-dashboard', 'dashboard', dashboard],
+    ['#dashboard', 'dashboard', dashboard], ['#product-dashboard', 'dashboard', dashboard],
+    ['#showcase-dashboard', 'dashboard', dashboard],
   ]) {
+    screens[0].emit('click');
+    let scrolled = false;
+    document.querySelector('.screen-picker').scrollIntoView = () => { scrolled = true; };
     window.location = { hash };
     window.emit('hashchange');
     const index = screens.findIndex(screen => screen.dataset.screen === panelId);
+    assert.ok(scrolled, hash + ' scrolls to the gallery');
     assert.equal(panels[index].hidden, false);
     assert.equal(panels[index].querySelectorAll('[data-shot]').find(el => !el.hidden).href, capture);
   }
 });
 
-test('the dashboard section link does not scroll away to the gallery or replace its selection', () => {
-  const { document, window, panels } = boot('en');
-  document.querySelector('.screen-picker').scrollIntoView = () => assert.fail('gallery intercepted #dashboard');
-  const before = panels.find(panel => !panel.hidden);
-  window.location = { hash: '#dashboard' };
-  window.emit('hashchange');
-  assert.equal(panels.find(panel => !panel.hidden), before);
+test('dashboard links open the gallery and its controls and viewer keep the matching report explanation visible', () => {
+  for (const code of ['ar', 'en', 'he']) {
+    const { document, panels, viewer, image } = boot(code);
+    const panel = panels.find(p => p.id === 'panel-dashboard');
+    const buttons = panel.querySelectorAll('[data-select]');
+    const shots = panel.querySelectorAll('[data-shot]');
+    const details = panel.querySelectorAll('[data-detail]');
+    const check = i => {
+      assert.equal(panel.hidden, false);
+      const expected = [String(i)];
+      assert.deepEqual(buttons.filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.dataset.select), expected);
+      assert.deepEqual(shots.filter(s => !s.hidden).map(s => s.dataset.shot), expected);
+      assert.deepEqual(details.filter(d => !d.hidden).map(d => d.dataset.detail), expected);
+    };
+    document.querySelectorAll('[data-tab]').find(a => a.dataset.tab === 'dashboard').emit('click');
+    check(0);
+    for (const [i, button] of buttons.entries()) {
+      button.emit('click');
+      check(i);
+    }
+    panel.querySelector('[data-enlarge]').emit('click');
+    assert.ok(viewer.open);
+    document.querySelectorAll('[data-move]').find(b => b.dataset.move === '1').emit('click');
+    assert.equal(image.src, shots[0].href);
+    viewer.close();
+    check(0);
+  }
 });
 
 test('both kiosk colours include matching menus and floor plans', () => {

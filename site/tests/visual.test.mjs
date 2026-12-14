@@ -46,46 +46,64 @@ test('the device showcase and shortcuts link to the corresponding tour panels', 
   }
 });
 
-test('the alternative dashboard scene uses a lazy localized capture without competing with the equipment', () => {
+test('the equipment includes one localized dashboard link and no separate scene or dashboard section', () => {
   for (const [code, doc] of Object.entries(html)) {
     const hero = doc.match(/<section\b[^>]*\bid="top"[\s\S]*?<\/section>/)[0];
-    const choices = [...hero.matchAll(/<button\b[^>]*\sdata-hero-choice="([^"]+)"[^>]*>/g)];
-    const scenes = [...hero.matchAll(/<[^>]*\sdata-scene="([^"]+)"[^>]*>/g)];
-    assert.equal(choices.length, 2);
-    assert.equal(scenes.length, 2);
-    assert.equal(new Set(choices.map(m => m[1])).size, 2);
-    assert.deepEqual(choices.map(m => m[1]).sort(), scenes.map(m => m[1]).sort());
-    assert.match(hero, /class="[^"]*\bpayment-flash\b/);
-    assert.ok(hero.includes(escapeText(locale(code).owner.paid)), code + ' missing payment label');
-    const { shots } = locale(code).screens.find(s => s.id === 'dashboard');
-    const localized = shots.filter(s => !sharedCaptures.has(s.src)).map(s => capture(s.src, code));
-    const featured = [...hero.matchAll(/<img\b[^>]*>/g)].map(m => m[0])
-      .find(tag => localized.some(url => tag.includes('src="' + url + '"')));
-    assert.ok(featured, code + ' missing dashboard preview');
-    assert.match(featured, /loading="lazy"/);
-    assert.doesNotMatch(featured, /fetchpriority="high"/);
+    const start = hero.search(/<div\b[^>]*\sclass="(?:[^"]*\s)?studio(?:\s|")/);
+    assert.ok(start >= 0, code + ' equipment display');
+    let depth = 0, studio;
+    for (const tag of hero.slice(start).matchAll(/<\/?div\b[^>]*>/g)) {
+      depth += tag[0].startsWith('</') ? -1 : 1;
+      if (!depth) { studio = hero.slice(start, start + tag.index); break; }
+    }
+    assert.ok(studio, code + ' equipment display closing tag');
+    const header = doc.match(/<header\b[\s\S]*?<\/header>/)[0];
+    const links = studio.match(/<a\b[^>]*class="[^"]*\bglass-dashboard\b[^"]*"[^>]*>[\s\S]*?<\/a>/g) || [];
+    assert.equal(links.length, 1, code + ' one dashboard preview among the devices');
+    const [link] = links;
+    assert.match(link, /href="#showcase"/);
+    assert.match(link, /data-tab="dashboard"/);
+    assert.match(link, /(?:aria-label|alt)="[^"]+"/);
+    assert.ok(link.includes('src="' + capture('owner-week', code) + '"'));
+    assert.doesNotMatch(link, /fetchpriority="high"/);
+    assert.ok([...header.matchAll(/<a\b[^>]*>/g)].some(([a]) =>
+      a.includes('href="#showcase"') && a.includes('data-tab="dashboard"')), code + ' dashboard navigation');
+    assert.doesNotMatch(doc, /\sid="dashboard"|\sdata-report(?:-image)?=|\sdata-hero-choice=|\sdata-scene="dashboard"/);
+    assert.doesNotMatch(doc, /class="(?:[^"]*\s)?owner(?:\s|")/);
+    assert.match(studio, /class="[^"]*\bkitchen-flash\b/);
+    assert.match(studio, /class="[^"]*\bpayment-flash\b/);
+    assert.ok(studio.includes(escapeText(locale(code).owner.paid)), code + ' missing payment label');
   }
 });
 
-test('the dashboard follows the shortcuts and offers a control and a full-size link for each report', () => {
+test('the dashboard preview is angled in the equipment display', () => {
+  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+  const dashboard = rules.filter(([, selector]) => /\.glass-dashboard\b/.test(selector));
+  assert.ok(dashboard.some(([,, body]) => /rotateY\s*\(/.test(body)), 'angled dashboard');
+  assert.ok(rules.some(([, selector, body]) => /\.(?:studio|glass-dashboard)\b/.test(selector)
+    && /\bperspective\s*[:(]/.test(body)), 'dashboard perspective');
+});
+
+test('the dashboard gallery pairs all eight reports with the correct text, controls and full-size captures', () => {
   for (const [code, doc] of Object.entries(html)) {
-    assert.match(doc.match(/<header\b[\s\S]*?<\/header>/)[0], /href="#dashboard"/);
     const { shots } = locale(code).screens.find(s => s.id === 'dashboard');
-    const section = doc.match(/<section\b[^>]*\bid="dashboard"[\s\S]*?<\/section>/);
-    const shortcuts = doc.match(/<nav\b[^>]*shortcuts[^>]*>[\s\S]*?<\/nav>/);
-    assert.ok(section && shortcuts && section.index > shortcuts.index, code + ' position of dashboard');
-    assert.ok(section[0].includes(escapeText(locale(code).owner.example)), code + ' dashboard sample-data notice');
-    const controls = [...section[0].matchAll(/<button\b[^>]*\sdata-report="([^"]+)"[^>]*>/g)];
-    const links = [...section[0].matchAll(/<a\b[^>]*\sdata-report-image="([^"]+)"[^>]*>[\s\S]*?<\/a>/g)];
-    assert.ok(new Set(shots.map(s => s.src)).size >= 6);
-    assert.equal(controls.length, shots.length);
-    assert.equal(links.length, shots.length);
-    assert.equal(new Set(controls.map(m => m[1])).size, shots.length);
+    const panel = doc.match(/<article\b[^>]*\bid="panel-dashboard"[\s\S]*?<\/article>/)[0];
+    assert.ok(panel.includes(escapeText(locale(code).owner.example)), code + ' dashboard sample-data notice');
+    const controls = [...panel.matchAll(/<button\b[^>]*\sdata-select="(\d+)"[^>]*>[\s\S]*?<\/button>/g)];
+    const links = [...panel.matchAll(/<a\b[^>]*\sdata-shot="(\d+)"[^>]*>[\s\S]*?<\/a>/g)];
+    const details = [...panel.matchAll(/<(\w+)\b[^>]*\sdata-detail="(\d+)"[^>]*>[\s\S]*?<\/\1>/g)];
+    assert.equal(shots.length, 8);
+    assert.equal(new Set(shots.map(s => s.src)).size, shots.length);
+    for (const group of [controls, links, details]) assert.equal(group.length, shots.length);
     for (const [i, { src, caption, detail }] of shots.entries()) {
       const url = capture(src, code);
       const [link, key] = links[i];
-      assert.equal(key, controls[i][1]);
-      assert.ok(section[0].includes(escapeText(caption)) && section[0].includes(escapeText(detail)), code + ' copy for ' + src);
+      assert.equal(key, String(i));
+      assert.equal(controls[i][1], key);
+      assert.equal(details[i][2], key);
+      assert.ok(controls[i][0].includes(escapeText(caption)), code + ' label for ' + src);
+      assert.ok(details[i][0].includes(escapeText(detail)), code + ' explanation for ' + src);
       assert.ok(link.includes('href="' + url + '"') && link.includes('src="' + url + '"'), code + ' report ' + src);
       assert.match(link, /loading="lazy"/);
     }

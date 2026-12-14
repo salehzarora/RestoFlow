@@ -41,13 +41,13 @@ function lockup(t, { reverse = false, size = 'md' } = {}) {
 function header(t, cfg, locales) {
   const links = [
     ['#top', t.nav.home],
-    ['#dashboard', t.screens[1].label],
+    ['#showcase', t.screens.find(s => s.id === 'dashboard').label, 'dashboard'],
     ['#online', t.nav.online],
     ['#showcase', t.nav.products],
     ['#business', t.nav.business],
     ['#pricing', t.nav.pricing],
   ];
-  const nav = links.map(([h, l]) => `<li><a href="${h}">${esc(l)}</a></li>`).join('');
+  const nav = links.map(([h, l, tab]) => `<li><a href="${h}"${tab ? ` data-tab="${tab}"` : ''}>${esc(l)}</a></li>`).join('');
   const langs = locales
     .map(
       (l) =>
@@ -114,82 +114,42 @@ function hero(t) {
         </div>
       </div>
       <div class="studio">
-        <div class="studio-frame">
-          <div class="equipment-scene" data-scene="equipment" id="scene-equipment">
-            <img src="${asset('equipment')}" srcset="${asset('equipment-small')} 840w, ${asset('equipment')} 1536w" sizes="(max-width: 860px) 100vw, 60vw" alt="${esc(h.alt)}" width="1536" height="1024" fetchpriority="high">
-            ${device('pos', 'wide-pos')}${device('kds', 'kds')}${device('kiosk', 'kiosk')}${device('website', 'maps-menu')}
-            <div class="growth" aria-hidden="true">
-              <div class="sales-tag">${icon('chart')}${esc(t.motion.sales)}</div>
-              <svg viewBox="0 0 420 210" fill="none">
-                <g class="columns" stroke="currentColor" stroke-width="34" stroke-linecap="round">
-                  <path d="M38 195V178M104 195V158M170 195V132M236 195V148M302 195V116M368 195V72"/>
-                </g>
-                <path class="rise-shadow" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
-                <path class="rise" pathLength="1" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
-                <path class="rise-head" d="M329 6L391 9L375 71"/>
-              </svg>
-            </div>
-            <div class="receipt-main paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#024</strong><i></i><i></i><i></i><span>₪40.00</span><u></u></div></div>
-            <div class="receipt-kiosk paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#039</strong><i></i><i></i><u></u></div></div>
-            <span class="tap-wave" aria-hidden="true"></span>
-            <span class="kitchen-flash" aria-hidden="true">${icon('check')} <bdi>#039</bdi></span>
-            <div class="payment-flash" aria-hidden="true">
-              <span class="coin">₪</span>
-              <span><bdi dir="ltr">+₪40</bdi><small>${esc(t.owner.paid)}</small></span>
-              <i></i><i></i><i></i>
-            </div>
-          </div>
-          <a class="dashboard-scene" data-scene="dashboard" id="scene-dashboard" href="#dashboard" inert>
-            <div class="laptop">
+        <div class="equipment-scene">
+          <img src="${asset('equipment')}" srcset="${asset('equipment-small')} 840w, ${asset('equipment')} 1536w" sizes="(max-width: 860px) 100vw, 60vw" alt="${esc(h.alt)}" width="1536" height="1024" fetchpriority="high">
+          <div class="behind-devices">
+            <a class="glass glass-dashboard" href="#showcase" data-tab="dashboard" aria-label="${esc(t.owner.explore)}">
               <img src="${capture(t,overview.shots[0].src)}" width="2048" height="1070" loading="lazy" alt="${esc(overview.label+' · '+t.owner.example)}">
-            </div>
-            <span>${esc(t.owner.explore)}${icon('arrow')}</span>
-          </a>
-        </div>
-        <div class="hero-tools">
-          <div class="hero-choices" role="group" aria-label="${esc(t.nav.products)}">
-            <button type="button" data-hero-choice="equipment" aria-controls="scene-equipment" aria-pressed="true">${icon('devices')}${esc(t.owner.devices)}</button>
-            <button type="button" data-hero-choice="dashboard" aria-controls="scene-dashboard" aria-pressed="false">${icon('chart')}${esc(overview.label)}</button>
+            </a>
           </div>
-          ${motionToggle(t, 'equipment')}
+          ${device('pos', 'wide-pos')}${device('kds', 'kds')}${device('kiosk', 'kiosk')}${device('website', 'maps-menu')}
+          <div class="growth" aria-hidden="true">
+            <div class="sales-tag">${icon('chart')}${esc(t.motion.sales)}</div>
+            <svg viewBox="0 0 420 210" fill="none">
+              <g class="columns" stroke="currentColor" stroke-width="34" stroke-linecap="round">
+                <path d="M38 195V178M104 195V158M170 195V132M236 195V148M302 195V116M368 195V72"/>
+              </g>
+              <path class="rise-shadow" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
+              <path class="rise" pathLength="1" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
+              <path class="rise-head" d="M329 6L391 9L375 71"/>
+            </svg>
+          </div>
+          <div class="receipt-main paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#024</strong><i></i><i></i><i></i><span>₪40.00</span><u></u></div></div>
+          <div class="receipt-kiosk paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#039</strong><i></i><i></i><u></u></div></div>
+          <span class="tap-wave" aria-hidden="true"></span>
+          <span class="kitchen-flash" aria-hidden="true">${icon('check')} <bdi>#039</bdi></span>
+          <div class="payment-flash" aria-hidden="true">
+            <span class="coin">₪</span>
+            <span><bdi dir="ltr">+₪40</bdi><small>${esc(t.owner.paid)}</small></span>
+            <i></i><i></i><i></i>
+          </div>
         </div>
+        ${motionToggle(t, 'equipment')}
       </div>
     </div>
   </section>
   <nav class="shortcuts container" aria-label="${esc(t.nav.products)}">
-    ${t.screens.map(s => `<a href="${s.id === 'dashboard' ? '#dashboard' : '#showcase'}" data-tab="${s.id}">${icon(s.icon)}${esc(s.label)}</a>`).join('')}
+    ${t.screens.map(s => `<a href="#showcase" data-tab="${s.id}">${icon(s.icon)}${esc(s.label)}</a>`).join('')}
   </nav>`;
-}
-
-function dashboard(t) {
-  const { shots, label } = t.screens.find(s => s.id === 'dashboard');
-  const icons = ['chart', 'pulse', 'restaurant', 'audit', 'orders', 'team', 'menuboard', 'branches'];
-  const controls = shots.map(({caption,detail}, i) => `<div class="report-option">
-    <button type="button" data-report="${i}" aria-pressed="${i === 0}" aria-controls="report-${i}" aria-describedby="details-${i}">
-      ${icon(icons[i])}${esc(caption)}${icon('arrow')}
-    </button>
-    <p id="details-${i}">${esc(detail)}</p>
-  </div>`).join('');
-  const reports = shots.map(({src,caption}, i) => `<a id="report-${i}" data-report-image="${i}" href="${capture(t,src)}">
-    <img src="${capture(t,src)}" alt="${esc(caption)}" loading="lazy" decoding="async">
-    <span>${icon('expand')}${esc(t.gallery.enlarge)}</span>
-  </a>`).join('');
-  return `<section class="owner section" id="dashboard" aria-labelledby="owner-title">
-    <div class="container">
-      <div class="section-head">
-        <p class="eyebrow">${icon('chart')}${esc(label)}</p>
-        <h2 id="owner-title">${rich(t.owner.title)}</h2>
-        <p class="sub">${esc(t.owner.desc)}</p>
-      </div>
-      <div class="owner-layout">
-        <div class="report-options" role="group" aria-label="${esc(label)}">${controls}</div>
-        <div class="owner-preview">
-          ${reports}
-          <small>${esc(t.owner.example)}</small>
-        </div>
-      </div>
-    </div>
-  </section>`;
 }
 
 function motionToggle(t, id) {
@@ -314,12 +274,17 @@ function showcase(t) {
       ? `<button type="button" class="side-preview" data-offset="${offset}" aria-label="${esc(offset === 1 ? g.next : g.previous)}"><img alt="" loading="lazy"></button>`
       : '';
     const items = s.shots.map(({caption},i) => `<button type="button" data-select="${i}" aria-pressed="${i === 0}">${s.id === 'kiosk' && i < 2 ? `<img loading="lazy" src="${asset(t.order.brands[i].id + '-1')}" alt="">` : ''}${esc(caption)}</button>`).join('');
+    const description = s.id === 'dashboard'
+      ? `<div class="report-details" aria-live="polite">${s.shots.map(({detail,caption},i) =>
+          `<p data-detail="${i}"><strong>${esc(caption)}</strong>${esc(detail)}</p>`).join('')}</div>`
+      : `<p>${esc(s.desc)}</p>`;
     return `<article class="screen-panel" id="panel-${s.id}">
       <div class="screen-copy">
         <h3>${esc(s.title)}</h3>
-        <p>${esc(s.desc)}</p>
+        ${description}
         <div class="shot-choices" role="group" aria-label="${esc(g.captures)}">${items}</div>
         <button class="btn btn-primary" type="button" data-enlarge>${icon('expand')}${esc(g.enlarge)}</button>
+        ${s.id === 'dashboard' ? `<small>${esc(t.owner.example)}</small>` : ''}
       </div>
       <div class="captures">${side(-1)}${shots}${side(1)}</div>
     </article>`;
@@ -473,7 +438,7 @@ function contact(t, cfg) {
 }
 
 function footer(t, cfg, locales) {
-  const prod = t.screens.map(s => `<li><a href="${s.id === 'dashboard' ? '#dashboard' : '#showcase'}" data-tab="${s.id}">${esc(s.label)}</a></li>`).join('');
+  const prod = t.screens.map(s => `<li><a href="#showcase" data-tab="${s.id}">${esc(s.label)}</a></li>`).join('');
   const links = [
     ['#top', t.nav.home],
     ['#business', t.nav.business],
@@ -605,7 +570,6 @@ export function renderPage(t, ctx) {
   ${header(t, cfg, locales)}
   <main id="main">
     ${hero(t)}
-    ${dashboard(t)}
     ${online(t)}
     ${showcase(t)}
     ${business(t)}

@@ -43,7 +43,7 @@ async function geometry(p, label) {
   const problems = await p.evaluate(() => {
     const items = [];
     if (document.documentElement.scrollWidth > innerWidth + 1) items.push('document');
-    const test = '.brand,.locale-picker,.hero-tools button,.laptop,[data-report],[data-report-image],.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
+    const test = '.brand,.locale-picker,.studio .animation-toggle,.report-details,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
     for (const el of document.querySelectorAll(test)) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) continue;
@@ -73,32 +73,23 @@ async function interactions(p, lang, width) {
     await p.keyboard.press('Escape');
     assert.ok(!(await p.locator('.locale-picker').evaluate(el => el.open)));
   }
-  // Product overview has the same two views even with auto-rotation disabled.
-  await click('[data-hero-choice="dashboard"]');
-  assert.equal(await p.locator('.dashboard-scene').isVisible(),true);
-  await p.locator('.dashboard-scene img').evaluate(el => el.decode());
-  await geometry(p,label+'-laptop');
-  if (lang === 'ar') await save(p,label+'-laptop');
-  await click('.dashboard-scene');
-  assert.ok(p.url().endsWith('#dashboard'));
-  const reports = p.locator('[data-report]');
-  const active = p.locator('[data-report-image]:visible');
-  assert.equal(await reports.count(),8);
-  for (let i = 0; i < await reports.count(); i++) {
-    await reports.nth(i).click();
-    assert.equal(await reports.nth(i).getAttribute('aria-pressed'),'true');
-    assert.equal(await active.getAttribute('data-report-image'),String(i));
-    await active.locator('img').evaluate(el => el.decode());
-    await geometry(p,label+'-dashboard-'+i);
-    if (lang === 'ar' && [0,2,3,5].includes(i)) await save(p,label+'-dashboard-'+i,'#dashboard');
-  }
-  await active.click();
-  assert.equal(await p.locator('[data-position]').textContent(),'8 / 8');
-  await click('[data-move="1"]');
-  await p.keyboard.press('Escape');
-  await p.locator('[data-report-image="0"]').waitFor({state:'visible'});
-  assert.ok(await p.locator('#panel-pos').isVisible());
-  await click('[data-hero-choice="equipment"]');
+  // All screens, including the angled dashboard, share one equipment view.
+  const hero = p.locator('.glass-dashboard');
+  await hero.locator('img').evaluate(el => el.decode());
+  assert.equal(await p.locator('.studio .glass:visible').count(),5);
+  assert.equal(await p.locator('section#dashboard,[data-hero-choice]').count(),0);
+  const overlap = await p.evaluate(() => {
+    const box = id => document.querySelector('.glass-' + id).getBoundingClientRect();
+    const d = box('dashboard');
+    return ['kiosk','kds'].every(id => {
+      const f = box(id);
+      return d.top < f.top && d.bottom > f.top && d.right > f.left && d.left < f.right;
+    });
+  });
+  assert.ok(overlap,label + ' dashboard should sit behind both displays');
+  await hero.click();
+  assert.ok(p.url().endsWith('#showcase'));
+  assert.ok(await p.locator('#panel-dashboard').isVisible());
   const copy = await p.evaluate(() => [document.body.textContent,...Array.from(document.querySelectorAll('[alt],[aria-label],[title]'),el=>[el.getAttribute('alt'),el.getAttribute('aria-label'),el.title].join(' '))].join(' '));
   assert.doesNotMatch(copy,/maps burger|louza|petal|لوزة|مابس|بتلة|פטל|לוזה/i);
   await click('.intro-actions [href="#online"]');
@@ -164,8 +155,8 @@ async function interactions(p, lang, width) {
   for (const group of ['pos','dashboard','kiosk','kds','website']) {
     await click(`.shortcuts [data-tab="${group}"]`);
     if (group === 'dashboard') {
-      assert.ok(p.url().endsWith('#dashboard'));
-      await click('[data-screen="dashboard"]');
+      assert.ok(p.url().endsWith('#showcase'));
+      assert.equal(await p.locator('#panel-dashboard [data-detail]').count(),8);
     }
     const panel = '#panel-'+group;
     const n = await p.locator(panel+' [data-select]').count();
@@ -178,6 +169,10 @@ async function interactions(p, lang, width) {
       await shot.locator('img').evaluate(img => { img.loading='eager'; return img.decode(); });
       assert.equal(await shot.getAttribute('data-shot'), String(i));
       await geometry(p,label+'-'+group+'-'+i);
+      if (group === 'dashboard') {
+        assert.equal(await p.locator('#panel-dashboard [data-detail]:visible').getAttribute('data-detail'),String(i));
+        if (lang === 'ar' && [0,2,3,5].includes(i)) await save(p,label+'-dashboard-'+i,'.screen-picker');
+      }
       if (group==='kiosk' && lang==='ar' && [0,1,3].includes(i)) await save(p,label+'-kiosk-'+i,'.screen-picker');
     }
     await click(panel+' [data-select="0"]');
@@ -199,7 +194,7 @@ async function interactions(p, lang, width) {
     assert.ok(!(await p.locator('#viewer').isVisible()));
   }
   if (lang === 'ar') await save(p,label+'-sectors','#business');
-  for (const [hash,selector] of [['product-dashboard','#panel-dashboard'],['showcase-kds','#panel-kds'],['story','#panel-pos [data-shot="2"]']]) {
+  for (const [hash,selector] of [['dashboard','#panel-dashboard'],['product-dashboard','#panel-dashboard'],['showcase-kds','#panel-kds'],['story','#panel-pos [data-shot="2"]']]) {
     await p.goto(base + (lang === 'ar' ? '/' : '/' + lang) + '#'+ hash);
     await p.locator(selector).waitFor({state:'visible'});
   }
@@ -226,7 +221,7 @@ try {
       assert.ok(!(await p.locator('.lead-form').isVisible()));
       assert.ok(await p.locator('#contact a[href^="mailto:"]').first().isVisible());
       assert.equal(await p.locator('.screen-panel:visible').count(),5);
-      assert.equal(await p.locator('.report-option p:visible').count(),8);
+      assert.equal(await p.locator('#panel-dashboard [data-detail]:visible').count(),8);
       report.fallbacks.push(lang+'-'+w);
       await p.close();
     }

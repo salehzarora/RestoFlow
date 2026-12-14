@@ -121,27 +121,7 @@
     sync();
     return pause;
   }
-  const studio = one('.studio');
-  const scenes = all('[data-scene]', studio);
-  const choices = all('[data-hero-choice]', studio);
-  let scene = 0;
-  let manual = false;
-
-  function showScene(i) {
-    scene = i;
-    scenes.forEach((item, k) => { item.inert = k !== i; });
-    choices.forEach((button, k) => pressed(button, k === i));
-  }
-  const pauseStudio = animation(studio, scenes.length ? 7000 : 0, () => {
-    if (!manual && !one('.studio-frame:focus-within')) showScene((scene + 1) % scenes.length);
-  });
-  choices.forEach((button, i) => button.addEventListener('click', () => {
-    showScene(i);
-    manual = true;
-    // Hold the report for reading. The devices can still animate when revisited.
-    pauseStudio(i !== 0 || reduced.matches);
-  }));
-  one('[data-animation]', studio).addEventListener('click', () => { manual = false; });
+  animation(one('.studio'));
   const pauseJourney = animation(stage, 3800, () => setPhase((phase + 1) % steps.length));
   steps.forEach((button, i) => button.addEventListener('click', () => {
     pauseJourney(true);
@@ -222,6 +202,8 @@
 
   // The screenshots are regular links without JS. The enhanced viewer supports
   // native dialog focus management, keyboard navigation and pixel-size inspection.
+  const navLinks = all('.main-nav a[href^="#"]');
+  let currentSection = null;
   const screens = all('[data-screen]');
   const panels = all('.screen-panel');
   const viewer = one('#viewer');
@@ -240,6 +222,8 @@
     const images = shots();
     images.forEach((shot, k) => { shot.hidden = k !== index; });
     const panel = panels[group];
+    highlightNav();
+    all('[data-detail]', panel).forEach((detail, k) => { detail.hidden = k !== index; });
     if (panel === shop) showShop(index);
     if (panel.id === 'panel-kiosk') {
       const pink = [1,3,5,7,10].includes(index);
@@ -315,37 +299,12 @@
   function toggleZoom() { setZoom(!canvas.classList.contains('actual')); }
   zoom.addEventListener('click', toggleZoom);
   full.addEventListener('click', toggleZoom);
-  // Reuse the gallery's full-resolution viewer and restore the visitor's
-  // gallery selection when they return to the dashboard.
-  const reportButtons = all('[data-report]');
-  const reports = all('[data-report-image]');
-  const ownerGroup = panels.findIndex(panel => panel.id === 'panel-dashboard');
-  let returnToGallery;
-  function showReport(i) {
-    reportButtons.forEach((button, k) => pressed(button, i === k));
-    reports.forEach((report, k) => { report.hidden = i !== k; });
-  }
-  reportButtons.forEach((button, i) => button.addEventListener('click', () => showReport(i)));
-  reports.forEach((report, i) => report.addEventListener('click', e => {
-    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !viewer.showModal) return;
-    e.preventDefault();
-    returnToGallery = [group, index];
-    selectScreen(ownerGroup, i);
-    enlarge();
-  }));
-  viewer.addEventListener('close', () => {
-    if (!returnToGallery) return;
-    showReport(index);
-    selectScreen(...returnToGallery);
-    returnToGallery = null;
-  });
-  showReport(0);
   selectScreen(0);
   // Bookmarks from the previous product cards and floor-plan story.
   function openBookmark() {
     const hash = window.location && window.location.hash;
     if (!hash) return;
-    const key = hash === '#story' ? 'pos' : hash.replace(/^#(?:product-|showcase-)/, '');
+    const key = hash === '#story' ? 'pos' : hash === '#dashboard' ? 'dashboard' : hash.replace(/^#(?:product-|showcase-)/, '');
     const target = screens.findIndex(b => b.dataset.screen === key);
     if (target < 0) return;
     selectScreen(target, hash === '#story' ? 2 : 0);
@@ -355,17 +314,22 @@
   openBookmark();
 
   /* ---------- active nav link ---------- */
-  var navLinks = Array.prototype.slice.call(doc.querySelectorAll('.main-nav a[href^="#"]'));
-  var sections = navLinks.map(function (a) { return doc.querySelector(a.getAttribute('href')); }).filter(Boolean);
+  function highlightNav() {
+    const dashboard = panels[group].id === 'panel-dashboard';
+    navLinks.forEach(a => {
+      const active = a.getAttribute('href') === '#' + currentSection;
+      // The dashboard and the other apps share one gallery anchor.
+      const matchesTab = currentSection !== 'showcase' || (a.dataset.tab === 'dashboard') === dashboard;
+      a.classList.toggle('is-active', active && matchesTab);
+    });
+  }
+  const sections = navLinks.filter(a => !a.dataset.tab).map(a => one(a.getAttribute('href'))).filter(Boolean);
   if ('IntersectionObserver' in window && sections.length) {
     var visible = {};
     var so = new IntersectionObserver(function (entries) {
       entries.forEach(function (en) { visible[en.target.id] = en.isIntersecting; });
-      var current = null;
-      sections.forEach(function (s) { if (!current && visible[s.id]) current = s.id; });
-      navLinks.forEach(function (a) {
-        a.classList.toggle('is-active', current !== null && a.getAttribute('href') === '#' + current);
-      });
+      currentSection = sections.find(s => visible[s.id])?.id;
+      highlightNav();
     }, { rootMargin: '-40% 0px -55% 0px', threshold: 0 });
     sections.forEach(function (s) { so.observe(s); });
   }
