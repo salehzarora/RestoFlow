@@ -18,7 +18,7 @@ const esc = (s) =>
 const rich = (s) => esc(s).replace(/&lt;em&gt;/g, '<em>').replace(/&lt;\/em&gt;/g, '</em>');
 
 function businessImg(name) {
-  return `<img class="bphoto" src="/assets/business/business-${name}-720.webp" width="720" height="480" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
+  return `<img class="bphoto" src="/assets/business/business-${name}-v2-720.webp" width="720" height="480" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
 }
 
 function brandImg(name, { cls = '', pic = '', w, h, alt = '', attrs = '' } = {}) {

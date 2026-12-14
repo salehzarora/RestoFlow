@@ -370,7 +370,7 @@ test('the industry photos are compact, local, decorative and distinct from custo
     const { business } = locale(code);
     assert.equal(business.items.length, 6);
     for (const { icon, title } of business.items) {
-      const asset = '/assets/business/business-' + icon + '-720.webp';
+      const asset = '/assets/business/business-' + icon + '-v2-720.webp';
       assert.ok(doc.includes(escapeText(title)), title);
       assert.ok(doc.includes(asset), asset);
       assert.ok(statSync(join(dist, asset)).size <= 60_000, asset + ' under 60 KB');
