@@ -15,7 +15,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome }
 await mkdir(out, { recursive: true });
 const report = {
   head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  browser: browser.version(), matrix: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
+  browser: browser.version(), matrix: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
@@ -142,6 +142,45 @@ async function interactions(p, lang, width) {
   }
   const copy = await p.evaluate(() => [document.body.textContent,...Array.from(document.querySelectorAll('[alt],[aria-label],[title]'),el=>[el.getAttribute('alt'),el.getAttribute('aria-label'),el.title].join(' '))].join(' '));
   assert.doesNotMatch(copy,/maps burger|louza|petal|لوزة|مابس|بتلة|פטל|לוזה/i);
+  async function inspect(trigger, image, name, action) {
+    const button = p.locator(trigger);
+    const mark = button.locator('.device-zoom');
+    await mark.evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
+    const before = await position();
+    const path = image ? await p.locator(image).evaluate(el => el.src) : null;
+    if (width === 390) await mark.tap();
+    else await mark.click();
+    await p.locator('#viewer').waitFor({state:'visible'});
+    assert.deepEqual(await position(),before,name+' opened in place');
+    assert.equal(await p.locator(':is(.tour,.relay) .device-zoom:visible').count(),0);
+    if (path) {
+      const photo = p.locator('.viewer-canvas > img');
+      await photo.evaluate(el => el.decode());
+      assert.equal(await photo.evaluate(el => el.src),path,name+' image matches');
+      if (width === 390 && await photo.evaluate(el => el.naturalWidth > el.naturalHeight)) {
+        const canvas = p.locator('.viewer-canvas');
+        assert.ok(await canvas.evaluate(el=>el.scrollWidth > el.clientWidth*1.5));
+        await canvas.evaluate(el=>el.scrollLeft = 30);
+        assert.equal(await canvas.evaluate(el=>el.scrollLeft),30);
+        await click('[data-fit-view]');
+        assert.ok((await photo.boundingBox()).width <= width);
+        await click('[data-fit-view]');
+      }
+    } else {
+      assert.equal(await p.locator('#viewer .cash-register').count(),1);
+    }
+    if (action) await action();
+    if (lang === 'ar' && ['desk-2','guest-3','shop-menu','shop-register','shop-ready','side'].includes(name))
+      await save(p,label+'-zoom-'+name);
+    if (name === 'guest-3') await p.keyboard.press('Escape');
+    else if (name === 'shop-ready') await click('.viewer-canvas > img');
+    else await click('[data-close]');
+    await p.locator('#viewer').waitFor({state:'hidden'});
+    if (!image) await p.locator('.register-slot .cash-register').waitFor();
+    assert.deepEqual(await position(),before,name+' returned in place');
+    assert.ok(await mark.isVisible());
+    report.previews.push(label+'-'+name);
+  }
   await click('.intro-actions [href="#online"]');
   assert.equal(await p.locator('#online [data-brand]').count(),0);
   for (let i = 0; i < 5; i++) {
@@ -149,6 +188,11 @@ async function interactions(p, lang, width) {
     assert.equal(await p.locator('.relay').getAttribute('data-phase'),String(i));
     assert.equal(await p.locator('[data-frame]:visible').count(),2);
     await p.locator('[data-frame]:visible').evaluateAll(imgs=>Promise.all(imgs.map(el=>el.decode())));
+    for (const device of ['guest','desk']) {
+      const sel = '[data-preview="'+device+'"]';
+      await inspect(sel,sel+' [data-frame]:visible',device+'-'+i);
+      assert.equal(await p.locator('.relay').getAttribute('data-phase'), String(i));
+    }
     if (lang === 'ar' && [1,3].includes(i)) await save(p,label+'-relay-'+i,'.relay');
   }
   await click('.phase-description a');
@@ -181,9 +225,15 @@ async function interactions(p, lang, width) {
     await click(panel+` [data-select="${i}"]`);
     assert.equal(await current(),String(i));
     await shot.locator('img').evaluate(el => el.decode());
+    if (i===2) {
+      await inspect(panel+' [data-shot]:visible',panel+' [data-shot]:visible img','shop-menu');
+      await inspect('[data-preview="register"]',null,'shop-empty');
+    }
     if (lang==='ar' && i===2) await save(p,label+'-swipe','.shop-layout');
     for (const [j,btn] of ['send','accept','done'].entries()) {
-      await click(`[data-${btn}]`);
+      if (i===2 && j===1) {
+        await inspect('[data-preview="register"]',null,'shop-register',() => click('[data-accept]'));
+      } else await click('[data-'+btn+']');
       assert.equal(await current(), String(i+(j+1)*6));
       assert.equal(await p.locator('.order-row:visible').getAttribute('data-line'),String(i));
       assert.equal(await p.locator('.order-row:visible b').textContent(),'₪'+[40,35,34,29,28,25][i]);
@@ -192,6 +242,7 @@ async function interactions(p, lang, width) {
       if (lang==='ar' && i===2) await save(p,label+'-'+btn,'.shop-layout');
     }
     if (i===2) {
+      await inspect(panel+' [data-shot]:visible',panel+' [data-shot]:visible img','shop-ready');
       await click(panel+' [data-enlarge]');
       await p.keyboard.press(forward);
       assert.equal(await p.locator('[data-position]').textContent(),'1 / 1');
@@ -232,6 +283,10 @@ async function interactions(p, lang, width) {
       await click(panel+' [data-offset="1"]');
       assert.equal(await shot.getAttribute('data-shot'),'0');
     }
+    if (width>860 && group==='kiosk') {
+      await inspect('[data-side-zoom]:visible >> nth=0','.side-preview:visible img >> nth=0','side');
+    }
+    await inspect(panel+' [data-shot]:visible',panel+' [data-shot]:visible img','gallery-'+group);
     await shot.click();
     await p.locator('.viewer-canvas img').evaluate(el=>el.decode());
     assert.ok(await p.locator('#viewer').isVisible());
@@ -295,7 +350,7 @@ try {
   assert.equal(report.mockedLeads,1);
   assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS',report.matrix.length,'viewports,',report.devices.length,'device previews,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
+  console.log('PASS',report.matrix.length,'viewports,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
 } finally {
   await browser.close();
   await writeFile(join(out,'report.json'), JSON.stringify({...report, errors},null,2));

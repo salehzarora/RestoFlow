@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { build } from '../scripts/build.mjs';
+import { icon } from '../src/icons.mjs';
 
 process.env.SITE_DIST = join(process.cwd(), '.test-dist-visual');
 const { dist, pages } = build({ quiet: true });
@@ -18,6 +19,16 @@ const galleryLink = (section, id) => [...section.matchAll(/<a\b[^>]*>/g)].some((
   a.includes('href="#showcase"') && a.includes('data-tab="' + id + '"'));
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+
+function assertZoomBadge(markup, label) {
+  const badges = markup.match(/<span\b[^>]*\sclass="device-zoom"[^>]*>[\s\S]*?<\/span>/g) || [];
+  assert.equal(badges.length, 1, label + ' should have one zoom icon');
+  const [badge] = badges;
+  assert.match(badge, /^<span\b[^>]*\saria-hidden="true"/);
+  assert.match(badge, /<svg\b[^>]*>[\s\S]*?<(?:path|circle|line)\b[\s\S]*?<\/svg>/);
+  assert.ok(badge.includes(icon('zoomIn')), label + ' should use the same zoom-in icon');
+  assert.doesNotMatch(badge, /<(?:a|button|input|select|textarea)\b|\stabindex\b|\sfocusable="true"/i);
+}
 
 test('visible copy and accessible labels omit sample brand names while asset IDs stay internal', () => {
   for (const [code, doc] of Object.entries(html)) {
@@ -79,12 +90,7 @@ test('all five device previews are local buttons with one shared close control a
       assert.match(preview, /aria-controls="device-controls"/);
       assert.match(preview, /(?:aria-label|alt)="[^"]+"/);
       assert.doesNotMatch(preview, /\s(?:href|data-tab)=/);
-      const badges = preview.match(/<span\b[^>]*\sclass="device-zoom"[^>]*>[\s\S]*?<\/span>/g) || [];
-      assert.equal(badges.length, 1, code + ' one zoom icon for ' + id);
-      const [badge] = badges;
-      assert.match(badge, /^<span\b[^>]*\saria-hidden="true"/);
-      assert.match(badge, /<svg\b[^>]*>[\s\S]*?<(?:path|circle|line)\b[\s\S]*?<\/svg>/);
-      assert.doesNotMatch(badge, /<(?:a|button|input|select|textarea)\b|\stabindex\b|\sfocusable="true"/i);
+      assertZoomBadge(preview, code + ' hero ' + id);
       assert.ok(preview.includes('src="' + capture(images[id], code) + '"'), code + ' preview for ' + id);
       if (id === 'dashboard') assert.doesNotMatch(preview, /fetchpriority="high"/);
       const { label } = locale(code).screens.find(s => s.id === id);
@@ -149,6 +155,9 @@ test('the gallery contains each product and its local screen captures', () => {
       assert.ok(screen.shots.length > 0);
       const panel = tour.split('id="panel-' + screen.id + '"')[1].split('</article>')[0];
       assert.equal((panel.match(/\sdata-shot=/g) || []).length, screen.shots.length);
+      const links = panel.match(/<a\b[^>]*\sdata-shot="[^"]+"[^>]*>[\s\S]*?<\/a>/g) || [];
+      assert.equal(links.length, screen.shots.length);
+      for (const [i, link] of links.entries()) assertZoomBadge(link, code + ' gallery ' + screen.id + ' ' + i);
       assert.equal((panel.match(/\sdata-select=/g) || []).length, screen.id === 'website' ? 6 : screen.shots.length);
       for (const shot of screen.shots) {
         const asset = capture(shot.src, code);
@@ -158,6 +167,32 @@ test('the gallery contains each product and its local screen captures', () => {
       }
     }
     assert.doesNotMatch(doc, /\/assets\/(?:video|env|shots)\/|<video\b/);
+  }
+});
+
+test('the phone, terminal and live register open previews independently of order actions', () => {
+  for (const [code, doc] of Object.entries(html)) {
+    const { gallery, motion } = locale(code);
+    const demo = doc.match(/<section\b[^>]*\bid="online"[\s\S]*?<\/section>/)[0];
+    const shop = doc.match(/<article\b[^>]*\bid="panel-website"[\s\S]*?<\/article>/)[0];
+    for (const [section, types] of [[demo, ['desk', 'guest']], [shop, ['register']]]) {
+      const buttons = [...section.matchAll(/<button\b[^>]*\sdata-preview="([^"]+)"[^>]*>[\s\S]*?<\/button>/g)];
+      assert.deepEqual(buttons.map(m => m[1]).sort(), types);
+      for (const [button, kind] of buttons) {
+        const tag = button.slice(0, button.indexOf('>'));
+        assert.match(tag, /\stype="button"/);
+        assert.match(tag, /\saria-haspopup="dialog"/);
+        const label = tag.match(/\saria-label="([^"]+)"/)?.[1];
+        assert.ok([gallery.enlarge, motion.view].some(text => label?.includes(escapeText(text))), code + ' zoom label for ' + kind);
+        if (kind === 'guest') assert.match(tag, /\bmobile-shell\b/);
+        if (kind === 'desk') assert.match(tag, /\bterminal-shell\b/);
+        assert.doesNotMatch(button, /\sdata-(?:accept|done)\b|<button\b[\s\S]*<button\b/);
+        assertZoomBadge(button, code + ' preview ' + kind);
+      }
+    }
+    const actions = [...shop.matchAll(/<button\b[^>]*\sdata-(accept|done)\b[^>]*>[\s\S]*?<\/button>/g)];
+    assert.deepEqual(actions.map(m => m[1]).sort(), ['accept', 'done']);
+    for (const [action] of actions) assert.doesNotMatch(action, /\sdata-preview=|\bdevice-zoom\b/);
   }
 });
 

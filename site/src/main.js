@@ -181,6 +181,12 @@
   const done = one('[data-done]', shop);
   const retry = one('[data-retry]', shop);
   const zoomPhone = one('[data-enlarge]', shop);
+  // Keep references to the live till even while it is inside the viewer.
+  const register = one('.cash-register', shop);
+  const slot = one('.register-slot', shop);
+  const idle = one('.inbox-idle', shop);
+  const inbox = one('.inbox-order', shop);
+  const completed = one('.completed', shop);
 
   function showShop(index) {
     const status = Math.floor(index / nItems);
@@ -188,8 +194,8 @@
     shop.dataset.progress = status;
     menuKeys.forEach((el, i) => { el.hidden = item !== i; });
     all('[data-tracking]', shop).forEach((el, i) => { el.hidden = status !== i; });
-    one('.inbox-idle', shop).hidden = status !== 0;
-    one('.inbox-order', shop).hidden = status === 0;
+    idle.hidden = status !== 0;
+    inbox.hidden = status === 0;
     one('.menu-pages', shop).hidden = status !== 0;
     arrows.forEach(b => { b.disabled = status !== 0; });
     send.hidden = status !== 0;
@@ -197,10 +203,14 @@
     accept.hidden = status !== 1;
     done.hidden = status !== 2;
     retry.hidden = status === 0;
-    one('.completed', shop).hidden = status !== 3;
+    completed.hidden = status !== 3;
   }
   function changeOrder(status) {
     selectScreen(group, status * nItems + (index % nItems));
+    if (viewer.open) {
+      (status === 2 ? done : one('[data-close]')).focus({preventScroll:true});
+      return;
+    }
     const target = [send, accept, done, retry][status];
     target.focus({preventScroll:true});
     if (window.innerWidth <= 700) target.scrollIntoView({block:'nearest'});
@@ -286,28 +296,163 @@
     }
     all('[data-select]', panel).forEach((b, k) => pressed(b, k === index));
   }
+  // A phone-width overview would still leave a landscape till illegible.
+  // Start at a readable scale with native panning and a miniature locator.
+  const guide = one('.viewer-guide');
+  const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
+  function locateView() {
+    if (!canvas.classList.contains('reading')) return;
+    const width = Math.max(1,full.offsetWidth);
+    guide.style.setProperty('--portion', Math.min(100,100 * canvas.clientWidth / width) + '%');
+    guide.style.setProperty('--start', 100 * canvas.scrollLeft / width + '%');
+  }
+  function readingMode(on) {
+    const wide = portrait.matches && !full.hidden && full.naturalWidth > full.naturalHeight;
+    guide.hidden = !wide || canvas.classList.contains('actual');
+    canvas.classList.toggle('reading', !guide.hidden && on);
+    if (guide.hidden) return;
+    const fit = one('[data-fit-view]',guide);
+    fit.textContent = on ? fit.dataset.fit : fit.dataset.read;
+    if (on) {
+      one('img',guide).src = full.src;
+      canvas.scrollLeft = (full.offsetWidth - canvas.clientWidth) / 2;
+      locateView();
+    }
+  }
+  if (guide) {
+    one('[data-fit-view]',guide).addEventListener('click', () => {
+      flight?.cancel();
+      readingMode(!canvas.classList.contains('reading'));
+    });
+    canvas.addEventListener('scroll', locateView, {passive:true});
+    window.addEventListener('resize', () => {
+      if (viewer.open && !viewer.classList.contains('returning')) readingMode(true);
+    });
+  }
   function setZoom(on) {
     canvas.classList.toggle('actual', on);
     pressed(zoom, on);
     one('span', zoom).textContent = on ? zoom.dataset.fit : zoom.dataset.actual;
     canvas.scrollTo(0, 0);
   }
-  function enlarge() {
-    const current = shots()[index];
-    if (!viewer.showModal) return window.location.assign(current.href);
-    full.src = current.href;
-    full.alt = one('img', current).alt;
-    one('#viewer-label').textContent = screens[group].textContent.trim() + ' · ' + full.alt;
-    const count = panels[group] === shop ? (index >= nItems ? 1 : nItems) : shots().length;
-    one('[data-position]').textContent = ((index % count) + 1) + ' / ' + count;
+  // Measure both ends on each trip, including after an orientation change.
+  let origin, opener, flight;
+  function travel(back) {
+    const target = full.hidden ? register : full;
+    if (reduced.matches || !target.animate) return;
+    flight?.cancel();
+    const a = origin.getBoundingClientRect();
+    const b = target.getBoundingClientRect();
+    if (!a.width || !b.width || !b.height) return;
+    const dx = a.left + a.width / 2 - b.left - b.width / 2;
+    const dy = a.top + a.height / 2 - b.top - b.height / 2;
+    const small = { transform: `translate(${dx}px,${dy}px) scale(${a.width/b.width},${a.height/b.height})` };
+    const large = { transform:'none' };
+    flight = target.animate(back ? [large,small] : [small,large], {
+      duration:back ? 400 : 540, easing:'cubic-bezier(.33,.12,.18,1)', fill:'both'
+    });
+    return flight;
+  }
+  function present(source, trigger, label, image, count = 1, number = 1) {
+    origin = source;
+    full.hidden = zoom.hidden = !image;
+    if (image) {
+      full.src = image.src;
+      full.alt = image.alt;
+    } else {
+      // Reserve the exact footprint while the original, interactive register
+      // is enlarged. There is only one copy of its order and controls.
+      slot.style.height = slot.getBoundingClientRect().height + 'px';
+      canvas.append(register);
+    }
+    one('#viewer-label').textContent = label;
+    one('[data-position]').textContent = number + ' / ' + count;
     all('[data-move]').forEach(b => { b.hidden = count === 1; });
-    if (!viewer.open) {
+    viewer.dataset.single = String(count === 1);
+    setZoom(false);
+    flight?.cancel();
+    const opening = !viewer.open;
+    if (opening) {
+      opener = trigger;
       viewer.showModal();
       viewer.dispatchEvent(new Event('opened'));
     }
-    setZoom(false);
+    const ready = () => {
+      full.onload = null;
+      if (!viewer.open) return;
+      if (guide) readingMode(true);
+      if (opening) travel(false);
+    };
+    if (image && full.complete === false) full.onload = ready;
+    else ready();
+  }
+  function dismiss() {
+    if (!viewer.open || viewer.classList.contains('returning')) return;
+    full.onload = null;
+    if (canvas.classList.contains('actual')) setZoom(false);
+    viewer.classList.add('returning');
+    const returning = travel(true);
+    if (returning) returning.onfinish = () => viewer.close();
+    else viewer.close();
+  }
+  viewer.addEventListener('close', () => {
+    flight?.cancel();
+    flight = null;
+    if (full.hidden) {
+      slot.prepend(register);
+      slot.style.height = '';
+    }
+    viewer.classList.remove('returning');
+    (opener?.hidden ? origin : opener)?.focus({preventScroll:true});
+  });
+  function enlarge(trigger) {
+    const current = shots()[index];
+    if (!viewer.showModal) return window.location.assign(current.href);
+    const count = panels[group] === shop ? (index >= nItems ? 1 : nItems) : shots().length;
+    const alt = one('img',current).alt;
+    const label = panels[group] === shop ? alt : screens[group].textContent.trim() + ' · ' + alt;
+    present(current, trigger || current, label,
+      {src:current.href,alt}, count, (index % count) + 1);
+  }
+  all('[data-preview]').forEach(button => {
+    button.disabled = !viewer.showModal;
+    const label = button.dataset.label;
+    if (button.dataset.preview === 'register') {
+      button.addEventListener('click', () => present(slot,button,label));
+      register.addEventListener('click', e => {
+        if (e.target.closest('button')) return;
+        if (viewer.open) dismiss();
+        else button.click();
+      });
+      return;
+    }
+    button.addEventListener('click', () => {
+      let frame = one('[data-frame]:not([hidden])', button);
+      const slide = one('.swiping',button);
+      // At the first step the second dish slides over the first one.
+      if (slide && slide.offsetWidth && Math.abs(slide.getBoundingClientRect().left -
+          frame.getBoundingClientRect().left) < slide.offsetWidth / 2) frame = slide;
+      present(button,button,label + ' · ' + steps[phase].dataset.label,frame);
+    });
+  });
+  all('[data-side-zoom]').forEach(button => {
+    const side = button.previousElementSibling;
+    button.addEventListener('click', () => present(side,button,side.title,one('img',side)));
+  });
+  if ('IntersectionObserver' in window) {
+    const warmFrames = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      all('[data-frame]',stage).forEach(img => { img.loading = 'eager'; });
+      warmFrames.disconnect();
+    }, { rootMargin:'120px' });
+    all('.linked-devices',stage).forEach(el => warmFrames.observe(el));
+    const cues = new IntersectionObserver(entries => {
+      for (const entry of entries) entry.target.classList.toggle('pulsing',entry.isIntersecting);
+    });
+    all('.tour .device-zoom').forEach(el => cues.observe(el));
   }
   function move(amount) {
+    if (viewer.dataset.single === 'true' || viewer.classList.contains('returning')) return;
     if (panels[group] === shop && index >= nItems) return;
     const n = shots().length;
     const step = panels[group] === shop ? nItems : n;
@@ -325,22 +470,33 @@
       enlarge();
     }));
     all('[data-offset]', panel).forEach(b => b.addEventListener('click', () => selectScreen(i, Number(b.dataset.to))));
-    one('[data-enlarge]', panel).addEventListener('click', enlarge);
+    one('[data-enlarge]', panel).addEventListener('click', e => enlarge(e.currentTarget));
   });
   all('[data-tab]').forEach(a => a.addEventListener('click', () => {
     selectScreen(screens.findIndex(b => b.dataset.screen === a.dataset.tab));
   }));
   all('[data-move]').forEach(b => b.addEventListener('click', () => move(Number(b.dataset.move))));
-  one('[data-close]').addEventListener('click', () => viewer.close());
-  viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
+  one('[data-close]').addEventListener('click', dismiss);
+  viewer.addEventListener('cancel', e => { e.preventDefault(); dismiss(); });
+  viewer.addEventListener('click', e => {
+    if (e.target === viewer || e.target === canvas) dismiss();
+  });
   viewer.addEventListener('keydown', e => {
     if (!['ArrowRight', 'ArrowLeft'].includes(e.key) || canvas.classList.contains('actual')) return;
     e.preventDefault();
     move((e.key === 'ArrowRight' ? 1 : -1) * (root.dir === 'rtl' ? -1 : 1));
   });
-  function toggleZoom() { setZoom(!canvas.classList.contains('actual')); }
+  function toggleZoom() {
+    if (viewer.classList.contains('returning')) return;
+    flight?.cancel();
+    setZoom(!canvas.classList.contains('actual'));
+    if (guide) readingMode(false);
+  }
   zoom.addEventListener('click', toggleZoom);
-  full.addEventListener('click', toggleZoom);
+  full.addEventListener('click', () => {
+    if (canvas.classList.contains('actual')) toggleZoom();
+    else dismiss();
+  });
   selectScreen(0);
   // Bookmarks from the previous product cards and floor-plan story.
   function openBookmark() {

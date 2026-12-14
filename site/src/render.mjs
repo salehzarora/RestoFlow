@@ -96,6 +96,14 @@ function capture(t, name) {
   return asset(localized.includes(name) || /-(menu|pending|preparing|ready)$/.test(name) ? `${name}-${t.code}` : name);
 }
 
+function zoomHint() {
+  return `<span class="device-zoom" aria-hidden="true">${icon('zoomIn')}</span>`;
+}
+
+function previewAttrs(t, id, label) {
+  return `type="button" data-preview="${id}" data-label="${esc(label)}" aria-label="${esc(t.gallery.enlarge+' · '+label)}" aria-haspopup="dialog" aria-controls="viewer" disabled`;
+}
+
 function hero(t) {
   const h = t.hero;
   const overview = t.screens.find(s => s.id === 'dashboard');
@@ -106,7 +114,7 @@ function hero(t) {
     return `<button type="button" class="glass glass-${id}" data-device="${id}" aria-expanded="false" aria-controls="device-controls"
       aria-label="${esc(show)}" data-show="${esc(show)}" data-hide="${esc(t.nav.close+' · '+label)}" disabled>
       <img src="${capture(t, image)}" ${sizing} alt="${esc(label+' · '+t.owner.example)}">
-      <span class="device-zoom" aria-hidden="true">${icon('zoomIn')}</span>
+      ${zoomHint()}
     </button>`;
   };
   return `<section class="intro" id="top">
@@ -173,7 +181,7 @@ function online(t) {
   const m = t.motion;
   const o = t.order;
   // Five frames from one pickup, matched to the customer state at each step.
-  const phases = m.labels.map((label,i) => `<button type="button" data-step="${i}"${i ? '' : ' aria-current="step"'}><bdi>0${i + 1}</bdi>${esc(label)}</button>`).join('');
+  const phases = m.labels.map((label,i) => `<button type="button" data-step="${i}" data-label="${esc(label)}"${i ? '' : ' aria-current="step"'}><bdi>0${i + 1}</bdi>${esc(label)}</button>`).join('');
   const images = (names, labels) => names.map((name,i) => `<img src="${capture(t,name)}" alt="${esc(labels[i])}" data-frame="${i}" loading="lazy" ${i ? 'hidden' : ''}>`).join('');
   const status = ['pending','preparing','ready'].map(key => 'maps-' + key);
   return `<section class="section walkthrough" id="online">
@@ -183,18 +191,22 @@ function online(t) {
         <div class="linked-devices">
           <div class="relay-guest">
             <span class="relay-caption">${icon('mobile')} ${esc(o.phone)}</span>
-            <div class="mobile-shell">
-              ${images(['maps-menu',status[0],status[0],status[1],status[2]], [m.deviceSite,m.waiting,m.waiting,m.accepted,m.ready])}
-              <img src="${capture(t,'maps-2-menu')}" class="swiping" loading="lazy" alt=""><i class="touch-ring" aria-hidden="true"></i>
-            </div>
+            <button class="mobile-shell" ${previewAttrs(t,'guest',o.phone)}>
+              <span class="relay-screen">
+                ${images(['maps-menu',status[0],status[0],status[1],status[2]], [m.deviceSite,m.waiting,m.waiting,m.accepted,m.ready])}
+                <img src="${capture(t,'maps-2-menu')}" class="swiping" loading="lazy" alt=""><i class="touch-ring" aria-hidden="true"></i>
+              </span>${zoomHint()}
+            </button>
           </div>
           <div class="transit" aria-hidden="true"><div class="packet">${icon('bag')}${icon('check')}</div></div>
           <div class="relay-desk">
             <span class="relay-caption">${icon('terminal')} ${esc(o.cashier)}</span>
-            <div class="terminal-shell">
-              ${images(['pos','maps-review','maps-accept','maps-prep','maps-done'], m.labels)}
-              <i class="touch-ring" aria-hidden="true"></i>
-            </div>
+            <button class="terminal-shell" ${previewAttrs(t,'desk',o.cashier)}>
+              <span class="relay-screen">
+                ${images(['pos','maps-review','maps-accept','maps-prep','maps-done'], m.labels)}
+                <i class="touch-ring" aria-hidden="true"></i>
+              </span>${zoomHint()}
+            </button>
             <div class="stand"></div>
           </div>
         </div>
@@ -242,20 +254,23 @@ function shopTour(t, s, shots) {
       <div class="transit" aria-hidden="true"><div class="packet">${icon('bag')}${icon('check')}</div></div>
       <div class="branch-display">
         <span class="branch-label">${icon('terminal')}${esc(o.cashier)}</span>
-        <div class="cash-register">
-          <div class="register-bar">${icon('orders')} ${esc(o.inbox)} <bdi>BIZBOT</bdi></div>
-          <div class="register-body">
-            <div class="inbox-idle">
-              ${icon('bag')}<strong>${esc(m.empty)}</strong>
-            </div>
-            <div class="inbox-order" hidden>
-              <div class="order-banner"><span>${esc(o.pickup)}</span><bdi>#024</bdi></div>
-              ${dishes}
-              <button type="button" class="btn btn-primary" data-accept>${icon('check')}${esc(m.accept)}</button>
-              <button type="button" class="btn btn-primary" data-done hidden>${icon('chef')}${esc(m.done)}</button>
-              <div class="completed" hidden>${icon('check')} ${esc(m.ready)}</div>
+        <div class="register-slot">
+          <div class="cash-register">
+            <div class="register-bar">${icon('orders')} ${esc(o.inbox)} <bdi>BIZBOT</bdi></div>
+            <div class="register-body">
+              <div class="inbox-idle">
+                ${icon('bag')}<strong>${esc(m.empty)}</strong>
+              </div>
+              <div class="inbox-order" hidden>
+                <div class="order-banner"><span>${esc(o.pickup)}</span><bdi>#024</bdi></div>
+                ${dishes}
+                <button type="button" class="btn btn-primary" data-accept>${icon('check')}${esc(m.accept)}</button>
+                <button type="button" class="btn btn-primary" data-done hidden>${icon('chef')}${esc(m.done)}</button>
+                <div class="completed" hidden>${icon('check')} ${esc(m.ready)}</div>
+              </div>
             </div>
           </div>
+          <button ${previewAttrs(t,'register',o.cashier)}>${zoomHint()}</button>
         </div>
         <div class="stand"></div>
         <button type="button" class="restart" data-retry hidden>${icon('update')}${esc(m.retry)}</button>
@@ -274,15 +289,17 @@ function showcase(t) {
     const shots = s.shots.map(({src,caption},i) => {
       const url = capture(t,src);
       const portrait = s.id === 'website' || (s.id === 'kiosk' && !src.endsWith('kds'));
-      return `<a href="${url}" data-shot="${i}" class="capture${portrait ? ' tall' : ''}" aria-label="${esc(g.enlarge)} · ${esc(caption)}">
-        <img src="${url}" alt="${esc(caption)}" loading="lazy" decoding="async">
-        <span>${icon('expand')}</span>
+      const image = `<img src="${url}" alt="${esc(caption)}" loading="lazy" decoding="async">`;
+      return `<a href="${url}" data-shot="${i}" aria-haspopup="dialog" class="capture${portrait ? ' tall' : ''}" aria-label="${esc(g.enlarge)} · ${esc(caption)}">
+        ${s.id === 'website' ? `<span class="phone-clip">${image}</span>` : image}
+        ${zoomHint()}
       </a>`;
     }).join('');
     if (s.id === 'website') return shopTour(t,s,shots);
     // Side previews let visitors compare the three sites or browse kiosk steps.
     const side = (offset) => s.id === 'kiosk'
-      ? `<button type="button" class="side-preview" data-offset="${offset}" aria-label="${esc(offset === 1 ? g.next : g.previous)}"><img alt="" loading="lazy"></button>`
+      ? `<div class="side-tile"><button type="button" class="side-preview" data-offset="${offset}" aria-label="${esc(offset === 1 ? g.next : g.previous)}"><img alt="" loading="lazy"></button>
+         <button type="button" data-side-zoom aria-haspopup="dialog" aria-label="${esc(g.enlarge)}">${zoomHint()}</button></div>`
       : '';
     const items = s.shots.map(({caption},i) => `<button type="button" data-select="${i}" aria-pressed="${i === 0}">${s.id === 'kiosk' && i < 2 ? `<img loading="lazy" src="${asset(t.order.brands[i].id + '-1')}" alt="">` : ''}${esc(caption)}</button>`).join('');
     const description = s.id === 'dashboard'
@@ -311,9 +328,14 @@ function showcase(t) {
       <div class="viewer-tools">
         <button type="button" data-close aria-label="${esc(t.nav.close)}" autofocus>${icon('close')}</button>
         <strong id="viewer-label" aria-live="polite"></strong>
-        <button type="button" data-zoom aria-pressed="false" data-fit="${esc(g.fit)}" data-actual="${esc(g.actual)}">${icon('expand')}<span>${esc(g.actual)}</span></button>
+        <button type="button" data-zoom aria-pressed="false" data-fit="${esc(g.fit)}" data-actual="${esc(g.actual)}">${icon('zoomIn')}${icon('expand')}<span>${esc(g.actual)}</span></button>
       </div>
       <div class="viewer-canvas" tabindex="0"><img alt=""></div>
+      <div class="viewer-guide" hidden>
+        <span class="screen-map" aria-hidden="true"><img alt=""></span>
+        <span class="pan-hint">${icon('touch')}${esc(g.pan)}</span>
+        <button type="button" data-fit-view data-fit="${esc(g.fit)}" data-read="${esc(g.enlarge)}">${esc(g.fit)}</button>
+      </div>
       <div class="viewer-move">
         <button type="button" data-move="-1" aria-label="${esc(g.previous)}"><span>${icon('arrow')}</span></button>
         <span dir="ltr" data-position></span>

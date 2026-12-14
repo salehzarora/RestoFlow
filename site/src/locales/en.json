@@ -371,6 +371,7 @@
     "next": "Next screen",
     "previous": "Previous screen",
     "actual": "Actual size",
+    "pan": "Swipe to see details",
     "fit": "Fit to screen",
     "captures": "App screenshots",
     "hint": "Select a screen to enlarge it"
