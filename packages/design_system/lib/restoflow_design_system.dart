@@ -27,6 +27,7 @@ export 'src/components/floor_fixture.dart';
 export 'src/components/floor_presets.dart';
 export 'src/components/floor_scene_theme.dart';
 export 'src/components/floor_table.dart';
+export 'src/components/studio_map.dart';
 export 'src/components/gradient_header.dart';
 export 'src/components/language_selector.dart';
 export 'src/components/metric_card.dart';
