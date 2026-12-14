@@ -15,7 +15,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome }
 await mkdir(out, { recursive: true });
 const report = {
   head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], swipes: [], heroPlayback: [], playingZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
+  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], liveJourneys: [], swipes: [], heroPlayback: [], playingZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
@@ -59,6 +59,64 @@ async function save(p, name, target) {
   await p.waitForTimeout(120);
   await p.screenshot({path:join(out,name+'.png')});
   report.screenshots.push(name);
+}
+
+async function liveJourney(p,lang) {
+  const stage = p.locator('.relay');
+  const viewer = p.locator('#viewer');
+  const control = p.locator('[data-animation=relay]');
+  const expanded = viewer.locator('.viewer-film');
+  const canvas = viewer.locator('.viewer-canvas');
+  await stage.evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
+  await stage.locator('[data-step="0"]').tap();
+  await stage.locator('[data-frame],.swiping').evaluateAll(imgs=>Promise.all(imgs.map(el=>el.decode())));
+  const position = () => p.evaluate(()=>[scrollY,location.href]);
+  const initial = await position();
+  for (const device of ['guest','desk']) {
+    const button = stage.locator('[data-preview="'+device+'"]');
+    const check = async () => {
+      const phase = await stage.getAttribute('data-phase');
+      assert.equal(await expanded.getAttribute('data-phase'),phase);
+      const screen = expanded.locator('[data-frame]:not([hidden])');
+      assert.equal(await screen.getAttribute('src'),await button.locator('[data-frame]:not([hidden])').getAttribute('src'));
+      assert.equal(await viewer.locator('.journey-player span').textContent(),await stage.locator('[aria-current=step]').getAttribute('data-label'));
+      assert.equal(await viewer.locator('.journey-player bdi').textContent(),(Number(phase)+1)+' / 5');
+      assert.equal(await stage.locator('[data-frame]:not([hidden])').count(),2);
+      return phase;
+    };
+    await button.locator('.device-zoom').tap();
+    await viewer.waitFor();
+    assert.equal(await control.getAttribute('data-paused'),'yes');
+    assert.equal(await viewer.locator('[data-animation=relay]').count(),1);
+    assert.ok(await control.evaluate(el=>el.getBoundingClientRect().height>=44));
+    const start = await check();
+    await control.tap();
+    await p.waitForSelector('.viewer-film[data-phase="'+((+start+1)%5)+'"]',{timeout:6200});
+    await control.tap();
+    const current = await check();
+    assert.equal(await control.getAttribute('data-paused'),'yes');
+    if (device==='guest') {
+      await p.waitForTimeout(3950);
+      assert.equal(await check(),current);
+    } else {
+      const pan = await canvas.evaluate(el=>{el.dispatchEvent(new PointerEvent('pointerdown'));el.scrollLeft=68;return el.scrollLeft;});
+      assert.ok(pan>0);
+      await control.tap();
+      await p.waitForSelector('.viewer-film[data-phase="'+((+current+1)%5)+'"]',{timeout:6200});
+      await check();
+      assert.equal(await canvas.evaluate(el=>el.scrollLeft),pan);
+      assert.equal(await p.locator('.screen-map img').evaluate(img=>img.src),await expanded.locator('[data-frame]:not([hidden])').evaluate(img=>img.src));
+    }
+    const step = await check();
+    await viewer.locator('[data-close]').tap();
+    await viewer.waitFor({state:'hidden'});
+    assert.equal(await stage.getAttribute('data-phase'),step);
+    assert.equal(await stage.locator('[data-animation=relay]').count(),1);
+    assert.equal(await control.getAttribute('data-paused'),device==='guest' ? 'yes' : 'no');
+    assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+    assert.deepEqual(await position(),initial);
+    report.liveJourneys.push(lang+'-'+device);
+  }
 }
 
 async function liveSlides(p,lang) {
@@ -412,7 +470,9 @@ async function interactions(p, lang, width) {
     assert.deepEqual(await position(),before,name+' opened in place');
     assert.equal(await p.locator(':is(.tour,.relay) .device-zoom:visible').count(),0);
     if (path) {
-      const photo = p.locator('.viewer-canvas > img');
+      const relay = /^(guest|desk)-/.test(name);
+      const photo = p.locator(relay ? '.viewer-film [data-frame]:not([hidden])' : '.viewer-canvas > img');
+      if (relay) assert.equal(await p.locator('#viewer [data-animation=relay]').getAttribute('data-paused'),'yes');
       await photo.evaluate(el => el.decode());
       assert.equal(await photo.evaluate(el => el.src),path,name+' image matches');
       if (width === 390 && await photo.evaluate(el => el.naturalWidth > el.naturalHeight)) {
@@ -586,6 +646,7 @@ try {
     await liveRoles(live,lang);
     await liveEquipment(live,lang);
     await liveSlides(live,lang);
+    await liveJourney(live,lang);
     await live.close();
     for (const w of [320,1280]) {
       const p = await visit(lang,w,820,false);
@@ -617,7 +678,7 @@ try {
   assert.equal(report.mockedLeads,1);
   assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.swipes.length,'live swipes,',report.heroPlayback.length,'hero animations,',report.actions.length,'automatic frames,',report.playingZoom.length,'playing in zoom,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
+  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.liveJourneys.length,'live order previews,',report.swipes.length,'live swipes,',report.heroPlayback.length,'hero animations,',report.actions.length,'automatic frames,',report.playingZoom.length,'playing in zoom,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
 } finally {
   await browser.close();
   await writeFile(join(out,'report.json'), JSON.stringify({...report, errors},null,2));

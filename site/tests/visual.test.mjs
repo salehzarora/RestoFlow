@@ -315,6 +315,8 @@ test('each animated scene has its own localized control and five frames follow o
     assert.doesNotMatch(demo, /data-(?:brand|dish|qty)=/);
     assert.equal((demo.match(/aria-current="step"/g) || []).length, 1);
     assert.equal((demo.match(/\sdata-step=/g) || []).length, 5);
+    assert.match(demo, /class="journey-player"><button[^>]*data-animation="relay"/);
+    assert.equal((demo.match(/class="relay-screen (?:guest|desk)-flow"/g) || []).length,2);
     const phone = ['louza-menu', 'louza-pending', 'louza-pending', 'louza-preparing', 'louza-ready'];
     const till = ['louza-pos', 'louza-review', 'louza-accept', 'louza-prep', 'louza-done'];
     assert.ok(demo.includes(capture('louza-2-menu',code)));

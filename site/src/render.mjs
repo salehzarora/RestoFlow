@@ -195,7 +195,7 @@ function online(t) {
           <div class="relay-guest">
             <span class="relay-caption">${icon('mobile')} ${esc(o.phone)}</span>
             <button class="mobile-shell" ${previewAttrs(t,'guest',o.phone)}>
-              <span class="relay-screen">
+              <span class="relay-screen guest-flow">
                 ${images(['louza-menu',status[0],status[0],status[1],status[2]], [m.deviceSite,m.waiting,m.waiting,m.accepted,m.ready])}
                 <img src="${capture(t,'louza-2-menu')}" class="swiping" loading="lazy" alt=""><i class="touch-ring" aria-hidden="true"></i>
               </span>${zoomHint()}
@@ -205,7 +205,7 @@ function online(t) {
           <div class="relay-desk">
             <span class="relay-caption">${icon('terminal')} ${esc(o.cashier)}</span>
             <button class="terminal-shell" ${previewAttrs(t,'desk',o.cashier)}>
-              <span class="relay-screen">
+              <span class="relay-screen desk-flow">
                 ${images(['louza-pos','louza-review','louza-accept','louza-prep','louza-done'], m.labels)}
                 <i class="touch-ring" aria-hidden="true"></i>
               </span>${zoomHint()}
@@ -214,7 +214,7 @@ function online(t) {
           </div>
         </div>
         <div class="phase-tracker">
-          ${motionToggle(t,'relay')}
+          <div class="phase-slot"><div class="journey-player">${motionToggle(t,'relay')}<span></span><bdi dir="ltr"></bdi></div></div>
           <div class="phase-actions">${phases}</div>
         </div>
         <div class="phase-description">

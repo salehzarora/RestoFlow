@@ -133,7 +133,7 @@ function boot(code, initialReduced = false) {
   const tick = () => [...intervals].forEach(run => run());
   vm.runInNewContext(source, {
     document, window, Event, IntersectionObserver,
-    setInterval(run) { intervals.add(run); return run; },
+    setInterval(run) { const handle = () => run(); intervals.add(handle); return handle; },
     clearInterval(run) { intervals.delete(run); },
     setTimeout(run) { run(); },
     fetch: () => assert.fail('unexpected network call'),
@@ -223,6 +223,22 @@ test('the five phone and cashier frames play only while visible and can be pause
   assert.equal(stageToggle.getAttribute('aria-label'), t.motion.play);
   stageToggle.emit('click');
   heroToggle.emit('click');
+  // The journey owns this dialog while its original control is inside.
+  const [active] = intervals;
+  const original = stageToggle.closest;
+  stageToggle.closest = selector => selector === 'dialog' ? viewer : null;
+  viewer.open = true;
+  viewer.emit('opened');
+  visible(stage,false);
+  assert.deepEqual([...intervals], [active]);
+  assert.ok(!stage.classList.contains('paused') && studio.classList.contains('paused'));
+  tick();
+  assert.equal(Number(stage.dataset.phase), 0);
+  visible(stage,true);
+  viewer.close();
+  stageToggle.closest = original;
+  assert.equal(intervals.size,1);
+  assert.equal([...intervals][0],active,'opening and closing preserve the running timer');
   for (const setHidden of [
     hidden => { document.hidden = hidden; document.emit('visibilitychange'); },
     hidden => { viewer.open = hidden; viewer.emit(hidden ? 'opened' : 'close'); },

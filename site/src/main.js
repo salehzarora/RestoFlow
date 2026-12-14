@@ -79,7 +79,7 @@
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const stage = one('.relay');
   const steps = all('[data-step]', stage);
-  let phase = 0;
+  let phase = 0, journey;
 
   function setPhase(i) {
     phase = i;
@@ -89,7 +89,16 @@
       else button.removeAttribute('aria-current');
       button.classList.toggle('passed', k < phase);
     });
-    all('[data-frame]', stage).forEach(el => { el.hidden = Number(el.dataset.frame) !== phase; });
+    const show = parent => all('[data-frame]', parent).forEach(el => { el.hidden = Number(el.dataset.frame) !== phase; });
+    show(stage);
+    if (journey) {
+      show(mirror);
+      film.dataset.phase = phase;
+      one('span',journey).textContent = steps[i].dataset.label;
+      one('bdi',journey).textContent = (i+1)+' / '+steps.length;
+      journey.style.setProperty('--progress',(i+1)/steps.length);
+      updateFilm(one('img:not([hidden])',mirror));
+    }
     all('[data-caption]', stage).forEach(el => { el.hidden = Number(el.dataset.caption) !== phase; });
   }
 
@@ -104,9 +113,10 @@
       element.classList.toggle('paused', !playing);
       toggle.setAttribute('aria-label', stopped ? toggle.dataset.play : toggle.dataset.pause);
       toggle.dataset.paused = stopped ? 'yes' : 'no';
-      clearInterval(timer);
-      if (playing && onPlay) onPlay();
-      if (interval && playing) timer = setInterval(advance, interval);
+      // A move into or out of the viewer must not restart the current phase.
+      if (!playing) { clearInterval(timer); timer = null; }
+      else if (onPlay) onPlay();
+      else if (interval && !timer) timer = setInterval(advance, interval);
     }
     function pause(on) { stopped = on; sync(); }
     toggle.addEventListener('click', () => pause(!stopped));
@@ -301,7 +311,7 @@
       return;
     }
     if (card.dataset.place !== '0') return;
-    if (mirror) {
+    if (mirror && !journey) {
       render(mirror);
       updateFilm(image);
     }
@@ -472,7 +482,9 @@
   let mirror, manualPan;
   function updateFilm(image) {
     full = one('img:not([hidden])',mirror);
-    film.style.setProperty('--ratio', image.naturalWidth / image.naturalHeight);
+    if (!image.naturalWidth) return;
+    film.style.setProperty('--native',image.naturalWidth+'px');
+    film.style.setProperty('--ratio',image.naturalWidth / image.naturalHeight);
     if (viewer.open && canvas.classList.contains('reading')) {
       one('img',guide).src = full.src;
       follow();
@@ -481,7 +493,10 @@
   function follow() {
     if (manualPan) return;
     const mark = getComputedStyle(mirror,'::before');
-    const x = parseFloat(mark.width) > 0 && mirror.dataset.fx !== 'basket'
+    // Center the prep-time dialog. The last two steps use the pickup ticket.
+    const aim = [50,48,50,87,85][phase];
+    const x = journey ? full.offsetWidth * (root.dir === 'rtl' ? aim : 100-aim) / 100
+      : parseFloat(mark.width) > 0 && mirror.dataset.fx !== 'basket'
       ? parseFloat(mark.left) + parseFloat(mark.width)/2
       : full.offsetWidth * (parseFloat(full.dataset.tap) || 50) / 100;
     canvas.scrollTo({left:x - canvas.clientWidth/2,behavior:reduced.matches?'instant':'smooth'});
@@ -493,20 +508,26 @@
     }
   });
   function playFilm(card,button,label) {
-    const screen = one('.role-surface',card);
+    const screen = one('.role-surface,.relay-screen',card);
     const image = one('img:not([hidden])',screen);
     if (!viewer.showModal) return window.location.assign(image.src);
     mirror = screen.cloneNode(true);
     all('img',mirror).forEach(img => { img.loading = 'eager'; });
-    film.dataset.kind = card.dataset.roleCard;
-    film.style.setProperty('--native', screen.firstChild.naturalWidth+'px');
+    film.dataset.kind = card.dataset.roleCard || card.dataset.preview;
     film.style.setProperty('--cycle',getComputedStyle(deck).getPropertyValue('--cycle'));
     still.hidden = true;
     film.hidden = false;
     film.append(mirror);
-    viewer.append(player);
     manualPan = false;
-    updateFilm(image);
+    if (card.dataset.preview) {
+      journey = one('.journey-player',stage);
+      journey.classList.add('role-player');
+      viewer.append(journey);
+      setPhase(phase);
+    } else {
+      viewer.append(player);
+      updateFilm(image);
+    }
     present(screen,button,label,full);
     // Match a tap or ticket transfer already in progress at the time of zoom.
     const running = screen.getAnimations?.({subtree:true}) || [];
@@ -601,7 +622,7 @@
     const ready = () => {
       full.onload = null;
       if (!viewer.open) return;
-      if (mirror) film.style.setProperty('--ratio', full.naturalWidth / full.naturalHeight);
+      if (mirror) updateFilm(full);
       if (guide) readingMode(true);
       if (opening) travel(false);
       else if (image && !reduced.matches) {
@@ -629,7 +650,12 @@
       slot.style.height = '';
     }
     if (mirror) {
-      one('.role-meta',cards[group]).append(player);
+      if (journey) {
+        journey.classList.remove('role-player');
+        one('.phase-slot',stage).append(journey);
+        journey = null;
+        delete film.dataset.phase;
+      } else one('.role-meta',cards[group]).append(player);
       film.replaceChildren();
       film.hidden = true;
       mirror = null;
@@ -659,14 +685,7 @@
       });
       return;
     }
-    button.addEventListener('click', () => {
-      let frame = one('[data-frame]:not([hidden])', button);
-      const slide = one('.swiping',button);
-      // At the first step the second dish slides over the first one.
-      if (slide && slide.offsetWidth && Math.abs(slide.getBoundingClientRect().left -
-          frame.getBoundingClientRect().left) < slide.offsetWidth / 2) frame = slide;
-      present(button,button,label + ' · ' + steps[phase].dataset.label,frame);
-    });
+    button.addEventListener('click', () => playFilm(button,button,label));
   });
   cards.forEach((card,i) => {
     const button = one('[data-role-zoom]',card);
