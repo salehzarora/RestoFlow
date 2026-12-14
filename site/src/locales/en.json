@@ -7,7 +7,7 @@
   "name": "EN",
   "meta": {
     "title": "BIZBOT | بِزبط — Smart POS & operations system for restaurants and businesses",
-    "description": "BIZBOT (بِزبط) is one integrated system to run your restaurant or business: POS, Kitchen Display (KDS), self-service kiosks and a reporting dashboard — multi-device, trilingual, and it keeps selling even when the internet drops."
+    "description": "Manage counter, kiosk and pickup orders with BIZBOT. Share your branch menu, review requests at the till and follow kitchen tickets, shift totals and sales."
   },
   "skip": "Skip to content",
   "nav": {
@@ -18,82 +18,45 @@
     "pricing": "Pricing",
     "contact": "Contact",
     "login": "Log in",
-    "cta": "Request a demo",
+    "cta": "Book a demo",
     "menu": "Menu",
     "close": "Close",
-    "langLabel": "Language"
+    "langLabel": "Language",
+    "online": "Online orders"
   },
   "hero": {
-    "eyebrow": "Connected restaurant operations",
-    "title": "Smarter restaurant operations, faster service and <em>clearer visibility</em>",
-    "subtitle": "From order to kitchen to reporting, POS, KDS, kiosk and dashboard work as one connected system.",
-    "checks": [
-      "Point of Sale",
-      "Kitchen Display (KDS)",
-      "Self-service kiosks",
-      "Reports & operations"
-    ],
-    "ctaPrimary": "Request a demo",
-    "ctaSecondary": "See the product",
-    "trust": [
-      {
-        "icon": "bolt",
-        "text": "Fast setup"
-      },
-      {
-        "icon": "globe",
-        "text": "Arabic · English · Hebrew"
-      },
-      {
-        "icon": "devices",
-        "text": "Multi-device"
-      },
-      {
-        "icon": "store",
-        "text": "Any type of business"
-      }
-    ],
-    "floatSent": "Order sent to the kitchen",
-    "floatReady": "Branch ready to serve",
+    "eyebrow": "Restaurant and café management",
+    "title": "Your restaurant, <em>all in one place.</em>",
+    "subtitle": "Take orders at the till, at a kiosk or from a phone. Follow each ticket through the kitchen, then check sales and payments at the end of the shift.",
+    "ctaPrimary": "Book a demo",
+    "ctaSecondary": "Try an order",
     "receiptTitle": "Receipt",
-    "deviceAlt": "The BIZBOT point-of-sale screen showing the menu grid and the order cart",
-    "kdsAlt": "The BIZBOT kitchen display showing tickets by status",
-    "cards": [
-      {
-        "icon": "check",
-        "text": "One connected order flow"
-      },
-      {
-        "icon": "pulse",
-        "text": "Clear kitchen handoff"
-      },
-      {
-        "icon": "bolt",
-        "text": "Fewer avoidable mistakes"
-      },
-      {
-        "icon": "shield",
-        "text": "Manager visibility at a glance"
-      }
-    ],
-    "sceneAlt": "A BIZBOT restaurant workstation showing the point-of-sale station and connected service devices",
     "drawerAlt": "Cash drawer",
+    "sceneAlt": "BIZBOT point of sale on a restaurant counter",
+    "webOrder": "Online order",
     "orderStates": [
-      "Order received",
+      "Waiting for approval",
       "Sent to the kitchen"
+    ],
+    "links": [
+      "Point of sale",
+      "Online ordering",
+      "Kitchen display",
+      "Self-service kiosk",
+      "Dashboard"
     ]
   },
   "products": {
     "eyebrow": "Products",
-    "title": "Four modules. One system.",
-    "subtitle": "Four modules move each order through one flow, from customer to management.",
+    "title": "Meet the team’s tools",
+    "subtitle": "From a guest’s first tap to your end-of-shift review, each team member has a screen for their part of the job.",
     "more": "Discover more",
     "items": [
       {
         "id": "pos",
         "tag": "Front counter",
         "title": "Point of Sale (POS)",
-        "desc": "Orders, tables, takeaway, payment and printing in one clear counter interface.",
+        "desc": "Review online orders before accepting them, or enter dine-in and takeaway orders at the counter.",
         "alt": "The point-of-sale screen inside a counter terminal next to a thermal receipt printer",
         "chip": "New ticket sent to the kitchen"
       },
@@ -117,7 +80,7 @@
         "id": "dashboard",
         "tag": "Control panel",
         "title": "Reports & operations",
-        "desc": "Sales, orders, staff and devices in one dashboard that gives management a clearer view.",
+        "desc": "Compare sales with yesterday at the same hour, review payments by shift and see which orders are still open.",
         "alt": "The reports dashboard inside a tablet",
         "chip": "Today's report at hand"
       }
@@ -149,14 +112,14 @@
         "id": "kiosk",
         "icon": "touch",
         "title": "The customer orders",
-        "desc": "At the kiosk on their own, or through the cashier at the POS.",
+        "desc": "Guests order at a kiosk, with a cashier or from the branch link on their phone.",
         "state": "New order"
       },
       {
         "id": "pos",
         "icon": "orders",
         "title": "The POS takes it",
-        "desc": "The order is recorded, paid when needed, and the receipt and kitchen ticket print.",
+        "desc": "Cashiers check and accept online requests before sending them to the kitchen.",
         "state": "Received"
       },
       {
@@ -182,44 +145,10 @@
       }
     ]
   },
-  "story": {
-    "eyebrow": "Before & after",
-    "title": "From scattered handoffs to <em>connected operations</em>",
-    "subtitle": "BIZBOT connects the order, kitchen, readiness and management in one clearer flow for the team.",
-    "problemLabel": "The problem",
-    "solutionLabel": "With BIZBOT",
-    "resolved": "Solved",
-    "items": [
-      {
-        "icon": "orders",
-        "problem": "Orders get scattered between the cashier and the kitchen",
-        "solution": "POS and KDS connect the order straight to the kitchen",
-        "tag": "One order, one screen"
-      },
-      {
-        "icon": "touch",
-        "problem": "A crowded counter slows service down",
-        "solution": "The kiosk lets customers order by themselves",
-        "tag": "Lighter queue"
-      },
-      {
-        "icon": "chart",
-        "problem": "The owner can't see the full picture",
-        "solution": "The dashboard brings orders, sales and management into one place",
-        "tag": "Full visibility"
-      },
-      {
-        "icon": "chef",
-        "problem": "Order mistakes eat the team's time",
-        "solution": "A clear flow from the order to the kitchen to ready",
-        "tag": "Fewer mistakes"
-      }
-    ]
-  },
   "features": {
     "eyebrow": "Features",
     "title": "Features that make the difference",
-    "subtitle": "Everything the team needs for a clearer flow, sharper oversight and easier daily operations.",
+    "subtitle": "Decide who can update your menu or take orders, and check how your branches are doing from one dashboard.",
     "items": [
       {
         "icon": "orders",
@@ -234,7 +163,7 @@
       {
         "icon": "menuboard",
         "title": "Menu management",
-        "desc": "Manage categories, items, prices and modifiers from the dashboard, tied to branches and permissions."
+        "desc": "Prepare and preview menu photos for your site before publishing, while keeping the originals."
       },
       {
         "icon": "team",
@@ -244,7 +173,7 @@
       {
         "icon": "globe",
         "title": "Multilingual",
-        "desc": "Arabic, English and Hebrew end to end — interfaces and receipts that respect text direction."
+        "desc": "Arabic, English and Hebrew interfaces with the right reading direction for each language."
       },
       {
         "icon": "store",
@@ -284,13 +213,7 @@
     ]
   },
   "statement": {
-    "lines": [
-      "Easier management.",
-      "Higher sales.",
-      "A bigger future."
-    ],
-    "brandLine": "More than a POS — a partner in your success.",
-    "symbolAlt": "BIZBOT symbol"
+    "brandLine": "Run each branch your way"
   },
   "business": {
     "eyebrow": "Who it's for",
@@ -445,7 +368,7 @@
       {
         "icon": "offline",
         "title": "Works offline",
-        "desc": "The counter keeps taking and printing orders during an outage and syncs everything automatically when the network is back."
+        "desc": "Keep selling locally on a configured till and sync those sales when the connection returns."
       },
       {
         "icon": "shield",
@@ -480,6 +403,7 @@
     "subtitle": "Get a tailored quote based on the devices, branches and modules your business needs.",
     "includes": [
       "POS, kitchen display and the dashboard",
+      "Online pickup via your branch link",
       "Self-service kiosks when you need them",
       "Initial setup and onboarding of your team",
       "Updates and support"
@@ -489,8 +413,8 @@
   },
   "contact": {
     "eyebrow": "Contact",
-    "title": "Ready for <em>clearer operations</em>?",
-    "subtitle": "Tell us about your business and we’ll show BIZBOT on your devices, focused on what your team needs.",
+    "title": "See BIZBOT <em>at your restaurant</em>",
+    "subtitle": "Tell us about your branches and how orders come in. We’ll get in touch to arrange a demo for your team.",
     "emailLabel": "Email",
     "supportLabel": "Support",
     "whatsappLabel": "WhatsApp",
@@ -554,7 +478,7 @@
       ],
       "notes": "Notes",
       "notesPh": "Tell us about your business and what you need (optional)",
-      "submit": "Request a demo",
+      "submit": "Book a demo",
       "sending": "Sending…",
       "privacy": "We only use your details to contact you about your request.",
       "success": "Got it! We'll be in touch shortly to arrange your demo.",
@@ -582,6 +506,72 @@
       "Kitchen Display (KDS)",
       "Self-service kiosks",
       "Reports & operations"
+    ]
+  },
+  "order": {
+    "title": "From their phone <em>to your kitchen</em>",
+    "intro": "Share a link to your branch menu, with your own photos and prices. Guests can order for pickup and follow progress once your cashier accepts.",
+    "demo": "Interactive demo",
+    "notice": "This is a simulation. No real order will be sent.",
+    "items": [
+      "Classic burger",
+      "French fries"
+    ],
+    "choose": "Pick a dish to try",
+    "number": "Order #24",
+    "steps": [
+      [
+        "Choose a dish",
+        "Guests check the menu and review any price or availability changes before sending their order.",
+        "Send demo order"
+      ],
+      [
+        "Cashier review",
+        "The request lands in the branch inbox. A cashier checks it and decides whether to accept it.",
+        "Accept order"
+      ],
+      [
+        "In the kitchen",
+        "Your kitchen works from the ticket and the guest sees that the order is being prepared.",
+        "Mark as ready"
+      ],
+      [
+        "Ready for pickup",
+        "The status updates on the guest’s phone so they know when to collect their order at the branch.",
+        "Start again"
+      ]
+    ]
+  },
+  "floor": {
+    "label": "Floor plan",
+    "title": "A table map that <em>matches your dining room</em>",
+    "desc": "Set the room dimensions, place tables and assign seats. When a guest arrives, the cashier can see which tables are open or occupied and choose one for the order.",
+    "alt": "BIZBOT table selection showing the dining room, table capacities and availability",
+    "link": "See the point of sale"
+  },
+  "faq": {
+    "title": "Before you get started",
+    "items": [
+      [
+        "Do guests need to install an app?",
+        "Guests open your branch link in their mobile browser. They can submit and track a request when pickup is enabled and the branch is accepting orders."
+      ],
+      [
+        "Does every online order go straight to the kitchen?",
+        "Requests go to the branch inbox first. Your cashier reviews and accepts each one before it goes to the kitchen. Managers can temporarily pause online orders."
+      ],
+      [
+        "What happens if the internet goes down?",
+        "A configured till can keep recording local sales. Web orders and updates between connected devices require internet access. Sync resumes when the connection returns."
+      ],
+      [
+        "Can I keep my existing equipment?",
+        "Include your till and printer models in the demo request. The team can review compatibility with you before you choose equipment."
+      ],
+      [
+        "How do you calculate the price?",
+        "Your quote depends on the branches, devices and modules you choose. Share your business type and branch count so the team can recommend a setup and price."
+      ]
     ]
   }
 }

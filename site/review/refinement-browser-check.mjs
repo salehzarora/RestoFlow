@@ -30,12 +30,12 @@ async function geometry(p) {
   return p.evaluate(() => {
     const rect = e => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, right: r.right, bottom: r.bottom }; };
     const visible = e => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
-    const essentials = [...document.querySelectorAll('.product-card,.bcard,.showcase [role="tab"],.lead-form,.hero-visual .scard')].filter(visible);
+    const essentials = [...document.querySelectorAll('.product-card,.bcard,.showcase [role="tab"],.lead-form,.counter-note,.demo-phone,.hero-cta .btn')].filter(visible);
     const outside = essentials.filter(e => { const r = rect(e); return r.x < -1 || r.right > innerWidth + 1; }).map(e => e.className);
     const products = [...document.querySelectorAll('.product-card')].map(rect);
     const business = [...document.querySelectorAll('.bcard')].map(rect);
-    const scene = rect(document.querySelector('.scene-hero'));
-    const badges = [...document.querySelectorAll('.scard')].filter(visible).map(rect);
+    const scene = rect(document.querySelector('.counter-ui'));
+    const badges = [...document.querySelectorAll('.counter-note')].filter(visible).map(rect);
     const fullBusinessOverlays = [...document.querySelectorAll('.bscene i')].every(e => { const a = rect(e), b = rect(e.parentElement); return Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1; });
     const hardware = [...document.querySelectorAll('.counter-group')].filter(e => rect(e).w > 0).map(e => {
       const foot = rect(e.querySelector('.dev-base')), top = rect(e.querySelector('.drawer-top')), control = rect(e.querySelector('.printer-control')), printer = rect(e.querySelector('.printer-body'));
@@ -65,6 +65,31 @@ try {
     p.on('pageerror', e => errors.push(e.message)); p.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
     await p.goto(base + (lang === 'ar' ? '/' : '/' + lang)); await settle(p);
     await p.screenshot({ path: join(out, `after-${lang}-${width}-hero.png`), animations: 'disabled' });
+    if (width === 390 || width === 1440) {
+      const api = [];
+      await p.route('**/api/**', route => { api.push(route.request().url()); return route.abort(); });
+      const demo = p.locator('.demo-phone');
+      await p.locator('.hero-cta a[href="#online"]').click();
+      await p.waitForFunction(() => location.hash === '#online');
+      await demo.locator('.demo-choices label').last().click();
+      assert.equal(await demo.locator('.demo-dish img:visible').getAttribute('src'), '/assets/experience/maps-fries.webp');
+      for (const step of [1, 2, 3, 0]) {
+        await demo.locator('button').click();
+        assert.equal(await demo.getAttribute('data-step'), String(step));
+        assert.equal(await demo.locator('[data-action]:visible').count(), 1);
+        assert.equal(await p.locator('.order-steps [aria-current]').count(), 1);
+      }
+      assert.deepEqual(api, [], 'pickup walkthrough is offline');
+      await p.locator('.faq summary').first().click();
+      await p.locator('.faq details[open] p').first().waitFor();
+      await p.locator('.faq summary').first().click();
+      if (width === 1440) {
+        await p.locator('.locale-picker summary').click();
+        assert.equal(await p.locator('.locale-picker a:visible').count(), 3);
+        await p.keyboard.press('Escape');
+        assert.equal(await p.locator('.locale-picker a:visible').count(), 0);
+      }
+    }
     // Decode every static image, visit each semantic section to trigger reveals.
     // Traverse the document, not section centres: tall mobile product sections
     // contain multiple independent reveal targets above/below their midpoint.
@@ -81,10 +106,11 @@ try {
     assert.deepEqual(g.broken, [], `${lang}/${width}: broken/undecoded media`); assert.deepEqual(errors, []);
     assert.ok(g.fullBusinessOverlays, 'photo contrast overlay covers its whole card');
     assert.ok(g.hardware.length >= 3 && g.hardware.every(x => x.seated && x.controlBounded), `seated hardware/control geometry ${JSON.stringify(g.hardware)}`);
+    assert.equal(g.badges.length, 1, 'one order status');
+    assert.ok(g.badges[0].y >= g.scene.bottom, 'order status clears the actual screen');
     if (width <= 430) {
       assert.equal(g.products.length, 4); assert.ok(g.products.every((r, i) => !i || r.y >= g.products[i - 1].bottom - 1), 'all products vertical');
       assert.equal(g.business.length, 6); assert.equal(new Set(g.business.map(r => Math.round(r.x))).size, 2, 'complete two-column businesses');
-      assert.ok(g.badges.every(r => r.y >= g.scene.bottom), 'hero captions cannot overlap product UI');
     }
     if (width > 1024) {
       await progress(p, 1);
@@ -171,7 +197,12 @@ try {
   await p.locator('#f-name').fill('Local Design Test'); await p.locator('#f-business').fill('Test Restaurant'); await p.locator('#f-phone').fill('0000000000'); await p.locator('#f-email').fill('design-test@example.invalid');
   for (const s of await p.locator('#lead-form select').all()) await s.selectOption({ index: 1 });
   const consent = p.locator('#lead-form input[type="checkbox"]'); if (await consent.count()) await consent.check();
-  await p.locator('#lead-form button[type="submit"]').click(); await pause(p); assert.equal(delivered, 1); assert.ok(await p.locator('.form-status.is-success').count());
+  await p.locator('#lead-form').evaluate(form => { form.requestSubmit(); form.requestSubmit(); });
+  await p.locator('.form-status.is-success').waitFor();
+  await p.locator('#lead-form').evaluate(form => form.requestSubmit());
+  await pause(p);
+  assert.equal(delivered, 1, 'rapid and post-success resubmission suppressed');
+  assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   report.interactions.push('invalid form stays client-side; valid form intercepted, success UI; no real delivery');
   await c.close();
   console.log('ALL BROWSER CHECKS PASSED');

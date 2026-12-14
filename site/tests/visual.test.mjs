@@ -30,13 +30,15 @@ function strings(node, path = '', out = []) {
   return out;
 }
 
-test('V4 hero, bento, order journey, compact story and showcase render for every locale', () => {
+test('Counter, pickup, product grid, order journey, floor plan and showcase render for every locale', () => {
   for (const [code, doc] of Object.entries(html)) {
     assert.ok(doc.includes('class="scene scene-hero"'), `${code} hero scene`);
-    assert.equal((doc.match(/class="hero-value-strip\b/g) || []).length, 1, `${code} qualitative value strip`);
+    assert.equal((doc.match(/class="hero-value-strip\b/g) || []).length, 1, `${code} product shortcuts`);
     assert.ok(doc.includes('id="journey"'), `${code} order journey`);
     assert.equal((doc.match(/class="jstep jstep-/g) || []).length, 5, `${code} five journey steps`);
-    assert.equal((doc.match(/class="story-side story-/g) || []).length, 2, `${code} compact before/after story`);
+    assert.ok(doc.includes('/assets/experience/floor.webp'), `${code} floor plan capture`);
+    assert.ok(doc.includes('class="demo-phone"'), `${code} online pickup simulation`);
+    assert.equal((doc.match(/data-action="/g) || []).length, 4, `${code} four walkthrough states`);
     assert.ok(!doc.includes('class="v3-flow'), `${code} the V3 flow band is folded into the journey (no duplicate story)`);
     assert.equal((doc.match(/class="benefit-card reveal"/g) || []).length, 6, `${code} combined benefit cards`);
     for (const id of ['pos', 'kds', 'kiosk', 'dashboard']) {
@@ -146,9 +148,17 @@ test('responsive hero and mobile navigation accessibility regressions stay fixed
   const css = readFileSync(join(dist, 'assets', cssName), 'utf8');
   const js = readFileSync(join(dist, 'assets', jsName), 'utf8');
 
-  const hiddenKiosk = [...css.matchAll(/\.scene-hero \.obj-kiosk\s*\{\s*display\s*:\s*none\s*[;}]/g)].at(-1)?.index ?? -1;
-  const visibleKiosk = [...css.matchAll(/\.scene-hero \.obj-kiosk\s*\{\s*display\s*:\s*block\s*[;}]/g)].at(-1)?.index ?? -1;
-  assert.ok(hiddenKiosk >= 0 && visibleKiosk > hiddenKiosk, 'V3 cascade restores the hero kiosk below 1280px');
+  assert.match(css, /\.counter-ui\{[^}]*perspective\(100cqw\) matrix3d\(/, 'the real POS screen scales with its counter');
+  for (const doc of Object.values(html)) {
+    const hero = doc.match(/<section class="hero"[\s\S]*?<\/section>/)[0];
+    assert.match(hero, /counter-768\.webp 768w, [^"]+counter-1536\.webp 1536w/);
+    assert.match(hero, /class="counter-ui"><img src="\/assets\/shots\/pos-1-1200.webp"/);
+    assert.match(hero, /class="hero-cta"[\s\S]*?href="#contact"[\s\S]*?href="#online"/);
+    const nav = hero.split('<nav class="suite-nav"')[1];
+    for (const id of ['online','product-pos','product-kds','product-kiosk','product-dashboard']) {
+      assert.ok(nav.includes(`href="#${id}"`) && doc.includes(`id="${id}"`), id);
+    }
+  }
   assert.ok(js.includes('if (first) first.focus()'), 'opening the mobile menu moves focus inside');
   assert.ok(js.includes('else if (focusWasInside)'), 'closing the mobile menu returns focus');
   assert.ok(js.includes("if (e.key === 'Tab')"), 'mobile menu traps keyboard focus while open');

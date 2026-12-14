@@ -34,7 +34,7 @@ test('POS support height is intrinsic and printer controls cannot inherit CTA si
   for (const locale of locales) {
     const html = renderPage(locale, { cfg, locales, assets: { css: 'test.css', js: 'test.js' } });
     const printers = html.match(/<div class="printer-body">[\s\S]*?<\/div>/g);
-    assert.ok(printers.length >= 4, 'check hero, product, journey and showcase printers');
+    assert.ok(printers.length >= 4, 'check product, both journey layouts and showcase printers');
     for (const printer of printers) {
       assert.ok(printer.includes('class="printer-control"'));
       assert.doesNotMatch(printer, /class="[^"]*\bbtn\b/, 'decorative hardware cannot match CTA rules at any breakpoint');

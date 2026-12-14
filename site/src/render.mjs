@@ -2,12 +2,7 @@
 // No runtime dependencies — the build script feeds it the locale JSON, the
 // site config and the hashed asset names, and writes the returned string.
 //
-// Visual V4 (on V3): the scroll-driven order journey, hero scroll life and a
-// mobile presentation that never hides products behind a swipe. The Codex
-// polish pass gives every real BIZBOT capture a more credible physical home:
-// grounded POS hardware, a mounted KDS, a serviceable kiosk shell and a docked
-// manager display. Real captures remain the only product UI. Presentation only
-// — the lead form, its API contract and every product route are unchanged.
+// Static pages with local product captures and an illustrative pickup walkthrough.
 
 import { icon } from './icons.mjs';
 
@@ -172,11 +167,11 @@ function lockup(t, { reverse = false, size = 'md' } = {}) {
 function header(t, cfg, locales) {
   const links = [
     ['#top', t.nav.home],
+    ['#online', t.nav.online],
     ['#products', t.nav.products],
     ['#business', t.nav.business],
     ['#features', t.nav.features],
     ['#pricing', t.nav.pricing],
-    ['#contact', t.nav.contact],
   ];
   const nav = links.map(([h, l]) => `<li><a href="${h}">${esc(l)}</a></li>`).join('');
   const langs = locales
@@ -190,9 +185,12 @@ function header(t, cfg, locales) {
     <a class="brand" href="${t.path}" aria-label="${esc(t.code === 'en' ? 'BIZBOT — home' : 'بِزبط BIZBOT — ' + t.nav.home)}">${lockup(t, { reverse: true })}</a>
     <nav class="main-nav" aria-label="${esc(t.nav.menu)}"><ul>${nav}</ul></nav>
     <div class="header-actions">
-      <div class="lang-switch" role="group" aria-label="${esc(t.nav.langLabel)}">${langs}</div>
+      <details class="locale-picker">
+        <summary aria-label="${esc(t.nav.langLabel)}">${icon('globe')}${esc(t.name)}${icon('chevron')}</summary>
+        <div>${langs}</div>
+      </details>
       <a class="link-login" href="${cfg.appUrl}" rel="noopener" aria-label="${esc(t.nav.login)}">${icon('login')}<span>${esc(t.nav.login)}</span></a>
-      <a class="btn btn-primary btn-sm" href="#contact">${esc(t.nav.cta)}</a>
+      <a class="btn btn-primary btn-sm" href="#contact">${esc(t.nav.cta)}${icon('arrow')}</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="${esc(t.nav.menu)}">${icon('menu', 'ic-menu')}${icon('close', 'ic-close')}</button>
     </div>
   </div>
@@ -210,53 +208,74 @@ function header(t, cfg, locales) {
 }
 
 function hero(t) {
-  const checks = t.hero.checks.map((c) => `<li>${icon('check')}<span>${esc(c)}</span></li>`).join('');
-  const trust = t.hero.trust.map((x) => `<li>${icon(x.icon)}<span>${esc(x.text)}</span></li>`).join('');
-  const states = t.hero.orderStates;
-  const cards = t.hero.cards
-    .map((c, i) =>
-      i === 0
-        ? `<li class="scard scard-1 scard-state" data-d="2">${icon('check')}<span class="st-stack"><span class="st-a">${esc(states[0])}</span><span class="st-b">${esc(states[1])}</span></span></li>`
-        : `<li class="scard scard-${i + 1}" data-d="${i + 2}">${icon(c.icon)}<span>${esc(c.text)}</span></li>`,
-    )
-    .join('');
-  const values = t.hero.cards
-    .map((c) => `<li><span class="hvalue-icon">${icon(c.icon)}</span><span>${esc(c.text)}</span></li>`)
-    .join('');
-  const posImg = shot('pos-1', t.hero.deviceAlt, '(max-width: 720px) 88vw, (max-width: 1100px) 60vw, 560px', { eager: true });
+  const h = t.hero;
+  const destinations = ['product-pos', 'online', 'product-kds', 'product-kiosk', 'product-dashboard'];
+  const icons = ['terminal', 'mobile', 'chef', 'kiosk', 'chart'];
+  const shortcuts = h.links.map((label, i) =>
+    `<li><a href="#${destinations[i]}">${icon(icons[i])}<span>${esc(label)}</span></a></li>`).join('');
   return `<section class="hero" id="top" data-scroll="hero">
-  <div class="hero-bg" aria-hidden="true"><span class="glow glow-a"></span><span class="glow glow-b"></span><span class="grid"></span><span class="spot"></span></div>
-  <div class="container hero-inner">
-    <div class="hero-copy">
-      <p class="eyebrow eyebrow-light reveal">${icon('spark')}<span>${esc(t.hero.eyebrow)}</span></p>
-      <h1 class="reveal" data-d="1">${rich(t.hero.title)}</h1>
-      <p class="lead reveal" data-d="2">${esc(t.hero.subtitle)}</p>
-      <ul class="checks reveal" data-d="3">${checks}</ul>
-      <div class="hero-cta reveal" data-d="4">
-        <a class="btn btn-primary btn-lg btn-glow" href="#contact">${esc(t.hero.ctaPrimary)}${icon('arrow')}</a>
-        <a class="btn btn-outline-light btn-lg" href="#showcase">${icon('play')}${esc(t.hero.ctaSecondary)}</a>
+  <div class="hero-stage">
+    <div class="hero-visual">
+      <div class="scene scene-hero" role="img" aria-label="${esc(h.sceneAlt)}">
+        <img class="counter-photo" src="/assets/experience/counter-1536.webp" srcset="/assets/experience/counter-768.webp 768w, /assets/experience/counter-1536.webp 1536w" sizes="(max-width: 820px) 117vw, 70vw" width="1536" height="1024" fetchpriority="high" alt="">
+        <div class="counter-ui">${shot('pos-1', '', '(max-width: 820px) 60vw, 36vw', { eager: true })}</div>
       </div>
-      <ul class="trust reveal" data-d="5">${trust}</ul>
+      <div class="counter-note" aria-hidden="true">
+        ${icon('bag')}<div><b>${esc(h.webOrder)} <bdi>#24</bdi></b>
+        <span class="st-stack"><span class="st-a">${esc(h.orderStates[0])}</span><span class="st-b">${esc(h.orderStates[1])}</span></span></div>
+        ${icon('check')}
+      </div>
     </div>
-    <div class="hero-visual reveal" data-d="2">
-      <div class="scene scene-hero" data-tilt role="img" aria-label="${esc(t.hero.sceneAlt)}">
-        ${env('env-counter-dark', '(max-width: 960px) 100vw, 760px', { eager: true })}
-        <span class="scene-haze" aria-hidden="true"></span>
-        <div class="layer layer-back" data-depth="0.35" aria-hidden="true">
-          <div class="obj obj-kiosk">${devKiosk(`<img src="/assets/video/kiosk-attract-poster.webp" width="540" height="864" alt="" loading="lazy" decoding="async">`, { standing: true })}</div>
-          <div class="obj obj-kds">${devKds(shot('kds-1', '', '(max-width: 960px) 34vw, 260px'), { mounted: true })}</div>
-          <div class="obj obj-tablet">${devTablet(shot('dash-1', '', '(max-width: 960px) 40vw, 300px'))}</div>
+    <div class="container">
+      <div class="hero-copy">
+        <p class="overline">${esc(h.eyebrow)}</p>
+        <h1>${rich(h.title)}</h1>
+        <p class="lead">${esc(h.subtitle)}</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary btn-lg btn-glow" href="#contact">${esc(h.ctaPrimary)}${icon('arrow')}</a>
+          <a class="btn btn-outline-light btn-lg" href="#online">${icon('play')}${esc(h.ctaSecondary)}</a>
         </div>
-        <div class="layer layer-front" data-depth="1" aria-hidden="true">
-          ${devPos(posImg, { printer: true, receiptTitle: t.hero.receiptTitle, size: 'lg', drawer: true, drawerAlt: t.hero.drawerAlt })}
-        </div>
-        <span class="scene-rim" aria-hidden="true"></span>
       </div>
-      <ul class="scards" aria-hidden="true">${cards}</ul>
     </div>
   </div>
-  <div class="container"><ul class="hero-value-strip reveal" data-d="5">${values}</ul></div>
-  <span class="hero-link" aria-hidden="true"><i></i></span>
+  <nav class="suite-nav" aria-label="${esc(t.nav.products)}"><ul class="hero-value-strip container">${shortcuts}</ul></nav>
+</section>`;
+}
+
+// This walkthrough is a local illustration. No branch, customer or checkout data.
+function online(t) {
+  const o = t.order;
+  const steps = o.steps.map(([label, description], i) =>
+    `<li${i === 0 ? ' aria-current="step"' : ''}><span>${i + 1}</span><div><h3>${esc(label)}</h3><p>${esc(description)}</p></div></li>`).join('');
+  const dishes = o.items.map((item, i) =>
+    `<label><input type="radio" name="dish" value="${i}"${i === 0 ? ' checked' : ''}><span>${esc(item)}</span></label>`).join('');
+  const statuses = o.steps.map(([label, description, action], i) =>
+    `<div data-action="${esc(action)}"${i ? ' hidden' : ''}><strong>${esc(i ? label : o.choose)}</strong><p>${esc(description)}</p></div>`).join('');
+  return `<section class="section online" id="online" aria-labelledby="online-title">
+  <div class="container split">
+    <div>
+      <p class="overline">${esc(t.nav.online)}</p>
+      <h2 id="online-title">${rich(o.title)}</h2>
+      <p class="intro">${esc(o.intro)}</p>
+      <ol class="order-steps">${steps}</ol>
+    </div>
+    <div class="demo-stage">
+      <div class="demo-phone" data-step="0">
+        <div class="demo-head">${icon('bag')} <span>${esc(o.number)}</span></div>
+        <div class="demo-dish">
+          <img src="/assets/experience/maps-item.webp" width="360" height="335" alt="${esc(o.items[0])}" loading="lazy">
+          <img src="/assets/experience/maps-fries.webp" width="360" height="335" alt="${esc(o.items[1])}" loading="lazy" hidden>
+        </div>
+        <div class="demo-progress" aria-hidden="true">${o.steps.map((_, i) => i ? '<i></i>' : '<i class="done"></i>').join('')}</div>
+        <div class="demo-status" aria-live="polite" aria-atomic="true">${statuses}</div>
+        <div class="demo-choices" role="group" aria-label="${esc(o.choose)}">${dishes}</div>
+        <button class="btn btn-primary demo-next" type="button"><span>${esc(o.steps[0][2])}</span>${icon('arrow')}</button>
+        <a class="demo-book" href="#contact">${esc(t.hero.ctaPrimary)}</a>
+        <small>${esc(o.notice)}</small>
+      </div>
+      <span class="demo-tag">${icon('touch')} ${esc(o.demo)}</span>
+    </div>
+  </div>
 </section>`;
 }
 
@@ -358,7 +377,7 @@ function journey(t) {
 function products(t) {
   const tabsById = Object.fromEntries(t.showcase.tabs.map((tab) => [tab.id, tab]));
   const scene = {
-    pos: (it) => `<div class="scene scene-pos">
+    pos: (it) => `<div class="scene scene-pos" data-tilt>
         ${env('env-counter-dark')}
         <span class="scene-haze" aria-hidden="true"></span>
         <div class="layer layer-front" data-depth="1">
@@ -366,17 +385,17 @@ function products(t) {
         </div>
         ${statusChip(it.chip, 'check', 'chip-float chip-a')}
       </div>`,
-    kds: (it) => `<div class="scene scene-kds">
+    kds: (it) => `<div class="scene scene-kds" data-tilt>
         ${env('env-kitchen')}
         <div class="layer layer-front" data-depth="1">${devKds(shot('kds-1', it.alt, '(max-width: 960px) 86vw, 520px'), { mounted: true })}<span class="kds-ping" aria-hidden="true"></span></div>
         ${statusChip(it.chip, 'chef', 'chip-float chip-b chip-dark')}
       </div>`,
-    kiosk: (it) => `<div class="scene scene-kiosk">
+    kiosk: (it) => `<div class="scene scene-kiosk" data-tilt>
         ${env('env-showroom')}
         <div class="layer layer-front" data-depth="1">${devKiosk(kioskVideo(t, true) + '<span class="kiosk-wake" aria-hidden="true"></span>', { standing: true })}</div>
         ${statusChip(it.chip, 'touch', 'chip-float chip-c')}
       </div>`,
-    dashboard: (it) => `<div class="scene scene-dashboard">
+    dashboard: (it) => `<div class="scene scene-dashboard" data-tilt>
         ${env('env-office')}
         <div class="layer layer-front" data-depth="1">${devTablet(shot('dash-1', it.alt, '(max-width: 960px) 86vw, 520px') + '<span class="dash-scan" aria-hidden="true"></span>')}</div>
         ${statusChip(it.chip, 'chart', 'chip-float chip-d')}
@@ -406,34 +425,32 @@ function products(t) {
 </section>`;
 }
 
-function story(t) {
-  const problems = t.story.items
-    .map((s) => `<li><span class="story-bullet story-bullet-muted">${icon(s.icon)}</span><span>${esc(s.problem)}</span></li>`)
-    .join('');
-  const solutions = t.story.items
-    .map((s) => `<li><span class="story-bullet">${icon('check')}</span><span><strong>${esc(s.solution)}</strong><small>${esc(s.tag)}</small></span></li>`)
-    .join('');
-  return `<section class="section story" id="story">
+function floor(t) {
+  const f = t.floor;
+  return `<section class="section floor" id="story">
   ${flowLink(true)}
-  <div class="container">
-    ${sectionHead(t.story)}
-    <div class="story-shift reveal" data-d="1">
-      <div class="story-side story-before">
-        <span class="story-label">${esc(t.story.problemLabel)}</span>
-        <ul>${problems}</ul>
-      </div>
-      <div class="story-transition" aria-hidden="true"><span>${icon('arrow')}</span><i></i></div>
-      <div class="story-side story-after">
-        <span class="story-label">${esc(t.story.solutionLabel)}</span>
-        <ul>${solutions}</ul>
-      </div>
+  <div class="container split">
+    <div>
+      <p class="overline">${esc(f.label)}</p>
+      <h2>${rich(f.title)}</h2>
+      <p class="intro">${esc(f.desc)}</p>
+      <a class="btn btn-outline-light" href="#showcase" data-tab="pos">${esc(f.link)}${icon('arrow')}</a>
     </div>
+    <img src="/assets/experience/floor.webp" width="1024" height="900" loading="lazy" decoding="async" alt="${esc(f.alt)}">
   </div>
 </section>`;
 }
 
+function faq(t) {
+  const questions = t.faq.items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('');
+  return `<section class="faq container" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">${esc(t.faq.title)}</h2>
+    <div>${questions}</div>
+  </section>`;
+}
+
 function features(t) {
-  const selected = [t.features.items[4], t.features.items[7], t.why.items[0], t.why.items[1], t.why.items[3], t.why.items[5]];
+  const selected = [t.features.items[2], t.why.items[2], t.why.items[0], t.why.items[1], t.why.items[3], t.features.items[4]];
   const tiles = selected
     .map(
       (f, i) => `<li class="benefit-card reveal" data-d="${(i % 3) + 1}">
@@ -442,7 +459,6 @@ function features(t) {
     </li>`,
     )
     .join('');
-  const promises = t.statement.lines.map((line) => `<span>${esc(line)}</span>`).join('');
   return `<section class="section benefits" id="features">
   ${flowLink(true)}
   <div class="benefits-bg" aria-hidden="true"><span class="glow glow-a"></span><span class="grid"></span></div>
@@ -452,26 +468,8 @@ function features(t) {
       <p class="eyebrow eyebrow-light">${icon('spark')}<span>${esc(t.features.eyebrow)}</span></p>
       <h2>${esc(t.statement.brandLine)}</h2>
       <p>${esc(t.features.subtitle)}</p>
-      <div class="promise-line">${promises}</div>
     </div>
     <ul class="benefit-grid">${tiles}</ul>
-  </div>
-</section>`;
-}
-
-function statement(t) {
-  const lines = t.statement.lines.map((l, i) => `<span class="st-line" data-d="${i + 1}">${esc(l)}</span>`).join('');
-  return `<section class="statement" aria-label="${esc(t.statement.brandLine)}">
-  <div class="container statement-inner">
-    <div class="st-brand reveal">
-      <img class="st-symbol" src="/assets/brand/bizbot-symbol-512.webp" width="512" height="512" alt="${esc(t.statement.symbolAlt)}" loading="lazy" decoding="async">
-      <div class="st-words">
-        ${brandImg('bizbot-wordmark-ar', { cls: 'st-wm st-wm-ar', w: 456, h: 224, alt: 'بِزبط', attrs: ' loading="lazy"' })}
-        ${brandImg('bizbot-wordmark-en', { cls: 'st-wm st-wm-en', w: 796, h: 152, alt: 'BIZBOT', attrs: ' loading="lazy"' })}
-        <p>${esc(t.statement.brandLine)}</p>
-      </div>
-    </div>
-    <p class="st-lines reveal" data-d="2">${lines}<span class="st-underline" aria-hidden="true"></span></p>
   </div>
 </section>`;
 }
@@ -554,23 +552,6 @@ function showcase(t) {
 </section>`;
 }
 
-function why(t) {
-  const items = t.why.items
-    .map(
-      (w, i) => `<li class="wcard reveal" data-d="${(i % 3) + 1}">
-      <span class="wicon">${icon(w.icon)}</span>
-      <div><h3>${esc(w.title)}</h3><p>${esc(w.desc)}</p></div>
-    </li>`,
-    )
-    .join('');
-  return `<section class="section why" id="why">
-  <div class="container">
-    ${sectionHead(t.why)}
-    <ul class="wgrid">${items}</ul>
-  </div>
-</section>`;
-}
-
 function pricing(t) {
   const inc = t.pricing.includes.map((x) => `<li>${icon('check')}<span>${esc(x)}</span></li>`).join('');
   return `<section class="section pricing" id="pricing">
@@ -616,14 +597,8 @@ function contact(t, cfg) {
       <h2>${rich(t.contact.title)}</h2>
       <p class="sub">${esc(t.contact.subtitle)}</p>
       <ul class="perks">${perks}</ul>
-      <ul class="contact-list">
-        <li>${icon('mail')}<span><small>${esc(t.contact.emailLabel)}</small><a href="mailto:${esc(cfg.contact.sales)}" dir="ltr">${esc(cfg.contact.sales)}</a></span></li>
-        <li>${icon('shield')}<span><small>${esc(t.contact.supportLabel)}</small><a href="mailto:${esc(cfg.contact.support)}" dir="ltr">${esc(cfg.contact.support)}</a></span></li>
-        ${phoneRow}${waRow}
-        <li>${icon('login')}<span><small>${esc(t.contact.appLabel)}</small><a href="${cfg.appUrl}" rel="noopener">${esc(t.contact.appLink)}</a></span></li>
-      </ul>
-      <div class="contact-visual" aria-hidden="true">${devTablet(shot('dash-1', '', '(max-width: 960px) 70vw, 380px'))}</div>
     </div>
+    <noscript><a class="btn btn-ghost" href="mailto:${esc(cfg.contact.sales)}">${esc(t.contact.emailLabel)} · ${esc(cfg.contact.sales)}</a></noscript>
     <form class="lead-form reveal" id="lead-form" method="post" action="/api/lead" novalidate data-d="1" data-sales="${esc(cfg.contact.sales)}">
       <div class="form-grid">
         <div class="field"><label for="f-name">${esc(f.name)}</label><input id="f-name" name="name" type="text" autocomplete="name" required minlength="2" maxlength="80" placeholder="${esc(f.namePh)}"></div>
@@ -643,6 +618,12 @@ function contact(t, cfg) {
       </div>
       <p class="form-status" role="status" aria-live="polite" data-success="${esc(f.success)}" data-error="${esc(f.errorGeneric)}" data-invalid="${esc(f.errorInvalid)}"></p>
     </form>
+    <ul class="contact-list">
+      <li>${icon('mail')}<span><small>${esc(t.contact.emailLabel)}</small><a href="mailto:${esc(cfg.contact.sales)}" dir="ltr">${esc(cfg.contact.sales)}</a></span></li>
+      <li>${icon('shield')}<span><small>${esc(t.contact.supportLabel)}</small><a href="mailto:${esc(cfg.contact.support)}" dir="ltr">${esc(cfg.contact.support)}</a></span></li>
+      ${phoneRow}${waRow}
+      <li>${icon('login')}<span><small>${esc(t.contact.appLabel)}</small><a href="${cfg.appUrl}" rel="noopener">${esc(t.contact.appLink)}</a></span></li>
+    </ul>
   </div>
 </section>`;
 }
@@ -656,6 +637,7 @@ function footer(t, cfg, locales) {
     ['#business', t.nav.business],
     ['#features', t.nav.features],
     ['#pricing', t.nav.pricing],
+    ['#faq', t.faq.title],
     ['#contact', t.nav.contact],
   ]
     .map(([h, l]) => `<li><a href="${h}">${esc(l)}</a></li>`)
@@ -676,7 +658,7 @@ function footer(t, cfg, locales) {
         <p>${esc(t.footer.tagline)}</p>
         ${socials ? `<div class="socials">${socials}</div>` : ''}
       </div>
-      <div class="foot-col"><h3>${esc(t.footer.products)}</h3><ul>${prod}</ul></div>
+      <div class="foot-col"><h3>${esc(t.footer.products)}</h3><ul><li><a href="#online">${esc(t.nav.online)}</a></li>${prod}</ul></div>
       <div class="foot-col"><h3>${esc(t.footer.links)}</h3><ul>${links}</ul></div>
       <div class="foot-col">
         <h3>${esc(t.footer.contact)}</h3>
@@ -723,7 +705,6 @@ function jsonLd(t, cfg, locales) {
       url,
       description: t.meta.description,
       inLanguage: locales.map((l) => l.htmlLang),
-      offers: { '@type': 'Offer', priceCurrency: 'ILS', price: '0', description: 'Custom quote' },
     },
   ];
   return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
@@ -774,8 +755,6 @@ export function renderPage(t, ctx) {
   <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   ${preload}
-  <link rel="preload" as="image" href="/assets/shots/pos-1-1200.webp" imagesrcset="/assets/shots/pos-1-800.webp 800w, /assets/shots/pos-1-1200.webp 1200w, /assets/shots/pos-1-1600.webp 1600w" imagesizes="(max-width: 720px) 88vw, (max-width: 1100px) 60vw, 560px">
-  <link rel="preload" as="image" href="/assets/env/env-counter-dark-960.webp" imagesrcset="/assets/env/env-counter-dark-960.webp 960w, /assets/env/env-counter-dark-1600.webp 1600w" imagesizes="(max-width: 960px) 100vw, 760px">
   <link rel="stylesheet" href="/assets/${assets.css}">
   ${jsonLd(t, cfg, locales)}
 </head>
@@ -784,13 +763,15 @@ export function renderPage(t, ctx) {
   ${header(t, cfg, locales)}
   <main id="main">
     ${hero(t)}
+    ${online(t)}
     ${products(t)}
     ${journey(t)}
-    ${story(t)}
+    ${floor(t)}
     ${business(t)}
     ${features(t)}
     ${showcase(t)}
     ${pricing(t)}
+    ${faq(t)}
     ${contact(t, cfg)}
   </main>
   ${footer(t, cfg, locales)}

@@ -33,8 +33,8 @@ test('every page carries hreflang alternates, canonical and OG tags', () => {
   }
 });
 
-test('the nine V4 sections render once, in order, with the production lead form', () => {
-  const ids = ['top', 'products', 'journey', 'story', 'business', 'features', 'showcase', 'pricing', 'contact'];
+test('the marketing sections render once, in order, with the production lead form', () => {
+  const ids = ['top', 'online', 'products', 'journey', 'story', 'business', 'features', 'showcase', 'pricing', 'faq', 'contact'];
   for (const exp of Object.values(expectPage)) {
     const html = readFileSync(join(dist, exp.file), 'utf8');
     const positions = ids.map((id) => {
@@ -149,4 +149,19 @@ test('contact / social: only confirmed values are rendered, never empty placehol
   }
   // The confirmed Instagram account is the only social link today.
   assert.equal(cfg.social.instagram, 'https://www.instagram.com/bizbot.systems/');
+});
+
+test('the demo cannot place an order and quote-only software has no fabricated free offer', () => {
+  for (const { file } of Object.values(expectPage)) {
+    const html = readFileSync(join(dist, file), 'utf8');
+    const demo = html.match(/<section class="section online"[\s\S]*?<\/section>/)[0];
+    assert.doesNotMatch(demo, /<form|https?:\/\/|\/api\//);
+    assert.match(demo, /type="button"/);
+    const faq = html.match(/<section class="faq container"[\s\S]*?<\/section>/)[0];
+    assert.equal((faq.match(/<details>/g) || []).length, 5);
+    const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    const app = data.find(item => item['@type'] === 'SoftwareApplication');
+    assert.ok(app && !app.offers);
+    assert.match(html, /<noscript>[\s\S]*?mailto:sales@bizbot.systems/);
+  }
 });

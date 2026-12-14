@@ -99,7 +99,7 @@ test('ar / en / he carry the same structure (content parity)', () => {
   const ids = (o) => ({
     products: o.products.items.map((i) => i.id),
     tabs: o.showcase.tabs.map((t) => [t.id, t.shots.map((s) => s.src)]),
-    icons: [o.features.items, o.business.items, o.why.items, o.hero.trust].map((a) => a.map((i) => i.icon)),
+    icons: [o.features.items, o.business.items, o.why.items, o.journey.steps].map((a) => a.map((i) => i.icon)),
     typeValues: o.contact.form.typeOptions.map((x) => x.value),
     branchValues: o.contact.form.branchesOptions.map((x) => x.value),
   });
