@@ -244,7 +244,9 @@ export function build({ quiet = false } = {}) {
   // Shipped CSS is conservatively compacted. Values and selectors keep their
   // token meaning; structural tests use whitespace-tolerant assertions.
   const css = Buffer.from(minifyCss(readFileSync(join(SRC, 'styles.css'), 'utf8')));
-  const js = readFileSync(join(SRC, 'main.js'));
+  // Keep line boundaries for automatic semicolon insertion. The client
+  // uses single-line literals, so indentation is unnecessary on the wire.
+  const js = Buffer.from(readFileSync(join(SRC, 'main.js'), 'utf8').replace(/^[ \t]+/gm, ''));
   const assets = { css: `site.${hash(css)}.css`, js: `site.${hash(js)}.js` };
   writeFileSync(join(DIST, 'assets', assets.css), css);
   writeFileSync(join(DIST, 'assets', assets.js), js);

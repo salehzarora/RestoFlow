@@ -1393,7 +1393,7 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
 .role-player:is([data-fx=ready],[data-fx=serve]) { background:#005a41; color:#fff; }
 
 .role-deck { --cycle:2.35s; }
-.role-card[data-place="0"] .role-surface::after {
+:is(.role-card[data-place="0"],.viewer-film) .role-surface::after {
   content:''; position:absolute; left:var(--tx); top:var(--ty); opacity:0; z-index:4;
   width:17%; aspect-ratio:1; border-radius:50%; border:9px solid #fff;
   background:#78ffcf80; box-shadow:0 0 0 15px #00dd9b9e,0 0 60px #18f6ba;
@@ -1406,8 +1406,8 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   82% { transform:translate(-50%,-50%) scale(.42); opacity:1; }
   100% { transform:translate(-50%,-50%) scale(1.64); opacity:0; }
 }
-.role-card[data-place="0"] .role-surface:has(.trail) img:not([hidden]) { animation:role-in .38s var(--ease-out) both; }
-.role-card[data-place="0"] .role-surface img.trail[hidden] {
+:is(.role-card[data-place="0"],.viewer-film) .role-surface:has(.trail) img:not([hidden]) { animation:role-in .38s var(--ease-out) both; }
+:is(.role-card[data-place="0"],.viewer-film) .role-surface img.trail[hidden] {
   display:block !important; z-index:0; animation:role-out .48s both;
 }
 @keyframes role-in { from { opacity:.06; transform:translateY(var(--rise,1.5%)) scale(var(--pop,1)); } }
@@ -1418,7 +1418,7 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
 .role-surface:has(.trail) [data-fx=swipe]:not([hidden]) { animation-name:menu-swipe !important; }
 @keyframes menu-swipe { from { transform:translateX(calc(var(--face)*100%)); } }
 .role-surface::before { content:''; position:absolute; z-index:2; pointer-events:none; }
-[data-place="0"] .role-surface:is([data-fx=receive],[data-fx=serve]) img.trail[hidden] {
+:is([data-place="0"],.viewer-film) .role-surface:is([data-fx=receive],[data-fx=serve]) img.trail[hidden] {
   z-index:3; animation:ticket-transfer .65s cubic-bezier(.16,.7,.27,1) both;
 }
 .role-surface[data-fx=receive] { --ticket: .7%; }
@@ -1430,7 +1430,7 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   75% { opacity:1; }
   to { clip-path:inset(12% calc(76% - var(--ticket)) 42% var(--ticket)); transform:translateX(calc(25% * var(--face))); opacity:0; visibility:hidden; }
 }
-[data-place="0"] .role-surface[data-fx=basket]::before {
+:is([data-place="0"],.viewer-film) .role-surface[data-fx=basket]::before {
   width:33%; aspect-ratio:1; left:33.5%; top:12%; background:#693512 url('/assets/tour/maps-1.webp') center/cover;
   border-radius:50%; border:10px solid #ffb257; box-shadow:0 14px 30px #0c080777;
   animation:into-bag .83s cubic-bezier(.5,0,.6,.7) both;
@@ -1440,23 +1440,23 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
   28% { transform:translateY(-25%) scale(1); }
   92%,to { transform:translate(calc(-90% * var(--face)),264%) scale(.18); opacity:0; }
 }
-[data-place="0"] .role-surface:is([data-fx=week],[data-fx=chart],[data-fx=sales],[data-fx=cook],[data-fx=accepted],[data-fx=ready],[data-fx=serve])::before {
+:is([data-place="0"],.viewer-film) .role-surface:is([data-fx=week],[data-fx=chart],[data-fx=sales],[data-fx=cook],[data-fx=accepted],[data-fx=ready],[data-fx=serve])::before {
   inset-inline-start:72%; width:26%; top:46%; height:45%; border-radius:3%;
-  box-shadow:0 0 0 8px #14e7ac,0 0 0 1400px #001e2273; animation:focus-stat var(--cycle) ease infinite;
+  box-shadow:var(--spot,0 0 0 8px #14e7ac,0 0 0 1400px #001e2273); animation:focus-stat var(--cycle) ease infinite;
 }
 @keyframes focus-stat { 0%,16%,79%,100% { opacity:0; } 36%,65% { opacity:1; } }
-[data-place="0"] .role-surface[data-fx=sales]::before { inset-inline-start:16%; width:83%; top:17%; height:18%; }
-[data-place="0"] .role-surface[data-fx=chart]::before { top:53%; height:40%; }
-[data-place="0"] .role-surface[data-fx=cook]::before { inset-inline-start:26%; width:23%; top:12%; height:46%; }
-[data-place="0"] .role-surface[data-fx=serve]::before { inset-inline-start:51%; width:23%; top:12%; height:43%; }
-[data-place="0"] .role-surface:is([data-fx=accepted],[data-fx=ready])::before { inset-inline-start:6%; width:88%; top:24%; height:17%; }
-[data-role-card=website][data-place="0"] .role-surface:is([data-fx=accepted],[data-fx=ready])::before { inset-inline-start:4%; width:92%; top:13%; height:13%; }
-[data-role-card=kiosk][data-place="0"] .role-surface[data-fx=ready]::before { inset-inline-start:17%; width:66%; top:21%; height:20%; }
+:is([data-place="0"],.viewer-film) .role-surface[data-fx=sales]::before { inset-inline-start:16%; width:83%; top:17%; height:18%; }
+:is([data-place="0"],.viewer-film) .role-surface[data-fx=chart]::before { top:53%; height:40%; }
+:is([data-place="0"],.viewer-film) .role-surface[data-fx=cook]::before { inset-inline-start:26%; width:23%; top:12%; height:46%; }
+:is([data-place="0"],.viewer-film) .role-surface[data-fx=serve]::before { inset-inline-start:51%; width:23%; top:12%; height:43%; }
+:is([data-place="0"],.viewer-film) .role-surface:is([data-fx=accepted],[data-fx=ready])::before { inset-inline-start:6%; width:88%; top:24%; height:17%; }
+:is([data-role-card=website][data-place="0"],.viewer-film[data-kind=website]) .role-surface:is([data-fx=accepted],[data-fx=ready])::before { inset-inline-start:4%; width:92%; top:13%; height:13%; }
+:is([data-role-card=kiosk][data-place="0"],.viewer-film[data-kind=kiosk]) .role-surface[data-fx=ready]::before { inset-inline-start:17%; width:66%; top:21%; height:20%; }
 .role-deck.paused .role-surface::after,.role-deck.paused .role-surface::before,
 .role-deck.paused .role-surface img { animation-play-state:paused !important; }
 @media(prefers-reduced-motion:reduce) {
   /* Explicit play advances stills without moving or pulsing the controls. */
-  .role-card[data-place="0"] .role-surface::after { animation-duration:var(--cycle) !important; animation-iteration-count:infinite !important; visibility:hidden; }
+  :is(.role-card[data-place="0"],.viewer-film) .role-surface::after { animation-duration:var(--cycle) !important; animation-iteration-count:infinite !important; visibility:hidden; }
   .role-surface::before { display:none; }
 }
 @media(max-width:1100px) {
@@ -1473,4 +1473,51 @@ html:not(.no-js) [data-progress="0"] .shop-carousel .menu-arrow { position:absol
     font-size:clamp(11px,3.1vw,13px); background:#02362dee; }
   .role-meta .role-player { left:auto; }
   .role-player .animation-toggle { width:28px; height:28px; font-size:12px; }
+}
+
+/* The viewer uses the same gesture art at native screen proportions.
+   Keep the reading width stable even when the POS opens a wider order sheet. */
+.viewer-canvas:has(.viewer-film:not([hidden])) { container-type:size; }
+.viewer-film {
+  position:relative; flex:none; margin:auto; width:min(100cqw,calc(100cqh * var(--ratio)));
+  aspect-ratio:var(--ratio); cursor:zoom-out; border-radius:11px;
+  box-shadow:0 0 0 5px #0b1c1a,0 0 0 6px #b0c4bc,0 24px 90px #00140e6b;
+}
+.viewer-film .role-surface { border-radius:inherit; filter:none; }
+.viewer-canvas.reading .viewer-film { width:calc(min(100cqh,134vw) * var(--wide,1.39)); }
+.viewer-film[data-kind=kds] { --wide:1.685; }
+.viewer-film[data-kind=dashboard] { --wide:1.6; }
+.viewer-canvas.actual .viewer-film { width:var(--native); border-radius:0; box-shadow:none; }
+#viewer .viewer-film .role-surface::after { width:clamp(30px,5%,54px); border-width:3px; box-shadow:0 0 0 6px #00dd9b9e,0 0 24px #18f6ba; }
+.viewer-film { --spot:0 0 0 3px #14e7ac,0 0 0 3000px #001e223d; }
+#viewer .viewer-film .role-surface[data-fx=basket]::before { border-width:4px; }
+body:has(.role-deck.paused) .viewer-film .role-surface::before,
+body:has(.role-deck.paused) .viewer-film .role-surface::after,
+body:has(.role-deck.paused) .viewer-film .role-surface img { animation-play-state:paused !important; }
+
+/* The card and fullscreen view share one play control and action caption. */
+#viewer .role-player {
+  position:relative; inset:auto; transform:none; width:min(100%,650px); justify-self:center;
+  margin:auto; padding:10px max(14px,2vw) max(12px,env(safe-area-inset-bottom));
+  gap:14px; border:0; border-radius:18px 18px 0 0; color:white; background:#062e27f7;
+  box-shadow:none; font-size:16px; transition:opacity .2s;
+}
+#viewer .role-player::before { inset-inline:0; top:0; height:3px; }
+#viewer .role-player > span { text-align:end; }
+#viewer .role-player .animation-toggle {
+  width:auto; height:auto; border-radius:30px; min-height:45px; min-width:122px; padding:9px 16px;
+  display:flex; align-items:center; justify-content:center; gap:8px; font-weight:700; font-size:14px;
+}
+#viewer .role-player .animation-toggle::after { content:attr(aria-label); position:static; }
+#viewer .role-player .animation-toggle:focus-visible { outline-offset:3px; }
+#viewer.returning .role-player { opacity:0; }
+body:has([data-animation=roles][data-paused=yes]) .role-surface::before,
+body:has([data-animation=roles][data-paused=yes]) .role-surface::after { visibility:hidden; }
+@media(max-width:700px) {
+  #viewer .role-player { font-size:14px; border-radius:0; gap:9px; }
+  #viewer .role-player .animation-toggle { min-width:108px; font-size:13px; padding:9px 12px; }
+}
+@media(max-height:480px) {
+  #viewer .role-player { padding-block:5px; }
+  #viewer .role-player .animation-toggle { min-height:40px; }
 }

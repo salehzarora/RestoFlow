@@ -434,7 +434,7 @@ function showcase(t) {
         <strong id="viewer-label" aria-live="polite"></strong>
         <button type="button" data-zoom aria-pressed="false" data-fit="${esc(g.fit)}" data-actual="${esc(g.actual)}">${icon('zoomIn')}${icon('expand')}<span>${esc(g.actual)}</span></button>
       </div>
-      <div class="viewer-canvas" tabindex="0"><img alt=""></div>
+      <div class="viewer-canvas" tabindex="0"><img alt=""><div class="viewer-film" dir="${t.dir}" hidden></div></div>
       <div class="viewer-guide" hidden>
         <span class="screen-map" aria-hidden="true"><img alt=""></span>
         <span class="pan-hint">${icon('touch')}${esc(g.pan)}</span>

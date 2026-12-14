@@ -15,7 +15,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome }
 await mkdir(out, { recursive: true });
 const report = {
   head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
+  browser: browser.version(), matrix: [], roles: [], roleZoom: [], actions: [], playingZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
@@ -90,18 +90,58 @@ async function liveRoles(p,lang) {
         await toggle.tap();
       }
       if(id==='kds' && i===2) {
+        await toggle.tap();
         const shown=await frame.getAttribute('src');
         await deck.locator('[data-place="0"] [data-role-zoom]').tap();
         await p.waitForSelector('#viewer[open]');
         await p.waitForTimeout(840);
         assert.equal(await frame.getAttribute('src'),shown);
-        assert.equal(await p.locator('.viewer-canvas > img').evaluate(el=>new URL(el.src).pathname),shown);
+        assert.equal(await p.locator('.viewer-film img:not([hidden])').evaluate(el=>new URL(el.src).pathname),shown);
+        assert.equal(await p.locator('#viewer [data-animation="roles"]').getAttribute('data-paused'),'yes');
         await p.locator('[data-close]').tap();
         await p.waitForSelector('#viewer[open]', {state:'detached'});
+        assert.equal(await toggle.getAttribute('data-paused'),'yes');
+        await toggle.tap();
       }
       report.actions.push(lang+'-'+id+'-'+i);
     }
     await p.waitForFunction(()=>!document.querySelector('[data-place="0"] .role-surface img').hidden);
+  }
+  // Verify continuous playback on every device with a separate pass so the
+  // earlier check can observe the full sequence at card size.
+  const play = p.locator('#viewer [data-animation="roles"]');
+  await deck.evaluate(el=>el.style.setProperty('--cycle','1250ms'));
+  for(const id of ['dashboard','website','kds','pos','kiosk']){
+    await p.locator('[data-screen="'+id+'"]').tap();
+    const trigger = deck.locator('[data-place="0"] [data-role-zoom]');
+    await trigger.tap();
+    await p.waitForSelector('#viewer[open]');
+    const picture = p.locator('.viewer-film img:not([hidden])');
+    const opened = await picture.getAttribute('alt');
+    await p.waitForFunction(label=>document.querySelector('.viewer-film img:not([hidden])').alt!==label,opened);
+    await play.tap();
+    const paused = await picture.getAttribute('alt');
+    assert.equal(await frame.getAttribute('alt'),paused);
+    assert.equal(await p.locator('#viewer .role-player > span').textContent(),paused);
+    assert.equal(await play.getAttribute('data-paused'),'yes');
+    assert.ok(await play.evaluate(el=>el.getBoundingClientRect().height >= 44));
+    if (id==='kds') {
+      await p.waitForTimeout(1400);
+      assert.equal(await picture.getAttribute('alt'),paused);
+      const canvas = p.locator('.viewer-canvas');
+      await canvas.dispatchEvent('pointerdown');
+      const x=await canvas.evaluate(el=>{el.scrollLeft=90;return el.scrollLeft;});
+      assert.ok(x>0);
+      await play.tap();
+      await p.waitForFunction(label=>document.querySelector('.viewer-film img:not([hidden])').alt!==label,paused);
+      assert.equal(await canvas.evaluate(el=>el.scrollLeft),x);
+      assert.equal(await p.locator('.screen-map img').evaluate(img=>img.src),await picture.evaluate(img=>img.src));
+    } else await play.tap();
+    await p.locator('[data-close]').tap();
+    await p.waitForSelector('#viewer[open]', {state:'detached'});
+    assert.equal(await toggle.getAttribute('data-paused'),'no');
+    assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
+    report.playingZoom.push(lang+'-'+id);
   }
   await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   await p.waitForSelector('.role-deck.paused');
@@ -145,7 +185,8 @@ async function roles(p,label,lang,width) {
       const before=await p.evaluate(()=>[scrollY,location.href]);
       if(width===390) await trigger.tap();
       else await trigger.click();
-      const full=p.locator('#viewer[open] .viewer-canvas > img');
+      const full=p.locator('#viewer[open] .viewer-film img:not([hidden])');
+      assert.equal(await p.locator('#viewer [data-animation="roles"]').getAttribute('data-paused'),'yes');
       await full.evaluate(el=>el.decode());
       assert.equal(await full.evaluate(el=>new URL(el.src).pathname),url);
       await p.locator('[data-close]').click();
@@ -482,7 +523,7 @@ try {
   assert.equal(report.mockedLeads,1);
   assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.actions.length,'automatic frames,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
+  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.actions.length,'automatic frames,',report.playingZoom.length,'playing in zoom,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
 } finally {
   await browser.close();
   await writeFile(join(out,'report.json'), JSON.stringify({...report, errors},null,2));

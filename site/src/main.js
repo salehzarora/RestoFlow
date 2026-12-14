@@ -99,7 +99,8 @@
     let visible = !('IntersectionObserver' in window);
     let timer;
     function sync() {
-      const playing = !stopped && visible && !doc.hidden && !one('#viewer').open;
+      const dialog = one('#viewer');
+      const playing = !stopped && !doc.hidden && (dialog.open ? toggle.closest('dialog') === dialog : visible);
       element.classList.toggle('paused', !playing);
       toggle.setAttribute('aria-label', stopped ? toggle.dataset.play : toggle.dataset.pause);
       toggle.dataset.paused = stopped ? 'yes' : 'no';
@@ -261,7 +262,9 @@
   const panels = all('.screen-panel');
   const viewer = one('#viewer');
   const canvas = one('.viewer-canvas');
-  const full = one('img', canvas);
+  const still = one('img', canvas);
+  const film = one('.viewer-film', canvas);
+  let full = still;
   const zoom = one('[data-zoom]');
   let group = 0;
   let index = 0;
@@ -279,15 +282,22 @@
     const old = one('img:not([hidden])',surface);
     const image = next || frames[0];
     const fx = image.dataset.fx || '';
-    frames.forEach(frame => {
-      frame.classList.toggle('trail', frame === old && !!next);
-      frame.hidden = frame !== image;
-    });
-    surface.dataset.fx = fx;
     const [x,y] = image.dataset.tap.split(' ');
-    surface.style.setProperty('--tx', x);
-    surface.style.setProperty('--ty', y);
+    const render = target => {
+      all('img',target).forEach((frame,i) => {
+        frame.classList.toggle('trail', frames[i] === old && !!next);
+        frame.hidden = frames[i] !== image;
+      });
+      target.dataset.fx = fx;
+      target.style.setProperty('--tx', x);
+      target.style.setProperty('--ty', y);
+    };
+    render(surface);
     if (card.dataset.place !== '0') return;
+    if (mirror) {
+      render(mirror);
+      updateFilm(image);
+    }
     one(':scope > span',player).textContent = image.alt;
     player.dataset.fx = fx;
     player.style.setProperty('--progress', (frames.indexOf(image)+1) / frames.length);
@@ -325,10 +335,13 @@
   }
   if (deck) {
     animation(deck, 0, null, warmAction);
-    // A single CSS timeline drives the press and the scene change. Pausing it
-    // while enlarged preserves both the exact capture and the time remaining.
+    // Finish the page change when paused so the old slide cannot obscure text.
+    one('[data-animation]',deck).addEventListener('click', () => {
+      if (deck.classList.contains('paused')) all('.role-surface .trail').forEach(el=>el.classList.remove('trail'));
+    });
+    // Only the original surface advances the sequence, including in the viewer.
     deck.addEventListener('animationiteration', e => {
-      if (e.animationName !== 'role-press' || deck.classList.contains('paused')) return;
+      if (e.animationName !== 'role-press' || deck.classList.contains('paused') || viewer.classList.contains('returning')) return;
       const card = e.target.closest('[data-place="0"]');
       if (!card) return;
       const next = one('img:not([hidden])',e.target).nextElementSibling;
@@ -407,6 +420,54 @@
   // Start at a readable scale with native panning and a miniature locator.
   const guide = one('.viewer-guide');
   const portrait = window.matchMedia('(max-width:700px) and (orientation:portrait)');
+  // The card remains the only clock. Mirror the same frames, effects and
+  // progress in the dialog without re-opening it or resetting the user's pan.
+  let mirror, manualPan;
+  function updateFilm(image) {
+    full = one('img:not([hidden])',mirror);
+    film.style.setProperty('--ratio', image.naturalWidth / image.naturalHeight);
+    if (viewer.open && canvas.classList.contains('reading')) {
+      one('img',guide).src = full.src;
+      follow();
+    }
+  }
+  function follow() {
+    if (manualPan) return;
+    const mark = getComputedStyle(mirror,'::before');
+    const x = parseFloat(mark.width) > 0 && mirror.dataset.fx !== 'basket'
+      ? parseFloat(mark.left) + parseFloat(mark.width)/2
+      : full.offsetWidth * (parseFloat(full.dataset.tap) || 50) / 100;
+    canvas.scrollTo({left:x - canvas.clientWidth/2,behavior:reduced.matches?'instant':'smooth'});
+  }
+  canvas.addEventListener('pointerdown', () => {
+    if (mirror && canvas.classList.contains('reading')) {
+      manualPan = true;
+      canvas.scrollTo({left:canvas.scrollLeft,behavior:'instant'});
+    }
+  });
+  function playFilm(card,button,label) {
+    const screen = one('.role-surface',card);
+    const image = one('img:not([hidden])',screen);
+    if (!viewer.showModal) return window.location.assign(image.src);
+    mirror = screen.cloneNode(true);
+    all('img',mirror).forEach(img => { img.loading = 'eager'; });
+    film.dataset.kind = card.dataset.roleCard;
+    film.style.setProperty('--native', screen.firstChild.naturalWidth+'px');
+    film.style.setProperty('--cycle',getComputedStyle(deck).getPropertyValue('--cycle'));
+    still.hidden = true;
+    film.hidden = false;
+    film.append(mirror);
+    viewer.append(player);
+    manualPan = false;
+    updateFilm(image);
+    present(screen,button,label,full);
+    // Match a tap or ticket transfer already in progress at the time of zoom.
+    const running = screen.getAnimations?.({subtree:true}) || [];
+    for (const effect of mirror.getAnimations?.({subtree:true}) || []) {
+      const clock = running.find(a => a.animationName === effect.animationName);
+      if (clock?.currentTime != null) effect.currentTime = clock.currentTime;
+    }
+  }
   function locateView() {
     if (!canvas.classList.contains('reading')) return;
     const width = Math.max(1,full.offsetWidth);
@@ -422,7 +483,10 @@
     fit.textContent = on ? fit.dataset.fit : fit.dataset.read;
     if (on) {
       one('img',guide).src = full.src;
-      canvas.scrollLeft = (full.offsetWidth - canvas.clientWidth) / 2;
+      if (mirror) {
+        manualPan = false;
+        follow();
+      } else canvas.scrollLeft = (full.offsetWidth - canvas.clientWidth) / 2;
       locateView();
     }
   }
@@ -433,7 +497,10 @@
     });
     canvas.addEventListener('scroll', locateView, {passive:true});
     window.addEventListener('resize', () => {
-      if (viewer.open && !viewer.classList.contains('returning')) readingMode(true);
+      if (!viewer.open || viewer.classList.contains('returning')) return;
+      if (mirror && canvas.classList.contains('actual')) return;
+      if (mirror && !guide.hidden && portrait.matches) locateView();
+      else readingMode(true);
     });
   }
   function setZoom(on) {
@@ -445,7 +512,7 @@
   // Measure both ends on each trip, including after an orientation change.
   let origin, opener, flight;
   function travel(back) {
-    const target = full.hidden ? register : full;
+    const target = mirror ? film : full.hidden ? register : full;
     if (reduced.matches || !target.animate) return;
     flight?.cancel();
     const a = origin.getBoundingClientRect();
@@ -464,7 +531,7 @@
     origin = source;
     full.hidden = zoom.hidden = !image;
     if (image) {
-      full.src = image.src;
+      if (full !== image) full.src = image.src;
       full.alt = image.alt;
     } else {
       // Reserve the exact footprint while the original, interactive register
@@ -487,6 +554,7 @@
     const ready = () => {
       full.onload = null;
       if (!viewer.open) return;
+      if (mirror) film.style.setProperty('--ratio', full.naturalWidth / full.naturalHeight);
       if (guide) readingMode(true);
       if (opening) travel(false);
     };
@@ -508,6 +576,13 @@
     if (full.hidden) {
       slot.prepend(register);
       slot.style.height = '';
+    }
+    if (mirror) {
+      one('.role-meta',cards[group]).append(player);
+      film.replaceChildren();
+      film.hidden = true;
+      mirror = null;
+      full = still;
     }
     viewer.classList.remove('returning');
     (opener?.hidden ? origin : opener)?.focus({preventScroll:true});
@@ -542,16 +617,9 @@
       present(button,button,label + ' · ' + steps[phase].dataset.label,frame);
     });
   });
-  // Enlarge the precise frame on the photographed device, without changing
-  // the selected gallery item or the customer's order below.
   cards.forEach((card,i) => {
     const button = one('[data-role-zoom]',card);
-    button.addEventListener('click', () => {
-      const image = one('.role-glass img:not([hidden])',card);
-      if (!viewer.showModal) return window.location.assign(image.src);
-      const label = screens[i].textContent.trim() + ' · ' + image.alt;
-      present(image,button,label,image);
-    });
+    button.addEventListener('click', () => playFilm(card,button,screens[i].textContent.trim()));
   });
   all('[data-side-zoom]').forEach(button => {
     const side = button.previousElementSibling;
@@ -601,6 +669,7 @@
   });
   viewer.addEventListener('keydown', e => {
     if (!['ArrowRight', 'ArrowLeft'].includes(e.key) || canvas.classList.contains('actual')) return;
+    if (mirror) { manualPan = true; return; }
     e.preventDefault();
     move((e.key === 'ArrowRight' ? 1 : -1) * (root.dir === 'rtl' ? -1 : 1));
   });
@@ -611,10 +680,12 @@
     if (guide) readingMode(false);
   }
   zoom.addEventListener('click', toggleZoom);
-  full.addEventListener('click', () => {
+  function clickScreen() {
     if (canvas.classList.contains('actual')) toggleZoom();
     else dismiss();
-  });
+  }
+  still.addEventListener('click', clickScreen);
+  film?.addEventListener('click', clickScreen);
   showRole(0);
   selectScreen(0);
   // Bookmarks from the previous product cards and floor-plan story.
