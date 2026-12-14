@@ -101,10 +101,28 @@ class _ContactSheet extends ConsumerStatefulWidget {
 
 class _ContactSheetState extends ConsumerState<_ContactSheet> {
   ContactPreview? _preview;
-  bool _ready = false;
+  ContactNotice _draft = ContactNotice.general;
   bool _busy = true;
   String? _feedback;
   int _generation = 0;
+
+  String? _selectedMessage(ContactPreview data) => switch (_draft) {
+    ContactNotice.general => data.message,
+    ContactNotice.ready => data.manualReady,
+    ContactNotice.dispatched => data.manualDispatch,
+  };
+
+  Widget _choice(ContactNotice kind, String label) => ChoiceChip(
+    key: Key('pos-contact-${kind.name}'),
+    label: Text(label),
+    selected: _draft == kind,
+    onSelected: _busy
+        ? null
+        : (_) => setState(() {
+            _draft = kind;
+            _feedback = null;
+          }),
+  );
 
   @override
   void initState() {
@@ -147,13 +165,13 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
       setState(() {
         _preview = fresh;
         _busy = false;
-        _ready = false;
+        _draft = ContactNotice.general;
         if (action != null && fresh != null) _feedback = copy.contactNewData;
       });
       return;
     }
     final phone = fresh.phone!;
-    final message = _ready ? fresh.manualReady : fresh.message;
+    final message = _selectedMessage(fresh);
     if (action.isChat &&
         (!fresh.enabled ||
             message == null ||
@@ -194,8 +212,7 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
     // Keep the auto-disposed, PIN-bound reader alive only while visible.
     ref.watch(posContactLoaderProvider);
     final data = active ? _preview : null;
-    final message = _ready ? data?.manualReady : data?.message;
-    final isReady = _ready || widget.request.notice == ContactNotice.ready;
+    final message = data == null ? null : _selectedMessage(data);
     return SafeArea(
       key: const Key('pos-contact-sheet'),
       top: false,
@@ -261,37 +278,24 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
                   Wrap(
                     spacing: 8,
                     children: [
-                      ChoiceChip(
-                        label: Text(copy.contactOrder),
-                        selected: !_ready,
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() {
-                                _ready = false;
-                                _feedback = null;
-                              }),
-                      ),
-                      ChoiceChip(
-                        key: const Key('pos-contact-ready'),
-                        label: Text(copy.contactManualReady),
-                        selected: _ready,
-                        onSelected: _busy
-                            ? null
-                            : (_) => setState(() {
-                                _ready = true;
-                                _feedback = null;
-                              }),
-                      ),
+                      _choice(ContactNotice.general, copy.contactOrder),
+                      _choice(ContactNotice.ready, copy.contactManualReady),
+                      if (data.manualDispatch != null)
+                        _choice(ContactNotice.dispatched, copy.contactDispatch),
                     ],
                   )
                 else if (widget.request.notice != ContactNotice.general)
                   Text(
-                    isReady ? copy.contactManualReady : copy.contactDispatch,
+                    widget.request.notice == ContactNotice.ready
+                        ? copy.contactManualReady
+                        : copy.contactDispatch,
                     style: theme.textTheme.titleMedium,
                   ),
-                if (_ready)
+                if (_draft != ContactNotice.general)
                   Text(
-                    copy.contactManualHint,
+                    _draft == ContactNotice.dispatched
+                        ? copy.contactManualDispatchHint
+                        : copy.contactManualHint,
                     style: theme.textTheme.bodySmall,
                   ),
                 if (message != null && message.isNotEmpty)

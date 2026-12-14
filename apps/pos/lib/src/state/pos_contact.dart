@@ -135,6 +135,7 @@ final posContactLoaderProvider = Provider.autoDispose<ContactLoader>((ref) {
         request.manualPickup &&
         (config.manualPickup || (config.preMigration && request.knownLocal)) &&
         order.orderType == 'takeaway' &&
+        order.deliveryFeeMinor == null &&
         const {
           'submitted',
           'accepted',
@@ -160,6 +161,9 @@ final posContactLoaderProvider = Provider.autoDispose<ContactLoader>((ref) {
       restaurant: restaurant ?? '',
       order: code,
     );
+    // Manual takeaway choices only change the draft. The web dispatch
+    // request above still requires a confirmed, unexpired courier handoff.
+    final manualDraft = manual && request.notice == ContactNotice.general;
     return ContactPreview(
       phone: phone,
       customer: customer,
@@ -167,8 +171,9 @@ final posContactLoaderProvider = Provider.autoDispose<ContactLoader>((ref) {
       enabled: config.enabled,
       message: text(request.notice),
       language: config.language,
-      manualReady: manual && request.notice == ContactNotice.general
-          ? text(ContactNotice.ready)
+      manualReady: manualDraft ? text(ContactNotice.ready) : null,
+      manualDispatch: manualDraft && config.manualPickup
+          ? text(ContactNotice.dispatched)
           : null,
     );
   };

@@ -76,5 +76,10 @@ extension PosContactCopy on AppLocalizations {
   );
   String get contactDispatch =>
       _text('خرج مع الموصّل', 'יצאה עם השליח', 'Out for delivery');
+  String get contactManualDispatchHint => _text(
+    'اخترها بعد تسليم الطلب للموصّل. تبقى حالة الطلب والدفع كما هي.',
+    'לבחור רק לאחר מסירת ההזמנה לשליח. מצב ההזמנה והתשלום לא ישתנה.',
+    'Choose this after handing the order to the courier. Order and payment status stay unchanged.',
+  );
   String get contactRetry => _text('تحديث', 'רענון', 'Refresh');
 }

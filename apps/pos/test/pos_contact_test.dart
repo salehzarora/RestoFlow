@@ -17,6 +17,8 @@ const id = '11111111-2222-4333-8444-555555555555';
 
 class _Details implements OrderDetailRepository {
   String status = 'preparing';
+  String type = 'takeaway';
+  int? deliveryFeeMinor;
   String? phone = '0500000000';
   String actual = id;
   @override
@@ -24,7 +26,8 @@ class _Details implements OrderDetailRepository {
     orderId: actual,
     orderCode: '#123456',
     status: status,
-    orderType: 'takeaway',
+    orderType: type,
+    deliveryFeeMinor: deliveryFeeMinor,
     revision: 1,
     currencyCode: 'ILS',
     subtotalMinor: 700,
@@ -76,6 +79,7 @@ class _Demo {
   bool enabled = true, manual = true, appAvailable = true;
   String language = 'ar';
   String custom = '';
+  String courier = '';
   bool fail = false;
   Completer<void>? pending;
   Widget app({
@@ -98,7 +102,7 @@ class _Demo {
           language: language,
           general: '',
           ready: custom,
-          dispatched: '',
+          dispatched: courier,
           manualPickup: manual,
         );
       }),
@@ -325,6 +329,89 @@ void main() {
       },
     );
   }
+  for (final action in [
+    ContactAction.whatsApp,
+    ContactAction.whatsAppBusiness,
+  ]) {
+    testWidgets('manual courier uses reviewed branch template on $action', (
+      t,
+    ) async {
+      final d = _Demo()
+        ..courier = 'من {restaurant} إلى {customer}، طلب {order} بالطريق 🛵';
+      const expected = 'من Maps Burger إلى عمر، طلب #123456 بالطريق 🛵';
+      await _open(t, d);
+      expect(find.text('خرج مع الموصّل'), findsOneWidget);
+      expect(find.text(expected), findsNothing);
+      await _tap(t, 'pos-contact-dispatched');
+      expect(find.text(expected), findsOneWidget);
+      expect(find.textContaining('حالة الطلب والدفع'), findsOneWidget);
+      await _tap(t, 'pos-contact-ready');
+      expect(find.text(expected), findsNothing);
+      await _tap(t, 'pos-contact-general');
+      expect(find.textContaining('بنتواصل معك'), findsOneWidget);
+      await _tap(t, 'pos-contact-dispatched');
+      expect(d.calls, isEmpty);
+      await _tap(
+        t,
+        action == ContactAction.whatsApp
+            ? 'pos-contact-whatsapp'
+            : 'pos-contact-whatsapp-business',
+      );
+      expect(d.calls.single, (action, '+972500000000', expected));
+      expect(d.details.status, 'preparing');
+      expect(d.web.phase, 'ready');
+    });
+  }
+  testWidgets(
+    'changed dispatch template requires fresh review and explicit choice',
+    (t) async {
+      final d = _Demo()..courier = 'قديم {order}';
+      await _open(t, d);
+      await _tap(t, 'pos-contact-dispatched');
+      expect(find.text('قديم #123456'), findsOneWidget);
+      d.courier = 'جديد {order}';
+      await _tap(t, 'pos-contact-whatsapp');
+      expect(d.calls, isEmpty);
+      expect(find.text('قديم #123456'), findsNothing);
+      expect(find.textContaining('تغيّرت التفاصيل'), findsOneWidget);
+      await _tap(t, 'pos-contact-dispatched');
+      expect(find.text('جديد #123456'), findsOneWidget);
+      await _tap(t, 'pos-contact-whatsapp');
+      expect(d.calls.single.$3, 'جديد #123456');
+    },
+  );
+  for (final reason in [
+    'web',
+    'free delivery',
+    'closed',
+    'dine in',
+    'disabled',
+    'directory',
+  ]) {
+    testWidgets('no manual courier choice for $reason', (t) async {
+      final d = _Demo();
+      if (reason == 'web') d.manual = false;
+      if (reason == 'free delivery') d.details.deliveryFeeMinor = 0;
+      if (reason == 'closed') d.details.status = 'closed';
+      if (reason == 'dine in') d.details.type = 'dine_in';
+      if (reason == 'disabled') d.enabled = false;
+      await _open(t, d, direct: reason == 'directory');
+      expect(find.byKey(const Key('pos-contact-dispatched')), findsNothing);
+      expect(d.calls, isEmpty);
+    });
+  }
+  testWidgets(
+    'lost manual eligibility cannot turn a draft into a web handoff',
+    (t) async {
+      final d = _Demo();
+      await _open(t, d);
+      await _tap(t, 'pos-contact-dispatched');
+      d.manual = false;
+      await _tap(t, 'pos-contact-whatsapp-business');
+      expect(d.calls, isEmpty);
+      expect(find.byKey(const Key('pos-contact-dispatched')), findsNothing);
+    },
+  );
   testWidgets('custom owner template, changed phone forces second review', (
     t,
   ) async {

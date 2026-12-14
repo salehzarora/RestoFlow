@@ -102,9 +102,10 @@ class ContactPreview {
     required this.message,
     this.orderCode,
     this.manualReady,
+    this.manualDispatch,
     this.language = 'ar',
   });
-  final String? phone, orderCode, manualReady;
+  final String? phone, orderCode, manualReady, manualDispatch;
   final String customer, message, language;
   final bool enabled;
   bool sameAs(ContactPreview other) =>
@@ -114,5 +115,6 @@ class ContactPreview {
       message == other.message &&
       orderCode == other.orderCode &&
       manualReady == other.manualReady &&
+      manualDispatch == other.manualDispatch &&
       language == other.language;
 }
