@@ -14,6 +14,7 @@ import '../format/pos_numbers.dart';
 import '../state/pos_customer_directory_provider.dart';
 import '../state/pos_customer_suggestions.dart';
 import 'order_status_pills.dart' show orderStatusLabelFor;
+import 'pos_contact.dart';
 
 /// Contact and order data live only inside this route's current device/PIN scope.
 class CustomerDirectorySheet extends ConsumerWidget {
@@ -221,14 +222,21 @@ class _DirectoryViewState extends State<_DirectoryView> {
                               key: ValueKey(row.id),
                               leading: const Icon(Icons.person_outline),
                               title: Text(row.name),
-                              subtitle: Text(
-                                [
-                                  if (row.phone != null) row.phone!,
-                                  if (row.lastOrderAt case final last?)
-                                    l10n.posCustomerDirectoryLastOrder(
-                                      _displayDate(context, last),
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (row.phone case final phone?)
+                                    ContactPhoneButton(
+                                      phone: phone,
+                                      customer: row.name,
                                     ),
-                                ].join('\n'),
+                                  if (row.lastOrderAt case final last?)
+                                    Text(
+                                      l10n.posCustomerDirectoryLastOrder(
+                                        _displayDate(context, last),
+                                      ),
+                                    ),
+                                ],
                               ),
                               trailing: Text(
                                 posCountsLabel(
@@ -258,7 +266,10 @@ class _DirectoryViewState extends State<_DirectoryView> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (customer.phone case final phone?)
-                                Text(phone, textDirection: TextDirection.ltr),
+                                ContactPhoneButton(
+                                  phone: phone,
+                                  customer: customer.name,
+                                ),
                               Text(
                                 l10n.posCustomerDirectoryOrderHistory,
                                 style: Theme.of(context).textTheme.titleMedium,
