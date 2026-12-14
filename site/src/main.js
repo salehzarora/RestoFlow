@@ -266,7 +266,72 @@
   let index = 0;
   const shots = () => all('[data-shot]', panels[group]);
 
+  // Cards and demo panels share one selected device. A change of device
+  // should leave an in-progress order or selected report intact.
+  const deck = one('.role-deck');
+  const cards = all('[data-role-card]');
+  const dots = all('[data-role-dot]');
+  function showRole(i) {
+    cards.forEach((card,k) => {
+      const offset = (k - i + cards.length) % cards.length;
+      const place = offset > cards.length / 2 ? offset - cards.length : offset;
+      card.dataset.place = place;
+      card.inert = Math.abs(place) > 1;
+      pressed(dots[k],k === i);
+    });
+    const current = cards[i];
+    if (current) one('.role-announcement').textContent =
+      screens[i].textContent.trim() + ' · ' + one('h3',current).textContent;
+  }
+  function chooseRole(i) {
+    const next = (i + screens.length) % screens.length;
+    const previous = all('[data-shot]',panels[next]).findIndex(a => !a.hidden);
+    selectScreen(next, Math.max(0,previous));
+  }
+  function toDemo() {
+    const demo = one('.screen-demo');
+    demo.focus({preventScroll:true});
+    demo.scrollIntoView({block:'start'});
+  }
+  if (deck) {
+    all('[data-explore]',deck).forEach(b => b.addEventListener('click',toDemo));
+    all('[data-role-step]',deck).forEach(b => b.addEventListener('click',() => chooseRole(group + Number(b.dataset.roleStep))));
+    dots.forEach((b,i) => b.addEventListener('click',() => chooseRole(i)));
+    all('[data-neighbor]',deck).forEach((b,i) => b.addEventListener('click',() => {
+      chooseRole(i);
+      screens[i].focus({preventScroll:true});
+    }));
+    const picker = one('.screen-picker');
+    one('[data-to-roles]').addEventListener('click',() => {
+      screens[group].focus({preventScroll:true});
+      picker.scrollIntoView({block:'start'});
+    });
+    for (const el of [picker,deck,one('.role-dots')]) el.addEventListener('keydown',e => {
+      if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+      e.preventDefault();
+      chooseRole(group + ((e.key === 'ArrowRight') === (root.dir === 'ltr') ? 1 : -1));
+      screens[group].focus({preventScroll:true});
+    });
+    let down;
+    deck.addEventListener('pointerdown',e => {
+      if (e.isPrimary) down = {x:e.clientX,y:e.clientY};
+    });
+    deck.addEventListener('pointercancel',() => { down = null; });
+    deck.addEventListener('pointerup',e => {
+      if (!down || !e.isPrimary) return;
+      const x = e.clientX - down.x;
+      const y = e.clientY - down.y;
+      down = null;
+      if (Math.abs(x) < 36 || Math.abs(x) <= Math.abs(y)) return;
+      chooseRole(group + Math.sign(x) * (root.dir === 'rtl' ? 1 : -1));
+      const block = event => { event.preventDefault(); event.stopPropagation(); };
+      deck.addEventListener('click',block,{once:true,capture:true});
+      setTimeout(() => deck.removeEventListener('click',block,true),320);
+    });
+  }
+
   function selectScreen(i, j = 0) {
+    if (group !== i) showRole(i);
     group = i;
     index = j;
     screens.forEach((b, k) => pressed(b, k === group));
@@ -276,6 +341,7 @@
     const panel = panels[group];
     highlightNav();
     all('[data-detail]', panel).forEach((detail, k) => { detail.hidden = k !== index; });
+    all('[data-pos-note]', panel).forEach((note, k) => { note.hidden = k !== index; });
     if (panel === shop) showShop(index);
     if (panel.id === 'panel-kiosk') {
       const pink = [1,3,5,7,10].includes(index);
@@ -435,6 +501,17 @@
       present(button,button,label + ' · ' + steps[phase].dataset.label,frame);
     });
   });
+  // Enlarge the precise frame on the photographed device, without changing
+  // the selected gallery item or the customer's order below.
+  cards.forEach((card,i) => {
+    const button = one('[data-role-zoom]',card);
+    const image = one('.role-glass img',card);
+    button.addEventListener('click', () => {
+      if (!viewer.showModal) return window.location.assign(image.src);
+      const alt = screens[i].textContent.trim();
+      present(image,button,alt,{src:image.src,alt});
+    });
+  });
   all('[data-side-zoom]').forEach(button => {
     const side = button.previousElementSibling;
     button.addEventListener('click', () => present(side,button,side.title,one('img',side)));
@@ -460,7 +537,7 @@
     selectScreen(group, offset + (index + amount + step) % step);
     enlarge();
   }
-  screens.forEach((b, i) => b.addEventListener('click', () => selectScreen(i)));
+  screens.forEach((b, i) => b.addEventListener('click', () => chooseRole(i)));
   panels.forEach((panel, i) => {
     all('[data-select]', panel).forEach((b, j) => b.addEventListener('click', () => selectScreen(i, j)));
     all('[data-shot]', panel).forEach((a, j) => a.addEventListener('click', e => {
@@ -497,6 +574,7 @@
     if (canvas.classList.contains('actual')) toggleZoom();
     else dismiss();
   });
+  showRole(0);
   selectScreen(0);
   // Bookmarks from the previous product cards and floor-plan story.
   function openBookmark() {

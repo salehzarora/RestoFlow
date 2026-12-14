@@ -280,6 +280,56 @@ function shopTour(t, s, shots) {
   </article>`;
 }
 
+// The story is the entry point to the actual, zoomable screen below it.
+function roles(t, choices) {
+  const g = t.gallery;
+  const symbols = {
+    pos: ['menuboard','orders','restaurant','globe'],
+    dashboard: ['chart','menuboard','audit','team'],
+    kiosk: ['store','touch','bag','chef'],
+    kds: ['orders','pulse','kiosk','check'],
+    website: ['mobile','touch','terminal','check'],
+  };
+  const cards = t.screens.map(({id, label, icon:appIcon, story:s, shots},i) => {
+    // Use the same localized app captures as the detailed view, including
+    // the pastry shop matching the customer's setting in the phone photo.
+    const display = id === 'website' ? 'petal-menu' : shots[0].src;
+    const place = i > 2 ? i - t.screens.length : i;
+    return `<article class="role-card" data-role-card="${id}" data-place="${place}">
+      <div class="role-viewport"><div class="role-art">
+        <img class="role-photo" src="${asset('role-'+id)}" width="880" height="1100" alt="${esc(s.alt)}" loading="lazy" decoding="async" draggable="false">
+        <div class="role-glass"><img src="${capture(t,display)}" alt="" loading="lazy" decoding="async" draggable="false"></div>
+      </div>
+        <button type="button" data-role-zoom aria-haspopup="dialog" aria-label="${esc(g.enlarge+' · '+label)}">${zoomHint()}</button>
+      </div>
+      <div class="role-story">
+        <span class="role-badge">${icon(appIcon)}${esc(s.role)}</span>
+        <h3>${esc(s.headline)}</h3>
+        <p>${esc(s.benefit)}</p>
+        <ul>${s.features.map((item,j)=>`<li>${icon(symbols[id][j])}${esc(item)}</li>`).join('')}</ul>
+        <button type="button" class="role-cta" data-explore aria-controls="panel-${id}">${esc(s.explore)}${icon('arrow')}</button>
+      </div>
+      <button type="button" class="role-pick" data-neighbor="${i}" aria-label="${esc(label+' · '+s.role)}">
+        <strong>${icon(appIcon)}${esc(label)}</strong><span>${esc(s.summary)}</span>
+        <span class="role-cta">${esc(s.explore)}${icon('arrow')}</span>
+      </button>
+    </article>`;
+  }).join('');
+  const dots = t.screens.map(({label},i)=>`<button type="button" data-role-dot="${i}" aria-label="${esc(label)}" aria-pressed="${i===0}"></button>`).join('');
+  return `<div class="role-show">
+    <img alt="" class="role-room" loading="lazy" src="${asset('role-dining')}" width="1728" height="864">
+    ${sectionHead(g)}
+    <div class="screen-picker" role="group" aria-label="${esc(t.nav.products)}">${choices}</div>
+    <div class="role-deck" role="group" aria-label="${esc(g.eyebrow)}">
+      <div class="role-stage">${cards}</div>
+      <button type="button" data-role-step="-1" aria-label="${esc(g.previous)}"><span>${icon('arrow')}</span></button>
+      <button type="button" data-role-step="1" aria-label="${esc(g.next)}">${icon('arrow')}</button>
+    </div>
+    <div class="role-dots">${dots}</div>
+    <p class="role-announcement" aria-live="polite" aria-atomic="true"></p>
+  </div>`;
+}
+
 function showcase(t) {
   const g = t.gallery;
   const choices = t.screens.map((s,i) => `<button type="button" data-screen="${s.id}" aria-pressed="${i === 0}" aria-controls="panel-${s.id}">
@@ -301,7 +351,12 @@ function showcase(t) {
       ? `<div class="side-tile"><button type="button" class="side-preview" data-offset="${offset}" aria-label="${esc(offset === 1 ? g.next : g.previous)}"><img alt="" loading="lazy"></button>
          <button type="button" data-side-zoom aria-haspopup="dialog" aria-label="${esc(g.enlarge)}">${zoomHint()}</button></div>`
       : '';
-    const items = s.shots.map(({caption},i) => `<button type="button" data-select="${i}" aria-pressed="${i === 0}">${s.id === 'kiosk' && i < 2 ? `<img loading="lazy" src="${asset(t.order.brands[i].id + '-1')}" alt="">` : ''}${esc(caption)}</button>`).join('');
+    const items = s.shots.map(({caption,scene},i) => {
+      const thumb = (s.id === 'kiosk' || s.id === 'pos') && i < 2;
+      const image = thumb ? `<img loading="lazy" src="${asset(t.order.brands[i].id+'-1')}" alt="">` : '';
+      const text = scene ? `<span><bdi>${esc(caption)}</bdi><small>${esc(scene)}</small></span>` : esc(caption);
+      return `<button type="button" data-select="${i}" aria-pressed="${i === 0}">${image}${text}</button>`;
+    }).join('');
     const description = s.id === 'dashboard'
       ? `<div class="report-details" aria-live="polite">${s.shots.map(({detail,caption},i) =>
           `<p data-detail="${i}"><strong>${esc(caption)}</strong>${esc(detail)}</p>`).join('')}</div>`
@@ -311,6 +366,7 @@ function showcase(t) {
         <h3>${esc(s.title)}</h3>
         ${description}
         <div class="shot-choices" role="group" aria-label="${esc(g.captures)}">${items}</div>
+        ${s.id === 'pos' ? `<div class="pos-notes" aria-live="polite">${s.shots.map(({note},j)=>`<p data-pos-note="${j}"${j?' hidden':''}>${esc(note)}</p>`).join('')}</div>` : ''}
         <button class="btn btn-primary" type="button" data-enlarge>${icon('expand')}${esc(g.enlarge)}</button>
         ${s.id === 'dashboard' ? `<small>${esc(t.owner.example)}</small>` : ''}
       </div>
@@ -319,10 +375,15 @@ function showcase(t) {
   }).join('');
   return `<section class="section tour" id="showcase">
     <div class="container" id="products">
-      ${sectionHead(g)}
-      <div class="screen-picker" role="group" aria-label="${esc(t.nav.products)}">${choices}</div>
-      ${panels}
-      <p class="tour-hint">${icon('touch')} ${esc(g.hint)}</p>
+      ${roles(t,choices)}
+      <div class="screen-demo" tabindex="-1">
+        <div class="demo-bar">
+          <strong>${icon('devices')}${esc(g.demo)}</strong>
+          <button type="button" data-to-roles>${esc(g.back)}${icon('chevron')}</button>
+        </div>
+        ${panels}
+        <p class="tour-hint">${icon('touch')} ${esc(g.hint)}</p>
+      </div>
     </div>
     <dialog id="viewer" aria-labelledby="viewer-label">
       <div class="viewer-tools">

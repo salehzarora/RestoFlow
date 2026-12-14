@@ -366,7 +366,7 @@
   "gallery": {
     "eyebrow": "Inside BIZBOT",
     "title": "See each screen <em>up close.</em>",
-    "subtitle": "Browse the current interfaces with sample data. Enlarge any screen for a closer look.",
+    "subtitle": "Meet the people behind each screen and try the tools they use.",
     "enlarge": "Enlarge screen",
     "next": "Next screen",
     "previous": "Previous screen",
@@ -374,7 +374,9 @@
     "pan": "Swipe to see details",
     "fit": "Fit to screen",
     "captures": "App screenshots",
-    "hint": "Select a screen to enlarge it"
+    "hint": "Select a screen to enlarge it",
+    "back": "Back to devices",
+    "demo": "Try the screens"
   },
   "screens": [
     {
@@ -386,25 +388,46 @@
       "shots": [
         {
           "src": "pos",
-          "caption": "Restaurant A POS"
+          "caption": "A · Burgers",
+          "note": "During the rush, the cashier switches between open burger orders and picks up each basket where they left off.",
+          "scene": "Lunch rush"
         },
         {
           "src": "louza-pos",
-          "caption": "Restaurant B POS"
+          "caption": "B · Desserts",
+          "note": "At the dessert counter, the cashier checks a single waffle and its price before payment.",
+          "scene": "One order"
         },
         {
           "src": "tables",
-          "caption": "Table selection"
+          "caption": "Table selection",
+          "note": "The floor plan shows each table and its seating capacity."
         },
         {
           "src": "maps-review",
-          "caption": "Review website order"
+          "caption": "Review website order",
+          "note": "Review the items and total before accepting an online order."
         },
         {
           "src": "maps-accept",
-          "caption": "Set a time"
+          "caption": "Set a time",
+          "note": "Choose a prep time so the guest knows when to pick up their order."
         }
-      ]
+      ],
+      "story": {
+        "role": "For cashiers",
+        "headline": "Keep every order straight",
+        "benefit": "Switch between open orders without re-entering a single item.",
+        "summary": "Cashiers switch between orders without losing a basket.",
+        "explore": "Explore the POS",
+        "features": [
+          "Photo menus",
+          "Open orders",
+          "Table selection",
+          "Online requests"
+        ],
+        "alt": "A cashier entering burger orders at a touchscreen till"
+      }
     },
     {
       "id": "dashboard",
@@ -453,7 +476,21 @@
           "caption": "Tables and floor plan",
           "detail": "Lay out tables by position, shape and seat count so the cashier can find the right table on the floor plan."
         }
-      ]
+      ],
+      "story": {
+        "role": "For owners",
+        "headline": "What sold best today?",
+        "benefit": "See top sellers and trace cash differences in the shift report.",
+        "summary": "Owners check sales and reconcile each shift.",
+        "explore": "Explore the dashboard",
+        "features": [
+          "Compare sales",
+          "Top sellers",
+          "Cash reconciliation",
+          "Staff permissions"
+        ],
+        "alt": "A restaurant owner reviewing a sales chart on a tablet"
+      }
     },
     {
       "id": "kiosk",
@@ -506,7 +543,21 @@
           "src": "pink-kds",
           "caption": "Restaurant B · Kitchen #039"
         }
-      ]
+      ],
+      "story": {
+        "role": "For guests on site",
+        "headline": "Order it your way",
+        "benefit": "Guests choose items and extras, check their basket and send the order straight to the kitchen.",
+        "summary": "Guests customise their meal and see the total before confirming.",
+        "explore": "Explore the kiosk",
+        "features": [
+          "Your brand colours",
+          "Items and extras",
+          "Basket review",
+          "Kitchen tickets"
+        ],
+        "alt": "A guest choosing a burger on a self-service kiosk"
+      }
     },
     {
       "id": "kds",
@@ -523,7 +574,21 @@
           "src": "pink-kds",
           "caption": "Restaurant B"
         }
-      ]
+      ],
+      "story": {
+        "role": "For kitchen staff",
+        "headline": "What’s up next?",
+        "benefit": "Cooks see quantities and wait times on every ticket and tell new orders from those already in progress.",
+        "summary": "Cooks track prep stages and wait times at a glance.",
+        "explore": "Explore the kitchen",
+        "features": [
+          "Tickets by stage",
+          "Quantities and timing",
+          "Kiosk orders",
+          "Ready for pickup"
+        ],
+        "alt": "A chef reading order tickets on a kitchen display"
+      }
     },
     {
       "id": "website",
@@ -628,7 +693,21 @@
           "src": "petal-2-ready",
           "caption": "Restaurant C · Pistachio cake · Ready for pickup"
         }
-      ]
+      ],
+      "story": {
+        "role": "For mobile guests",
+        "headline": "From link to pickup",
+        "benefit": "Guests order on your own site and follow acceptance and prep time from the same phone.",
+        "summary": "Guests browse your menu and track orders on their phones.",
+        "explore": "Try an order",
+        "features": [
+          "Mobile menu",
+          "Swipe through dishes",
+          "Cashier confirmation",
+          "Order tracking"
+        ],
+        "alt": "A customer choosing a dessert on a restaurant website"
+      }
     }
   ],
   "motion": {

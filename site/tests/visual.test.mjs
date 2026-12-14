@@ -119,6 +119,70 @@ test('the dashboard stays angled behind the equipment and the selected device ca
     && /(?:width|transform|scale)\s*:/.test(body)), 'expanded device styling');
 });
 
+test('all five role cards pair localized stories and photos with their own gallery controls', () => {
+  for (const [code, doc] of Object.entries(html)) {
+    const { screens, gallery } = locale(code);
+    const tour = doc.match(/<section\b[^>]*\bid="showcase"[\s\S]*?<\/section>/)[0];
+    const cards = [...tour.matchAll(/<article\b[^>]*\sdata-role-card="([^"]+)"[^>]*>[\s\S]*?<\/article>/g)];
+    const dots = [...tour.matchAll(/<button\b[^>]*\sdata-role-dot="(\d+)"[^>]*>/g)];
+    assert.deepEqual(cards.map(m => m[1]).sort(), ['dashboard', 'kds', 'kiosk', 'pos', 'website']);
+    assert.equal(dots.length, cards.length);
+    for (const [i, { id, label, story }] of screens.entries()) {
+      const [card] = cards.find(m => m[1] === id);
+      const asset = '/assets/tour/role-' + id + '.webp';
+      const photo = card.match(/<img\b[^>]*>/g)?.find(tag => tag.includes('src="' + asset + '"'));
+      assert.ok(photo && photo.includes('alt="' + escapeText(story.alt) + '"'), code + ' photo for ' + id);
+      assert.ok(statSync(join(dist, asset)).size, asset);
+      const display = { pos:'pos', dashboard:'owner-week', kiosk:'kiosk', kds:'kds', website:'petal-menu' }[id];
+      const frame = '/assets/tour/' + display + '-' + code + '.webp';
+      assert.ok(card.includes('class="role-glass"><img src="' + frame + '"'), code + ' screen for ' + id);
+      assert.ok(statSync(join(dist, frame)).size, frame);
+      assert.match(card, /<button[^>]*data-role-zoom[^>]*aria-haspopup="dialog"[^>]*><span class="device-zoom"/);
+      for (const text of [story.role, story.headline, story.benefit, story.summary, ...story.features]) {
+        assert.ok(card.includes(escapeText(text)), code + ' ' + id + ' missing ' + text);
+      }
+      const explore = card.match(/<button\b[^>]*\sdata-explore\b[^>]*>[\s\S]*?<\/button>/)?.[0];
+      assert.ok(explore?.includes('aria-controls="panel-' + id + '"') && explore.includes(escapeText(story.explore)));
+      assert.ok(card.includes('data-neighbor="' + i + '"'), code + ' neighbor for ' + id);
+      const [dot] = dots.find(m => Number(m[1]) === i);
+      assert.ok(dot.includes('aria-label="' + escapeText(label) + '"') && dot.includes('aria-pressed="' + (i === 0) + '"'));
+    }
+    const steps = [...tour.matchAll(/<button\b[^>]*\sdata-role-step="(-?1)"[^>]*>/g)];
+    for (const [direction, label] of [['-1', gallery.previous], ['1', gallery.next]]) {
+      assert.ok(steps.some(([tag, step]) => step === direction && tag.includes('aria-label="' + escapeText(label) + '"')));
+    }
+    assert.match(tour, /<button\b[^>]*\sdata-to-roles\b/);
+  }
+});
+
+test('POS examples A and B have distinct scenes, captions, notes and matching localized images', () => {
+  for (const [code, doc] of Object.entries(html)) {
+    const { screens, order } = locale(code);
+    const examples = screens.find(s => s.id === 'pos').shots.slice(0, 2);
+    const panel = doc.match(/<article\b[^>]*\bid="panel-pos"[\s\S]*?<\/article>/)[0];
+    const choices = [...panel.matchAll(/<button\b[^>]*\sdata-select="(\d+)"[^>]*>[\s\S]*?<\/button>/g)];
+    const notes = [...panel.matchAll(/<p\b[^>]*\sdata-pos-note="(\d+)"[^>]*>[\s\S]*?<\/p>/g)];
+    const captures = [...panel.matchAll(/<a\b[^>]*\sdata-shot="(\d+)"[^>]*>[\s\S]*?<\/a>/g)];
+    assert.deepEqual(examples.map(s => s.src), ['pos', 'louza-pos']);
+    for (const key of ['caption', 'scene', 'note']) {
+      assert.equal(new Set(examples.map(s => s[key].trim())).size, 2, code + ' distinct POS ' + key);
+    }
+    for (const [i, { src, caption, scene, note }] of examples.entries()) {
+      const [button] = choices.find(m => Number(m[1]) === i);
+      const [description] = notes.find(m => Number(m[1]) === i);
+      const [link] = captures.find(m => Number(m[1]) === i);
+      const asset = capture(src, code);
+      assert.match(caption, i === 0 ? /\bA\b/ : /\bB\b/);
+      assert.ok(button.includes(escapeText(caption)) && button.includes(escapeText(scene)), code + ' POS scene ' + i);
+      assert.ok(button.includes('/assets/tour/' + order.brands[i].id + '-1.webp'), code + ' POS thumbnail ' + i);
+      assert.ok(description.includes(escapeText(note)), code + ' POS note ' + i);
+      assert.ok(link.includes('href="' + asset + '"') && link.includes('src="' + asset + '"'), code + ' POS image ' + i);
+    }
+    const [a, b] = examples.map(s => readFileSync(join(dist, capture(s.src, code))));
+    assert.ok(!a.equals(b), code + ' POS A and B must show different captures');
+  }
+});
+
 test('the dashboard gallery pairs all eight reports with the correct text, controls and full-size captures', () => {
   for (const [code, doc] of Object.entries(html)) {
     const { shots } = locale(code).screens.find(s => s.id === 'dashboard');

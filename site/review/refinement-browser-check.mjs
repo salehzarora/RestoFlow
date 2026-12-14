@@ -15,7 +15,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome }
 await mkdir(out, { recursive: true });
 const report = {
   head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  browser: browser.version(), matrix: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
+  browser: browser.version(), matrix: [], roles: [], roleZoom: [], previews: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
@@ -43,7 +43,7 @@ async function geometry(p, label) {
   const problems = await p.evaluate(() => {
     const items = [];
     if (document.documentElement.scrollWidth > innerWidth + 1) items.push('document');
-    const test = '.brand,.locale-picker,.studio .animation-toggle,[data-device-close],.report-details,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.device-zoom,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
+    const test = '.brand,.locale-picker,.studio .animation-toggle,[data-device-close],.report-details,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.device-zoom,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.role-story,.role-story .role-cta,[data-role-step],.screen-copy,.capture,.bcard,.lead-form,.foot-col';
     for (const el of document.querySelectorAll(test)) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) continue;
@@ -59,6 +59,86 @@ async function save(p, name, target) {
   await p.waitForTimeout(120);
   await p.screenshot({path:join(out,name+'.png')});
   report.screenshots.push(name);
+}
+
+async function roles(p,label,lang,width) {
+  const ids = ['pos','dashboard','kiosk','kds','website'];
+  const selected = async id => {
+    assert.equal(await p.locator('[data-place="0"]').getAttribute('data-role-card'),id);
+    assert.equal(await p.locator('[data-screen][aria-pressed="true"]').getAttribute('data-screen'),id);
+    assert.equal(await p.locator('[data-role-dot][aria-pressed="true"]').getAttribute('data-role-dot'),String(ids.indexOf(id)));
+    assert.equal(await p.locator('.screen-panel:visible').getAttribute('id'),'panel-'+id);
+    assert.equal(await p.locator('[data-explore]:visible').count(),1);
+  };
+  await p.locator('#showcase').evaluate(el=>el.scrollIntoView());
+  await p.locator('.role-photo,.role-glass img').evaluateAll(imgs=>Promise.all(imgs.map(el=>{el.loading='eager';return el.decode()})));
+  for (const id of ids) {
+    await p.locator('[data-screen="'+id+'"]').click();
+    await selected(id);
+    const bounds = await p.locator('.role-card[data-place="0"]').evaluate(card=>{
+      const box = card.getBoundingClientRect();
+      return [...card.querySelectorAll('.role-story *')].filter(el=>{
+        const r = el.getBoundingClientRect();
+        return r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right || el.scrollWidth>el.clientWidth+2;
+      }).map(el=>el.tagName);
+    });
+    assert.deepEqual(bounds,[],label+' card '+id);
+    if (lang==='ar' && [390,1440].includes(width)) await save(p,label+'-role-'+id);
+    const photo = p.locator('[data-place="0"] .role-glass img');
+    const mapped = {pos:'pos',dashboard:'owner-week',kiosk:'kiosk',kds:'kds',website:'petal-menu'};
+    const url = '/assets/tour/'+mapped[id]+'-'+lang+'.webp';
+    assert.equal(await photo.getAttribute('src'),url);
+    assert.ok(await photo.evaluate(img => {
+      const art = img.closest('.role-art').getBoundingClientRect(), glass = img.getBoundingClientRect();
+      return glass.left>art.left && glass.right<art.right && glass.top>art.top && glass.bottom<art.bottom &&
+        glass.width > art.width*.2 && glass.height > art.height*.19;
+    }), 'projected image is inside '+id+' photo');
+    if ([390,1440].includes(width)) {
+      const trigger=p.locator('[data-place="0"] [data-role-zoom] .device-zoom');
+      const before=await p.evaluate(()=>[scrollY,location.href]);
+      if(width===390) await trigger.tap();
+      else await trigger.click();
+      const full=p.locator('#viewer[open] .viewer-canvas > img');
+      await full.evaluate(el=>el.decode());
+      assert.equal(await full.evaluate(el=>new URL(el.src).pathname),url);
+      await p.locator('[data-close]').click();
+      await p.waitForSelector('#viewer[open]', {state:'detached'});
+      assert.deepEqual(await p.evaluate(()=>[scrollY,location.href]),before);
+      await selected(id);
+      report.roleZoom.push(label+'-'+id);
+    }
+    report.roles.push(label+'-'+id);
+  }
+  const arrow=p.locator('[data-role-step="1"]');
+  if(width===390) await arrow.tap();
+  else await arrow.click();
+  await selected('pos');
+  await p.locator('[data-role-step="-1"]').click();
+  await selected('website');
+  await p.locator('[data-role-dot="2"]').click();
+  await selected('kiosk');
+  await p.keyboard.press(lang==='en'?'ArrowRight':'ArrowLeft');
+  await selected('kds');
+  if (width>860) {
+    await p.locator('[data-place="-1"] [data-neighbor]').click();
+    await selected('kiosk');
+  }
+  await p.locator('[data-screen="pos"]').click();
+  await p.locator('[data-explore]:visible').click();
+  assert.ok(await p.locator('.screen-demo').evaluate(el=>el===document.activeElement));
+  for(const i of [0,1]) {
+    await p.locator('#panel-pos [data-select="'+i+'"]').click();
+    const shot=p.locator('#panel-pos [data-shot]:visible');
+    await shot.locator('img').evaluate(el=>el.decode());
+    assert.equal(await shot.getAttribute('data-shot'),String(i));
+    assert.equal(await p.locator('[data-pos-note]:visible').getAttribute('data-pos-note'),String(i));
+    if (lang==='ar' && [390,1440].includes(width)) await save(p,label+'-till-'+i,'.screen-demo');
+  }
+  await p.locator('[data-to-roles]').click();
+  await p.locator('[data-screen="dashboard"]').click();
+  await p.locator('[data-screen="pos"]').click();
+  assert.equal(await p.locator('#panel-pos [data-shot]:visible').getAttribute('data-shot'),'1');
+  await p.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
 }
 
 async function interactions(p, lang, width) {
@@ -196,6 +276,7 @@ async function interactions(p, lang, width) {
     if (lang === 'ar' && [1,3].includes(i)) await save(p,label+'-relay-'+i,'.relay');
   }
   await click('.phase-description a');
+  await click('[data-explore]:visible');
   const panel = '#panel-website';
   const shot = p.locator(panel+' [data-shot]:visible');
   const current = () => shot.getAttribute('data-shot');
@@ -313,6 +394,7 @@ try {
       const p = await visit(lang,w,h);
       const id = lang+'-'+w;
       await geometry(p,id);
+      await roles(p,id,lang,w);
       if ([390,1440].includes(w)) {
         await save(p,id+'-home');
         await interactions(p,lang,w);
@@ -350,7 +432,7 @@ try {
   assert.equal(report.mockedLeads,1);
   assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS',report.matrix.length,'viewports,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
+  console.log('PASS',report.matrix.length,'viewports,',report.roles.length,'role cards,',report.roleZoom.length,'projected screen previews,',report.devices.length,'device previews,',report.previews.length,'new zoom paths,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
 } finally {
   await browser.close();
   await writeFile(join(out,'report.json'), JSON.stringify({...report, errors},null,2));
