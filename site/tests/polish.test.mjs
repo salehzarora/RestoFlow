@@ -1,5 +1,5 @@
-// Presentation contracts for the small V4.1 polish pass. Runtime resizing and
-// motion-preference transitions are exercised in main-motion-behavior.test.mjs.
+// Structure shared by the desktop and mobile presentations. Verify the actual
+// rendered markup here so every locale is checked even without a browser.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -7,51 +7,56 @@ import test from 'node:test';
 import { renderPage } from '../src/render.mjs';
 
 const src = join(process.cwd(), 'src');
-const css = readFileSync(join(src, 'styles.css'), 'utf8');
 const cfg = JSON.parse(readFileSync(join(src, 'site.config.json'), 'utf8'));
-const locales = ['ar', 'en', 'he'].map(code => JSON.parse(readFileSync(join(src, 'locales', `${code}.json`), 'utf8')));
+const locales = ['ar', 'en', 'he'].map(code => JSON.parse(readFileSync(join(src, 'locales', code + '.json'), 'utf8')));
 
-test('polished hardware keeps decorative supports around real product captures in every locale', () => {
-  for (const locale of locales) {
-    const html = renderPage(locale, { cfg, locales, assets: { css: 'test.css', js: 'test.js' } });
-    for (const part of ['dev-pivot', 'counter-mat', 'pos-cable', 'drawer-grip', 'printer-lid', 'kds-rail', 'kiosk-service', 'tablet-dock', 'tablet-base']) {
-      assert.ok(html.includes(`class="${part}"`), `${locale.code}: ${part}`);
+for (const t of locales) {
+  const doc = renderPage(t, { cfg, locales, assets: { css: 'test.css', js: 'test.js' } });
+
+  test(t.code + ': every navigation, field and accessibility reference resolves once', () => {
+    const ids = [...doc.matchAll(/\sid="([^"]+)"/g)].map(m => m[1]);
+    const unique = new Set(ids);
+    assert.equal(unique.size, ids.length, 'duplicate element IDs');
+    assert.equal((doc.match(/<h1\b/g) || []).length, 1);
+    for (const [, target] of doc.matchAll(/\shref="#([^"]*)"/g)) {
+      assert.ok(unique.has(target), 'link target #' + target);
     }
-    for (const capture of ['pos-1', 'kds-1', 'dash-1']) {
-      assert.ok(html.includes(`/assets/shots/${capture}-`), `${locale.code}: real ${capture}`);
+    for (const [, references] of doc.matchAll(/\s(?:for|aria-controls|aria-labelledby|aria-describedby)="([^"]+)"/g)) {
+      for (const id of references.split(/\s+/)) assert.ok(unique.has(id), 'missing target #' + id);
     }
-    assert.ok(html.includes('/assets/video/kiosk-attract.mp4'));
-  }
-});
-
-test('POS support height is intrinsic and printer controls cannot inherit CTA sizing', () => {
-  assert.match(css, /\.dev-pos \.dev-neck\s*\{[^}]*aspect-ratio:/);
-  assert.match(css, /\.dev-pos \.dev-pivot\s*\{[^}]*aspect-ratio:/);
-  const printerButton = css.match(/\.printer-control\s*\{([^}]+)\}/)?.[1];
-  assert.ok(printerButton, 'physical printer control has a scoped rule');
-  assert.match(printerButton, /width:\s*18%/);
-  assert.match(printerButton, /aspect-ratio:\s*1/);
-  for (const locale of locales) {
-    const html = renderPage(locale, { cfg, locales, assets: { css: 'test.css', js: 'test.js' } });
-    const printers = html.match(/<div class="printer-body">[\s\S]*?<\/div>/g);
-    assert.ok(printers.length >= 4, 'check product, both journey layouts and showcase printers');
-    for (const printer of printers) {
-      assert.ok(printer.includes('class="printer-control"'));
-      assert.doesNotMatch(printer, /class="[^"]*\bbtn\b/, 'decorative hardware cannot match CTA rules at any breakpoint');
+    for (const [, tag] of doc.matchAll(/(<(?:input|textarea|select)\b[^>]*\srequired\b[^>]*>)/g)) {
+      const id = tag.match(/\sid="([^"]+)"/)?.[1];
+      assert.ok(id && doc.includes('for="' + id + '"'), 'missing label for ' + tag);
     }
-  }
-});
+  });
 
-test('final frame retires receipt, pickup and intermediate kitchen chips', () => {
-  assert.match(css, /\.journey\.is-final \.jreceipt-wrap\s*\{[^}]*opacity:\s*0/);
-  assert.match(css, /\.journey\.is-final \.jpickup\s*\{[^}]*opacity:\s*0/);
-  assert.match(css, /\.journey\.is-final \.jkds li:not\(\[data-k='3'\]\)\s*\{[^}]*visibility:\s*hidden/);
-  assert.match(css, /\.no-js \.journey-stage > \.jimpact\s*\{[^}]*opacity:\s*1/);
-  assert.match(css, /\.no-js \.jreceipt-wrap, \.no-js \.journey-stage > \.jpickup\s*\{[^}]*display:\s*none/);
-});
+  test(t.code + ': the header exposes locale navigation and an accessible mobile menu', () => {
+    const header = doc.match(/<header\b[\s\S]*?<\/header>/)?.[0];
+    assert.ok(header);
+    const picker = header.match(/<details\b[^>]*locale-picker[^>]*>[\s\S]*?<\/details>/)?.[0];
+    assert.ok(picker);
+    assert.match(picker, /<summary\b/);
+    for (const { path } of locales) assert.ok(picker.includes('href="' + path + '"'), 'missing ' + path);
+    const current = picker.match(/<a\b[^>]*aria-current="(?:page|true)"[^>]*>/g) || [];
+    assert.equal(current.length, 1);
+    assert.ok(current[0].includes('href="' + t.path + '"'));
+    const toggle = header.match(/<button\b[^>]*nav-toggle[^>]*>/)?.[0];
+    assert.ok(toggle);
+    assert.match(toggle, /aria-expanded="false"/);
+    assert.match(toggle, /aria-controls="mobile-menu"/);
+    assert.match(toggle, /aria-label="[^"]+"/);
+    assert.match(header, /<[^>]*\bid="mobile-menu"[^>]*\bhidden\b/);
+    assert.ok(header.includes('href="' + cfg.appUrl + '"'));
+  });
 
-test('mobile journey gives device scenes a complete row and bounds the KDS mount', () => {
-  assert.match(css, /grid-template-areas:\s*'mark text' 'mini mini'/);
-  assert.match(css, /\.jmini-kds \.dev-kds\s*\{[^}]*width:\s*min\(72%, 232px\)/);
-  assert.match(css, /\.jmini \.jp-text b, \.jmini \.jp-text small\s*\{[^}]*white-space:\s*normal/);
-});
+  test(t.code + ': controls and photos have names or explicit decorative alternatives', () => {
+    for (const [, tag] of doc.matchAll(/(<img\b[^>]*>)/g)) {
+      assert.match(tag, /\salt="[^"]*"/, tag);
+    }
+    for (const [, tag, content] of doc.matchAll(/(<button\b[^>]*>)([\s\S]*?)<\/button>/g)) {
+      const visibleText = content.replace(/<svg\b[\s\S]*?<\/svg>|<[^>]+>/g, '').trim();
+      assert.ok(visibleText || /\saria-label(?:ledby)?="[^"]+"/.test(tag) || /<img\b[^>]*alt="[^"]+"/.test(content),
+        'missing accessible name on ' + tag);
+    }
+  });
+}

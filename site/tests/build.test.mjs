@@ -34,7 +34,7 @@ test('every page carries hreflang alternates, canonical and OG tags', () => {
 });
 
 test('the marketing sections render once, in order, with the production lead form', () => {
-  const ids = ['top', 'online', 'products', 'journey', 'story', 'business', 'features', 'showcase', 'pricing', 'faq', 'contact'];
+  const ids = ['top', 'online', 'showcase', 'business', 'features', 'pricing', 'faq', 'contact'];
   for (const exp of Object.values(expectPage)) {
     const html = readFileSync(join(dist, exp.file), 'utf8');
     const positions = ids.map((id) => {
@@ -91,11 +91,17 @@ test('CSS and markup use shipped local assets only, with no media hotlinks or in
   }
   for (const exp of Object.values(expectPage)) {
     const doc = readFileSync(join(dist, exp.file), 'utf8');
+    assert.doesNotMatch(doc, /\son\w+=|\sstyle=|<style\b/i, exp.file + ' inline event handlers or styles');
+    const clientScripts = [...doc.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
+      .filter(([, attributes]) => !attributes.includes('type="application/ld+json"'));
+    assert.equal(clientScripts.length, 1, exp.file + ' has one executable script');
+    assert.match(clientScripts[0][1], /src="\/assets\/site\.[a-f0-9]{10}\.js"/);
+    assert.equal(clientScripts[0][2].trim(), '', 'no inline executable script');
     assert.doesNotMatch(doc, /<(?:img|source|video)\b[^>]*(?:src|srcset|poster)="https?:\/\//i, `${exp.file} hotlinked media`);
   }
 });
 
-test('V3 output stays inside practical static-site budgets', () => {
+test('site output stays inside practical static-site budgets', () => {
   const pageBudget = 140 * 1024;
   for (const exp of Object.values(expectPage)) {
     assert.ok(statSync(join(dist, exp.file)).size <= pageBudget, `${exp.file} exceeds ${pageBudget} bytes`);
@@ -107,7 +113,7 @@ test('V3 output stays inside practical static-site budgets', () => {
   assert.ok(statSync(join(dist, 'assets', cssName)).size <= 100 * 1024, 'CSS exceeds 100 KiB');
   assert.ok(statSync(join(dist, 'assets', jsName)).size <= 32 * 1024, 'JS exceeds 32 KiB');
 
-  const visualDirs = ['env', 'business'];
+  const visualDirs = ['tour', 'business'];
   for (const dir of visualDirs) {
     for (const file of readdirSync(join(dist, 'assets', dir))) {
       assert.ok(statSync(join(dist, 'assets', dir, file)).size <= 180 * 1024, `${dir}/${file} exceeds 180 KiB`);
@@ -154,11 +160,11 @@ test('contact / social: only confirmed values are rendered, never empty placehol
 test('the demo cannot place an order and quote-only software has no fabricated free offer', () => {
   for (const { file } of Object.values(expectPage)) {
     const html = readFileSync(join(dist, file), 'utf8');
-    const demo = html.match(/<section class="section online"[\s\S]*?<\/section>/)[0];
+    const demo = html.match(/<section\b[^>]*\bid="online"[\s\S]*?<\/section>/)[0];
     assert.doesNotMatch(demo, /<form|https?:\/\/|\/api\//);
     assert.match(demo, /type="button"/);
-    const faq = html.match(/<section class="faq container"[\s\S]*?<\/section>/)[0];
-    assert.equal((faq.match(/<details>/g) || []).length, 5);
+    const faq = html.match(/<section\b[^>]*\bid="faq"[\s\S]*?<\/section>/)[0];
+    assert.equal((faq.match(/<details\b/g) || []).length, 5);
     const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
     const app = data.find(item => item['@type'] === 'SoftwareApplication');
     assert.ok(app && !app.offers);

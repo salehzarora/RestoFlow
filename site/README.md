@@ -13,12 +13,11 @@ Supabase, no shared runtime.
 | `src/locales/{ar,en,he}.json` | All copy, one file per language. Arabic is the default (`/`), English at `/en`, Hebrew at `/he`. Edit copy here only. |
 | `src/site.config.json` | Public contact values and links (sales/support mailboxes, app URL, the confirmed Instagram account; phone / WhatsApp / other socials stay empty until confirmed — empty values are simply not rendered, and `tests/build.test.mjs` fails on any empty placeholder). |
 | `src/render.mjs` | HTML renderer (sections, device mockups, SEO tags, JSON-LD). Pure function of locale + config. |
-| `src/styles.css` / `src/main.js` | Styles (brand tokens, device frames, RTL/LTR via logical properties, motion) and the progressive-enhancement script (tabs, mobile menu, reveal-on-scroll, user-controlled video, pickup walkthrough, form submission). |
+| `src/styles.css` / `src/main.js` | RTL and LTR layouts, local order walkthrough, screen viewer, navigation and lead submission. |
 | `src/icons.mjs` | Inline SVG icon set. |
 | `public/assets/brand/` | Official BIZBOT symbol + Arabic / English wordmarks (derived from the owner masters in `tools/brand/masters/bizbot`, same pipeline as the apps) plus reverse (white-ink) wordmarks for dark surfaces. |
-| `public/assets/shots/` | Real product screenshots (owner's `WEBPICS`), Android status bar cropped, exported as responsive WebP. |
-| `public/assets/experience/` | Responsive restaurant counter photography, the table-picker preview and sample menu dishes. See asset notes below. |
-| `public/assets/video/` | Kiosk attract-screen video (H.264, muted, 540 px) + poster. |
+| `public/assets/tour/` | Current POS, dashboard, kiosk, kitchen and restaurant website captures, sample dishes and the hardware photograph. |
+| `review/legacy/` | Retired captures and backgrounds for reference. Only the contents of `public/` ship as static assets. |
 | `public/assets/fonts/` | Self-hosted OFL fonts: Rubik (Latin/Arabic/Hebrew, body), Alexandria (Arabic display), Inter (English display) — the same families the product apps ship. |
 | `public/assets/og/` | Open Graph images per locale. |
 | `api/lead.js` → `lib/lead.mjs` | The demo-request endpoint (Vercel Node function). |
@@ -95,11 +94,10 @@ Arabic and English wordmarks, the identity-board palette (Charcoal `#1F2937`,
 Emerald `#059669`, Mint `#A7F3D0`, Light Neutral `#F4F6F5`). No VEYRO anywhere;
 `tests/build.test.mjs` fails the build if it ever reappears.
 
-## Customer journey refresh [BIZBOT-SITE-006]
+## Product tour and restaurant websites [BIZBOT-SITE-006]
 
-- `#online` walks through the successful pickup path. It is a local simulation with two sample dishes. It never creates an order, queries a branch or calls the lead endpoint. See `../storefront/src/orders/contract.ts` and the current ordering section of `../storefront/README.md` for the actual order flow.
-- The four staff and kiosk product cards keep their existing anchors. `#story` now illustrates table selection. `#faq` covers the operational questions around orders, compatibility, connectivity and a tailored quote. Pricing is by enquiry. The structured data omits a numeric offer.
-- The order walkthrough and form use separate controls. The lead form guards repeated keyboard and pointer submission in the current page while busy or after success. This does not deduplicate requests across tabs or reloads. With scripts disabled the sales email is shown in place of the JSON form.
-- `counter-768.webp` and `counter-1536.webp` are generated restaurant scenery, with a blank monitor. The renderer positions the existing, unmodified `pos-1` screenshot on top, keeping its text unmirrored in both reading directions. The corners on the 1536 × 1024 plate are approximately (289,192), (1062,208), (1156,620) and (362,656). If the photo changes, update the transform and inspect both directions.
-- `floor.webp` is a compressed copy of the Floor Studio sample table-picker capture from BIZBOT-FLOOR-STUDIO-001. The burger and fries are local WebP exports of the sample dishes from `storefront/scripts/brand-preview/assets`. No customer checkout link or restaurant credentials ship with the page.
-- Run the optional browser review in `review/README.md` against localhost. It checks the pickup controls without any API traffic, language menu, FAQs, and the actual photo screen bounds. It intercepts demo requests before testing duplicate submission.
+- `#online` presents Maps Burger, the Louza demo branch and Petal, a fictional pastry shop. The visitor selects a dish and quantity, checks the cart, accepts the request as the cashier, marks the kitchen ticket ready and sees the pickup status. The demo uses ticket 024. Prices and states are illustrative. No credentials, orders, payments, branch calls or customer records are involved. See `../storefront/src/orders/contract.ts` for the real flow.
+- `#showcase` includes the current point of sale for both restaurants, dashboard, kiosk, kitchen, and restaurant websites. The kiosk's separate order 039 goes from a welcome screen through table T4, customisations, cart and confirmation to a matching kitchen ticket. Screen links stay readable with JavaScript disabled. With JavaScript enabled the dialog supports full size, fit, previous, next, directional keys and Escape. Old `#product-*`, `#showcase-*` and `#story` bookmarks still select the corresponding view.
+- Local Flutter renders with synthetic data were generated from the POS, dashboard, KDS and kiosk code at `cf8c4c31`. The table chooser is a Floor Studio sample. The two restaurant menus are captures of the public pages under `menu.bizbot.systems/s/{slug}/menu` with slugs `mapsburger` and `louza`. Petal uses the local storefront preview. Some secondary views, including the site captures and floor editor, show the Arabic UI in each language. The pages do not depend on live ordering availability.
+- `studio.webp` and `studio-small.webp` depict illustrative hardware with empty displays. CSS maps separate, unmirrored captures onto the 1536 × 1024 plate. POS corners are (494,247), (1195,288), (1275,694), (555,706). Kiosk corners are (176,132), (397,153), (420,595), (196,595). Phone bounds start at (1297,569) and measure 146 × 348. Recheck the transforms in both directions whenever replacing the plate.
+- Only the lead form calls `/api/lead`. It suppresses repeat submission in the page while busy and after success. Without scripts the page offers a sales email link. The optional local browser review in `review/README.md` intercepts this request and uses synthetic form data.

@@ -1,14 +1,11 @@
 /* BIZBOT marketing site — progressive enhancement only. The page is fully
-   readable without this file; it adds motion, tabs, the mobile menu and the
+   readable without this file; it adds the walkthrough, viewer, the mobile menu and the
    lead-form submission. */
 (function () {
   'use strict';
   var doc = document;
   var root = doc.documentElement;
   root.classList.remove('no-js');
-
-  var motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  var reduceMotion = !!(motionQuery && motionQuery.matches);
 
   /* ---------- header ---------- */
   var header = doc.getElementById('header');
@@ -75,231 +72,183 @@
     });
   }
 
-  // A local simulation only. Reuse the visible steps and translated button labels.
-  var demo = doc.querySelector('.demo-phone');
-  if (demo) {
-    var step = 0;
-    var progress = doc.querySelectorAll('.order-steps li');
-    var markers = demo.querySelectorAll('.demo-progress i');
-    var messages = demo.querySelectorAll('[data-action]');
-    var dishes = demo.querySelectorAll('.demo-dish img');
-    var choices = demo.querySelector('.demo-choices');
-    var next = demo.querySelector('.demo-next');
-    function chooseDish() {
-      var index = Number(choices.querySelector(':checked').value);
-      dishes.forEach(function (img, i) { img.hidden = index !== i; });
-    }
-    chooseDish();
-    choices.addEventListener('change', chooseDish);
-    next.addEventListener('click', function () {
-      step = (step + 1) % messages.length;
-      demo.dataset.step = String(step);
-      choices.hidden = step !== 0;
-      progress.forEach(function (li, i) {
-        if (step === i) li.setAttribute('aria-current', 'step');
-        else li.removeAttribute('aria-current');
-        messages[i].hidden = step !== i;
-        markers[i].classList.toggle('done', i <= step);
-      });
-      next.querySelector('span').textContent = messages[step].dataset.action;
-      if (step === 0) choices.querySelector(':checked').focus({ preventScroll: true });
-    });
-  }
+  // All order state stays inside the walkthrough. Only the contact form uses the network.
+  const all = (selector, parent = doc) => Array.from(parent.querySelectorAll(selector));
+  const one = (selector, parent = doc) => parent.querySelector(selector);
+  const pressed = (button, on) => button.setAttribute('aria-pressed', String(on));
+  const brands = all('[data-brand]');
+  const counters = all('[data-counter]');
+  const steps = all('[data-step]');
+  const stage = one('.demo-stage');
+  const book = one('[data-book]');
+  const viewStore = one('[data-open-store]');
+  let brand = 0;
+  let step = 0;
+  let dish = 0;
+  let qty = 1;
 
-  /* ---------- reveal on scroll ---------- */
-  var reveals = Array.prototype.slice.call(doc.querySelectorAll('.reveal'));
-  if (!('IntersectionObserver' in window) || reduceMotion) {
-    reveals.forEach(function (el) { el.classList.add('in'); });
-  } else {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
-      });
-    }, { rootMargin: '0px 0px -8% 0px', threshold: 0.08 });
-    reveals.forEach(function (el) { io.observe(el); });
-    // Anything already above the fold on load.
-    setTimeout(function () {
-      reveals.forEach(function (el) {
-        var r = el.getBoundingClientRect();
-        if (r.top < window.innerHeight && r.bottom > 0) el.classList.add('in');
-      });
-    }, 60);
-  }
-
-  /* ---------- scene depth: pointer tilt (fine pointers) + scroll parallax ---------- */
-  var finePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
-  var depthMotion = finePointer && window.innerWidth > 1024;
-  var scenes = Array.prototype.slice.call(doc.querySelectorAll('.scene'));
-  function clearSceneMotion() {
-    scenes.forEach(function (sc) {
-      ['--ry', '--rx', '--px', '--py', '--sy'].forEach(function (name) { sc.style.removeProperty(name); });
+  function renderOrder() {
+    const counter = counters[brand];
+    const current = steps[step];
+    stage.dataset.phase = step;
+    one('.journey').dataset.shop = counter.dataset.counter;
+    brands.forEach((button, i) => pressed(button, i === brand));
+    counters.forEach((item, i) => { item.hidden = i !== brand; });
+    steps.forEach((button, i) => {
+      if (i === step) button.setAttribute('aria-current', 'step');
+      else button.removeAttribute('aria-current');
+      button.classList.toggle('passed', i < step);
     });
-  }
-  if (finePointer && scenes.length) {
-    Array.prototype.forEach.call(doc.querySelectorAll('.scene[data-tilt]'), function (sc) {
-      var host = sc;
-      var tx = 0, ty = 0, raf = 0;
-      function apply() {
-        raf = 0;
-        if (reduceMotion || !depthMotion) {
-          ['--ry', '--rx', '--px', '--py'].forEach(function (name) { sc.style.removeProperty(name); });
-          return;
-        }
-        sc.style.setProperty('--ry', (tx * 4).toFixed(2) + 'deg');
-        sc.style.setProperty('--rx', (-ty * 3).toFixed(2) + 'deg');
-        sc.style.setProperty('--px', (tx * 12).toFixed(1) + 'px');
-        sc.style.setProperty('--py', (ty * 9).toFixed(1) + 'px');
-      }
-      host.addEventListener('pointermove', function (e) {
-        if (reduceMotion || !depthMotion) return;
-        var r = sc.getBoundingClientRect();
-        if (!r.width) return;
-        tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2));
-        ty = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2));
-        if (!raf) raf = requestAnimationFrame(apply);
-      });
-      host.addEventListener('pointerleave', function () {
-        tx = 0; ty = 0;
-        if (!raf) raf = requestAnimationFrame(apply);
-      });
+    all('[data-view]', counter).forEach(el => {
+      el.hidden = !el.dataset.view.split(' ').includes(String(step));
     });
-    // Gentle vertical parallax for device layers while a scene crosses the viewport.
-    var live = [];
-    var sraf = 0;
-    function parallax() {
-      sraf = 0;
-      if (reduceMotion || !depthMotion) {
-        live.forEach(function (sc) { sc.style.removeProperty('--sy'); });
-        return;
-      }
-      var vh = window.innerHeight || 1;
-      live.forEach(function (sc) {
-        var r = sc.getBoundingClientRect();
-        var t = ((r.top + r.height / 2) - vh / 2) / vh; // -0.5 … 0.5 while visible
-        sc.style.setProperty('--sy', (Math.max(-1, Math.min(1, t)) * -18).toFixed(1) + 'px');
-      });
+    one('[data-next] span', counter).textContent = current.dataset.action;
+    one('[data-role-title]').textContent = current.dataset.role;
+    one('[data-index]').textContent = (step + 1) + ' / ' + steps.length;
+    one('[data-back]').disabled = step === 0;
+    book.hidden = step !== steps.length - 1;
+    viewStore.hidden = !book.hidden;
+    const dishes = all('[data-dish]', counter);
+    dishes.forEach((button, i) => pressed(button, dish === i));
+    const selected = dishes[dish];
+    one('[data-title]', counter).textContent = one('.dish-name', selected).textContent;
+    one('.ordered-photo', counter).src = one('img', selected).src;
+    one('[data-total]', counter).textContent = '₪' + Number(selected.dataset.price) * qty;
+    all('[data-count]', counter).forEach(el => { el.textContent = qty; });
+    one('[data-qty="-1"]', counter).disabled = qty <= 1;
+    one('[data-qty="1"]', counter).disabled = qty >= 9;
+  }
+  function switchBrand(index) {
+    brand = index;
+    step = dish = 0;
+    qty = 1;
+    renderOrder();
+  }
+  brands.forEach((button, i) => button.addEventListener('click', () => {
+    switchBrand(i);
+    if (window.innerWidth <= 700 && stage.getBoundingClientRect().bottom > window.innerHeight) {
+      stage.scrollIntoView({block: 'nearest'});
     }
-    if ('IntersectionObserver' in window) {
-      var po = new IntersectionObserver(function (entries) {
-        entries.forEach(function (en) {
-          var i = live.indexOf(en.target);
-          if (en.isIntersecting && i < 0) live.push(en.target);
-          else if (!en.isIntersecting && i >= 0) live.splice(i, 1);
-        });
-        if (!sraf) sraf = requestAnimationFrame(parallax);
-      }, { threshold: 0 });
-      scenes.forEach(function (sc) { po.observe(sc); });
-      window.addEventListener('scroll', function () { if (!reduceMotion && depthMotion && live.length && !sraf) sraf = requestAnimationFrame(parallax); }, { passive: true });
-    }
-  }
-
-  /* ---------- scroll-driven story (V4): one rAF, cached geometry, only while on screen ----------
-     Writes CSS custom properties the stylesheet maps to transforms/opacity:
-       :root    --hp  0→1 while the hero scrolls out (station settles, order state flips, connector grows)
-       .journey --p   0→1 across the pinned scene + data-step / data-kds / is-final for discrete states
-     Normal document scrolling only — no wheel/touch interception, no scroll hijacking. */
-  var scrollEls = Array.prototype.slice.call(doc.querySelectorAll('[data-scroll]'));
-  var drivers = [];
-  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
-  function measureDrivers() {
-    var y = window.pageYOffset || root.scrollTop;
-    drivers.forEach(function (d) {
-      var r = d.el.getBoundingClientRect();
-      d.top = r.top + y; d.height = r.height;
-    });
-  }
-  var draf = 0;
-  function frame(all) {
-    draf = 0;
-    var y = window.pageYOffset || root.scrollTop;
-    var vh = window.innerHeight || 1;
-    drivers.forEach(function (d) {
-      if (!d.active && all !== true) return; // off-screen scenes skip work; init/load/resize settle every scene once
-      var p = d.kind === 'hero' ? clamp01(y / Math.max(1, d.height * 0.4)) : clamp01((y - d.top) / Math.max(1, d.height - vh));
-      if (p !== d.last) { d.last = p; d.apply(p); }
-    });
-  }
-  function requestFrame() { if (!draf) draf = requestAnimationFrame(frame); }
-  function heroApply(p) { root.style.setProperty('--hp', p.toFixed(3)); } // on <html>: the connector continues into the next section
-  function journeyApply(p) {
-    var el = this.el;
-    el.style.setProperty('--p', p.toFixed(4));
-    var step = p < 0.26 ? 1 : p < 0.56 ? 2 : p < 0.72 ? 3 : p < 0.86 ? 4 : 5;
-    if (step !== this.step) {
-      this.step = step;
-      el.setAttribute('data-step', String(step));
-      this.steps.forEach(function (li, i) {
-        li.classList.toggle('is-on', i + 1 === step);
-        li.classList.toggle('is-done', i + 1 < step);
-      });
-    }
-    var kds = p < 0.56 ? 0 : p < 0.64 ? 1 : p < 0.72 ? 2 : 3;
-    if (kds !== this.kds) { this.kds = kds; if (kds) el.setAttribute('data-kds', String(kds)); else el.removeAttribute('data-kds'); }
-    el.classList.toggle('is-final', p >= 0.97);
-  }
-  function clearDriverState(d) {
-    d.last = -1; d.step = 0; d.kds = -1;
-    if (d.kind === 'hero') {
-      root.style.removeProperty('--hp');
-      return;
-    }
-    d.el.style.removeProperty('--p');
-    d.el.removeAttribute('data-step');
-    d.el.removeAttribute('data-kds');
-    d.el.classList.remove('is-final');
-    d.steps.forEach(function (li) { li.classList.remove('is-on', 'is-done'); });
-  }
-  var dio = null;
-  if ('IntersectionObserver' in window) {
-    dio = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        var d = drivers.filter(function (x) { return x.el === en.target; })[0];
-        if (d) d.active = en.isIntersecting;
-      });
-      requestFrame();
-    }, { rootMargin: '10% 0px 10% 0px', threshold: 0 });
-  }
-  function reconcileDrivers() {
-    var storyDesktop = window.innerWidth > 1024;
-    var wanted = [];
-    if (!reduceMotion) {
-      scrollEls.forEach(function (el) {
-        var kind = el.getAttribute('data-scroll');
-        if (kind === 'journey' && !storyDesktop) return;
-        wanted.push(el);
-      });
-    }
-    drivers.slice().forEach(function (d) {
-      if (wanted.indexOf(d.el) >= 0) return;
-      if (dio) dio.unobserve(d.el);
-      clearDriverState(d);
-      drivers.splice(drivers.indexOf(d), 1);
-    });
-    wanted.forEach(function (el) {
-      if (drivers.some(function (d) { return d.el === el; })) return;
-      var kind = el.getAttribute('data-scroll');
-      var d = { el: el, kind: kind, top: 0, height: 0, active: !dio, last: -1, step: 0, kds: -1 };
-      d.apply = kind === 'hero' ? heroApply : journeyApply;
-      d.steps = kind === 'journey' ? Array.prototype.slice.call(el.querySelectorAll('.jstep')) : [];
-      drivers.push(d);
-      if (dio) dio.observe(el);
-    });
-    measureDrivers();
-    drivers.forEach(function (d) { d.last = -1; });
-    frame(true); // resize, preference changes and mid-page loads settle every scene immediately
-  }
-  reconcileDrivers();
-  window.addEventListener('scroll', requestFrame, { passive: true });
-  var rraf = 0;
-  window.addEventListener('resize', function () {
-    if (!rraf) rraf = requestAnimationFrame(function () {
-      rraf = 0;
-      depthMotion = finePointer && window.innerWidth > 1024;
-      if (!depthMotion || reduceMotion) clearSceneMotion();
-      reconcileDrivers();
-    });
+  }));
+  steps.forEach((button, i) => button.addEventListener('click', () => {
+    step = i;
+    renderOrder();
+  }));
+  stage.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn || btn.disabled) return;
+    if (btn.hasAttribute('data-try')) {
+      dish = Number(btn.dataset.try);
+      step = 1;
+    } else if (btn.hasAttribute('data-next')) {
+      if (step === steps.length - 1) return switchBrand(brand);
+      step += 1;
+    } else if (btn.hasAttribute('data-back')) step = Math.max(0, step - 1);
+    else if (btn.hasAttribute('data-dish')) dish = Number(btn.dataset.dish);
+    else if (btn.hasAttribute('data-qty')) qty = Math.max(1, Math.min(9, qty + Number(btn.dataset.qty)));
+    else return;
+    renderOrder();
+    if (btn.hasAttribute('data-try')) one('[data-dish][aria-pressed=true]', counters[brand]).focus({preventScroll:true});
+    if (btn.disabled && btn.matches(':focus')) one('[data-next]', counters[brand]).focus();
   });
-  window.addEventListener('load', reconcileDrivers);
+  renderOrder();
+
+  // The screenshots are regular links without JS. The enhanced viewer supports
+  // native dialog focus management, keyboard navigation and pixel-size inspection.
+  const screens = all('[data-screen]');
+  const panels = all('.screen-panel');
+  const viewer = one('#viewer');
+  const canvas = one('.viewer-canvas');
+  const full = one('img', canvas);
+  const zoom = one('[data-zoom]');
+  let group = 0;
+  let index = 0;
+  const shots = () => all('[data-shot]', panels[group]);
+
+  function selectScreen(i, j = 0) {
+    group = i;
+    index = j;
+    screens.forEach((b, k) => pressed(b, k === group));
+    panels.forEach((panel, k) => { panel.hidden = k !== group; });
+    const images = shots();
+    images.forEach((shot, k) => { shot.hidden = k !== index; });
+    const portraits = images.filter(shot => shot.classList.contains('tall'));
+    all('[data-offset]', panels[group]).forEach(b => {
+      b.hidden = !portraits.includes(images[index]);
+      if (b.hidden) return;
+      const next = (portraits.indexOf(images[index]) + Number(b.dataset.offset) + portraits.length) % portraits.length;
+      b.dataset.to = images.indexOf(portraits[next]);
+      one('img', b).src = portraits[next].href;
+      b.title = one('img', portraits[next]).alt;
+    });
+    all('[data-select]', panels[group]).forEach((b, k) => pressed(b, k === index));
+  }
+  function setZoom(on) {
+    canvas.classList.toggle('actual', on);
+    pressed(zoom, on);
+    one('span', zoom).textContent = on ? zoom.dataset.fit : zoom.dataset.actual;
+    canvas.scrollTo(0, 0);
+  }
+  function enlarge() {
+    const current = shots()[index];
+    if (!viewer.showModal) return window.location.assign(current.href);
+    full.src = current.href;
+    full.alt = one('img', current).alt;
+    one('#viewer-label').textContent = screens[group].textContent.trim() + ' · ' + full.alt;
+    one('[data-position]').textContent = (index + 1) + ' / ' + shots().length;
+    all('[data-move]').forEach(b => { b.hidden = shots().length === 1; });
+    if (!viewer.open) viewer.showModal();
+    setZoom(false);
+  }
+  function move(amount) {
+    const n = shots().length;
+    selectScreen(group, (index + amount + n) % n);
+    enlarge();
+  }
+  screens.forEach((b, i) => b.addEventListener('click', () => selectScreen(i)));
+  panels.forEach((panel, i) => {
+    all('[data-select]', panel).forEach((b, j) => b.addEventListener('click', () => selectScreen(i, j)));
+    all('[data-shot]', panel).forEach((a, j) => a.addEventListener('click', e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      e.preventDefault();
+      selectScreen(i, j);
+      enlarge();
+    }));
+    all('[data-offset]', panel).forEach(b => b.addEventListener('click', () => selectScreen(i, Number(b.dataset.to))));
+    one('[data-enlarge]', panel).addEventListener('click', enlarge);
+  });
+  all('[data-tab]').forEach(a => a.addEventListener('click', e => {
+    const fromStore = a === viewStore;
+    selectScreen(screens.findIndex(b => b.dataset.screen === a.dataset.tab), fromStore ? brand : 0);
+    if (fromStore) {
+      e.preventDefault();
+      enlarge();
+    }
+  }));
+  all('[data-move]').forEach(b => b.addEventListener('click', () => move(Number(b.dataset.move))));
+  one('[data-close]').addEventListener('click', () => viewer.close());
+  viewer.addEventListener('click', e => { if (e.target === viewer) viewer.close(); });
+  viewer.addEventListener('keydown', e => {
+    if (!['ArrowRight', 'ArrowLeft'].includes(e.key) || canvas.classList.contains('actual')) return;
+    e.preventDefault();
+    move((e.key === 'ArrowRight' ? 1 : -1) * (root.dir === 'rtl' ? -1 : 1));
+  });
+  function toggleZoom() { setZoom(!canvas.classList.contains('actual')); }
+  zoom.addEventListener('click', toggleZoom);
+  full.addEventListener('click', toggleZoom);
+  selectScreen(0);
+  // Bookmarks from the previous product cards and floor-plan story.
+  function openBookmark() {
+    const hash = window.location && window.location.hash;
+    if (!hash) return;
+    const key = hash === '#story' ? 'pos' : hash.replace(/^#(?:product-|showcase-)/, '');
+    const target = screens.findIndex(b => b.dataset.screen === key);
+    if (target < 0) return;
+    selectScreen(target, hash === '#story' ? 2 : 0);
+    one('.screen-picker').scrollIntoView({block: 'start'});
+  }
+  window.addEventListener('hashchange', openBookmark);
+  openBookmark();
 
   /* ---------- active nav link ---------- */
   var navLinks = Array.prototype.slice.call(doc.querySelectorAll('.main-nav a[href^="#"]'));
@@ -315,121 +264,6 @@
       });
     }, { rootMargin: '-40% 0px -55% 0px', threshold: 0 });
     sections.forEach(function (s) { so.observe(s); });
-  }
-
-  /* ---------- showcase tabs ---------- */
-  var tabs = Array.prototype.slice.call(doc.querySelectorAll('.tab[role="tab"]'));
-  var panels = Array.prototype.slice.call(doc.querySelectorAll('.panel[role="tabpanel"]'));
-  function selectTab(id, focus) {
-    tabs.forEach(function (t) {
-      var on = t.dataset.tab === id;
-      t.setAttribute('aria-selected', on ? 'true' : 'false');
-      t.tabIndex = on ? 0 : -1;
-      if (on && focus) t.focus();
-    });
-    panels.forEach(function (p) {
-      var on = p.id === 'panel-' + id;
-      p.hidden = !on;
-      if (!on) pauseVideo(p);
-    });
-  }
-  tabs.forEach(function (t, i) {
-    t.addEventListener('click', function () { selectTab(t.dataset.tab, false); });
-    t.addEventListener('keydown', function (e) {
-      var dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-      if (!dir) return;
-      if (root.dir === 'rtl') dir = -dir;
-      e.preventDefault();
-      var next = tabs[(i + dir + tabs.length) % tabs.length];
-      selectTab(next.dataset.tab, true);
-    });
-  });
-  // "Discover more" links and footer product links open the matching tab.
-  doc.addEventListener('click', function (e) {
-    var a = e.target.closest('a[data-tab]');
-    if (!a) return;
-    selectTab(a.dataset.tab, false);
-  });
-  if (location.hash.indexOf('#showcase-') === 0) {
-    var wanted = location.hash.replace('#showcase-', '');
-    if (tabs.some(function (t) { return t.dataset.tab === wanted; })) {
-      selectTab(wanted, false);
-      var sc = doc.getElementById('showcase');
-      if (sc) setTimeout(function () { sc.scrollIntoView(); }, 0);
-    }
-  }
-
-  /* ---------- thumbnails → stage ---------- */
-  var LAND = [480, 800, 1200, 1600];
-  var PORT = [360, 600, 900];
-  function srcsetFor(name) {
-    var ws = name.indexOf('kiosk') === 0 ? PORT : LAND;
-    return ws.map(function (w) { return '/assets/shots/' + name + '-' + w + '.webp ' + w + 'w'; }).join(', ');
-  }
-  panels.forEach(function (p) {
-    var img = p.querySelector('[data-stage-img]');
-    var video = p.querySelector('video.kiosk-video');
-    var caption = p.querySelector('[data-caption]');
-    var thumbs = Array.prototype.slice.call(p.querySelectorAll('.thumb'));
-    thumbs.forEach(function (b) {
-      b.addEventListener('click', function () {
-        var shot = b.dataset.shot;
-        thumbs.forEach(function (x) {
-          var on = x === b;
-          x.classList.toggle('is-active', on);
-          x.setAttribute('aria-pressed', on ? 'true' : 'false');
-        });
-        if (caption) caption.textContent = b.getAttribute('aria-label') || '';
-        if (shot === 'video') {
-          if (img) img.hidden = true;
-          if (video) { video.hidden = false; playVideo(video); }
-          return;
-        }
-        if (video) { video.hidden = true; video.pause(); }
-        if (img) {
-          var ws = shot.indexOf('kiosk') === 0 ? PORT : LAND;
-          img.src = '/assets/shots/' + shot + '-' + ws[ws.length - 2] + '.webp';
-          img.srcset = srcsetFor(shot);
-          img.hidden = false;
-          img.alt = (p.querySelector('h3') ? p.querySelector('h3').textContent + ' — ' : '') + (b.getAttribute('aria-label') || '');
-        }
-      });
-    });
-  });
-
-  /* ---------- video: user-initiated, and paused when hidden/off-screen ---------- */
-  function playVideo(v) {
-    if (!v || v.hidden || reduceMotion) return;
-    var pr = v.play();
-    if (pr && pr.catch) pr.catch(function () {});
-  }
-  function pauseVideo(scope) {
-    var isVideo = scope && scope.matches && scope.matches('video');
-    var v = isVideo ? scope : scope && scope.querySelector ? scope.querySelector('video') : scope;
-    if (v && !v.paused) v.pause();
-  }
-  var videos = Array.prototype.slice.call(doc.querySelectorAll('video'));
-  if ('IntersectionObserver' in window) {
-    var vo = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (!en.isIntersecting) pauseVideo(en.target);
-      });
-    }, { threshold: 0.25 });
-    videos.forEach(function (v) { vo.observe(v); });
-  }
-  function onMotionPreferenceChange(e) {
-    reduceMotion = !!e.matches;
-    depthMotion = finePointer && window.innerWidth > 1024;
-    if (reduceMotion) {
-      reveals.forEach(function (el) { el.classList.add('in'); });
-      clearSceneMotion();
-      videos.forEach(pauseVideo);
-    }
-    reconcileDrivers();
-  }
-  if (motionQuery) {
-    if (motionQuery.addEventListener) motionQuery.addEventListener('change', onMotionPreferenceChange);
-    else if (motionQuery.addListener) motionQuery.addListener(onMotionPreferenceChange);
   }
 
   /* ---------- lead form ---------- */

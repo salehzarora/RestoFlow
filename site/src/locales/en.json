@@ -12,7 +12,7 @@
   "skip": "Skip to content",
   "nav": {
     "home": "Home",
-    "products": "Products",
+    "products": "Product tour",
     "features": "Features",
     "business": "Who it's for",
     "pricing": "Pricing",
@@ -22,128 +22,15 @@
     "menu": "Menu",
     "close": "Close",
     "langLabel": "Language",
-    "online": "Online orders"
+    "online": "Try an order"
   },
   "hero": {
     "eyebrow": "Restaurant and café management",
-    "title": "Your restaurant, <em>all in one place.</em>",
-    "subtitle": "Take orders at the till, at a kiosk or from a phone. Follow each ticket through the kitchen, then check sales and payments at the end of the shift.",
-    "ctaPrimary": "Book a demo",
-    "ctaSecondary": "Try an order",
-    "receiptTitle": "Receipt",
-    "drawerAlt": "Cash drawer",
-    "sceneAlt": "BIZBOT point of sale on a restaurant counter",
-    "webOrder": "Online order",
-    "orderStates": [
-      "Waiting for approval",
-      "Sent to the kitchen"
-    ],
-    "links": [
-      "Point of sale",
-      "Online ordering",
-      "Kitchen display",
-      "Self-service kiosk",
-      "Dashboard"
-    ]
-  },
-  "products": {
-    "eyebrow": "Products",
-    "title": "Meet the team’s tools",
-    "subtitle": "From a guest’s first tap to your end-of-shift review, each team member has a screen for their part of the job.",
-    "more": "Discover more",
-    "items": [
-      {
-        "id": "pos",
-        "tag": "Front counter",
-        "title": "Point of Sale (POS)",
-        "desc": "Review online orders before accepting them, or enter dine-in and takeaway orders at the counter.",
-        "alt": "The point-of-sale screen inside a counter terminal next to a thermal receipt printer",
-        "chip": "New ticket sent to the kitchen"
-      },
-      {
-        "id": "kds",
-        "tag": "Kitchen screen",
-        "title": "Kitchen Display (KDS)",
-        "desc": "Kitchen tickets organised by status, with clearer prep details and totals for the team.",
-        "alt": "The kitchen display inside a dark kitchen screen",
-        "chip": "New ticket in preparation"
-      },
-      {
-        "id": "kiosk",
-        "tag": "Modern self-service",
-        "title": "Self-service kiosks",
-        "desc": "Visual self-ordering with table or takeaway selection, sent directly into the system.",
-        "alt": "An upright self-service kiosk showing the welcome screen",
-        "chip": "The customer orders alone"
-      },
-      {
-        "id": "dashboard",
-        "tag": "Control panel",
-        "title": "Reports & operations",
-        "desc": "Compare sales with yesterday at the same hour, review payments by shift and see which orders are still open.",
-        "alt": "The reports dashboard inside a tablet",
-        "chip": "Today's report at hand"
-      }
-    ]
-  },
-  "journey": {
-    "eyebrow": "The order journey",
-    "title": "Watch an order move <em>through BIZBOT</em>",
-    "subtitle": "Scroll and follow a single order from the moment it is placed until it reaches the dashboard.",
-    "hint": "Scroll to follow the order",
-    "final": "Everything is connected",
-    "paid": "Paid",
-    "total": "Total",
-    "handoff": "To the kitchen",
-    "pickup": "Ready for pickup",
-    "pickupSub": "Order complete",
-    "impact": [
-      "Clearer operations",
-      "Better follow-up",
-      "Fewer mistakes"
-    ],
-    "kdsStates": [
-      "New",
-      "Preparing",
-      "Ready"
-    ],
-    "steps": [
-      {
-        "id": "kiosk",
-        "icon": "touch",
-        "title": "The customer orders",
-        "desc": "Guests order at a kiosk, with a cashier or from the branch link on their phone.",
-        "state": "New order"
-      },
-      {
-        "id": "pos",
-        "icon": "orders",
-        "title": "The POS takes it",
-        "desc": "Cashiers check and accept online requests before sending them to the kitchen.",
-        "state": "Received"
-      },
-      {
-        "id": "kds",
-        "icon": "chef",
-        "title": "The kitchen prepares",
-        "desc": "The ticket appears on the kitchen screen right away and moves between states.",
-        "state": "Preparing"
-      },
-      {
-        "id": "ready",
-        "icon": "check",
-        "title": "The order is ready",
-        "desc": "The ticket is marked ready and the order is handed to the customer.",
-        "state": "Ready"
-      },
-      {
-        "id": "dashboard",
-        "icon": "chart",
-        "title": "Management sees the picture",
-        "desc": "The order and the sales show up in the dashboard as they happen.",
-        "state": "In the reports"
-      }
-    ]
+    "title": "Your own website. <em>Every order in sync.</em>",
+    "subtitle": "Let guests order on your website or at a kiosk. Review orders at the till, follow kitchen prep and track sales in your dashboard.",
+    "primary": "Try an order",
+    "secondary": "Explore screens",
+    "alt": "BIZBOT point of sale and kiosk alongside a restaurant website on a phone"
   },
   "features": {
     "eyebrow": "Features",
@@ -217,8 +104,8 @@
   },
   "business": {
     "eyebrow": "Who it's for",
-    "title": "Built for different food businesses",
-    "subtitle": "Restaurants, cafés, sweets, fast food and cloud kitchens — one system shaped around how you work.",
+    "title": "From coffee shops to family restaurants",
+    "subtitle": "Choose what works for your service style, whether you run one counter or several branches.",
     "items": [
       {
         "icon": "restaurant",
@@ -252,113 +139,6 @@
       }
     ],
     "note": "Examples of business types BIZBOT fits — not customer logos."
-  },
-  "showcase": {
-    "eyebrow": "See the product",
-    "title": "Real screens from inside BIZBOT",
-    "subtitle": "See real BIZBOT screens across the order journey, from counter and kitchen to kiosk and management.",
-    "tabs": [
-      {
-        "id": "pos",
-        "label": "Point of Sale",
-        "title": "A fast counter that never holds up the line",
-        "points": [
-          "Categorised menu with instant search and item photos",
-          "Tables and a floor map, takeaway, and one-tap table assignment",
-          "Payment, discounts, and instant receipt and kitchen-ticket printing"
-        ],
-        "shots": [
-          {
-            "src": "pos-1",
-            "caption": "Menu and order cart"
-          },
-          {
-            "src": "pos-3",
-            "caption": "Floor map and table selection"
-          },
-          {
-            "src": "pos-2",
-            "caption": "Order ready and payment"
-          }
-        ]
-      },
-      {
-        "id": "kds",
-        "label": "Kitchen Display",
-        "title": "The kitchen sees everything clearly",
-        "points": [
-          "Columns by status: new, in progress, ready, done",
-          "Prep totals on every ticket to cut mistakes",
-          "A timer per order and ticket printing when needed"
-        ],
-        "shots": [
-          {
-            "src": "kds-1",
-            "caption": "Kitchen ticket board"
-          }
-        ]
-      },
-      {
-        "id": "kiosk",
-        "label": "Kiosk",
-        "title": "Your customer orders alone — fast and comfortable",
-        "points": [
-          "A welcome screen in your brand and the customer's language",
-          "Pick a table or takeaway, then browse the menu with photos",
-          "Instant confirmation with an order number and a clear summary"
-        ],
-        "shots": [
-          {
-            "src": "video",
-            "caption": "Welcome screen (video)"
-          },
-          {
-            "src": "kiosk-3",
-            "caption": "Browsing the menu"
-          },
-          {
-            "src": "kiosk-2",
-            "caption": "Choosing a table"
-          },
-          {
-            "src": "kiosk-4",
-            "caption": "Order confirmation"
-          }
-        ]
-      },
-      {
-        "id": "dashboard",
-        "label": "Reports & operations",
-        "title": "Decisions built on real numbers",
-        "points": [
-          "An overview of sales, orders and payments for any period",
-          "Best-selling items and the latest orders in real time",
-          "Menu, staff and device management from the same place"
-        ],
-        "shots": [
-          {
-            "src": "dash-1",
-            "caption": "Overview"
-          },
-          {
-            "src": "dash-2",
-            "caption": "Best-selling items"
-          },
-          {
-            "src": "dash-4",
-            "caption": "Menu management"
-          },
-          {
-            "src": "dash-5",
-            "caption": "Active orders"
-          },
-          {
-            "src": "dash-3",
-            "caption": "Staff and permissions"
-          }
-        ]
-      }
-    ]
   },
   "why": {
     "eyebrow": "Why BIZBOT?",
@@ -500,54 +280,109 @@
     "contact": "Contact",
     "login": "Log in to the app",
     "languages": "Languages",
-    "rights": "All rights reserved.",
-    "productLinks": [
-      "Point of Sale (POS)",
-      "Kitchen Display (KDS)",
-      "Self-service kiosks",
-      "Reports & operations"
-    ]
+    "rights": "All rights reserved."
   },
   "order": {
-    "title": "From their phone <em>to your kitchen</em>",
-    "intro": "Share a link to your branch menu, with your own photos and prices. Guests can order for pickup and follow progress once your cashier accepts.",
-    "demo": "Interactive demo",
-    "notice": "This is a simulation. No real order will be sent.",
-    "items": [
-      "Classic burger",
-      "French fries"
+    "eyebrow": "Restaurant websites",
+    "title": "A site that <em>feels like yours.</em>",
+    "subtitle": "Pick a restaurant and follow a guest from the first visit to pickup.",
+    "choose": "Choose a restaurant",
+    "note": "Simulation with sample prices. No order is sent or payment collected.",
+    "back": "Back",
+    "quantity": "Quantity",
+    "total": "Total",
+    "pickup": "Pickup at the branch",
+    "inbox": "Order inbox",
+    "ticket": "Kitchen ticket",
+    "number": "Order",
+    "source": "Website order",
+    "ready": "Ready for pickup",
+    "view": "View full website capture",
+    "restart": "Try another restaurant",
+    "simulation": "Simulation",
+    "website": "Your website",
+    "cashier": "Cashier view",
+    "kitchen": "Kitchen display",
+    "phone": "Guest’s phone",
+    "brands": [
+      {
+        "id": "maps",
+        "name": "Maps Burger",
+        "desc": "Burgers and sides",
+        "items": [
+          {
+            "title": "Classic burger",
+            "price": 40
+          },
+          {
+            "title": "Golden pops",
+            "price": 35
+          }
+        ]
+      },
+      {
+        "id": "louza",
+        "name": "Louza",
+        "desc": "Waffles and juice · Demo branch",
+        "items": [
+          {
+            "title": "Louza waffle",
+            "price": 34
+          },
+          {
+            "title": "Pistachio cheesecake",
+            "price": 29
+          }
+        ]
+      },
+      {
+        "id": "petal",
+        "name": "Petal",
+        "desc": "Pastries · Fictional example",
+        "items": [
+          {
+            "title": "Strawberry tart",
+            "price": 28
+          },
+          {
+            "title": "Pistachio cake",
+            "price": 25
+          }
+        ]
+      }
     ],
-    "choose": "Pick a dish to try",
-    "number": "Order #24",
     "steps": [
-      [
-        "Choose a dish",
-        "Guests check the menu and review any price or availability changes before sending their order.",
-        "Send demo order"
-      ],
-      [
-        "Cashier review",
-        "The request lands in the branch inbox. A cashier checks it and decides whether to accept it.",
-        "Accept order"
-      ],
-      [
-        "In the kitchen",
-        "Your kitchen works from the ticket and the guest sees that the order is being prepared.",
-        "Mark as ready"
-      ],
-      [
-        "Ready for pickup",
-        "The status updates on the guest’s phone so they know when to collect their order at the branch.",
-        "Start again"
-      ]
+      {
+        "title": "Your restaurant’s website",
+        "desc": "Share your branch link. Guests see your logo, photos and colours in their browser. No app needed.",
+        "action": "Explore menu"
+      },
+      {
+        "title": "Choose an item",
+        "desc": "Guests browse your menu, choose a dish and adjust the quantity with a running total.",
+        "action": "Add to cart"
+      },
+      {
+        "title": "Check the cart",
+        "desc": "Guests check the item, quantity and total before sending a pickup request to your branch.",
+        "action": "Send demo order"
+      },
+      {
+        "title": "At the till",
+        "desc": "The request appears in the branch inbox. Take the cashier’s role and accept it before the kitchen starts.",
+        "action": "Accept order"
+      },
+      {
+        "title": "In the kitchen",
+        "desc": "Your team sees the ticket number and quantities. Mark the order ready once the food is prepared.",
+        "action": "Mark as ready"
+      },
+      {
+        "title": "Ready to collect",
+        "desc": "The guest sees the updated status on their phone and shows their order number at pickup.",
+        "action": "Start again"
+      }
     ]
-  },
-  "floor": {
-    "label": "Floor plan",
-    "title": "A table map that <em>matches your dining room</em>",
-    "desc": "Set the room dimensions, place tables and assign seats. When a guest arrives, the cashier can see which tables are open or occupied and choose one for the order.",
-    "alt": "BIZBOT table selection showing the dining room, table capacities and availability",
-    "link": "See the point of sale"
   },
   "faq": {
     "title": "Before you get started",
@@ -573,5 +408,140 @@
         "Your quote depends on the branches, devices and modules you choose. Share your business type and branch count so the team can recommend a setup and price."
       ]
     ]
-  }
+  },
+  "gallery": {
+    "eyebrow": "Inside BIZBOT",
+    "title": "See each screen <em>up close.</em>",
+    "subtitle": "Browse the current interfaces with sample data. Enlarge any screen for a closer look.",
+    "enlarge": "Enlarge screen",
+    "next": "Next screen",
+    "previous": "Previous screen",
+    "actual": "Actual size",
+    "fit": "Fit to screen",
+    "captures": "App screenshots",
+    "hint": "Select a screen to enlarge it"
+  },
+  "screens": [
+    {
+      "id": "pos",
+      "icon": "terminal",
+      "label": "Point of sale",
+      "title": "A till that fits your menu",
+      "desc": "Browse dishes, add items and check open tickets without leaving the sales screen.",
+      "shots": [
+        {
+          "src": "pos",
+          "caption": "Maps Burger POS"
+        },
+        {
+          "src": "louza-pos",
+          "caption": "Louza POS"
+        },
+        {
+          "src": "tables",
+          "caption": "Table selection"
+        }
+      ]
+    },
+    {
+      "id": "dashboard",
+      "icon": "chart",
+      "label": "Dashboard",
+      "title": "Sales so far today",
+      "desc": "Compare net sales to the same time yesterday and review branch receipts and open orders.",
+      "shots": [
+        {
+          "src": "dashboard",
+          "caption": "Overview"
+        },
+        {
+          "src": "reports",
+          "caption": "Active orders"
+        },
+        {
+          "src": "floor",
+          "caption": "Floor editor"
+        }
+      ]
+    },
+    {
+      "id": "kiosk",
+      "icon": "kiosk",
+      "label": "Kiosk",
+      "title": "Let guests order on their own",
+      "desc": "Follow order 039 from table selection and customising a meal through to the pickup number and kitchen ticket.",
+      "shots": [
+        {
+          "src": "attract",
+          "caption": "Welcome"
+        },
+        {
+          "src": "service",
+          "caption": "Service type"
+        },
+        {
+          "src": "table",
+          "caption": "Table"
+        },
+        {
+          "src": "kiosk",
+          "caption": "Kiosk menu"
+        },
+        {
+          "src": "item",
+          "caption": "Customise"
+        },
+        {
+          "src": "sides",
+          "caption": "Extras"
+        },
+        {
+          "src": "cart",
+          "caption": "Cart"
+        },
+        {
+          "src": "confirm",
+          "caption": "Pickup number"
+        },
+        {
+          "src": "kds",
+          "caption": "Kitchen #039"
+        }
+      ]
+    },
+    {
+      "id": "kds",
+      "icon": "chef",
+      "label": "Kitchen",
+      "title": "A place for every ticket",
+      "desc": "See incoming tickets by prep stage, follow wait times and check quantities as dishes are made.",
+      "shots": [
+        {
+          "src": "kds",
+          "caption": "Kitchen display"
+        }
+      ]
+    },
+    {
+      "id": "website",
+      "icon": "mobile",
+      "label": "Website",
+      "title": "Your menu on a guest’s phone",
+      "desc": "See how different logos, photos, colours and dishes give each restaurant a distinct website.",
+      "shots": [
+        {
+          "src": "maps-site",
+          "caption": "Maps Burger"
+        },
+        {
+          "src": "louza-site",
+          "caption": "Louza · Demo"
+        },
+        {
+          "src": "petal-site",
+          "caption": "Petal · Fictional"
+        }
+      ]
+    }
+  ]
 }

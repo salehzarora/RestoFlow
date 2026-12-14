@@ -77,6 +77,21 @@ test('the corrected claims are the ones shipped (spot checks)', () => {
   assert.match(ar.pricing.subtitle, /عرض سعر واضح/);
 });
 
+test('the order simulation discloses sample prices and requires cashier approval before preparation', () => {
+  for (const code of LOCALES) {
+    const { order } = read(code);
+    assert.match(order.note, { ar: /أسعار تجريبية/, en: /sample prices/i, he: /מחירים לדוגמה/ }[code]);
+    assert.match(order.note, { ar: /لا يتم إرسال.*تحصيل/, en: /no order.*payment/i, he: /לא נשלחת.*אין חיוב/ }[code]);
+    assert.equal(order.steps.length, 6);
+    assert.match(order.steps[3].desc, { ar: /يقبله قبل/, en: /accept it before/i, he: /לאשר.*לפני/ }[code]);
+    assert.deepEqual(order.brands.map(b => b.id), ['maps', 'louza', 'petal']);
+    for (const brand of order.brands) {
+      assert.ok(brand.items.length >= 2, brand.id + ' has choices');
+      for (const item of brand.items) assert.ok(Number.isFinite(item.price) && item.price > 0, item.title);
+    }
+  }
+});
+
 test('ar / en / he carry the same structure (content parity)', () => {
   const shape = (node) => {
     if (Array.isArray(node)) return `[${node.map(shape).join(',')}]`;
@@ -97,9 +112,9 @@ test('ar / en / he carry the same structure (content parity)', () => {
   assert.equal(shape(strip(he)), shape(strip(ar)), 'he shape differs from ar');
   // Non-text identifiers must match exactly across locales.
   const ids = (o) => ({
-    products: o.products.items.map((i) => i.id),
-    tabs: o.showcase.tabs.map((t) => [t.id, t.shots.map((s) => s.src)]),
-    icons: [o.features.items, o.business.items, o.why.items, o.journey.steps].map((a) => a.map((i) => i.icon)),
+    screens: o.screens.map((t) => [t.id, t.icon, t.shots.map((s) => s.src)]),
+    brands: o.order.brands.map((b) => [b.id, b.items.map((item) => item.price)]),
+    icons: [o.features.items, o.business.items, o.why.items].map((a) => a.map((i) => i.icon)),
     typeValues: o.contact.form.typeOptions.map((x) => x.value),
     branchValues: o.contact.form.branchesOptions.map((x) => x.value),
   });
