@@ -1668,3 +1668,14 @@ Payment is due on handoff. The existing card and pickup contracts stay in place.
 The branch owner configures delivery. Managers may pause and resume it.
 The rollout starts disabled and preserves old readers. See the
 [delivery contract and rollout](BIZBOT_WEB_DELIVERY_001.md).
+
+## DECISION D-079 — BIZBOT-FLOOR-STUDIO-CONTRACT-001 — Shared section plans
+
+Saleh approved the measured floor editor on 2026-12-14. Keep each section's
+optional plan and revision together. Only the branch-scoped table management
+path can save it, with an expected revision, replay protection and audit.
+Existing table reads carry the plan to authorized viewers. A missing plan
+uses the existing renderer. Plans customize presentation only. Live tables,
+availability, grouping, assignment and fiscal state remain authoritative.
+Roll out the additive RPC before enabling editing. Older clients keep their
+existing projection. See [the section plan contract](FLOOR_STUDIO.md).
