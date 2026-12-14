@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
@@ -10,6 +8,7 @@ import '../format/fulfillment_copy.dart';
 import '../format/money_format.dart';
 import '../state/fulfillment_feed.dart';
 import 'delivery_panel.dart';
+import 'pos_contact.dart';
 
 /// Keep selection local to the tab. Counts and actions share a single
 /// authenticated read with the inbox header and the order preview.
@@ -24,6 +23,50 @@ class _QueueState extends ConsumerState<FulfillmentQueue> {
   String? _expanded;
   (String, String)? _confirm;
 
+  Future<void> _contact(FulfillmentFeed feed, FulfillmentOrder order) async {
+    if (!feed.active ||
+        feed.busy ||
+        feed.uncertainId == order.orderId ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        !identical(
+          feed,
+          ref.read(fulfillmentFeedProvider(widget.repository)),
+        ) ||
+        !ref.read(posWhatsAppEnabledProvider))
+      return;
+    final current = feed.rows
+        ?.where(
+          (row) =>
+              row.orderId == order.orderId &&
+              row.delivery == order.delivery &&
+              row.phase == (order.delivery ? 'out_for_delivery' : 'ready'),
+        )
+        .firstOrNull;
+    if (current == null) return;
+    await showPosContact(
+      context,
+      ref,
+      orderId: current.orderId,
+      orderCode: current.orderNumber,
+      notice: current.delivery ? ContactNotice.dispatched : ContactNotice.ready,
+    );
+  }
+
+  Future<void> _advance(
+    FulfillmentFeed feed,
+    FulfillmentOrder row, {
+    bool notify = false,
+  }) async {
+    if (_confirm != (row.orderId, row.phase) || !feed.active || feed.busy)
+      return;
+    setState(() {
+      _confirm = null;
+      _expanded = null;
+    });
+    final confirmed = await feed.advance(row);
+    if (notify && confirmed && mounted) await _contact(feed, row);
+  }
+
   @override
   void didUpdateWidget(FulfillmentQueue oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -37,6 +80,7 @@ class _QueueState extends ConsumerState<FulfillmentQueue> {
   Widget build(BuildContext context) {
     final provider = fulfillmentFeedProvider(widget.repository);
     final feed = ref.watch(provider);
+    final hasWhatsApp = contactWhatsAppAvailable(ref);
     ref.listen(provider, (_, value) {
       final rows = value.rows;
       if (rows == null || !rows.any((o) => o.orderId == _expanded)) {
@@ -113,6 +157,11 @@ class _QueueState extends ConsumerState<FulfillmentQueue> {
                         ? l.deliveryPhase('ready')
                         : l.readyForPickup);
               final confirm = _confirm == (id, row.phase);
+              final offerNotice = confirm
+                  ? (row.delivery
+                        ? row.next == 'out_for_delivery'
+                        : row.next == 'ready')
+                  : (row.delivery ? reminder : ready);
               final theme = Theme.of(context);
               final colors = theme.colorScheme;
               final accent = reminder
@@ -213,7 +262,7 @@ class _QueueState extends ConsumerState<FulfillmentQueue> {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          if (!reminder) ...[
+                          if (!reminder)
                             FilledButton.icon(
                               key: ValueKey('advance-$id'),
                               icon: Icon(
@@ -226,31 +275,40 @@ class _QueueState extends ConsumerState<FulfillmentQueue> {
                               label: Text(confirm ? l.confirmStatus : next),
                               onPressed: feed.busy
                                   ? null
-                                  : () {
-                                      if (confirm) {
-                                        setState(() {
-                                          _confirm = null;
-                                          _expanded = null;
-                                        });
-                                        unawaited(feed.advance(row));
-                                      } else {
-                                        setState(
-                                          () => _confirm = (id, row.phase),
-                                        );
-                                      }
-                                    },
+                                  : confirm
+                                  ? () => _advance(feed, row)
+                                  : () => setState(
+                                      () => _confirm = (id, row.phase),
+                                    ),
                             ),
-                            if (confirm)
-                              TextButton(
-                                onPressed: () =>
-                                    setState(() => _confirm = null),
-                                child: Text(
-                                  MaterialLocalizations.of(
-                                    context,
-                                  ).cancelButtonLabel,
-                                ),
+                          if (hasWhatsApp &&
+                              offerNotice &&
+                              feed.uncertainId != id)
+                            OutlinedButton.icon(
+                              key: ValueKey(
+                                confirm
+                                    ? 'confirm-whatsapp-$id'
+                                    : 'whatsapp-$id',
                               ),
-                          ],
+                              onPressed: feed.busy
+                                  ? null
+                                  : confirm
+                                  ? () => _advance(feed, row, notify: true)
+                                  : () => _contact(feed, row),
+                              icon: const Icon(Icons.chat_outlined),
+                              label: Text(
+                                contactWhatsAppLabel(context, confirm: confirm),
+                              ),
+                            ),
+                          if (confirm)
+                            TextButton(
+                              onPressed: () => setState(() => _confirm = null),
+                              child: Text(
+                                MaterialLocalizations.of(
+                                  context,
+                                ).cancelButtonLabel,
+                              ),
+                            ),
                           if (row.delivery && repo is PosDeliveryRepository)
                             TextButton.icon(
                               icon: Icon(

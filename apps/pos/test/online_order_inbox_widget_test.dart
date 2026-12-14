@@ -876,6 +876,22 @@ void main() {
   }
 
   testWidgets(
+    'pending customer phone opens contact without deciding the order',
+    (t) async {
+      final inbox = await pumpInbox(t);
+      await t.tap(find.byKey(const ValueKey('online-request-$requestId')));
+      await t.pump();
+      final phone = find.byKey(const Key('online-inbox-contact-phone'));
+      await t.ensureVisible(phone);
+      await t.tap(phone);
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('pos-contact-sheet')), findsOneWidget);
+      expect(inbox.decisions, isEmpty);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'delivery shows address and includes transit in arrival, only prep is committed',
     (tester) async {
       final raw = requestJson();

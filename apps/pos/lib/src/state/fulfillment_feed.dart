@@ -155,18 +155,21 @@ class FulfillmentFeed extends ChangeNotifier with WidgetsBindingObserver {
     await _load();
   }
 
-  Future<void> advance(FulfillmentOrder order) async {
-    if (!_active || _busy || order.next == null) return;
+  /// True only for an acknowledged write followed by the matching live row.
+  /// A poll, lost reply, stale cashier or expired reminder cannot confirm
+  /// a follow-up action requested by the operator.
+  Future<bool> advance(FulfillmentOrder order) async {
+    if (!_active || _busy || order.next == null) return false;
     final current = _rows?.where((o) => o.orderId == order.orderId).firstOrNull;
     if (current == null ||
         current.phase != order.phase ||
         current.delivery != order.delivery)
-      return;
-    await _load(current);
+      return false;
+    return _load(current);
   }
 
-  Future<void> _load([FulfillmentOrder? change]) async {
-    if (!_active || _busy) return;
+  Future<bool> _load([FulfillmentOrder? change]) async {
+    if (!_active || _busy) return false;
     _refresh?.cancel();
     final token = ++_epoch;
     bool current() => _active && token == _epoch;
@@ -181,18 +184,23 @@ class FulfillmentFeed extends ChangeNotifier with WidgetsBindingObserver {
               .advanceAccepted(change)
               .timeout(const Duration(seconds: 15));
         } catch (_) {
-          if (!current()) return;
+          if (!current()) return false;
           _uncertainId = change.orderId;
         }
-        if (!current()) return;
+        if (!current()) return false;
       }
       final elapsed = Stopwatch()..start();
       final fetched = await _repository.acceptedOrders().timeout(
         const Duration(seconds: 12),
       );
-      if (current()) _show(fetched, elapsed);
+      if (current()) {
+        _show(fetched, elapsed);
+        // An independent successful re-read resolves the warning. It never
+        // opens a contact sheet or repeats the original mutation.
+        if (change == null) _uncertainId = null;
+      }
     } catch (_) {
-      if (!current()) return;
+      if (!current()) return false;
       _expiry?.cancel();
       _rows = null;
       _readFailed = true;
@@ -210,5 +218,15 @@ class FulfillmentFeed extends ChangeNotifier with WidgetsBindingObserver {
         }
       }
     }
+    return change != null &&
+        current() &&
+        _uncertainId == null &&
+        _rows?.any(
+              (row) =>
+                  row.orderId == change.orderId &&
+                  row.delivery == change.delivery &&
+                  row.phase == change.next,
+            ) ==
+            true;
   }
 }
