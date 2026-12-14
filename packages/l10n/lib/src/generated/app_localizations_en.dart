@@ -10780,6 +10780,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get overviewRecordsTitle => 'Orders and payments';
 
   @override
+  String get studioZoom => 'Zoom and pan';
+
+  @override
+  String get studioReset => 'Fit room';
+
+  @override
+  String get studioPan =>
+      'Pan to a section, then tap the pencil to edit at this zoom.';
+
+  @override
   String get studioTitle => 'Design floor plan';
 
   @override

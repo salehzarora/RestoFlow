@@ -281,8 +281,10 @@ class InMemoryTablesStore implements TablesAdminRepository, StudioRepository {
     TablesFloorSnapshot(
       tables: List.unmodifiable(_tables),
       sections: List.unmodifiable(
-        [..._sections]
-          ..sort((a, b) => a.displayOrder.compareTo(b.displayOrder)),
+        [
+          for (final s in _sections)
+            s.copyWith(planRevision: s.planRevision ?? 0),
+        ]..sort((a, b) => a.displayOrder.compareTo(b.displayOrder)),
       ),
       floorElements: List.unmodifiable(_elements),
     ),

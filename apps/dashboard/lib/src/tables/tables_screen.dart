@@ -14,6 +14,7 @@ import 'package:restoflow_feature_admin/restoflow_feature_admin.dart'
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'floor_layout_editor.dart';
+import 'floor_studio.dart';
 import 'table_models.dart';
 import 'table_status_visuals.dart';
 import 'tables_repository.dart';
@@ -261,6 +262,39 @@ class _TablesScreenState extends State<TablesScreen> {
         const SizedBox(height: RestoflowSpacing.md),
         FloorLayoutEditor(
           snapshot: floorSnapshot,
+          onStudio: widget.repository is! StudioRepository
+              ? null
+              : (section) async {
+                  final fixtures = floorSnapshot.floorElements.where(
+                    (e) => e.sectionId == section.id,
+                  );
+                  if (floorSnapshot.tables
+                              .where((t) => t.sectionId == section.id)
+                              .length >
+                          150 ||
+                      section.plan == null &&
+                          (fixtures.where((e) => e.kind == 'wall').length >
+                                  20 ||
+                              fixtures.where((e) => e.kind != 'wall').length >
+                                  80)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.studioPlanLimit)),
+                    );
+                    return;
+                  }
+                  final repository = widget.repository;
+                  await Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      fullscreenDialog: true,
+                      builder: (_) => FloorStudio(
+                        room: section,
+                        snapshot: floorSnapshot,
+                        repository: repository,
+                      ),
+                    ),
+                  );
+                  if (mounted) _reload();
+                },
           arrange: _arrange,
           onRenameSection: (section) =>
               _showSectionDialog(context, section: section),

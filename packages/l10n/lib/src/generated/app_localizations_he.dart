@@ -10609,6 +10609,15 @@ class AppLocalizationsHe extends AppLocalizations {
   String get overviewRecordsTitle => 'הזמנות ותשלומים';
 
   @override
+  String get studioZoom => 'הגדלה והזזה';
+
+  @override
+  String get studioReset => 'הצגת החדר כולו';
+
+  @override
+  String get studioPan => 'הזיזו את התצוגה ולחצו על העיפרון לעריכה בהגדלה זו.';
+
+  @override
   String get studioTitle => 'עיצוב החלל';
 
   @override

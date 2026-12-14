@@ -27,4 +27,3 @@ reprojection, collision/parking, free-standing walls, old response fallback,
 and selection of real table IDs on both devices. Publishing the database
 migration, changing a production alias or shipping a new APK are separate
 release actions.
-

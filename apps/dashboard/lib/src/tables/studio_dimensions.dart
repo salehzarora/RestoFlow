@@ -5,6 +5,8 @@ import 'package:restoflow_domain/restoflow_domain.dart'
     show StudioPlan, StudioWall;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import 'studio_layout.dart';
+
 const _frames = [
   (1330, 700),
   (1232, 770),
@@ -68,13 +70,25 @@ class StudioDimensions extends StatefulWidget {
   final int? selectedWall;
 
   @override
-  State<StudioDimensions> createState() => _StudioDimensionsState();
+  State<StudioDimensions> createState() => StudioDimensionsState();
 }
 
-class _StudioDimensionsState extends State<StudioDimensions> {
+class StudioDimensionsState extends State<StudioDimensions> {
   final _fields = List.generate(9, (_) => TextEditingController());
   bool _walls = false, _adding = false, _invalid = false;
   int _axis = 0;
+  bool _modified = false;
+  bool get pending => _modified || _adding;
+  bool submitPending() {
+    if (!pending) return true;
+    if (_walls) {
+      _wall();
+    } else {
+      _room();
+    }
+    return !_invalid;
+  }
+
   StudioPlan get _plan => widget.plan;
   AppLocalizations get _l => AppLocalizations.of(context);
   int? get _index {
@@ -132,6 +146,7 @@ class _StudioDimensionsState extends State<StudioDimensions> {
     final i = _index;
     final wall = seed ?? (i == null ? null : _plan.walls[i]);
     if (wall == null) return;
+    _modified = false;
     _axis = wall.v;
     _fields[5].text = _metres(wall.l);
     _fields[6].text = wall.t.toString();
@@ -191,6 +206,7 @@ class _StudioDimensionsState extends State<StudioDimensions> {
     }
     if (!next.validOutline) return _fail();
     setState(() => _invalid = false);
+    _modified = false;
     // Re-selecting the current preset can clear an invalid draft without
     // creating an undo entry or making the host reflow the entire room.
     if (_geometry(next) == _geometry(_plan)) {
@@ -201,6 +217,10 @@ class _StudioDimensionsState extends State<StudioDimensions> {
   }
 
   void _tab(bool walls) {
+    if (!walls && _adding) {
+      _modified = false;
+    } else if (_modified && !submitPending())
+      return;
     if (widget.drawing) widget.onDraw(false);
     setState(() {
       _walls = walls;
@@ -216,6 +236,7 @@ class _StudioDimensionsState extends State<StudioDimensions> {
   }
 
   void _draw() {
+    if (_modified && !submitPending()) return;
     setState(() {
       _walls = true;
       _invalid = false;
@@ -226,6 +247,7 @@ class _StudioDimensionsState extends State<StudioDimensions> {
   }
 
   void _newWall([StudioWall? from]) {
+    if (_modified && !submitPending()) return;
     if (_plan.walls.length >= _limit) return;
     if (widget.drawing) widget.onDraw(false);
     final length = math.min(300, _plan.w ~/ 2);
@@ -264,19 +286,10 @@ class _StudioDimensionsState extends State<StudioDimensions> {
       t: _value(6),
       v: _axis,
     );
-    final b = wall.bounds;
-    if (wall.t < 6 ||
-        wall.t > 40 ||
-        wall.l < 30 ||
-        !_plan.contains(b, checkWalls: false) ||
-        _plan.objects.any(
-          (o) => !o.parked && o.opening && b.intersects(o.occupied),
-        ) ||
-        _plan.walls.indexed.any(
-          (e) => e.$1 != i && e.$2.v == _axis && b.intersects(e.$2.bounds),
-        )) {
+    if (!StudioLayout.canPartition(_plan, wall, replacing: i)) {
       return _fail();
     }
+    _modified = false;
     final walls = [..._plan.walls];
     if (_adding) {
       walls.add(wall);
@@ -303,6 +316,7 @@ class _StudioDimensionsState extends State<StudioDimensions> {
     return TextField(
       key: Key('studio-measure-$i'),
       controller: _fields[i],
+      onChanged: (_) => _modified = true,
       textDirection: TextDirection.ltr,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => i < 5 ? _room() : _wall(),
@@ -587,10 +601,15 @@ class _StudioDimensionsState extends State<StudioDimensions> {
           _gap,
         ],
         if (_adding || i != null) ...[
-          _switcher(_l.studioAxis, _axis, [
-            Icons.swap_horiz,
-            Icons.swap_vert,
-          ], (v) => setState(() => _axis = v)),
+          _switcher(
+            _l.studioAxis,
+            _axis,
+            [Icons.swap_horiz, Icons.swap_vert],
+            (v) => setState(() {
+              _modified = true;
+              _axis = v;
+            }),
+          ),
           const SizedBox(height: 18),
           _row(_field(5), _field(6)),
           const SizedBox(height: 16),

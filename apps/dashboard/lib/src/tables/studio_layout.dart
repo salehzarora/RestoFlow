@@ -13,6 +13,19 @@ abstract final class StudioLayout {
       (target.v == 0 || target.v == 1) &&
       p.contains(target.bounds, checkWalls: false);
 
+  /// Same validation for pointer gestures and exact numeric edits.
+  static bool canPartition(StudioPlan p, StudioWall w, {int? replacing}) =>
+      wall(p, w) &&
+      !p.objects.any(
+        (o) => !o.parked && o.opening && w.bounds.intersects(o.occupied),
+      ) &&
+      !p.walls.indexed.any(
+        (e) =>
+            e.$1 != replacing &&
+            e.$2.v == w.v &&
+            w.bounds.intersects(e.$2.bounds),
+      );
+
   static StudioTable? table(StudioPlan p, String id, StudioTable target) =>
       _placeTable(p, target, _obstacles(p, exceptId: id));
 

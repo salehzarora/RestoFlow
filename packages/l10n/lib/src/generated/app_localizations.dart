@@ -19060,6 +19060,24 @@ abstract class AppLocalizations {
   /// **'Orders and payments'**
   String get overviewRecordsTitle;
 
+  /// No description provided for @studioZoom.
+  ///
+  /// In en, this message translates to:
+  /// **'Zoom and pan'**
+  String get studioZoom;
+
+  /// No description provided for @studioReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Fit room'**
+  String get studioReset;
+
+  /// No description provided for @studioPan.
+  ///
+  /// In en, this message translates to:
+  /// **'Pan to a section, then tap the pencil to edit at this zoom.'**
+  String get studioPan;
+
   /// No description provided for @studioTitle.
   ///
   /// In en, this message translates to:

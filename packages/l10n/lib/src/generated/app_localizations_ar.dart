@@ -10690,6 +10690,15 @@ class AppLocalizationsAr extends AppLocalizations {
   String get overviewRecordsTitle => 'الطلبات والدفعات';
 
   @override
+  String get studioZoom => 'تكبير وتحريك المخطط';
+
+  @override
+  String get studioReset => 'عرض الصالة كاملة';
+
+  @override
+  String get studioPan => 'حرّك المخطط ثم اضغط على القلم للتعديل بهذا التكبير.';
+
+  @override
   String get studioTitle => 'تصميم الصالة';
 
   @override
