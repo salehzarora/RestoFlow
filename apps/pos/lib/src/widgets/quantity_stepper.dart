@@ -3,6 +3,7 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../design/pos_visual_tokens.dart' show PosThemePair;
+import '../format/pos_numbers.dart';
 import '../pos_palette.dart';
 
 /// A minus (white/hairline) + qty + plus (filled green) stepper (DESIGN-004).
@@ -71,13 +72,16 @@ class PosQuantityStepper extends StatelessWidget {
         ),
         SizedBox(
           width: dense ? 30 : 40,
-          child: Text(
-            quantity.toString(),
-            key: valueKey,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w800,
-              color: kRestoflowInk,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              posCount(quantity),
+              key: valueKey,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: kRestoflowInk,
+              ),
             ),
           ),
         ),

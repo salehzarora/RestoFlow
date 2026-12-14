@@ -12,6 +12,7 @@ import '../design/pos_visual_tokens.dart';
 import '../format/money_format.dart';
 import '../format/delivery_copy.dart';
 import '../format/payment_method_label.dart' show taxLineLabel;
+import '../format/pos_numbers.dart';
 import '../pos_palette.dart';
 import '../state/cart_controller.dart';
 import '../state/order_edit_controller.dart';
@@ -923,9 +924,11 @@ class OrderEditFinishedFoodSheet extends StatelessWidget {
                     ],
                     const SizedBox(width: RestoflowSpacing.sm),
                     Text(
-                      l10n.posCartQtyUnit(
-                        _finishedDishes(change),
-                        money(change.source?.configuredUnitMinor ?? 0),
+                      posCountsLabel(
+                        l10n.posCartQtyUnit(
+                          _finishedDishes(change),
+                          money(change.source?.configuredUnitMinor ?? 0),
+                        ),
                       ),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: kRestoflowInk3,

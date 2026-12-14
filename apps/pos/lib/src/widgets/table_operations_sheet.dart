@@ -5,6 +5,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/demo_tables.dart';
 import '../data/table_operations_repository.dart';
+import '../format/pos_numbers.dart';
 import '../state/order_setup_controller.dart';
 import '../state/order_sync_controller.dart' show posSyncClockProvider;
 import '../state/table_operations_controller.dart';
@@ -208,7 +209,7 @@ class _TableOperationsSheetState extends ConsumerState<TableOperationsSheet> {
             _kv(
               theme,
               l10n.posTableActiveOrders,
-              l10n.posTableOpenOrders(t.activeOrderCount),
+              posCountsLabel(l10n.posTableOpenOrders(t.activeOrderCount)),
             ),
             if (t.isGrouped)
               _kv(theme, l10n.posTableGroup, l10n.posTableLinked),

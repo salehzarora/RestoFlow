@@ -17,6 +17,7 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/demo_tables.dart';
+import '../format/pos_numbers.dart';
 import '../state/discount_controller.dart' show staffCapabilitiesProvider;
 import '../state/order_setup_controller.dart';
 import 'pos_studio_table_face.dart';
@@ -801,7 +802,7 @@ class _SectionFloorTile extends StatelessWidget {
         : null;
 
     final footnote = table.activeOrderCount > 0
-        ? l10n.posTableOpenOrders(table.activeOrderCount)
+        ? posCountsLabel(l10n.posTableOpenOrders(table.activeOrderCount))
         : statusLabel;
     final Widget floorTile = style == null
         ? RestoflowFloorTable(
@@ -1358,7 +1359,9 @@ class _TableTile extends StatelessWidget {
                     if (table.activeOrderCount > 0) ...[
                       const SizedBox(height: RestoflowSpacing.xs),
                       Text(
-                        l10n.posTableOpenOrders(table.activeOrderCount),
+                        posCountsLabel(
+                          l10n.posTableOpenOrders(table.activeOrderCount),
+                        ),
                         key: Key('table-open-orders-${table.tableId}'),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: onFill.withValues(alpha: 0.8),
@@ -1515,7 +1518,9 @@ class _GroupTile extends StatelessWidget {
                     if (group.activeOrderCount > 0) ...[
                       const SizedBox(height: RestoflowSpacing.xs),
                       Text(
-                        l10n.posTableOpenOrders(group.activeOrderCount),
+                        posCountsLabel(
+                          l10n.posTableOpenOrders(group.activeOrderCount),
+                        ),
                         key: Key('group-open-orders-${group.groupId}'),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: onFill.withValues(alpha: 0.8),

@@ -1892,9 +1892,11 @@ class _ChangeDueRow extends StatelessWidget {
             : theme.colorScheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(RestoflowRadii.md),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.center,
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: RestoflowSpacing.sm,
+        overflowSpacing: RestoflowSpacing.xs,
         children: [
           Text(
             label,
@@ -1907,6 +1909,7 @@ class _ChangeDueRow extends StatelessWidget {
           Text(
             value,
             key: const Key('change-due-amount'),
+            textDirection: TextDirection.ltr,
             style: theme.textTheme.headlineMedium?.copyWith(
               fontWeight: FontWeight.w800,
               color: hasChange
@@ -1940,11 +1943,14 @@ class _AmountRow extends StatelessWidget {
             color: theme.colorScheme.primary,
           )
         : theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.end,
+      spacing: RestoflowSpacing.sm,
+      overflowSpacing: RestoflowSpacing.xs,
       children: [
         Text(label, style: theme.textTheme.titleMedium),
-        Text(value, style: valueStyle),
+        Text(value, style: valueStyle, textDirection: TextDirection.ltr),
       ],
     );
   }

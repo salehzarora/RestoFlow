@@ -490,9 +490,12 @@ class _PosShiftCloseSheetState extends ConsumerState<PosShiftCloseSheet> {
       _ => (l10n.posShiftShort, theme.colorScheme.error),
     };
     final amount = MoneyFormatter.formatMinor(varianceMinor.abs(), currency);
-    return Row(
+    return OverflowBar(
       key: const Key('shift-close-difference'),
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.end,
+      spacing: RestoflowSpacing.sm,
+      overflowSpacing: RestoflowSpacing.xs,
       children: [
         Text(l10n.posShiftDifference, style: theme.textTheme.titleSmall),
         Text(
@@ -518,8 +521,11 @@ class _PosShiftCloseSheetState extends ConsumerState<PosShiftCloseSheet> {
         : theme.textTheme.bodyMedium;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: RestoflowSpacing.xs),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: OverflowBar(
+        alignment: MainAxisAlignment.spaceBetween,
+        overflowAlignment: OverflowBarAlignment.end,
+        spacing: RestoflowSpacing.sm,
+        overflowSpacing: RestoflowSpacing.xs,
         children: [
           Text(label, style: theme.textTheme.bodyMedium),
           Text(value, style: style),

@@ -33,23 +33,27 @@ class _FailingPaymentRepository extends DemoPaymentStore {
   }
 }
 
-Widget _sheetHarness(_FailingPaymentRepository repo, {Locale? locale}) =>
-    ProviderScope(
-      overrides: [paymentRepositoryProvider.overrideWithValue(repo)],
-      child: MaterialApp(
-        locale: locale ?? const Locale('en'),
-        localizationsDelegates: restoflowLocalizationsDelegates,
-        supportedLocales: kSupportedLocales,
-        home: Scaffold(
-          body: CashPaymentSheet(
-            identity: PosOrderIdentity.legacyDisplayCode('DEMO-0001'),
-            orderNumber: 'DEMO-0001',
-            amountMinor: 4200,
-            currencyCode: 'ILS',
-          ),
-        ),
+Widget _sheetHarness(
+  PaymentRepository repo, {
+  Locale? locale,
+  int amountMinor = 4200,
+  String currencyCode = 'ILS',
+}) => ProviderScope(
+  overrides: [paymentRepositoryProvider.overrideWithValue(repo)],
+  child: MaterialApp(
+    locale: locale ?? const Locale('en'),
+    localizationsDelegates: restoflowLocalizationsDelegates,
+    supportedLocales: kSupportedLocales,
+    home: Scaffold(
+      body: CashPaymentSheet(
+        identity: PosOrderIdentity.legacyDisplayCode('DEMO-0001'),
+        orderNumber: 'DEMO-0001',
+        amountMinor: amountMinor,
+        currencyCode: currencyCode,
       ),
-    );
+    ),
+  ),
+);
 
 void _useTallSurface(WidgetTester tester) {
   tester.view.physicalSize = const Size(1400, 2000);
@@ -62,6 +66,56 @@ Future<AppLocalizations> _en() =>
     AppLocalizations.delegate.load(const Locale('en'));
 
 void main() {
+  for (final locale in kSupportedLocales) {
+    testWidgets(
+      'grouped due and change keep the cash input and payment exact ($locale)',
+      (tester) async {
+        _useTallSurface(tester);
+        tester.view.physicalSize = const Size(390, 1500);
+        final repo = DemoPaymentStore();
+        await tester.pumpWidget(
+          _sheetHarness(repo, locale: locale, amountMinor: 1518700),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('₪15,187.00'), findsWidgets);
+        final field = find.byKey(const Key('cash-received-field'));
+        await tester.tap(find.byKey(const Key('quick-cash-exact')));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field).controller!.text, '15187.00');
+        await tester.enterText(field, '17000');
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<Text>(find.byKey(const Key('change-due-amount'))).data,
+          '₪1,813.00',
+        );
+        await tester.tap(find.byKey(const Key('confirm-payment-button')));
+        await tester.pumpAndSettle();
+        final paid = repo.paymentFor(
+          PosOrderIdentity.legacyDisplayCode('DEMO-0001'),
+        )!;
+        expect(paid.amountMinor, 1518700);
+        expect(paid.tenderedMinor, 1700000);
+        expect(paid.changeMinor, 181300);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('a grouped yen quick amount writes plain digits', (tester) async {
+    _useTallSurface(tester);
+    await tester.pumpWidget(
+      _sheetHarness(DemoPaymentStore(), amountMinor: 1500, currencyCode: 'JPY'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('JPY 5,000'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(
+      find.byKey(const Key('cash-received-field')),
+    );
+    expect(field.controller!.text, '5000');
+    expect(find.text('JPY 3,500'), findsOneWidget);
+  });
+
   testWidgets('a failed cash payment shows the pinned danger banner and '
       'keeps the sheet open with Confirm as the retry', (tester) async {
     _useTallSurface(tester);

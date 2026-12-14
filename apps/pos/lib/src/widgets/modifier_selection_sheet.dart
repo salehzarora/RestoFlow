@@ -4,6 +4,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/demo_menu.dart';
 import '../format/money_format.dart';
+import '../format/pos_numbers.dart';
 import '../format/quick_note_composition.dart';
 import '../format/quick_note_insertion.dart';
 import '../media/pos_media_image.dart';
@@ -881,8 +882,8 @@ class _ModifierSelectionSheetState extends State<ModifierSelectionSheet> {
   String _countLabel(AppLocalizations l10n, PosModifierGroup group, int count) {
     final max = group.effectiveMax;
     return max == null
-        ? l10n.posModifierSelectedCountOpen(count)
-        : l10n.posModifierSelectedCount(count, max);
+        ? posCountsLabel(l10n.posModifierSelectedCountOpen(count))
+        : posCountsLabel(l10n.posModifierSelectedCount(count, max));
   }
 
   /// The count pill's tone: DANGER while a required minimum is unmet (the
@@ -1035,7 +1036,9 @@ class _ModifierSelectionSheetState extends State<ModifierSelectionSheet> {
                     ButtonSegment<bool>(
                       value: false,
                       label: Text(
-                        l10n.posOrderEditApplyToAll(widget.applyToCount),
+                        posCountsLabel(
+                          l10n.posOrderEditApplyToAll(widget.applyToCount),
+                        ),
                         key: const Key('modifier-apply-to-all'),
                       ),
                     ),
@@ -1969,7 +1972,7 @@ class _OptionQuantityStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final quantityText = quantity.toString();
+    final quantityText = posCount(quantity);
     final qtyAccent = RestoflowBrandPalette.of(theme.brightness).accentOrange;
 
     // The pill swallows every tap it receives (including on a DISABLED −/+
@@ -2027,12 +2030,14 @@ class _OptionQuantityStepper extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
             ),
             SizedBox(
-              width: 24,
-              child: Text(
-                quantityText,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+              width: quantityText.length > 3 ? 42 : 24,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  quantityText,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
             ),

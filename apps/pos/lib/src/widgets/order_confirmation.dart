@@ -18,6 +18,7 @@ import '../data/recent_order.dart';
 import '../data/round_print_claim_store.dart'
     show PosRoundPrintClaimState, posLocalKitchenDispatchClaimKey;
 import '../format/money_format.dart';
+import '../format/pos_numbers.dart';
 import '../state/cart_controller.dart' show cartControllerProvider;
 import '../format/payment_method_label.dart';
 import '../print/native_print_bridges.dart';
@@ -1480,7 +1481,7 @@ class _ConfirmationLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final label = '${line.quantity}× ${line.name}';
+    final label = '${posCount(line.quantity)}× ${line.name}';
     final lineTotalText = MoneyFormatter.format(line.lineTotal);
 
     return Padding(

@@ -6,6 +6,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'design/pos_motion.dart';
 import 'design/pos_visual_tokens.dart';
 import 'data/order_center_view.dart' show PosOrderSection, sectionContains;
+import 'format/pos_numbers.dart';
 import 'pos_palette.dart';
 import 'state/cart_controller.dart';
 import 'state/discount_controller.dart' show staffCapabilitiesProvider;
@@ -554,7 +555,7 @@ class _MenuDeck extends StatelessWidget {
                       ),
                       if (itemCount != null)
                         Text(
-                          l10n.posMenuItemCount(itemCount!),
+                          posCountsLabel(l10n.posMenuItemCount(itemCount!)),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: kRestoflowInk3,
                             fontWeight: FontWeight.w600,

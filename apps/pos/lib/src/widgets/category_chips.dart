@@ -6,6 +6,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import '../data/demo_menu.dart';
 import '../design/pos_motion.dart';
 import '../design/pos_visual_tokens.dart' show kPosTabPillBg, kPosTrackRadius;
+import '../format/pos_numbers.dart';
 import '../pos_palette.dart';
 import '../state/menu_filter.dart';
 import '../state/pos_device_accent.dart';
@@ -201,7 +202,7 @@ class _CountBadge extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 1),
       child: Text(
-        count.toString(),
+        posCount(count),
         textAlign: TextAlign.center,
         style: theme.textTheme.labelSmall?.copyWith(
           color: fg,

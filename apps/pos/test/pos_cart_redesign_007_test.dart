@@ -245,6 +245,15 @@ void main() {
       expect(summary, '240g +₪15.00 · Cheese ×2 · Lettuce');
     });
 
+    test('groups quantities and charges without editing option names', () {
+      final option = _mod('Box 2026', quantity: 1250, delta: 100);
+      expect(
+        posCartModifierSummary([option, _mod('Free', quantity: 1000)], 'ILS'),
+        'Box 2026 ×1,250 +₪1,250.00 · Free ×1,000',
+      );
+      expect(option.displayName, 'Box 2026 ×1250');
+    });
+
     test('007S2-C2. an empty selection produces an empty summary', () {
       expect(posCartModifierSummary(const [], 'ILS'), isEmpty);
     });

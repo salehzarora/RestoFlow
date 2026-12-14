@@ -107,7 +107,7 @@ void main() {
   });
 
   group('D. display follows the same catalog', () {
-    test('D1. ILS is byte-identical to the pre-Phase-2 formatter', () {
+    test('D1. amounts below one thousand retain their signs and precision', () {
       expect(MoneyFormatter.formatMinor(4242, 'ILS'), '₪42.42');
       expect(MoneyFormatter.formatMinor(0, 'ILS'), '₪0.00');
       expect(MoneyFormatter.formatMinor(-500, 'ILS'), '-₪5.00');
@@ -117,7 +117,7 @@ void main() {
 
     test('D2. the exponent classes render correctly instead of 100x/10x '
         'wrong', () {
-      expect(MoneyFormatter.formatMinor(1500, 'JPY'), 'JPY 1500');
+      expect(MoneyFormatter.formatMinor(1500, 'JPY'), 'JPY 1,500');
       expect(MoneyFormatter.formatMinor(1500, 'KWD'), 'KWD 1.500');
     });
   });
