@@ -106,6 +106,7 @@ function hero(t) {
     return `<button type="button" class="glass glass-${id}" data-device="${id}" aria-expanded="false" aria-controls="device-controls"
       aria-label="${esc(show)}" data-show="${esc(show)}" data-hide="${esc(t.nav.close+' · '+label)}" disabled>
       <img src="${capture(t, image)}" ${sizing} alt="${esc(label+' · '+t.owner.example)}">
+      <span class="device-zoom" aria-hidden="true">${icon('zoomIn')}</span>
     </button>`;
   };
   return `<section class="intro" id="top">

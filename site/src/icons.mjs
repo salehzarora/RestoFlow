@@ -2,6 +2,7 @@
 // All icons are decorative unless a label is supplied by the caller.
 
 const P = {
+  zoomIn: '<circle cx="10.25" cy="10.25" r="7.25"/><path d="M15.5 15.5 21 21M7.25 10.25h6m-3-3v6"/>',
   expand: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
   terminal: '<rect x="2" y="3" width="20" height="13" rx="2"/><path d="M5 12h14M10 16l-1 4m5-4 1 4M6 20h12"/>',
   mobile: '<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 5h4m-3 14h2M9 12l2 2 4-4"/>',

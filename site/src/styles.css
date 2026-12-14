@@ -442,7 +442,7 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 .studio .animation-toggle { position:absolute; left:4.6%; bottom:2%; width:clamp(31px,5cqw,42px); height:auto; aspect-ratio:1; }
 /* This opening follows the tops of the kiosk, till and kitchen display.
    The dashboard extends above the photograph, behind the three bezels. */
-.behind-devices { position:absolute; inset:0; pointer-events:none; z-index:3; transition:clip-path .24s ease-in-out .32s;
+.behind-devices { position:absolute; inset:0; pointer-events:none; z-index:1; transition:clip-path .24s ease-in-out .32s,z-index 0s .62s;
   clip-path:polygon(0 -80%, 100% -80%, 100% var(--front,7%), 59% var(--front,7%), 58.45% var(--front,7.1%), 58% var(--front,7.45%), 57.72% var(--front,8%), 57.6% var(--front,9%),
     57.72% var(--front,32.5%), 57.94% var(--front,33.3%), 58.45% var(--front,33.9%), 59% var(--front,34.15%), 73% var(--front,34.15%), 73% var(--front,35.4%),
     30.7% var(--front,35.4%), 29.9% var(--front,35.6%), 29.25% var(--front,36%), 28.85% var(--front,36.8%), 28.5% var(--front,38.5%), 28% var(--front,60%), 26.1% var(--front,60%),
@@ -474,12 +474,12 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 /* The same button travels from its calibrated screen to the centre of the
    scene. Only the selected display stays interactive until it returns. */
 .hardware { position:absolute; inset:0; pointer-events:none; transition:opacity .38s ease; }
-.hardware > :not(img) { z-index:2; }
+.hardware > :not(img) { z-index:3; }
 .studio.device-open .hardware { opacity:.09; }
 .studio.device-open .growth, .studio.device-open .glass[aria-expanded=false] { opacity:0; pointer-events:none; }
-.studio.device-open .hardware *, .studio.device-open .animation-toggle { animation-play-state:paused !important; }
+.studio.device-open .hardware *, .studio.device-open .animation-toggle, .studio.device-open .device-zoom, .studio.device-open .device-zoom .ic { animation-play-state:paused !important; }
 .studio.device-open .animation-toggle { visibility:hidden; }
-.studio[data-open-device=dashboard] .behind-devices { --front:100%; transition-delay:.04s; }
+.studio[data-open-device=dashboard] .behind-devices { --front:100%; z-index:5; transition-delay:.04s,0s; }
 .glass[aria-expanded=true] { cursor:zoom-out; }
 .studio .glass-dashboard[aria-expanded=true] {
   transform:none;
@@ -516,7 +516,7 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 /* Use the natural aspect ratio at full size. Offsets from (50,28) and
    scales project the image back onto the 1536 × 1024 equipment plate.
    Keep the returning screen above the other hardware for the full flight. */
-.equipment-scene > .glass { left:50%; top:28cqw; z-index:1;
+.equipment-scene > .glass { left:50%; top:28cqw; z-index:2;
   transition:transform .62s cubic-bezier(.33,.12,.18,1),opacity .32s ease,border-radius .34s ease,box-shadow .28s ease,z-index 0s .62s; }
 .glass-pos { width:90cqw; height:46.62857cqw;
   transform:translate(-19.7266cqw,-3cqw) perspective(100cqw) matrix3d(0.9969697,-0.00158,0.0073765,0,-0.0292834,0.9634235,0.1707642,0,0,0,1,0,0,0,0,1) scale(0.4564522,0.4593593); }
@@ -530,6 +530,43 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
   border-radius:1.45cqw; box-shadow:0 0 0 1.3cqw #152628,0 0 0 1.5cqw #627575,0 2.5cqw 5cqw #14332950; }
 .equipment-scene > .glass-website[aria-expanded=true] { border-radius:3cqw; }
 .glass-website[aria-expanded=false]::before { content:''; position:absolute; width:39%; height:2.5%; border-radius:0 0 1cqw 1cqw; background:#000; left:30%; }
+/* Anchor the magnifiers to the screen buttons, countering each screen's
+   projected scale so the icon stays readable on the smallest phones. */
+.glass[aria-expanded=false] { overflow:visible; }
+.equipment-scene > .glass img, .glass-dashboard::after { border-radius:inherit; }
+.device-zoom {
+  position:absolute; z-index:1; display:grid; place-items:center; left:0; top:0;
+  width:clamp(25px,4.35cqw,34px); aspect-ratio:1; border-radius:50%; border:2px solid white;
+  background:linear-gradient(150deg,#00966b,#006745); color:white;
+  box-shadow:0 2px 7px #002c2560,0 0 0 1px #005d4538;
+  transform:translate(-50%,-50%) scale(var(--zoom-scale));
+  transition:opacity .18s ease .52s,visibility 0s .52s;
+}
+.device-zoom .ic { width:69%; height:69%; stroke-width:2.4; }
+.glass-dashboard .device-zoom { --zoom-scale:2,1.7; --pulse-delay:.1s; top:6%; left:3%; }
+.glass-kiosk .device-zoom { --zoom-scale:2.61,2.49; --pulse-delay:.95s; }
+.glass-pos .device-zoom { --zoom-scale:2.2,2.26; --pulse-delay:1.8s; top:4%; left:2%; }
+.glass-kds .device-zoom { --zoom-scale:2.82,3.49; --pulse-delay:2.65s; left:100%; }
+.glass-website .device-zoom { --zoom-scale:3.4,3.18; --pulse-delay:3.5s; left:100%; top:100%; }
+.glass:disabled .device-zoom { display:none; }
+.studio.device-open .device-zoom { visibility:hidden; opacity:0; transform:scale(0); transition:none; }
+/* The clear margin also activates the same button on touch screens. */
+.device-zoom::before { content:''; position:absolute; width:44px; height:44px; border-radius:50%; }
+@media (prefers-reduced-motion:no-preference) {
+  .studio .device-zoom::after { content:''; position:absolute; inset:-2px; border-radius:50%; opacity:0;
+    border:2px solid #00ae79; animation:zoom-ring 4.8s ease-out var(--pulse-delay) infinite;
+    animation-play-state:inherit; pointer-events:none; }
+  .studio .device-zoom .ic { animation:zoom-pulse 4.8s ease-in-out var(--pulse-delay) infinite; }
+  @keyframes zoom-pulse { 0%,17%,100% { transform:scale(1); } 7% { transform:scale(1.15); } }
+  @keyframes zoom-ring { 0% { opacity:.72; transform:scale(1); } 18%,100% { opacity:0; transform:scale(1.55); } }
+}
+@media (prefers-reduced-motion:reduce) {
+  .device-zoom { transition:none; }
+}
+.glass:focus-visible .device-zoom { outline:3px solid #004b38; outline-offset:2px; }
+@media (hover:hover) {
+  .glass:hover .device-zoom { background:#00553f; box-shadow:0 0 0 4px #65e9bb66,0 3px 9px #002c254d; }
+}
 .shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); padding-block: 26px; border-bottom: 1px solid #dfebe5; }
 .shortcuts a { display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 590; color: #244840; min-height: 46px; font-size: clamp(15px,1.32vw,21px); }
 .shortcuts a + a { border-inline-start: 1px solid #dae7e0; }

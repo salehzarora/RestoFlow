@@ -62,7 +62,7 @@ test('all five device previews are local buttons with one shared close control a
       if (!depth) { studio = hero.slice(start, start + tag.index); break; }
     }
     assert.ok(studio, code + ' equipment display closing tag');
-    assert.doesNotMatch(studio, /<a\b[^>]*class="[^"]*\bglass\b|\sdata-tab=/);
+    assert.doesNotMatch(studio, /<a\b[^>]*class="[^"]*\b(?:glass|device-zoom)\b|\sdata-tab=/);
     const previews = [...studio.matchAll(/<button\b[^>]*\sdata-device="([^"]+)"[^>]*>[\s\S]*?<\/button>/g)];
     assert.deepEqual(previews.map(m => m[1]).sort(), Object.keys(images).sort());
     assert.equal((studio.match(/\sid="device-controls"/g) || []).length, 1);
@@ -79,6 +79,12 @@ test('all five device previews are local buttons with one shared close control a
       assert.match(preview, /aria-controls="device-controls"/);
       assert.match(preview, /(?:aria-label|alt)="[^"]+"/);
       assert.doesNotMatch(preview, /\s(?:href|data-tab)=/);
+      const badges = preview.match(/<span\b[^>]*\sclass="device-zoom"[^>]*>[\s\S]*?<\/span>/g) || [];
+      assert.equal(badges.length, 1, code + ' one zoom icon for ' + id);
+      const [badge] = badges;
+      assert.match(badge, /^<span\b[^>]*\saria-hidden="true"/);
+      assert.match(badge, /<svg\b[^>]*>[\s\S]*?<(?:path|circle|line)\b[\s\S]*?<\/svg>/);
+      assert.doesNotMatch(badge, /<(?:a|button|input|select|textarea)\b|\stabindex\b|\sfocusable="true"/i);
       assert.ok(preview.includes('src="' + capture(images[id], code) + '"'), code + ' preview for ' + id);
       if (id === 'dashboard') assert.doesNotMatch(preview, /fetchpriority="high"/);
       const { label } = locale(code).screens.find(s => s.id === id);

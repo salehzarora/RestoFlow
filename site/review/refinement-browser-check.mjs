@@ -19,7 +19,7 @@ const report = {
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
-  const page = await browser.newPage({viewport: {width, height}, javaScriptEnabled, reducedMotion: 'reduce'});
+  const page = await browser.newPage({viewport: {width, height}, javaScriptEnabled, hasTouch: width === 390, reducedMotion: 'reduce'});
   page.setDefaultTimeout(4500);
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', msg => { if (msg.type() === 'error') errors.push(msg.text()); });
@@ -43,7 +43,7 @@ async function geometry(p, label) {
   const problems = await p.evaluate(() => {
     const items = [];
     if (document.documentElement.scrollWidth > innerWidth + 1) items.push('document');
-    const test = '.brand,.locale-picker,.studio .animation-toggle,[data-device-close],.report-details,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
+    const test = '.brand,.locale-picker,.studio .animation-toggle,[data-device-close],.report-details,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.device-zoom,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
     for (const el of document.querySelectorAll(test)) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) continue;
@@ -91,6 +91,12 @@ async function interactions(p, lang, width) {
   const position = () => p.evaluate(() => [location.href, scrollX, scrollY,
     document.querySelector('[data-screen][aria-pressed="true"]').dataset.screen]);
   const close = p.locator('[data-device-close]');
+  const cues = p.locator('.studio .device-zoom:visible');
+  assert.equal(await cues.count(),5);
+  // Reduced motion keeps the zoom affordance visible without pulsing.
+  assert.ok(await cues.evaluateAll(els => els.every(el =>
+    getComputedStyle(el,'::after').animationName === 'none' &&
+    getComputedStyle(el.querySelector('svg')).animationName === 'none')));
   for (const id of ['dashboard','pos','kiosk','kds','website']) {
     const hero = p.locator('.glass-' + id);
     const before = await position();
@@ -101,12 +107,18 @@ async function interactions(p, lang, width) {
       assert.ok(await hero.evaluate(el => el === document.activeElement));
       assert.deepEqual(await position(),before);
       assert.equal(await p.locator('.glass[inert]').count(),0);
+      assert.equal(await cues.count(),5);
       const returned = await hero.boundingBox();
       for (const key of ['x','y','width','height']) {
         assert.ok(Math.abs(returned[key] - initial[key]) < 1, label+' '+id+' returned '+key);
       }
     };
-    await hero.click();
+    const cue = hero.locator('.device-zoom');
+    const size = await cue.boundingBox();
+    assert.ok(size.width >= 24 && size.height >= 24, label+' '+id+' magnifier size');
+    if (width === 390) await cue.tap();
+    else await cue.click();
+    assert.equal(await cues.count(),0);
     assert.deepEqual(await position(),before);
     assert.equal(await hero.getAttribute('aria-expanded'),'true');
     assert.equal(await p.locator('[data-device-title]:visible').getAttribute('data-device-title'),id);
@@ -256,6 +268,7 @@ try {
     for (const w of [320,1280]) {
       const p = await visit(lang,w,820,false);
       await geometry(p,'fallback-'+lang+'-'+w);
+      assert.equal(await p.locator('.device-zoom:visible').count(),0);
       assert.ok(!(await p.locator('.lead-form').isVisible()));
       assert.ok(await p.locator('#contact a[href^="mailto:"]').first().isVisible());
       assert.equal(await p.locator('.screen-panel:visible').count(),5);
