@@ -99,9 +99,15 @@ function capture(t, name) {
 function hero(t) {
   const h = t.hero;
   const overview = t.screens.find(s => s.id === 'dashboard');
-  const device = (id, image) => `<a class="glass glass-${id}" href="#showcase" data-tab="${id}" aria-label="${esc(t.screens.find(s => s.id === id).label)}">
-    <img src="${capture(t, image)}" fetchpriority="high" alt="">
-  </a>`;
+  const device = (id, image) => {
+    const { label } = t.screens.find(s => s.id === id);
+    const show = id === 'dashboard' ? t.owner.explore : t.gallery.enlarge+' · '+label;
+    const sizing = id === 'dashboard' ? 'width="2048" height="1070"' : 'fetchpriority="high"';
+    return `<button type="button" class="glass glass-${id}" data-device="${id}" aria-expanded="false" aria-controls="device-controls"
+      aria-label="${esc(show)}" data-show="${esc(show)}" data-hide="${esc(t.nav.close+' · '+label)}" disabled>
+      <img src="${capture(t, image)}" ${sizing} alt="${esc(label+' · '+t.owner.example)}">
+    </button>`;
+  };
   return `<section class="intro" id="top">
     <div class="container introduction">
       <div class="intro-copy">
@@ -116,18 +122,15 @@ function hero(t) {
       <div class="studio">
         <div class="equipment-scene">
           <div class="behind-devices">
-            <button type="button" class="glass glass-dashboard" aria-expanded="false" aria-controls="dashboard-controls"
-              aria-label="${esc(t.owner.explore)}" data-show="${esc(t.owner.explore)}" data-hide="${esc(t.nav.close+' · '+overview.label)}" disabled>
-              <img src="${capture(t,overview.shots[0].src)}" width="2048" height="1070" alt="${esc(overview.label+' · '+t.owner.example)}">
-            </button>
-            <div id="dashboard-controls" hidden>
-              <span>${icon('chart')}${esc(overview.label)} <small>${esc(t.owner.example)}</small></span>
-              <button type="button" data-dashboard-close>${icon('close')}${esc(t.nav.close)}</button>
-            </div>
+            ${device('dashboard', overview.shots[0].src)}
+          </div>
+          ${device('pos', 'wide-pos')}${device('kds', 'kds')}${device('kiosk', 'kiosk')}${device('website', 'maps-menu')}
+          <div id="device-controls" hidden>
+            ${t.screens.map(s => `<span data-device-title="${s.id}" hidden>${icon(s.icon)}${esc(s.label)} <small>${esc(t.owner.example)}</small></span>`).join('')}
+            <button type="button" data-device-close>${icon('close')}${esc(t.nav.close)}</button>
           </div>
           <div class="hardware">
             <img src="${asset('equipment')}" srcset="${asset('equipment-small')} 840w, ${asset('equipment')} 1536w" sizes="(max-width: 860px) 100vw, 60vw" alt="${esc(h.alt)}" width="1536" height="1024" fetchpriority="high">
-            ${device('pos', 'wide-pos')}${device('kds', 'kds')}${device('kiosk', 'kiosk')}${device('website', 'maps-menu')}
             <div class="growth" aria-hidden="true">
               <div class="sales-tag">${icon('chart')}${esc(t.motion.sales)}</div>
               <svg viewBox="0 0 420 210" fill="none">

@@ -456,68 +456,80 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
   background:linear-gradient(144deg,#465353 0%,#0b1719 32%,#223133 89%,#44595d);
   box-shadow:inset 0 0 0 .21cqw #ffffff66,-.27cqw .12cqw #d8e1e0,-.7cqw .33cqw #879793,-1.08cqw .49cqw #3e504e,
     -1.4cqw 1.2cqw 2.1cqw #103b301f,-2.4cqw 3cqw 7cqw #00281f35;
-  will-change:transform; transition:transform .62s cubic-bezier(.33,.12,.18,1); cursor:zoom-in; }
+  will-change:transform; }
 .glass-dashboard img { display:block; width:100%; height:auto; border-radius:1.4cqw; }
 .glass-dashboard::after { content:''; position:absolute; inset:0; transition:opacity .35s;
   background:linear-gradient(114deg,#ffffff21,transparent 24%,transparent 75%,#ffffff12),linear-gradient(0deg,#002c2247,transparent 21%); }
 @media(hover:hover) and (prefers-reduced-motion:no-preference) {
-  .studio:not(.dashboard-open) .glass-dashboard:enabled:hover { transform:translate(-12.25cqw,-15.85cqw) perspective(96cqw) rotateY(-15deg) rotateX(2deg) rotateZ(-4.5deg) scale(.6543); }
+  .studio:not(.device-open) .glass-dashboard:enabled:hover { transform:translate(-12.25cqw,-15.85cqw) perspective(96cqw) rotateY(-15deg) rotateX(2deg) rotateZ(-4.5deg) scale(.6543); }
 }
-.glass { position: absolute; display: block; transform-origin: 0 0; overflow: hidden; background: #10241f; }
-.glass img { width: 100%; height: 100%; transition: filter .25s; }
-.glass:hover img { filter: brightness(1.07) saturate(1.13); }
+.glass { position:absolute; display:block; transform-origin:0 0; overflow:hidden; background:#10241f; cursor:zoom-in;
+  transition:transform .62s cubic-bezier(.33,.12,.18,1),opacity .32s ease; }
+.glass:disabled { cursor:default; }
+.glass img { display:block; width:100%; height:100%; transition:filter .25s; }
+@media (hover:hover) {
+  .glass:enabled[aria-expanded=false]:hover img { filter:brightness(1.07) saturate(1.13); }
+}
 
-/* The screen stays in its original container while its aperture opens.
-   The foreground fades beneath it and remains out of the tab sequence. */
-.hardware { position:absolute; inset:0; transition:opacity .38s ease; }
-.studio.dashboard-open .hardware { opacity:.09; }
-.studio.dashboard-open .growth { opacity:0; }
-.studio.dashboard-open .hardware *, .studio.dashboard-open .animation-toggle { animation-play-state:paused !important; }
-.studio.dashboard-open .animation-toggle { visibility:hidden; }
-.studio.dashboard-open .behind-devices { --front:100%; transition-delay:.04s; }
-.studio.dashboard-open .glass-dashboard {
+/* The same button travels from its calibrated screen to the centre of the
+   scene. Only the selected display stays interactive until it returns. */
+.hardware { position:absolute; inset:0; pointer-events:none; transition:opacity .38s ease; }
+.hardware > :not(img) { z-index:2; }
+.studio.device-open .hardware { opacity:.09; }
+.studio.device-open .growth, .studio.device-open .glass[aria-expanded=false] { opacity:0; pointer-events:none; }
+.studio.device-open .hardware *, .studio.device-open .animation-toggle { animation-play-state:paused !important; }
+.studio.device-open .animation-toggle { visibility:hidden; }
+.studio[data-open-device=dashboard] .behind-devices { --front:100%; transition-delay:.04s; }
+.glass[aria-expanded=true] { cursor:zoom-out; }
+.studio .glass-dashboard[aria-expanded=true] {
   transform:none;
-  box-shadow:inset 0 0 0 .12cqw #ffffff45,0 .3cqw #65726f,0 1.7cqw 3.2cqw #14332940; cursor:zoom-out;
+  box-shadow:inset 0 0 0 .12cqw #ffffff45,0 .3cqw #65726f,0 1.7cqw 3.2cqw #14332940;
 }
-.studio.dashboard-open .glass-dashboard::after { opacity:0; }
-.studio.dashboard-open .glass-dashboard img { filter:none; }
-.studio .glass-dashboard:disabled { cursor:default; }
-#dashboard-controls {
-  position:absolute; left:4%; right:4%; bottom:calc(100% + 6.8cqw); display:flex; align-items:center;
+.glass-dashboard[aria-expanded=true]::after { opacity:0; }
+#device-controls {
+  position:absolute; z-index:8; left:4%; right:4%; bottom:calc(100% + 6.8cqw); display:flex; align-items:center;
   justify-content:space-between; gap:8px; pointer-events:auto; color:var(--pine);
   font-size:clamp(14px,2.5cqw,20px); font-weight:650; line-height:1.4;
   transition:opacity .24s ease .22s, transform .3s ease .22s;
 }
 @starting-style {
-  #dashboard-controls { opacity:0; transform:translateY(1cqw); }
+  #device-controls { opacity:0; transform:translateY(1cqw); }
 }
-#dashboard-controls > span,[data-dashboard-close] { display:inline-flex; gap:clamp(6px,1.1cqw,11px); align-items:center; }
-#dashboard-controls > span .ic { color:var(--emerald-600); font-size:1.25em; }
-#dashboard-controls small { font-size:clamp(11px,1.8cqw,14px); color:#41605a; font-weight:450; }
-[data-dashboard-close] {
+#device-controls > span,[data-device-close] { display:inline-flex; gap:clamp(6px,1.1cqw,11px); align-items:center; }
+#device-controls > span .ic { color:var(--emerald-600); font-size:1.25em; }
+#device-controls small { font-size:clamp(11px,1.8cqw,14px); color:#41605a; font-weight:450; }
+[data-device-close] {
   font-size:clamp(13px,2cqw,16px); padding:9px 15px; color:#fff; border-radius:99px;
   background:var(--pine); min-height:42px; box-shadow:0 4px 12px #18382d24;
 }
-[data-dashboard-close]:hover { background:var(--emerald-700); }
-[data-dashboard-close] .ic { font-size:1.15em; }
+[data-device-close]:hover { background:var(--emerald-700); }
+[data-device-close] .ic { font-size:1.15em; }
 @container (max-width:480px) {
-  #dashboard-controls { bottom:calc(100% + 7cqw); }
-  #dashboard-controls small { display:none; }
-  [data-dashboard-close] { min-height:38px; padding:8px 13px; }
+  #device-controls { bottom:calc(100% + 7cqw); }
+  #device-controls small { display:none; }
+  [data-device-close] { min-height:38px; padding:8px 13px; }
 }
 @media (prefers-reduced-motion:reduce) {
-  .studio .behind-devices, #dashboard-controls { transition-delay:0s !important; }
+  .studio .behind-devices, .studio .glass, #device-controls { transition-delay:0s !important; }
 }
 
-/* Screen corners measured on the 1536 × 1024 equipment plate. */
-.glass-pos { left: 30.2734%; top: 37.5000%; width: 41.0807%; height: 32.1289%;
-  transform: perspective(100cqw) matrix3d(0.9969697,-0.00158,0.0073765,0,-0.0292834,0.9634235,0.1707642,0,0,0,1,0,0,0,0,1); }
-.glass-kiosk { left: 10.2865%; top: 15.0391%; width: 13.8021%; height: 38.5742%;
-  transform: perspective(100cqw) matrix3d(1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1); }
-.glass-kds { left: 58.7891%; top: 8.8867%; width: 31.9661%; height: 23.0469%;
-  transform: perspective(100cqw) matrix3d(0.9999743,-0.0020366,0.0000805,0,0.0084231,0.9939274,0.0395235,0,0,0,1,0,0,0,0,1); }
-.glass-website { left: 83.79%; top: 58.89%; width: 8.71%; height: 30.17%; border-radius: 12% / 5%; }
-.glass-website::before { content: ''; position: absolute; width: 39%; height: 2.5%; border-radius: 0 0 4px 4px; background: #000; left: 30%; }
+/* Use the natural aspect ratio at full size. Offsets from (50,28) and
+   scales project the image back onto the 1536 × 1024 equipment plate.
+   Keep the returning screen above the other hardware for the full flight. */
+.equipment-scene > .glass { left:50%; top:28cqw; z-index:1;
+  transition:transform .62s cubic-bezier(.33,.12,.18,1),opacity .32s ease,border-radius .34s ease,box-shadow .28s ease,z-index 0s .62s; }
+.glass-pos { width:90cqw; height:46.62857cqw;
+  transform:translate(-19.7266cqw,-3cqw) perspective(100cqw) matrix3d(0.9969697,-0.00158,0.0073765,0,-0.0292834,0.9634235,0.1707642,0,0,0,1,0,0,0,0,1) scale(0.4564522,0.4593593); }
+.glass-kiosk { width:36.0114cqw; height:64cqw;
+  transform:translate(-39.7135cqw,-17.973933cqw) scale(0.3832703,0.4018146); }
+.glass-kds { width:90cqw; height:53.33333cqw;
+  transform:translate(8.7891cqw,-22.075533cqw) perspective(100cqw) matrix3d(0.9999743,-0.0020366,0.0000805,0,0.0084231,0.9939274,0.0395235,0,0,0,1,0,0,0,0,1) scale(0.3551789,0.2880862); }
+.glass-website { width:29.57983cqw; height:64cqw; border-radius:12% / 5%;
+  transform:translate(33.79cqw,11.26cqw) scale(0.2944574,0.3142708); }
+.equipment-scene > .glass[aria-expanded=true] { z-index:5; transform:translate(-50%,-50%); transition-delay:0s;
+  border-radius:1.45cqw; box-shadow:0 0 0 1.3cqw #152628,0 0 0 1.5cqw #627575,0 2.5cqw 5cqw #14332950; }
+.equipment-scene > .glass-website[aria-expanded=true] { border-radius:3cqw; }
+.glass-website[aria-expanded=false]::before { content:''; position:absolute; width:39%; height:2.5%; border-radius:0 0 1cqw 1cqw; background:#000; left:30%; }
 .shortcuts { display: grid; grid-template-columns: repeat(5, 1fr); padding-block: 26px; border-bottom: 1px solid #dfebe5; }
 .shortcuts a { display: flex; align-items: center; justify-content: center; gap: 12px; font-weight: 590; color: #244840; min-height: 46px; font-size: clamp(15px,1.32vw,21px); }
 .shortcuts a + a { border-inline-start: 1px solid #dae7e0; }

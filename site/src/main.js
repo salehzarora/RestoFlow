@@ -124,32 +124,44 @@
   const studio = one('.studio');
   animation(studio);
 
-  // Keep the same dashboard screen in the hero. This never selects a gallery
-  // tab, changes the URL, or scrolls the page to move keyboard focus.
-  const dashboard = one('.glass-dashboard', studio);
-  if (dashboard) {
-    const controls = one('#dashboard-controls', studio);
-    const close = one('[data-dashboard-close]', controls);
-    const devices = all('.hardware, [data-animation]', studio);
-    dashboard.disabled = false;
-    function showDashboard(open) {
-      studio.classList.toggle('dashboard-open', open);
-      dashboard.setAttribute('aria-expanded', String(open));
-      dashboard.setAttribute('aria-label', open ? dashboard.dataset.hide : dashboard.dataset.show);
-      devices.forEach(device => { device.inert = open; });
-      controls.hidden = !open;
-      (open ? close : dashboard).focus({ preventScroll: true });
+  // The hero previews are independent of the gallery and its URL.
+  const devices = all('[data-device]', studio);
+  if (devices.length) {
+    const controls = one('#device-controls', studio);
+    const titles = all('[data-device-title]', controls);
+    const close = one('[data-device-close]', controls);
+    const pause = one('[data-animation]', studio);
+    let active = null;
+    function showDevice(next) {
+      const trigger = next || active;
+      if (!trigger) return;
+      active = next;
+      studio.classList.toggle('device-open', !!active);
+      studio.dataset.openDevice = active ? active.dataset.device : '';
+      devices.forEach(button => {
+        const expanded = button === active;
+        button.inert = !!active && !expanded;
+        button.setAttribute('aria-expanded', String(expanded));
+        button.setAttribute('aria-label', expanded ? button.dataset.hide : button.dataset.show);
+      });
+      pause.inert = !!active;
+      titles.forEach(title => { title.hidden = title.dataset.deviceTitle !== studio.dataset.openDevice; });
+      controls.hidden = !active;
+      (active ? close : trigger).focus({ preventScroll: true });
     }
-    dashboard.addEventListener('click', () => showDashboard(controls.hidden));
-    close.addEventListener('click', () => showDashboard(false));
+    devices.forEach(button => {
+      button.disabled = false;
+      button.addEventListener('click', () => showDevice(active === button ? null : button));
+    });
+    close.addEventListener('click', () => showDevice(null));
     studio.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && !controls.hidden) {
+      if (e.key === 'Escape' && active) {
         e.preventDefault();
-        showDashboard(false);
+        showDevice(null);
       }
     });
     studio.addEventListener('click', e => {
-      if (!controls.hidden && !e.target.closest('.behind-devices')) showDashboard(false);
+      if (active && !e.target.closest('[data-device], #device-controls')) showDevice(null);
     });
   }
   const pauseJourney = animation(stage, 3800, () => setPhase((phase + 1) % steps.length));

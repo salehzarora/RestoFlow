@@ -15,7 +15,7 @@ const browser = await chromium.launch({ headless: true, executablePath: chrome }
 await mkdir(out, { recursive: true });
 const report = {
   head: execFileSync('git', ['rev-parse', 'HEAD'], {encoding: 'utf8'}).trim(),
-  browser: browser.version(), matrix: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
+  browser: browser.version(), matrix: [], devices: [], fallbacks: [], journeys: [], screenshots: [], mockedLeads: 0,
 };
 const errors = [];
 async function visit(lang, width, height, javaScriptEnabled = true) {
@@ -43,7 +43,7 @@ async function geometry(p, label) {
   const problems = await p.evaluate(() => {
     const items = [];
     if (document.documentElement.scrollWidth > innerWidth + 1) items.push('document');
-    const test = '.brand,.locale-picker,.studio .animation-toggle,[data-dashboard-close],.report-details,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
+    const test = '.brand,.locale-picker,.studio .animation-toggle,[data-device-close],.report-details,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
     for (const el of document.querySelectorAll(test)) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) continue;
@@ -74,8 +74,7 @@ async function interactions(p, lang, width) {
     assert.ok(!(await p.locator('.locale-picker').evaluate(el => el.open)));
   }
   // All screens, including the angled dashboard, share one equipment view.
-  const hero = p.locator('.glass-dashboard');
-  await hero.locator('img').evaluate(el => el.decode());
+  await p.locator('.studio .glass img').evaluateAll(imgs => Promise.all(imgs.map(el => el.decode())));
   assert.equal(await p.locator('.studio .glass:visible').count(),5);
   assert.equal(await p.locator('section#dashboard,[data-hero-choice]').count(),0);
   const overlap = await p.evaluate(() => {
@@ -91,33 +90,44 @@ async function interactions(p, lang, width) {
   // must never change scroll, hash or the selected gallery tab.
   const position = () => p.evaluate(() => [location.href, scrollX, scrollY,
     document.querySelector('[data-screen][aria-pressed="true"]').dataset.screen]);
-  const close = p.locator('[data-dashboard-close]');
-  const before = await position();
-  const initial = await hero.boundingBox();
-  await hero.click();
-  assert.deepEqual(await position(),before);
-  assert.equal(await hero.getAttribute('aria-expanded'),'true');
-  assert.ok(await close.isVisible());
-  assert.ok((await hero.boundingBox()).width > initial.width * 1.35);
-  assert.ok(await p.locator('.hardware').evaluate(el => el.inert));
-  assert.ok(await close.evaluate(el => el === document.activeElement));
-  await geometry(p,label+'-expanded');
-  if (lang === 'ar') await save(p,label+'-expanded');
-  await close.click();
-  assert.equal(await hero.getAttribute('aria-expanded'),'false');
-  assert.ok(!(await close.isVisible()));
-  assert.ok(await hero.evaluate(el => el === document.activeElement));
-  assert.deepEqual(await position(),before);
-  await p.keyboard.press('Enter');
-  assert.ok(await close.isVisible());
-  await p.keyboard.press('Escape');
-  assert.deepEqual(await position(),before);
-  assert.ok(!(await close.isVisible()));
-  assert.ok(!(await p.locator('.hardware').evaluate(el => el.inert)));
-  await hero.click();
-  await hero.click();
-  assert.deepEqual(await position(),before);
-  assert.ok(!(await close.isVisible()));
+  const close = p.locator('[data-device-close]');
+  for (const id of ['dashboard','pos','kiosk','kds','website']) {
+    const hero = p.locator('.glass-' + id);
+    const before = await position();
+    const initial = await hero.boundingBox();
+    const checkClosed = async () => {
+      assert.equal(await hero.getAttribute('aria-expanded'),'false');
+      assert.ok(!(await close.isVisible()));
+      assert.ok(await hero.evaluate(el => el === document.activeElement));
+      assert.deepEqual(await position(),before);
+      assert.equal(await p.locator('.glass[inert]').count(),0);
+      const returned = await hero.boundingBox();
+      for (const key of ['x','y','width','height']) {
+        assert.ok(Math.abs(returned[key] - initial[key]) < 1, label+' '+id+' returned '+key);
+      }
+    };
+    await hero.click();
+    assert.deepEqual(await position(),before);
+    assert.equal(await hero.getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator('[data-device-title]:visible').getAttribute('data-device-title'),id);
+    assert.ok(await close.isVisible());
+    const expanded = await hero.boundingBox();
+    assert.ok(expanded.width > initial.width * 1.35);
+    assert.equal(await p.locator('.glass[inert]').count(),4);
+    assert.ok(await close.evaluate(el => el === document.activeElement));
+    await geometry(p,label+'-expanded-'+id);
+    if (lang === 'ar') await save(p,label+'-expanded-'+id);
+    await close.click();
+    await checkClosed();
+    await p.keyboard.press('Enter');
+    assert.ok(await close.isVisible());
+    await p.keyboard.press('Escape');
+    await checkClosed();
+    await hero.click();
+    await hero.click();
+    await checkClosed();
+    report.devices.push(label+'-'+id);
+  }
   const copy = await p.evaluate(() => [document.body.textContent,...Array.from(document.querySelectorAll('[alt],[aria-label],[title]'),el=>[el.getAttribute('alt'),el.getAttribute('aria-label'),el.title].join(' '))].join(' '));
   assert.doesNotMatch(copy,/maps burger|louza|petal|لوزة|مابس|بتلة|פטל|לוזה/i);
   await click('.intro-actions [href="#online"]');
@@ -272,7 +282,7 @@ try {
   assert.equal(report.mockedLeads,1);
   assert.ok(await p.locator('#lead-form button[type="submit"]').isDisabled());
   assert.deepEqual(errors,[]);
-  console.log('PASS',report.matrix.length,'viewports,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
+  console.log('PASS',report.matrix.length,'viewports,',report.devices.length,'device previews,',report.fallbacks.length,'without JS,',report.journeys.length,'orders, one intercepted lead.');
 } finally {
   await browser.close();
   await writeFile(join(out,'report.json'), JSON.stringify({...report, errors},null,2));
