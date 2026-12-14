@@ -16,12 +16,22 @@ import 'package:restoflow_feature_admin/restoflow_feature_admin.dart'
 import 'package:restoflow_domain/restoflow_domain.dart'
     show
         FloorPreset,
+        StudioPlan,
         TableSectionRoomFramePreset,
         TableVisualMaterial,
         TableVisualPreset,
         isFloorElementStyleAllowed;
 
 import 'table_models.dart';
+
+/// Separate capability so a pre-studio repository keeps its legacy editor.
+abstract interface class StudioRepository {
+  Future<AdminResult<void>> savePlan(
+    String sectionId,
+    int revision,
+    StudioPlan? plan,
+  );
+}
 
 /// The dashboard Tables repository seam (sprint `dining_tables` backend).
 /// Reuses the admin failure vocabulary ([AdminFailure]/[AdminResult]) so the
@@ -137,7 +147,7 @@ abstract class TablesAdminRepository {
 /// shown by the shell). Mirrors the backend semantics without a backend —
 /// TABLE-FLOOR-LAYOUT-021 seeds two REAL sections with placed tables so the
 /// demo floor editor renders a meaningful map out of the box.
-class InMemoryTablesStore implements TablesAdminRepository {
+class InMemoryTablesStore implements TablesAdminRepository, StudioRepository {
   InMemoryTablesStore()
     : _sections = [
         const DashboardTableSection(
@@ -469,6 +479,23 @@ class InMemoryTablesStore implements TablesAdminRepository {
   }
 
   @override
+  Future<AdminResult<void>> savePlan(
+    String sectionId,
+    int revision,
+    StudioPlan? plan,
+  ) async {
+    final i = _sections.indexWhere((s) => s.id == sectionId);
+    if (i < 0 || (_sections[i].planRevision ?? 0) != revision)
+      return const Failure(AdminConflict('conflict'));
+    _sections[i] = _sections[i].copyWith(
+      plan: plan,
+      clearPlan: plan == null,
+      planRevision: revision + 1,
+    );
+    return const Success(null);
+  }
+
+  @override
   Future<AdminResult<void>> setSectionRoomFramePreset(
     String sectionId,
     TableSectionRoomFramePreset? preset,
@@ -587,7 +614,8 @@ class InMemoryTablesStore implements TablesAdminRepository {
 /// `soft_delete_table`). Authenticated anon-key transport only (DECISION
 /// D-011); identity server-derived from `auth.uid()`; scope from the ACTIVE
 /// membership. Failures are safe, typed [AdminFailure]s.
-class SupabaseTablesRepository implements TablesAdminRepository {
+class SupabaseTablesRepository
+    implements TablesAdminRepository, StudioRepository {
   SupabaseTablesRepository({
     required SyncRpcTransport transport,
     required AdminScope scope,
@@ -695,7 +723,14 @@ class SupabaseTablesRepository implements TablesAdminRepository {
     final name = row['name'];
     if (id is! String || name is! String || name.isEmpty) return null;
     final order = row['display_order'];
+    final plan = StudioPlan.tryParse(row['floor_plan']);
+    final rev = row['floor_plan_revision'];
     return DashboardTableSection(
+      plan: plan,
+      planRevision:
+          rev is int && rev >= 0 && (row['floor_plan'] == null || plan != null)
+          ? rev
+          : null,
       id: id,
       name: name,
       displayOrder: order is int ? order : 0,
@@ -1061,6 +1096,22 @@ class SupabaseTablesRepository implements TablesAdminRepository {
         'p_organization_id': _scope.organizationId,
         'p_element_id': id,
       });
+
+  @override
+  Future<AdminResult<void>> savePlan(
+    String sectionId,
+    int revision,
+    StudioPlan? plan,
+  ) => _invokeVoid('set_table_section_plan', {
+    'p_organization_id': _scope.organizationId,
+    'p_client_request_id': _requestId('section-plan', [
+      sectionId,
+      revision.toString(),
+    ]),
+    'p_section_id': sectionId,
+    'p_expected_revision': revision,
+    'p_plan': plan?.toJson(),
+  });
 
   /// The shared invoke-and-map body every void write above uses.
   Future<AdminResult<void>> _invokeVoid(
