@@ -14,6 +14,8 @@ const locale = (code) => pages.find(p => p.locale.code === code).locale;
 const escapeText = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const sharedCaptures = new Set(['tables', 'ranked-items', 'shifts', 'reports', 'team-access', 'catalog', 'floor']);
 const capture = (src, code) => '/assets/tour/' + src + (sharedCaptures.has(src) ? '' : '-' + code) + '.webp';
+const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
+const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
 
 test('visible copy and accessible labels omit sample brand names while asset IDs stay internal', () => {
   for (const [code, doc] of Object.entries(html)) {
@@ -46,7 +48,7 @@ test('the device showcase and shortcuts link to the corresponding tour panels', 
   }
 });
 
-test('the equipment includes one localized dashboard link and no separate scene or dashboard section', () => {
+test('the equipment dashboard expands in place and the header still links to its gallery', () => {
   for (const [code, doc] of Object.entries(html)) {
     const hero = doc.match(/<section\b[^>]*\bid="top"[\s\S]*?<\/section>/)[0];
     const start = hero.search(/<div\b[^>]*\sclass="(?:[^"]*\s)?studio(?:\s|")/);
@@ -58,14 +60,31 @@ test('the equipment includes one localized dashboard link and no separate scene 
     }
     assert.ok(studio, code + ' equipment display closing tag');
     const header = doc.match(/<header\b[\s\S]*?<\/header>/)[0];
-    const links = studio.match(/<a\b[^>]*class="[^"]*\bglass-dashboard\b[^"]*"[^>]*>[\s\S]*?<\/a>/g) || [];
-    assert.equal(links.length, 1, code + ' one dashboard preview among the devices');
-    const [link] = links;
-    assert.match(link, /href="#showcase"/);
-    assert.match(link, /data-tab="dashboard"/);
-    assert.match(link, /(?:aria-label|alt)="[^"]+"/);
-    assert.ok(link.includes('src="' + capture('owner-week', code) + '"'));
-    assert.doesNotMatch(link, /fetchpriority="high"/);
+    const previews = studio.match(/<button\b[^>]*class="[^"]*\bglass-dashboard\b[^"]*"[^>]*>[\s\S]*?<\/button>/g) || [];
+    assert.equal(previews.length, 1, code + ' one dashboard preview among the devices');
+    const [preview] = previews;
+    assert.match(preview, /class="(?:[^"]*\s)?glass(?:\s|")/);
+    assert.match(preview, /type="button"/);
+    assert.match(preview, /aria-expanded="false"/);
+    assert.match(preview, /aria-controls="dashboard-controls"/);
+    assert.match(preview, /(?:aria-label|alt)="[^"]+"/);
+    assert.ok(preview.includes('src="' + capture('owner-week', code) + '"'));
+    assert.doesNotMatch(preview, /fetchpriority="high"|\s(?:href|data-tab)=/);
+    assert.doesNotMatch(studio, /<a\b[^>]*(?:\bglass-dashboard\b|data-tab="dashboard")/);
+    const controls = studio.match(/<(\w+)\b[^>]*\sid="dashboard-controls"[^>]*>[\s\S]*?<\/\1>/)?.[0];
+    assert.ok(controls, code + ' dashboard controls');
+    const close = controls.match(/<button\b[^>]*\sdata-dashboard-close\b[^>]*>[\s\S]*?<\/button>/)?.[0];
+    assert.ok(close && close.includes('type="button"'), code + ' close dashboard');
+    assert.ok(/aria-label="[^"]+"/.test(close) || close.replace(/<[^>]*>/g, '').trim(), code + ' accessible close label');
+    const tags = [controls, close].map(el => el.slice(0, el.indexOf('>')));
+    const selectors = ['#dashboard-controls', '[data-dashboard-close]'];
+    for (const tag of tags) {
+      const classes = tag.match(/\sclass="([^"]+)"/)?.[1].split(/\s+/) ?? [];
+      selectors.push(...classes.map(name => '.' + name));
+    }
+    const hidden = tags.some(tag => /\shidden(?:\s|=|$)/.test(tag)) || rules.some(([, selector, body]) =>
+      selectors.some(name => selector.includes(name)) && /(?:visibility\s*:\s*hidden|display\s*:\s*none)/.test(body));
+    assert.ok(hidden, code + ' close control should be hidden when the dashboard is behind the devices');
     assert.ok([...header.matchAll(/<a\b[^>]*>/g)].some(([a]) =>
       a.includes('href="#showcase"') && a.includes('data-tab="dashboard"')), code + ' dashboard navigation');
     assert.doesNotMatch(doc, /\sid="dashboard"|\sdata-report(?:-image)?=|\sdata-hero-choice=|\sdata-scene="dashboard"/);
@@ -76,13 +95,13 @@ test('the equipment includes one localized dashboard link and no separate scene 
   }
 });
 
-test('the dashboard preview is angled in the equipment display', () => {
-  const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
-  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)];
+test('the dashboard preview is angled behind the equipment and expands in the open state', () => {
   const dashboard = rules.filter(([, selector]) => /\.glass-dashboard\b/.test(selector));
   assert.ok(dashboard.some(([,, body]) => /rotateY\s*\(/.test(body)), 'angled dashboard');
   assert.ok(rules.some(([, selector, body]) => /\.(?:studio|glass-dashboard)\b/.test(selector)
     && /\bperspective\s*[:(]/.test(body)), 'dashboard perspective');
+  assert.ok(dashboard.some(([, selector, body]) => /\.dashboard-open\b/.test(selector)
+    && /(?:width|transform|scale)\s*:/.test(body)), 'expanded dashboard styling');
 });
 
 test('the dashboard gallery pairs all eight reports with the correct text, controls and full-size captures', () => {

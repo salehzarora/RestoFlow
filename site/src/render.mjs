@@ -115,32 +115,39 @@ function hero(t) {
       </div>
       <div class="studio">
         <div class="equipment-scene">
-          <img src="${asset('equipment')}" srcset="${asset('equipment-small')} 840w, ${asset('equipment')} 1536w" sizes="(max-width: 860px) 100vw, 60vw" alt="${esc(h.alt)}" width="1536" height="1024" fetchpriority="high">
           <div class="behind-devices">
-            <a class="glass glass-dashboard" href="#showcase" data-tab="dashboard" aria-label="${esc(t.owner.explore)}">
-              <img src="${capture(t,overview.shots[0].src)}" width="2048" height="1070" loading="lazy" alt="${esc(overview.label+' · '+t.owner.example)}">
-            </a>
+            <button type="button" class="glass glass-dashboard" aria-expanded="false" aria-controls="dashboard-controls"
+              aria-label="${esc(t.owner.explore)}" data-show="${esc(t.owner.explore)}" data-hide="${esc(t.nav.close+' · '+overview.label)}" disabled>
+              <img src="${capture(t,overview.shots[0].src)}" width="2048" height="1070" alt="${esc(overview.label+' · '+t.owner.example)}">
+            </button>
+            <div id="dashboard-controls" hidden>
+              <span>${icon('chart')}${esc(overview.label)} <small>${esc(t.owner.example)}</small></span>
+              <button type="button" data-dashboard-close>${icon('close')}${esc(t.nav.close)}</button>
+            </div>
           </div>
-          ${device('pos', 'wide-pos')}${device('kds', 'kds')}${device('kiosk', 'kiosk')}${device('website', 'maps-menu')}
-          <div class="growth" aria-hidden="true">
-            <div class="sales-tag">${icon('chart')}${esc(t.motion.sales)}</div>
-            <svg viewBox="0 0 420 210" fill="none">
-              <g class="columns" stroke="currentColor" stroke-width="34" stroke-linecap="round">
-                <path d="M38 195V178M104 195V158M170 195V132M236 195V148M302 195V116M368 195V72"/>
-              </g>
-              <path class="rise-shadow" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
-              <path class="rise" pathLength="1" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
-              <path class="rise-head" d="M329 6L391 9L375 71"/>
-            </svg>
-          </div>
-          <div class="receipt-main paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#024</strong><i></i><i></i><i></i><span>₪40.00</span><u></u></div></div>
-          <div class="receipt-kiosk paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#039</strong><i></i><i></i><u></u></div></div>
-          <span class="tap-wave" aria-hidden="true"></span>
-          <span class="kitchen-flash" aria-hidden="true">${icon('check')} <bdi>#039</bdi></span>
-          <div class="payment-flash" aria-hidden="true">
-            <span class="coin">₪</span>
-            <span><bdi dir="ltr">+₪40</bdi><small>${esc(t.owner.paid)}</small></span>
-            <i></i><i></i><i></i>
+          <div class="hardware">
+            <img src="${asset('equipment')}" srcset="${asset('equipment-small')} 840w, ${asset('equipment')} 1536w" sizes="(max-width: 860px) 100vw, 60vw" alt="${esc(h.alt)}" width="1536" height="1024" fetchpriority="high">
+            ${device('pos', 'wide-pos')}${device('kds', 'kds')}${device('kiosk', 'kiosk')}${device('website', 'maps-menu')}
+            <div class="growth" aria-hidden="true">
+              <div class="sales-tag">${icon('chart')}${esc(t.motion.sales)}</div>
+              <svg viewBox="0 0 420 210" fill="none">
+                <g class="columns" stroke="currentColor" stroke-width="34" stroke-linecap="round">
+                  <path d="M38 195V178M104 195V158M170 195V132M236 195V148M302 195V116M368 195V72"/>
+                </g>
+                <path class="rise-shadow" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
+                <path class="rise" pathLength="1" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
+                <path class="rise-head" d="M329 6L391 9L375 71"/>
+              </svg>
+            </div>
+            <div class="receipt-main paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#024</strong><i></i><i></i><i></i><span>₪40.00</span><u></u></div></div>
+            <div class="receipt-kiosk paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#039</strong><i></i><i></i><u></u></div></div>
+            <span class="tap-wave" aria-hidden="true"></span>
+            <span class="kitchen-flash" aria-hidden="true">${icon('check')} <bdi>#039</bdi></span>
+            <div class="payment-flash" aria-hidden="true">
+              <span class="coin">₪</span>
+              <span><bdi dir="ltr">+₪40</bdi><small>${esc(t.owner.paid)}</small></span>
+              <i></i><i></i><i></i>
+            </div>
           </div>
         </div>
         ${motionToggle(t, 'equipment')}

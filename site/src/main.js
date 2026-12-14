@@ -121,7 +121,37 @@
     sync();
     return pause;
   }
-  animation(one('.studio'));
+  const studio = one('.studio');
+  animation(studio);
+
+  // Keep the same dashboard screen in the hero. This never selects a gallery
+  // tab, changes the URL, or scrolls the page to move keyboard focus.
+  const dashboard = one('.glass-dashboard', studio);
+  if (dashboard) {
+    const controls = one('#dashboard-controls', studio);
+    const close = one('[data-dashboard-close]', controls);
+    const devices = all('.hardware, [data-animation]', studio);
+    dashboard.disabled = false;
+    function showDashboard(open) {
+      studio.classList.toggle('dashboard-open', open);
+      dashboard.setAttribute('aria-expanded', String(open));
+      dashboard.setAttribute('aria-label', open ? dashboard.dataset.hide : dashboard.dataset.show);
+      devices.forEach(device => { device.inert = open; });
+      controls.hidden = !open;
+      (open ? close : dashboard).focus({ preventScroll: true });
+    }
+    dashboard.addEventListener('click', () => showDashboard(controls.hidden));
+    close.addEventListener('click', () => showDashboard(false));
+    studio.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && !controls.hidden) {
+        e.preventDefault();
+        showDashboard(false);
+      }
+    });
+    studio.addEventListener('click', e => {
+      if (!controls.hidden && !e.target.closest('.behind-devices')) showDashboard(false);
+    });
+  }
   const pauseJourney = animation(stage, 3800, () => setPhase((phase + 1) % steps.length));
   steps.forEach((button, i) => button.addEventListener('click', () => {
     pauseJourney(true);

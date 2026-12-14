@@ -15,7 +15,8 @@ function node(dataset = {}, children = {}) {
   return {
     dataset,
     classList: {
-      toggle(name, on) { if (on) classes.add(name); else classes.delete(name); },
+      add: name => classes.add(name),
+      toggle(name, on = !classes.has(name)) { if (on) classes.add(name); else classes.delete(name); return on; },
       contains: name => classes.has(name),
       remove: name => classes.delete(name),
     },
@@ -42,7 +43,15 @@ function node(dataset = {}, children = {}) {
 function boot(code, initialReduced = false) {
   const t = JSON.parse(readFileSync(new URL('../src/locales/' + code + '.json', import.meta.url), 'utf8'));
   const animation = () => node({ pause: t.motion.pause, play: t.motion.play });
-  const studio = node({}, { '[data-animation]': animation() });
+  const preview = node({ show:t.owner.explore, hide:t.nav.close });
+  preview.setAttribute('aria-expanded', 'false');
+  preview.setAttribute('aria-controls', 'dashboard-controls');
+  const close = node({ dashboardClose: '' });
+  const controls = node({}, { '[data-dashboard-close]': close });
+  controls.hidden = true;
+  const dashboard = { '.glass-dashboard': preview, '#dashboard-controls': controls, '[data-dashboard-close]': close };
+  const studio = node({}, { '[data-animation]': animation(), ...dashboard });
+  studio.contains = el => [studio, preview, controls, close].includes(el);
   const steps = t.motion.labels.map((_, i) => node({ step: String(i) }));
   steps[0].setAttribute('aria-current', 'step');
   const stage = node({ phase: '0' }, {
@@ -83,6 +92,7 @@ function boot(code, initialReduced = false) {
   const first = node();
   const last = node();
   const document = node({}, {
+    ...dashboard,
     '.screen-picker': node(), '.nav-toggle': toggle, '.relay': stage, '.studio': studio, '#panel-website': shop,
     '[data-screen]': screens, '.screen-panel': panels, '#viewer': viewer,
     '.viewer-canvas': canvas, '[data-zoom]': zoom, '[data-tab]': t.screens.map(s => node({ tab: s.id })),
@@ -91,11 +101,11 @@ function boot(code, initialReduced = false) {
   });
   document.documentElement = Object.assign(node(), { dir: t.dir });
   document.body = { style: {} };
-  document.getElementById = id => id === 'mobile-menu' ? mobile : null;
+  document.getElementById = id => ({ 'mobile-menu': mobile, 'dashboard-controls': controls })[id] ?? null;
   mobile.hidden = true;
   mobile.querySelectorAll = () => [first, last];
   mobile.contains = el => el === first || el === last;
-  for (const el of [toggle, first, last]) el.focus = () => { document.activeElement = el; };
+  for (const el of [toggle, first, last, preview, close]) el.focus = () => { document.activeElement = el; };
   const window = node();
   const register = window.addEventListener.bind(window);
   window.addEventListener = (type, listener, options) => {
@@ -251,6 +261,35 @@ test('bookmarks from the previous product cards and floor story still open the c
     assert.ok(scrolled, hash + ' scrolls to the gallery');
     assert.equal(panels[index].hidden, false);
     assert.equal(panels[index].querySelectorAll('[data-shot]').find(el => !el.hidden).href, capture);
+  }
+});
+
+test('the equipment dashboard opens and closes in place without touching the visitor’s gallery selection', () => {
+  for (const code of ['ar', 'en', 'he']) {
+    const { studio, document, window, panels, screens, viewer } = boot(code);
+    const preview = studio.querySelector('.glass-dashboard');
+    const close = studio.querySelector('[data-dashboard-close]');
+    const controls = studio.querySelector('#dashboard-controls');
+    const gallery = panels.find(p => p.id === 'panel-kds');
+    screens.find(b => b.dataset.screen === 'kds').emit('click');
+    window.location = { hash: '#top' };
+    document.querySelector('.screen-picker').scrollIntoView = () => assert.fail('dashboard scrolled to the gallery');
+    const check = open => {
+      assert.equal(studio.classList.contains('dashboard-open'), open, code + ' dashboard state');
+      assert.equal(preview.getAttribute('aria-expanded'), String(open), code + ' accessible state');
+      assert.equal(controls.hidden, !open);
+      assert.equal(window.location.hash, '#top');
+      assert.equal(gallery.hidden, false);
+      assert.ok(!viewer.open);
+    };
+    check(false);
+    for (let round = 0; round < 2; round++) {
+      preview.emit('click');
+      check(true);
+      if (round === 0) close.emit('click');
+      else studio.emit('keydown', { key:'Escape' });
+      check(false);
+    }
   }
 });
 

@@ -433,36 +433,82 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 .intro-actions .btn-ghost { background: #ffffff99; border-color: #abc8be; }
 .intro-actions .btn-ghost:hover { background: #fff; border-color: var(--emerald); }
 .intro-actions .ic { font-size: 21px; }
-.studio { position:relative; container-type:inline-size; width:104%; place-self:center; }
+/* A moving, focused screen must not become the page's scroll anchor. */
+.studio { position:relative; container-type:inline-size; width:104%; place-self:center; overflow-anchor:none; }
 .equipment-scene { position:relative; aspect-ratio:3/2; margin-block:19.5cqw 1.5cqw; }
-.equipment-scene > img { width:100%;
+.hardware > img { width:100%;
   mask-image:linear-gradient(to bottom,transparent,#000 5%,#000 96%,transparent),linear-gradient(to right,transparent,#000 7%,#000 95%,transparent);
   mask-composite:intersect; }
 .studio .animation-toggle { position:absolute; left:4.6%; bottom:2%; width:clamp(31px,5cqw,42px); height:auto; aspect-ratio:1; }
 /* This opening follows the tops of the kiosk, till and kitchen display.
    The dashboard extends above the photograph, behind the three bezels. */
-.behind-devices { position:absolute; inset:0; pointer-events:none;
-  clip-path:polygon(0 -80%, 100% -80%, 100% 7%, 59% 7%, 58.45% 7.1%, 58% 7.45%, 57.72% 8%, 57.6% 9%,
-    57.72% 32.5%, 57.94% 33.3%, 58.45% 33.9%, 59% 34.15%, 73% 34.15%, 73% 35.4%,
-    30.7% 35.4%, 29.9% 35.6%, 29.25% 36%, 28.85% 36.8%, 28.5% 38.5%, 28% 60%, 26.1% 60%,
-    26.1% 15.1%, 25.91% 13.95%, 25.58% 13.04%, 24.94% 12.2%, 24.25% 11.8%, 23.5% 11.6%,
-    10.4% 11.6%, 9.6% 11.9%, 8.95% 12.5%, 8.55% 13.4%, 8.3% 14.8%, 8.1% 60%, 0 60%); }
-.studio .glass-dashboard { pointer-events:auto; left:7%; top:-17.1%; width:61.5%; transform-origin:center;
-  transform:perspective(92cqw) rotateY(-19deg) rotateX(3deg) rotateZ(-5.5deg);
-  padding:1.05cqw; border-radius:1.94cqw; border:.14cqw solid #677573;
+.behind-devices { position:absolute; inset:0; pointer-events:none; z-index:3; transition:clip-path .24s ease-in-out .32s;
+  clip-path:polygon(0 -80%, 100% -80%, 100% var(--front,7%), 59% var(--front,7%), 58.45% var(--front,7.1%), 58% var(--front,7.45%), 57.72% var(--front,8%), 57.6% var(--front,9%),
+    57.72% var(--front,32.5%), 57.94% var(--front,33.3%), 58.45% var(--front,33.9%), 59% var(--front,34.15%), 73% var(--front,34.15%), 73% var(--front,35.4%),
+    30.7% var(--front,35.4%), 29.9% var(--front,35.6%), 29.25% var(--front,36%), 28.85% var(--front,36.8%), 28.5% var(--front,38.5%), 28% var(--front,60%), 26.1% var(--front,60%),
+    26.1% var(--front,15.1%), 25.91% var(--front,13.95%), 25.58% var(--front,13.04%), 24.94% var(--front,12.2%), 24.25% var(--front,11.8%), 23.5% var(--front,11.6%),
+    10.4% var(--front,11.6%), 9.6% var(--front,11.9%), 8.95% var(--front,12.5%), 8.55% var(--front,13.4%), 8.3% var(--front,14.8%), 8.1% var(--front,60%), 0 var(--front,60%)); }
+/* Render at the expanded size for sharp text, then tilt and shrink to fit
+   the original 61.5% opening behind the devices. */
+.studio .glass-dashboard { pointer-events:auto; left:3%; top:-7.7%; width:94%; transform-origin:center;
+  transform:translate(-12.25cqw,-15cqw) perspective(92cqw) rotateY(-19deg) rotateX(3deg) rotateZ(-5.5deg) scale(.6543);
+  padding:1.6cqw; border-radius:2.95cqw; border:.215cqw solid #677573;
   background:linear-gradient(144deg,#465353 0%,#0b1719 32%,#223133 89%,#44595d);
-  box-shadow:inset 0 0 0 .14cqw #ffffff66,-.18cqw .08cqw #d8e1e0,-.46cqw .22cqw #879793,-.71cqw .32cqw #3e504e,
-    -.9cqw .8cqw 1.4cqw #103b301f,-1.6cqw 2cqw 4.6cqw #00281f35;
-  transition:transform .42s var(--ease); }
-.glass-dashboard img { display:block; width:100%; height:auto; border-radius:.92cqw; }
-.glass-dashboard::after { content:''; position:absolute; inset:0;
+  box-shadow:inset 0 0 0 .21cqw #ffffff66,-.27cqw .12cqw #d8e1e0,-.7cqw .33cqw #879793,-1.08cqw .49cqw #3e504e,
+    -1.4cqw 1.2cqw 2.1cqw #103b301f,-2.4cqw 3cqw 7cqw #00281f35;
+  will-change:transform; transition:transform .62s cubic-bezier(.33,.12,.18,1); cursor:zoom-in; }
+.glass-dashboard img { display:block; width:100%; height:auto; border-radius:1.4cqw; }
+.glass-dashboard::after { content:''; position:absolute; inset:0; transition:opacity .35s;
   background:linear-gradient(114deg,#ffffff21,transparent 24%,transparent 75%,#ffffff12),linear-gradient(0deg,#002c2247,transparent 21%); }
 @media(hover:hover) and (prefers-reduced-motion:no-preference) {
-  .studio .glass-dashboard:hover { transform:perspective(96cqw) translateY(-.85cqw) rotateY(-15deg) rotateX(2deg) rotateZ(-4.5deg); }
+  .studio:not(.dashboard-open) .glass-dashboard:enabled:hover { transform:translate(-12.25cqw,-15.85cqw) perspective(96cqw) rotateY(-15deg) rotateX(2deg) rotateZ(-4.5deg) scale(.6543); }
 }
 .glass { position: absolute; display: block; transform-origin: 0 0; overflow: hidden; background: #10241f; }
 .glass img { width: 100%; height: 100%; transition: filter .25s; }
 .glass:hover img { filter: brightness(1.07) saturate(1.13); }
+
+/* The screen stays in its original container while its aperture opens.
+   The foreground fades beneath it and remains out of the tab sequence. */
+.hardware { position:absolute; inset:0; transition:opacity .38s ease; }
+.studio.dashboard-open .hardware { opacity:.09; }
+.studio.dashboard-open .growth { opacity:0; }
+.studio.dashboard-open .hardware *, .studio.dashboard-open .animation-toggle { animation-play-state:paused !important; }
+.studio.dashboard-open .animation-toggle { visibility:hidden; }
+.studio.dashboard-open .behind-devices { --front:100%; transition-delay:.04s; }
+.studio.dashboard-open .glass-dashboard {
+  transform:none;
+  box-shadow:inset 0 0 0 .12cqw #ffffff45,0 .3cqw #65726f,0 1.7cqw 3.2cqw #14332940; cursor:zoom-out;
+}
+.studio.dashboard-open .glass-dashboard::after { opacity:0; }
+.studio.dashboard-open .glass-dashboard img { filter:none; }
+.studio .glass-dashboard:disabled { cursor:default; }
+#dashboard-controls {
+  position:absolute; left:4%; right:4%; bottom:calc(100% + 6.8cqw); display:flex; align-items:center;
+  justify-content:space-between; gap:8px; pointer-events:auto; color:var(--pine);
+  font-size:clamp(14px,2.5cqw,20px); font-weight:650; line-height:1.4;
+  transition:opacity .24s ease .22s, transform .3s ease .22s;
+}
+@starting-style {
+  #dashboard-controls { opacity:0; transform:translateY(1cqw); }
+}
+#dashboard-controls > span,[data-dashboard-close] { display:inline-flex; gap:clamp(6px,1.1cqw,11px); align-items:center; }
+#dashboard-controls > span .ic { color:var(--emerald-600); font-size:1.25em; }
+#dashboard-controls small { font-size:clamp(11px,1.8cqw,14px); color:#41605a; font-weight:450; }
+[data-dashboard-close] {
+  font-size:clamp(13px,2cqw,16px); padding:9px 15px; color:#fff; border-radius:99px;
+  background:var(--pine); min-height:42px; box-shadow:0 4px 12px #18382d24;
+}
+[data-dashboard-close]:hover { background:var(--emerald-700); }
+[data-dashboard-close] .ic { font-size:1.15em; }
+@container (max-width:480px) {
+  #dashboard-controls { bottom:calc(100% + 7cqw); }
+  #dashboard-controls small { display:none; }
+  [data-dashboard-close] { min-height:38px; padding:8px 13px; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .studio .behind-devices, #dashboard-controls { transition-delay:0s !important; }
+}
+
 /* Screen corners measured on the 1536 × 1024 equipment plate. */
 .glass-pos { left: 30.2734%; top: 37.5000%; width: 41.0807%; height: 32.1289%;
   transform: perspective(100cqw) matrix3d(0.9969697,-0.00158,0.0073765,0,-0.0292834,0.9634235,0.1707642,0,0,0,1,0,0,0,0,1); }
@@ -488,7 +534,7 @@ html[lang=en] .intro h1 { font-size: clamp(38px,4.05vw,63px); line-height: 1.12;
 .animation-toggle:hover { background: #f2fbf6; }
 .studio.paused *, .relay.paused *, .no-js .studio *, .no-js .relay * { animation-play-state: paused !important; }
 .no-js .animation-toggle { display: none; }
-.growth { position: absolute; top: -21.25%; left: 71.5%; width: 23%; height: 26.25%; pointer-events: none; }
+.growth { position: absolute; transition:opacity .2s ease; top: -21.25%; left: 71.5%; width: 23%; height: 26.25%; pointer-events: none; }
 .growth svg:not(.ic) { position: absolute; bottom: 0; width: 100%; color: #45d399; left: 0; overflow: visible; }
 .sales-tag { position: absolute; top: 0; left: 7%; display: flex; align-items: center; gap: .65cqw; padding: .56cqw 1.4cqw; line-height: 1.7; border: 1px solid #fff; background: #fffffff0; color: #0d5f46; font-size: 1.94cqw; white-space: nowrap; box-shadow: 0 .7cqw 2cqw #0d583525; border-radius: 4cqw; font-weight: 580; z-index: 1; }
 .sales-tag .ic { font-size: 2.6cqw; color: #009962; }
