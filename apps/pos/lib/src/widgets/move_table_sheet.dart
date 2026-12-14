@@ -7,6 +7,7 @@ import 'package:restoflow_domain/restoflow_domain.dart'
     show
         FloorPoint,
         FloorPreset,
+        StudioTable,
         TableSectionRoomFramePreset,
         floorClusterSeamRect,
         floorElementRoomRect,
@@ -22,6 +23,7 @@ import '../state/order_setup_controller.dart'
 import '../state/order_sync_controller.dart';
 import '../state/pos_sync_scope_provider.dart';
 import '../state/table_move_controller.dart';
+import 'pos_studio_table_face.dart';
 import 'table_picker_sheet.dart'
     show compareTablesByLabelThenId, splitTablesBySection;
 
@@ -412,23 +414,27 @@ class _MoveSectionZone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final plan = section.tables.firstOrNull?.sectionPlan;
     final placed = <DemoTable>[];
     final unplaced = <DemoTable>[];
     for (final t in section.tables) {
-      (floorFractionOf(t.layoutX, t.layoutY) == null ? unplaced : placed).add(
-        t,
-      );
+      final onMap = plan == null
+          ? floorFractionOf(t.layoutX, t.layoutY) != null
+          : plan.tables[t.tableId]?.parked == false;
+      (onMap ? placed : unplaced).add(t);
     }
 
-    Widget tile(DemoTable t, {bool inStrip = false}) => _MoveFloorTile(
-      l10n: l10n,
-      table: t,
-      isCurrent: currentLabel != null && t.label == currentLabel,
-      selected: t.tableId == selectedId,
-      enabled: enabled,
-      onSelect: onSelect,
-      inStrip: inStrip,
-    );
+    Widget tile(DemoTable t, {bool inStrip = false, StudioTable? style}) =>
+        _MoveFloorTile(
+          style: style,
+          l10n: l10n,
+          table: t,
+          isCurrent: currentLabel != null && t.label == currentLabel,
+          selected: t.tableId == selectedId,
+          enabled: enabled,
+          onSelect: onSelect,
+          inStrip: inStrip,
+        );
 
     return Padding(
       padding: const EdgeInsets.only(bottom: RestoflowSpacing.sm),
@@ -457,7 +463,14 @@ class _MoveSectionZone extends StatelessWidget {
             ],
           ),
           const SizedBox(height: RestoflowSpacing.sm),
-          if (placed.isNotEmpty)
+          if (plan != null && placed.isNotEmpty)
+            StudioDeviceMap<DemoTable>(
+              key: Key('move-table-section-canvas-${section.sectionId}'),
+              plan: plan,
+              tables: {for (final t in placed) t.tableId: t},
+              tableBuilder: (t, style) => tile(t, style: style),
+            )
+          else if (placed.isNotEmpty)
             Builder(
               builder: (context) {
                 // 027: the same DERIVED per-section clustering the picker and
@@ -562,8 +575,10 @@ class _MoveFloorTile extends StatelessWidget {
     required this.enabled,
     required this.onSelect,
     this.inStrip = false,
+    this.style,
   });
 
+  final StudioTable? style;
   final AppLocalizations l10n;
   final DemoTable table;
   final bool isCurrent;
@@ -599,29 +614,41 @@ class _MoveFloorTile extends StatelessWidget {
         onTap: canPick ? () => onSelect(table) : null,
         child: Builder(
           builder: (context) {
-            final floorTile = RestoflowFloorTable(
-              label: table.label,
-              seats: table.seats,
-              // 118: the saved shape, drawn inside the unchanged footprint.
-              preset: table.visualPreset,
-              material: table.visualMaterial,
-              fill: selected
-                  ? scheme.primaryContainer
-                  : isCurrent
-                  ? scheme.surfaceContainerHighest
-                  : scheme.surface,
-              onFill: selected
-                  ? scheme.onPrimaryContainer
-                  : canPick
-                  ? scheme.onSurface
-                  : scheme.onSurfaceVariant,
-              border: selected ? scheme.primary : scheme.outlineVariant,
-              borderWidth: selected ? 2 : 1,
-              statusIcon: selected
-                  ? Icon(Icons.check_circle, size: 14, color: scheme.primary)
-                  : null,
-              footnote: footnote,
-            );
+            final Widget floorTile = style == null
+                ? RestoflowFloorTable(
+                    label: table.label,
+                    seats: table.seats,
+                    // 118: the saved shape, drawn inside the unchanged footprint.
+                    preset: table.visualPreset,
+                    material: table.visualMaterial,
+                    fill: selected
+                        ? scheme.primaryContainer
+                        : isCurrent
+                        ? scheme.surfaceContainerHighest
+                        : scheme.surface,
+                    onFill: selected
+                        ? scheme.onPrimaryContainer
+                        : canPick
+                        ? scheme.onSurface
+                        : scheme.onSurfaceVariant,
+                    border: selected ? scheme.primary : scheme.outlineVariant,
+                    borderWidth: selected ? 2 : 1,
+                    statusIcon: selected
+                        ? Icon(
+                            Icons.check_circle,
+                            size: 14,
+                            color: scheme.primary,
+                          )
+                        : null,
+                    footnote: footnote,
+                  )
+                : PosStudioTableFace(
+                    table: table,
+                    style: style!,
+                    status: footnote ?? l10n.posTableStatusAvailable,
+                    selected: selected,
+                    current: isCurrent,
+                  );
             return inStrip
                 ? SizedBox.fromSize(
                     size: kRestoflowFloorStripTileSize,

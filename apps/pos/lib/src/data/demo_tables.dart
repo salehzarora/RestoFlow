@@ -45,6 +45,7 @@ class DemoTable {
     this.visualMaterial,
     this.sectionFloorPreset = FloorPreset.plainLight,
     this.sectionRoomFramePreset,
+    this.sectionPlan,
     this.activeOrders = const <PosTableActiveOrder>[],
     String? memberEffectiveState,
     int? memberActiveOrderCount,
@@ -78,6 +79,10 @@ class DemoTable {
   /// (`section_room_frame_preset` riding on every row, like the floor
   /// preset). NULL = Standard = the legacy room. Presentation only.
   final TableSectionRoomFramePreset? sectionRoomFramePreset;
+
+  /// Shared by rows in one section in this authenticated snapshot only.
+  /// No table identity, availability or assignment comes from the plan.
+  final StudioPlan? sectionPlan;
 
   /// TABLE-VISUAL-CONFIGURATION-120: the persisted surface material
   /// (`visual_material`; null = Auto — the deterministic 119D mapping).
@@ -196,6 +201,7 @@ class DemoTable {
     visualMaterial: visualMaterial,
     sectionFloorPreset: sectionFloorPreset,
     sectionRoomFramePreset: sectionRoomFramePreset,
+    sectionPlan: sectionPlan,
     activeOrders: activeOrders ?? this.activeOrders,
     memberEffectiveState: memberEffectiveState ?? this.memberEffectiveState,
     memberActiveOrderCount:
@@ -637,6 +643,8 @@ class RealTablesRepository extends TablesRepository {
     }
     final rows = raw['tables'];
     if (rows is! List) return const PosFloorSnapshot(tables: []);
+    final rawPlans = raw['floor_plans'];
+    final plans = <String, StudioPlan?>{};
     final tables = <DemoTable>[];
     for (final row in rows.whereType<Map>()) {
       final id = row['id'];
@@ -694,6 +702,13 @@ class RealTablesRepository extends TablesRepository {
           effectiveState: effective,
           groupId: groupId,
           sectionId: sectionId,
+          sectionPlan:
+              sectionId == null || sectionId.isEmpty || rawPlans is! Map
+              ? null
+              : plans.putIfAbsent(
+                  sectionId,
+                  () => StudioPlan.tryParse(rawPlans[sectionId]),
+                ),
           sectionName: sectionId == null ? null : sectionName,
           sectionDisplayOrder: rawSectionOrder is int ? rawSectionOrder : null,
           // Defensive both-or-neither (the DB forbids halves; never trust one).

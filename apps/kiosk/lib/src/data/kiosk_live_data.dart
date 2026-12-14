@@ -4,6 +4,7 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_domain/restoflow_domain.dart'
     show
         FloorPreset,
+        StudioPlan,
         TableSectionRoomFramePreset,
         TableVisualMaterial,
         TableVisualPreset,
@@ -376,6 +377,7 @@ List<KioskFixtureZone>? mapKioskTablesEnvelope(Map<dynamic, dynamic> raw) {
       );
     }
   }
+  final rawPlans = raw['floor_plans'];
   final sectionIds = tablesBySection.keys.toList()
     ..sort((a, b) {
       final oa = sectionOrder[a] ?? 1 << 30;
@@ -391,6 +393,9 @@ List<KioskFixtureZone>? mapKioskTablesEnvelope(Map<dynamic, dynamic> raw) {
         tables: tablesBySection[sid]!,
         floorPreset: sectionFloor[sid] ?? FloorPreset.plainLight,
         roomFramePreset: sectionFrame[sid],
+        plan: sid.isEmpty || rawPlans is! Map
+            ? null
+            : StudioPlan.tryParse(rawPlans[sid]),
         elements: elementsBySection[sid] ?? const [],
       ),
   ];

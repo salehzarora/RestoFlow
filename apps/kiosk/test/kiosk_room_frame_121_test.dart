@@ -1,8 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:restoflow_design_system/restoflow_design_system.dart'
+    show StudioTableFace;
 import 'package:restoflow_domain/restoflow_domain.dart'
-    show TableSectionRoomFramePreset, floorRoomAspect, kFloorStandardAspect;
+    show
+        StudioPlan,
+        StudioTable,
+        TableSectionRoomFramePreset,
+        floorRoomAspect,
+        kFloorStandardAspect;
 import 'package:restoflow_kiosk/src/data/kiosk_fixtures.dart';
 import 'package:restoflow_kiosk/src/data/kiosk_live_data.dart';
 import 'package:restoflow_kiosk/src/screens/kiosk_shell.dart';
@@ -104,6 +111,55 @@ Future<ProviderContainer> _pumpLive(
 }
 
 void main() {
+  testWidgets(
+    'measured floor never creates a selectable table from plan data',
+    (tester) async {
+      final zones = mapKioskTablesEnvelope({
+        'ok': true,
+        'tables': [
+          _row('a', 'A1'),
+          _row('b', 'B2', state: 'occupied'),
+          _row('c', 'C3', x: 1500, y: 1500),
+          _row('new', 'D4'),
+          _row('e', 'E5', section: 's2', order: 1, x: 2000, y: 5000),
+        ],
+        'floor_plans': {
+          's1': const StudioPlan(
+            w: 800,
+            h: 350,
+            tables: {
+              'a': StudioTable(x: 140, y: 170, m: 2),
+              'b': StudioTable(x: 330, y: 170),
+              'c': StudioTable(),
+              'e': StudioTable(x: 530, y: 170),
+              'deleted': StudioTable(x: 705, y: 170),
+            },
+          ).toJson(),
+          's2': {'v': 2},
+        },
+      })!;
+      expect(zones.first.plan, isNotNull);
+      expect(zones.last.plan, isNull);
+      final container = await _pumpLive(tester, zones);
+      Finder tile(String id) => find.byKey(Key('kiosk-floor-tile-$id'));
+      expect(find.byType(StudioTableFace), findsNWidgets(2));
+      expect(tile('e'), findsOneWidget);
+      expect(tile('deleted'), findsNothing);
+      expect(tile('c'), findsNothing);
+      expect(find.text('C3'), findsOneWidget);
+      expect(find.text('D4'), findsOneWidget);
+      await tester.tap(tile('b'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(container.read(kioskFlowProvider).selectedTableId, isNull);
+      await tester.tap(tile('a'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(container.read(kioskFlowProvider).selectedTableId, 'a');
+      expect(find.byKey(const Key('kiosk-floor-selected-a')), findsOneWidget);
+      await tester.tap(find.text('C3'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(container.read(kioskFlowProvider).selectedTableId, 'c');
+    },
+  );
   test('mapKioskTablesEnvelope decodes section_room_frame_preset tolerantly '
       '(first non-default wins; unknown/absent => Standard)', () {
     final zones = mapKioskTablesEnvelope(_envelope())!;

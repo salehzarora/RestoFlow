@@ -5,6 +5,7 @@ import 'package:restoflow_domain/restoflow_domain.dart'
     show
         FloorPoint,
         FloorPreset,
+        StudioTable,
         TableSectionRoomFramePreset,
         floorClusterSeamRect,
         floorElementRoomRect,
@@ -18,6 +19,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import '../data/demo_tables.dart';
 import '../state/discount_controller.dart' show staffCapabilitiesProvider;
 import '../state/order_setup_controller.dart';
+import 'pos_studio_table_face.dart';
 import 'table_group_detail_sheet.dart';
 import 'table_operations_sheet.dart';
 
@@ -562,23 +564,27 @@ class _SectionZone extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final plan = section.tables.firstOrNull?.sectionPlan;
     final placed = <DemoTable>[];
     final unplaced = <DemoTable>[];
     for (final t in section.tables) {
-      (floorFractionOf(t.layoutX, t.layoutY) == null ? unplaced : placed).add(
-        t,
-      );
+      final onMap = plan == null
+          ? floorFractionOf(t.layoutX, t.layoutY) != null
+          : plan.tables[t.tableId]?.parked == false;
+      (onMap ? placed : unplaced).add(t);
     }
 
-    Widget tile(DemoTable t, {bool inStrip = false}) => _SectionFloorTile(
-      table: t,
-      selected: t.tableId == assignedId,
-      groupCard: t.groupId == null ? null : groupCards[t.groupId],
-      onAssign: onAssign,
-      onOpenGroup: onOpenGroup,
-      onManage: onManage,
-      inStrip: inStrip,
-    );
+    Widget tile(DemoTable t, {bool inStrip = false, StudioTable? style}) =>
+        _SectionFloorTile(
+          style: style,
+          table: t,
+          selected: t.tableId == assignedId,
+          groupCard: t.groupId == null ? null : groupCards[t.groupId],
+          onAssign: onAssign,
+          onOpenGroup: onOpenGroup,
+          onManage: onManage,
+          inStrip: inStrip,
+        );
 
     return Container(
       key: Key('table-section-zone-${section.sectionId}'),
@@ -615,7 +621,14 @@ class _SectionZone extends StatelessWidget {
             ],
           ),
           const SizedBox(height: RestoflowSpacing.md),
-          if (placed.isNotEmpty)
+          if (plan != null && placed.isNotEmpty)
+            StudioDeviceMap<DemoTable>(
+              key: Key('table-section-canvas-${section.sectionId}'),
+              plan: plan,
+              tables: {for (final t in placed) t.tableId: t},
+              tableBuilder: (t, style) => tile(t, style: style),
+            )
+          else if (placed.isNotEmpty)
             Builder(
               builder: (context) {
                 // 027: linked members pack into DERIVED per-section clusters
@@ -723,8 +736,10 @@ class _SectionFloorTile extends StatelessWidget {
     required this.onOpenGroup,
     this.onManage,
     this.inStrip = false,
+    this.style,
   });
 
+  final StudioTable? style;
   final DemoTable table;
   final bool selected;
 
@@ -785,21 +800,29 @@ class _SectionFloorTile extends StatelessWidget {
         ? () => onAssign(table)
         : null;
 
-    final Widget floorTile = RestoflowFloorTable(
-      label: table.label,
-      seats: table.seats,
-      // 118: the saved shape, drawn inside the unchanged footprint.
-      preset: table.visualPreset,
-      material: table.visualMaterial,
-      fill: fill,
-      onFill: onFill,
-      border: border,
-      borderWidth: selected ? 2 : 1,
-      statusIcon: glyph,
-      footnote: table.activeOrderCount > 0
-          ? l10n.posTableOpenOrders(table.activeOrderCount)
-          : statusLabel,
-    );
+    final footnote = table.activeOrderCount > 0
+        ? l10n.posTableOpenOrders(table.activeOrderCount)
+        : statusLabel;
+    final Widget floorTile = style == null
+        ? RestoflowFloorTable(
+            label: table.label,
+            seats: table.seats,
+            // 118: the saved shape, drawn inside the unchanged footprint.
+            preset: table.visualPreset,
+            material: table.visualMaterial,
+            fill: fill,
+            onFill: onFill,
+            border: border,
+            borderWidth: selected ? 2 : 1,
+            statusIcon: glyph,
+            footnote: footnote,
+          )
+        : PosStudioTableFace(
+            table: table,
+            style: style!,
+            status: footnote,
+            selected: selected,
+          );
 
     return Semantics(
       button: onTap != null,

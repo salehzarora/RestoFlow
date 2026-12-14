@@ -6,6 +6,8 @@ import 'package:restoflow_domain/restoflow_domain.dart'
     show
         DiningTable,
         OrderType,
+        StudioPlan,
+        StudioTable,
         TableSectionRoomFramePreset,
         TableVisualMaterial,
         floorRoomAspect,
@@ -92,6 +94,43 @@ void main() {
     expect(byId['t-2']!.sectionRoomFramePreset, isNull);
     expect(byId['t-3']!.sectionRoomFramePreset, isNull);
   });
+
+  test(
+    'measured plans are per section, shared for one read and survive links',
+    () async {
+      final raw = envelope();
+      final rows = (raw['tables'] as List).whereType<Map>().toList();
+      rows[1]['section_id'] = 's-1';
+      rows[2]['section_id'] = 's-2';
+      raw['floor_plans'] = {
+        's-1': const StudioPlan(
+          tables: {'t-1': StudioTable(x: 100, y: 201, a: 2)},
+        ).toJson(),
+        's-2': {'v': 1, 'w': 0},
+      };
+      final repo = RealTablesRepository(
+        _StubTransport(raw),
+        const SyncSession(pinSessionId: 'pin-1', deviceId: 'dev-1'),
+      );
+      final tables = (await repo.loadFloorSnapshot()).tables;
+      final plan = tables[0].sectionPlan!;
+      expect(plan.tables['t-1']!.a, 2);
+      expect(tables[1].sectionPlan, same(plan));
+      expect(tables[2].sectionPlan, isNull);
+      expect(
+        tables[0]
+            .copyWithGroupState(
+              effectiveState: 'occupied',
+              activeOrderCount: 1,
+              status: TableStatusKind.occupied,
+            )
+            .sectionPlan,
+        same(plan),
+      );
+      raw.remove('floor_plans');
+      expect((await repo.loadFloorSnapshot()).tables.first.sectionPlan, isNull);
+    },
+  );
 
   test('splitTablesBySection carries the frame (first non-default wins; '
       'all-default = Standard)', () {
