@@ -46,3 +46,4 @@ export 'src/theme.dart';
 export 'src/tokens.dart';
 export 'src/tone.dart';
 export 'src/semantic_colors.dart';
+export 'src/components/studio_art.dart';
