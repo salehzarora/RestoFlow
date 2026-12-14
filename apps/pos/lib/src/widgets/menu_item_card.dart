@@ -5,6 +5,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import '../data/demo_menu.dart';
 import '../design/pos_visual_tokens.dart';
 import '../format/money_format.dart';
+import '../format/pos_numbers.dart';
 import '../media/pos_media_image.dart';
 import '../pos_palette.dart';
 
@@ -633,7 +634,9 @@ class _ImageBand extends StatelessWidget {
             end: RestoflowSpacing.sm,
             child: _OptionsIndicator(
               count: optionGroupCount,
-              tooltip: l10n.menuModifierGroupCount(optionGroupCount),
+              tooltip: posCountsLabel(
+                l10n.menuModifierGroupCount(optionGroupCount),
+              ),
             ),
           ),
         // RESTAURANT-OPERATIONS-V1-001 → 004: the approved not-sellable
@@ -693,7 +696,7 @@ class _InCartBadge extends StatelessWidget {
         ],
       ),
       child: Text(
-        '×$quantity',
+        '×${posCount(quantity)}',
         textDirection: TextDirection.ltr,
         style: const TextStyle(
           fontSize: 11,
@@ -742,7 +745,7 @@ class _OptionsIndicator extends StatelessWidget {
             ),
             const SizedBox(width: RestoflowSpacing.xxs),
             Text(
-              count.toString(),
+              posCount(count),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: Colors.white,
                 fontWeight: FontWeight.w700,
@@ -911,7 +914,7 @@ class _CardAction extends StatelessWidget {
                       borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
-                      '×$inCartQuantity',
+                      '×${posCount(inCartQuantity)}',
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
                         fontSize: 10.5,

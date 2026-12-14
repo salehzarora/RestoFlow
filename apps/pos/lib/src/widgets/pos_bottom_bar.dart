@@ -7,6 +7,7 @@ import '../design/pos_motion.dart';
 import '../design/pos_visual_tokens.dart'
     show PosThemePair, kPosMoneyFontFamily, kPosMoneyFontFallbacks;
 import '../format/money_format.dart';
+import '../format/pos_numbers.dart';
 import '../state/cart_controller.dart';
 import '../state/pos_device_accent.dart';
 import 'cart_panel.dart';
@@ -226,7 +227,7 @@ class _CartIconWithBadge extends StatelessWidget {
               child: PosAnimatedCount(
                 value: count,
                 builder: (context, value) => Text(
-                  value.toString(),
+                  posCount(value),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     // 010: shipped WHITE on every preset (onActionMark);

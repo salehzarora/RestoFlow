@@ -5,6 +5,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/demo_tables.dart';
 import '../data/table_operations_repository.dart';
+import '../format/pos_numbers.dart';
 import '../state/discount_controller.dart' show staffCapabilitiesProvider;
 import '../state/order_setup_controller.dart';
 import '../state/table_operations_controller.dart'
@@ -233,7 +234,9 @@ class _TableGroupDetailSheetState extends ConsumerState<TableGroupDetailSheet> {
             _kv(
               theme,
               l10n.posTableActiveOrders,
-              l10n.posTableOpenOrders(members.first.activeOrderCount),
+              posCountsLabel(
+                l10n.posTableOpenOrders(members.first.activeOrderCount),
+              ),
               key: const Key('group-detail-active-orders'),
             ),
             const Divider(),
@@ -368,7 +371,7 @@ class _TableGroupDetailSheetState extends ConsumerState<TableGroupDetailSheet> {
       localizedTableArea(_normalizedArea(m), l10n),
       _stateLabel(l10n, m.memberEffectiveState),
       if (m.memberActiveOrderCount > 0)
-        l10n.posTableOpenOrders(m.memberActiveOrderCount),
+        posCountsLabel(l10n.posTableOpenOrders(m.memberActiveOrderCount)),
     ];
     return parts.join(' · ');
   }

@@ -24,6 +24,7 @@ class _FakeShiftRepo implements ShiftRepository {
   /// (A5) returns; null = the server reports no readable summary.
   final OpenShiftInfo? openShift;
   int calls = 0;
+  int? lastCountedMinor;
   int readCalls = 0;
 
   @override
@@ -34,6 +35,7 @@ class _FakeShiftRepo implements ShiftRepository {
     required String currencyCode,
   }) async {
     calls++;
+    lastCountedMinor = countedMinor;
     if (error != null) throw error!;
     return outcome!;
   }
@@ -126,11 +128,14 @@ class _SeededSession extends PosSessionController {
 /// Seeds a real, AUTHORITATIVELY-CLOSABLE open-shift handle (Finding 3: canClose no
 /// longer defaults true, so an authorized seeded handle sets it explicitly).
 class _SeededHandle extends PosOpenShiftController {
+  _SeededHandle({this.openingFloatMinor = 0});
+  final int openingFloatMinor;
+
   @override
   PosOpenShift? build() => PosOpenShift(
     shiftId: 'shift-1',
     cashDrawerSessionId: 'cd-1',
-    openingFloatMinor: 0,
+    openingFloatMinor: openingFloatMinor,
     openedAt: DateTime(2026, 7, 3, 9, 15),
     canClose: true,
   );
@@ -226,6 +231,56 @@ Future<void> _pumpContainer(
 }
 
 void main() {
+  testWidgets(
+    'shift report groups opening cash, expected, counted and shortage without changing the submitted amount',
+    (tester) async {
+      final l10n = await _en();
+      final repo = _FakeShiftRepo(
+        openShift: _summary(1518700, openingFloatMinor: 120000),
+        outcome: const ShiftCloseOutcome(
+          expectedMinor: 1518700,
+          countedMinor: 1400000,
+          varianceMinor: -118700,
+          currencyCode: 'ILS',
+        ),
+      );
+      await _pump(
+        tester,
+        overrides: [
+          runtimeConfigProvider.overrideWithValue(
+            RuntimeConfig.test(isDemoMode: false),
+          ),
+          posOpenShiftProvider.overrideWith(
+            () => _SeededHandle(openingFloatMinor: 120000),
+          ),
+          shiftRepositoryProvider.overrideWithValue(repo),
+        ],
+      );
+      expect(find.text('₪15,187.00'), findsWidgets);
+      expect(find.text('₪1,200.00'), findsWidgets);
+      await tester.enterText(
+        find.byKey(const Key('counted-cash-input')),
+        '14000',
+      );
+      await tester.enterText(
+        find.byKey(const Key('shift-close-reason')),
+        'Cash check',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('${l10n.posShiftShort} ₪1,187.00'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('shift-close-submit')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('shift-close-confirm')));
+      await tester.pumpAndSettle();
+      expect(repo.calls, 1);
+      expect(repo.lastCountedMinor, 1400000);
+      expect(find.byKey(const Key('shift-close-result')), findsOneWidget);
+      expect(find.text('₪15,187.00'), findsWidgets);
+      expect(find.text('₪14,000.00'), findsWidgets);
+      expect(find.text('${l10n.posShiftShort} ₪1,187.00'), findsOneWidget);
+    },
+  );
+
   testWidgets('demo: counting cash shows the difference and closing shows the '
       'expected/counted/difference result', (tester) async {
     final l10n = await _en();

@@ -31,6 +31,7 @@ import 'package:restoflow_pos/src/widgets/menu_item_card.dart';
 
 DemoMenuItem _item({
   String id = 'i-1',
+  int priceMinor = 5400,
   String name = 'Lamb Shawarma',
   String? description = 'Slow-roasted lamb with tahini and sumac onion.',
   String categoryId = 'mains',
@@ -41,7 +42,7 @@ DemoMenuItem _item({
 }) => DemoMenuItem(
   id: id,
   name: name,
-  priceMinor: 5400,
+  priceMinor: priceMinor,
   categoryId: categoryId,
   categoryName: 'Mains',
   description: description,
@@ -497,9 +498,10 @@ void main() {
                 width: 148, // the narrowest approved cell
                 height: posMenuCardExtent(148),
                 child: MenuItemCard(
-                  item: _item(name: name),
+                  item: _item(name: name, priceMinor: 1518700),
                   currencyCode: 'ILS',
                   optionGroupCount: 2,
+                  inCartQuantity: 1250,
                   onAdd: () {},
                 ),
               ),
@@ -512,6 +514,13 @@ void main() {
           isNull,
           reason: 'overflowed in ${locale.languageCode}',
         );
+
+        // The image badge and the add-more button repeat the same quantity.
+        expect(find.text('×1,250'), findsNWidgets(2));
+        final price = tester.widget<Text>(
+          find.byKey(const Key('menu-item-price-i-1')),
+        );
+        expect(price.textSpan!.toPlainText(), '₪15,187.00');
 
         // 006 anatomy: ONE ellipsizing name line on the shared baseline row
         // beside the price, up to TWO subdued description lines below (the

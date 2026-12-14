@@ -24,6 +24,7 @@ import '../data/recent_order.dart';
 import '../data/round_print_claim_store.dart'
     show PosRoundPrintClaimState, posLocalKitchenDispatchClaimKey;
 import '../format/money_format.dart';
+import '../format/pos_numbers.dart';
 import '../print/pos_kitchen_ticket_printer.dart'
     show
         PosKitchenPrintOutcome,
@@ -759,7 +760,7 @@ class _SectionTabs extends StatelessWidget {
             // The count is of what is LOADED. While older pages remain we mark it
             // with '+' rather than presenting a page total as a branch total.
             label: Text(
-              '${_sectionLabel(l10n, s)} (${counts[s] ?? 0}${partial ? '+' : ''})',
+              '${_sectionLabel(l10n, s)} (${posCount(counts[s] ?? 0)}${partial ? '+' : ''})',
             ),
             selected: selected == s,
             onSelected: (_) => onSelect(s),
