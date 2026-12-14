@@ -93,7 +93,7 @@
     all('[data-caption]', stage).forEach(el => { el.hidden = Number(el.dataset.caption) !== phase; });
   }
 
-  function animation(element, interval) {
+  function animation(element, interval, advance) {
     const toggle = one('[data-animation]', element);
     let stopped = reduced.matches;
     let visible = !('IntersectionObserver' in window);
@@ -104,7 +104,7 @@
       toggle.setAttribute('aria-label', stopped ? toggle.dataset.play : toggle.dataset.pause);
       toggle.dataset.paused = stopped ? 'yes' : 'no';
       clearInterval(timer);
-      if (interval && playing) timer = setInterval(() => setPhase((phase + 1) % steps.length), interval);
+      if (interval && playing) timer = setInterval(advance, interval);
     }
     function pause(on) { stopped = on; sync(); }
     toggle.addEventListener('click', () => pause(!stopped));
@@ -121,8 +121,28 @@
     sync();
     return pause;
   }
-  animation(one('.studio'));
-  const pauseJourney = animation(stage, 3800);
+  const studio = one('.studio');
+  const scenes = all('[data-scene]', studio);
+  const choices = all('[data-hero-choice]', studio);
+  let scene = 0;
+  let manual = false;
+
+  function showScene(i) {
+    scene = i;
+    scenes.forEach((item, k) => { item.inert = k !== i; });
+    choices.forEach((button, k) => pressed(button, k === i));
+  }
+  const pauseStudio = animation(studio, scenes.length ? 7000 : 0, () => {
+    if (!manual && !one('.studio-frame:focus-within')) showScene((scene + 1) % scenes.length);
+  });
+  choices.forEach((button, i) => button.addEventListener('click', () => {
+    showScene(i);
+    manual = true;
+    // Hold the report for reading. The devices can still animate when revisited.
+    pauseStudio(i !== 0 || reduced.matches);
+  }));
+  one('[data-animation]', studio).addEventListener('click', () => { manual = false; });
+  const pauseJourney = animation(stage, 3800, () => setPhase((phase + 1) % steps.length));
   steps.forEach((button, i) => button.addEventListener('click', () => {
     pauseJourney(true);
     setPhase(i);
@@ -295,6 +315,31 @@
   function toggleZoom() { setZoom(!canvas.classList.contains('actual')); }
   zoom.addEventListener('click', toggleZoom);
   full.addEventListener('click', toggleZoom);
+  // Reuse the gallery's full-resolution viewer and restore the visitor's
+  // gallery selection when they return to the dashboard.
+  const reportButtons = all('[data-report]');
+  const reports = all('[data-report-image]');
+  const ownerGroup = panels.findIndex(panel => panel.id === 'panel-dashboard');
+  let returnToGallery;
+  function showReport(i) {
+    reportButtons.forEach((button, k) => pressed(button, i === k));
+    reports.forEach((report, k) => { report.hidden = i !== k; });
+  }
+  reportButtons.forEach((button, i) => button.addEventListener('click', () => showReport(i)));
+  reports.forEach((report, i) => report.addEventListener('click', e => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !viewer.showModal) return;
+    e.preventDefault();
+    returnToGallery = [group, index];
+    selectScreen(ownerGroup, i);
+    enlarge();
+  }));
+  viewer.addEventListener('close', () => {
+    if (!returnToGallery) return;
+    showReport(index);
+    selectScreen(...returnToGallery);
+    returnToGallery = null;
+  });
+  showReport(0);
   selectScreen(0);
   // Bookmarks from the previous product cards and floor-plan story.
   function openBookmark() {

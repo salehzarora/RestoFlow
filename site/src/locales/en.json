@@ -293,7 +293,7 @@
     "brands": [
       {
         "id": "maps",
-        "name": "Maps Burger",
+        "name": "Restaurant A",
         "desc": "Burgers and sides",
         "items": [
           {
@@ -308,7 +308,7 @@
       },
       {
         "id": "louza",
-        "name": "Louza",
+        "name": "Restaurant B",
         "desc": "Waffles and juice · Demo branch",
         "items": [
           {
@@ -323,7 +323,7 @@
       },
       {
         "id": "petal",
-        "name": "Petal",
+        "name": "Restaurant C",
         "desc": "Pastries · Fictional example",
         "items": [
           {
@@ -385,11 +385,11 @@
       "shots": [
         {
           "src": "pos",
-          "caption": "Maps Burger POS"
+          "caption": "Restaurant A POS"
         },
         {
           "src": "louza-pos",
-          "caption": "Louza POS"
+          "caption": "Restaurant B POS"
         },
         {
           "src": "tables",
@@ -409,20 +409,48 @@
       "id": "dashboard",
       "icon": "chart",
       "label": "Dashboard",
-      "title": "Sales so far today",
-      "desc": "Compare net sales to the same time yesterday and review branch receipts and open orders.",
+      "title": "From sales to individual shifts",
+      "desc": "Check each branch’s sales, open an item or shift report, and manage menus, tables and staff permissions.",
       "shots": [
         {
+          "src": "owner-week",
+          "caption": "Sales and payments",
+          "detail": "Compare net sales with the previous period. See how much you collected in cash and by card, and track daily sales."
+        },
+        {
           "src": "dashboard",
-          "caption": "Overview"
+          "caption": "Today’s performance",
+          "detail": "Compare sales and order counts to the same time yesterday. Open a figure to see the orders behind it."
+        },
+        {
+          "src": "ranked-items",
+          "caption": "Top sellers",
+          "detail": "Rank dishes by units sold or sales value. See which items guests order most and which bring in the most revenue."
+        },
+        {
+          "src": "shifts",
+          "caption": "Shifts and cash",
+          "detail": "Compare expected cash with the amount counted at closing and see the difference for each shift."
         },
         {
           "src": "reports",
-          "caption": "Active orders"
+          "caption": "Orders and edits",
+          "detail": "Find the oldest open order and web orders awaiting cashier approval. Check who edited an order, why and how its total changed."
+        },
+        {
+          "src": "team-access",
+          "caption": "Staff permissions",
+          "detail": "Choose which cashiers can offer discounts, cancel unpaid orders, open the cash drawer manually or close their own shifts."
+        },
+        {
+          "src": "catalog",
+          "caption": "Menu and website",
+          "detail": "Update menu items, prices and photos. Set your site colours and opening hours, then share the menu in your guest’s language."
         },
         {
           "src": "floor",
-          "caption": "Floor editor"
+          "caption": "Tables and floor plan",
+          "detail": "Lay out tables by position, shape and seat count so the cashier can find the right table on the floor plan."
         }
       ]
     },
@@ -431,15 +459,15 @@
       "icon": "kiosk",
       "label": "Kiosk",
       "title": "A kiosk in your colours",
-      "desc": "From Maps burgers to Louza sweets, each menu has its own photos and colours. Try both and explore the table map.",
+      "desc": "Switch between burgers and desserts to see how the kiosk adapts to each menu, then explore the table layouts.",
       "shots": [
         {
           "src": "kiosk",
-          "caption": "Maps Burger"
+          "caption": "Restaurant A"
         },
         {
           "src": "pink-menu",
-          "caption": "Louza"
+          "caption": "Restaurant B"
         },
         {
           "src": "table",
@@ -475,7 +503,7 @@
         },
         {
           "src": "pink-kds",
-          "caption": "Louza · Kitchen #039"
+          "caption": "Restaurant B · Kitchen #039"
         }
       ]
     },
@@ -488,11 +516,11 @@
       "shots": [
         {
           "src": "kds",
-          "caption": "Maps Burger"
+          "caption": "Restaurant A"
         },
         {
           "src": "pink-kds",
-          "caption": "Louza"
+          "caption": "Restaurant B"
         }
       ]
     },
@@ -505,99 +533,99 @@
       "shots": [
         {
           "src": "maps-menu",
-          "caption": "Maps Burger · Classic burger · Restaurant site"
+          "caption": "Restaurant A · Classic burger · Restaurant site"
         },
         {
           "src": "maps-2-menu",
-          "caption": "Maps Burger · Golden pops · Restaurant site"
+          "caption": "Restaurant A · Golden pops · Restaurant site"
         },
         {
           "src": "louza-menu",
-          "caption": "Louza · Pistachio waffle · Restaurant site"
+          "caption": "Restaurant B · Pistachio waffle · Restaurant site"
         },
         {
           "src": "louza-2-menu",
-          "caption": "Louza · Pistachio cheesecake · Restaurant site"
+          "caption": "Restaurant B · Pistachio cheesecake · Restaurant site"
         },
         {
           "src": "petal-menu",
-          "caption": "Petal · Strawberry tart · Restaurant site"
+          "caption": "Restaurant C · Strawberry tart · Restaurant site"
         },
         {
           "src": "petal-2-menu",
-          "caption": "Petal · Pistachio cake · Restaurant site"
+          "caption": "Restaurant C · Pistachio cake · Restaurant site"
         },
         {
           "src": "maps-pending",
-          "caption": "Maps Burger · Classic burger · Waiting for the restaurant"
+          "caption": "Restaurant A · Classic burger · Waiting for the restaurant"
         },
         {
           "src": "maps-2-pending",
-          "caption": "Maps Burger · Golden pops · Waiting for the restaurant"
+          "caption": "Restaurant A · Golden pops · Waiting for the restaurant"
         },
         {
           "src": "louza-pending",
-          "caption": "Louza · Pistachio waffle · Waiting for the restaurant"
+          "caption": "Restaurant B · Pistachio waffle · Waiting for the restaurant"
         },
         {
           "src": "louza-2-pending",
-          "caption": "Louza · Pistachio cheesecake · Waiting for the restaurant"
+          "caption": "Restaurant B · Pistachio cheesecake · Waiting for the restaurant"
         },
         {
           "src": "petal-pending",
-          "caption": "Petal · Strawberry tart · Waiting for the restaurant"
+          "caption": "Restaurant C · Strawberry tart · Waiting for the restaurant"
         },
         {
           "src": "petal-2-pending",
-          "caption": "Petal · Pistachio cake · Waiting for the restaurant"
+          "caption": "Restaurant C · Pistachio cake · Waiting for the restaurant"
         },
         {
           "src": "maps-preparing",
-          "caption": "Maps Burger · Classic burger · Order accepted"
+          "caption": "Restaurant A · Classic burger · Order accepted"
         },
         {
           "src": "maps-2-preparing",
-          "caption": "Maps Burger · Golden pops · Order accepted"
+          "caption": "Restaurant A · Golden pops · Order accepted"
         },
         {
           "src": "louza-preparing",
-          "caption": "Louza · Pistachio waffle · Order accepted"
+          "caption": "Restaurant B · Pistachio waffle · Order accepted"
         },
         {
           "src": "louza-2-preparing",
-          "caption": "Louza · Pistachio cheesecake · Order accepted"
+          "caption": "Restaurant B · Pistachio cheesecake · Order accepted"
         },
         {
           "src": "petal-preparing",
-          "caption": "Petal · Strawberry tart · Order accepted"
+          "caption": "Restaurant C · Strawberry tart · Order accepted"
         },
         {
           "src": "petal-2-preparing",
-          "caption": "Petal · Pistachio cake · Order accepted"
+          "caption": "Restaurant C · Pistachio cake · Order accepted"
         },
         {
           "src": "maps-ready",
-          "caption": "Maps Burger · Classic burger · Ready for pickup"
+          "caption": "Restaurant A · Classic burger · Ready for pickup"
         },
         {
           "src": "maps-2-ready",
-          "caption": "Maps Burger · Golden pops · Ready for pickup"
+          "caption": "Restaurant A · Golden pops · Ready for pickup"
         },
         {
           "src": "louza-ready",
-          "caption": "Louza · Pistachio waffle · Ready for pickup"
+          "caption": "Restaurant B · Pistachio waffle · Ready for pickup"
         },
         {
           "src": "louza-2-ready",
-          "caption": "Louza · Pistachio cheesecake · Ready for pickup"
+          "caption": "Restaurant B · Pistachio cheesecake · Ready for pickup"
         },
         {
           "src": "petal-ready",
-          "caption": "Petal · Strawberry tart · Ready for pickup"
+          "caption": "Restaurant C · Strawberry tart · Ready for pickup"
         },
         {
           "src": "petal-2-ready",
-          "caption": "Petal · Pistachio cake · Ready for pickup"
+          "caption": "Restaurant C · Pistachio cake · Ready for pickup"
         }
       ]
     }
@@ -639,5 +667,13 @@
     "console": "Cashier",
     "track": "Track order",
     "view": "Enlarge"
+  },
+  "owner": {
+    "devices": "Devices",
+    "paid": "Payment recorded",
+    "explore": "Explore the dashboard",
+    "example": "Sample data",
+    "title": "Every branch <em>in one dashboard.</em>",
+    "desc": "See what you sold, how much you collected and which dishes guests order most."
   }
 }

@@ -130,7 +130,7 @@ test('normal scrolling and reduced-motion preferences are preserved', () => {
   const loops = css.matchAll(/([^{}]+)\{[^{}]*animation(?:-iteration-count)?\s*:[^{};]*\binfinite\b[^{}]*\}/gi);
   for (const [, selectors] of loops) {
     for (const selector of selectors.split(',')) {
-      assert.match(selector, /\.(?:studio|relay|growth|rise|rise-head|rise-shadow|columns|receipt-main|receipt-kiosk|paper-slot|paper|touch-ring|tap-wave|kitchen-flash)\b/,
+      assert.match(selector, /\.(?:studio|relay|growth|rise|rise-head|rise-shadow|columns|receipt-main|receipt-kiosk|paper-slot|paper|touch-ring|tap-wave|kitchen-flash|payment-flash)\b/,
         'loop outside a pausable scene: ' + selector.trim());
     }
     for (const scene of ['studio', 'relay']) {
@@ -233,9 +233,11 @@ test('reduced motion on initial load and on a preference change keeps direct nav
 });
 
 test('bookmarks from the previous product cards and floor story still open the correct gallery', () => {
-  const { screens, panels, window } = boot('ar');
+  const { t, screens, panels, window } = boot('ar');
+  const dashboard = t.screens.find(screen => screen.id === 'dashboard').shots[0].src;
   for (const [hash, panelId, capture] of [
-    ['#story', 'pos', 'tables'], ['#showcase-kds', 'kds', 'kds'], ['#product-dashboard', 'dashboard', 'dashboard'],
+    ['#story', 'pos', 'tables'], ['#showcase-kds', 'kds', 'kds'],
+    ['#product-dashboard', 'dashboard', dashboard], ['#showcase-dashboard', 'dashboard', dashboard],
   ]) {
     window.location = { hash };
     window.emit('hashchange');
@@ -243,6 +245,15 @@ test('bookmarks from the previous product cards and floor story still open the c
     assert.equal(panels[index].hidden, false);
     assert.equal(panels[index].querySelectorAll('[data-shot]').find(el => !el.hidden).href, capture);
   }
+});
+
+test('the dashboard section link does not scroll away to the gallery or replace its selection', () => {
+  const { document, window, panels } = boot('en');
+  document.querySelector('.screen-picker').scrollIntoView = () => assert.fail('gallery intercepted #dashboard');
+  const before = panels.find(panel => !panel.hidden);
+  window.location = { hash: '#dashboard' };
+  window.emit('hashchange');
+  assert.equal(panels.find(panel => !panel.hidden), before);
 });
 
 test('both kiosk colours include matching menus and floor plans', () => {

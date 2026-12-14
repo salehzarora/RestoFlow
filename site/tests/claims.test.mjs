@@ -77,6 +77,21 @@ test('the corrected claims are the ones shipped (spot checks)', () => {
   assert.match(ar.pricing.subtitle, /عرض سعر واضح/);
 });
 
+test('sample restaurants use the same anonymous names in menus and order status captions', () => {
+  const restaurant = { ar: 'مطعم', en: 'Restaurant', he: 'מסעדה' };
+  for (const code of LOCALES) {
+    const { order, screens } = read(code);
+    const names = ['A', 'B', 'C'].map(letter => restaurant[code] + ' ' + letter);
+    assert.deepEqual(order.brands.map(b => b.name), names);
+    for (const { src, caption } of screens.find(s => s.id === 'website').shots) {
+      const brand = order.brands.find(b => src.startsWith(b.id + '-'));
+      assert.ok(brand && caption.includes(brand.name), code + ' incorrect restaurant for ' + src);
+    }
+    const kiosk = screens.find(s => s.id === 'kiosk');
+    assert.deepEqual(kiosk.shots.slice(0, 2).map(s => s.caption), names.slice(0, 2));
+  }
+});
+
 test('the order simulation discloses sample prices and requires cashier approval before preparation', () => {
   for (const code of LOCALES) {
     const { order, motion, faq } = read(code);

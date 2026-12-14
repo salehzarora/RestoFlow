@@ -34,7 +34,7 @@ test('every page carries hreflang alternates, canonical and OG tags', () => {
 });
 
 test('the marketing sections render once, in order, with the production lead form', () => {
-  const ids = ['top', 'online', 'showcase', 'business', 'features', 'pricing', 'faq', 'contact'];
+  const ids = ['top', 'dashboard', 'online', 'showcase', 'business', 'features', 'pricing', 'faq', 'contact'];
   for (const exp of Object.values(expectPage)) {
     const html = readFileSync(join(dist, exp.file), 'utf8');
     const positions = ids.map((id) => {

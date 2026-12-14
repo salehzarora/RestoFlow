@@ -12,6 +12,17 @@ const html = Object.fromEntries(pages.map(({locale, out}) => [locale.code, readF
 const LOCALES = Object.keys(html);
 const locale = (code) => pages.find(p => p.locale.code === code).locale;
 const escapeText = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+const sharedCaptures = new Set(['tables', 'ranked-items', 'shifts', 'reports', 'team-access', 'catalog', 'floor']);
+const capture = (src, code) => '/assets/tour/' + src + (sharedCaptures.has(src) ? '' : '-' + code) + '.webp';
+
+test('visible copy and accessible labels omit sample brand names while asset IDs stay internal', () => {
+  for (const [code, doc] of Object.entries(html)) {
+    const labels = [...doc.matchAll(/\s(?:alt|title|aria-label|placeholder)="([^"]+)"/g)].map(m => m[1]);
+    const text = doc.replace(/<[^>]*>/g, ' ');
+    const previous = /\b(?:Maps|Louza|Petal)\b|لوزة|بتلة|לוזה|פטל/;
+    for (const value of [text, ...labels]) assert.doesNotMatch(value, previous, code + ' brand in copy or label');
+  }
+});
 
 test('the device showcase and shortcuts link to the corresponding tour panels', () => {
   for (const [code, doc] of Object.entries(html)) {
@@ -35,6 +46,52 @@ test('the device showcase and shortcuts link to the corresponding tour panels', 
   }
 });
 
+test('the alternative dashboard scene uses a lazy localized capture without competing with the equipment', () => {
+  for (const [code, doc] of Object.entries(html)) {
+    const hero = doc.match(/<section\b[^>]*\bid="top"[\s\S]*?<\/section>/)[0];
+    const choices = [...hero.matchAll(/<button\b[^>]*\sdata-hero-choice="([^"]+)"[^>]*>/g)];
+    const scenes = [...hero.matchAll(/<[^>]*\sdata-scene="([^"]+)"[^>]*>/g)];
+    assert.equal(choices.length, 2);
+    assert.equal(scenes.length, 2);
+    assert.equal(new Set(choices.map(m => m[1])).size, 2);
+    assert.deepEqual(choices.map(m => m[1]).sort(), scenes.map(m => m[1]).sort());
+    assert.match(hero, /class="[^"]*\bpayment-flash\b/);
+    assert.ok(hero.includes(escapeText(locale(code).owner.paid)), code + ' missing payment label');
+    const { shots } = locale(code).screens.find(s => s.id === 'dashboard');
+    const localized = shots.filter(s => !sharedCaptures.has(s.src)).map(s => capture(s.src, code));
+    const featured = [...hero.matchAll(/<img\b[^>]*>/g)].map(m => m[0])
+      .find(tag => localized.some(url => tag.includes('src="' + url + '"')));
+    assert.ok(featured, code + ' missing dashboard preview');
+    assert.match(featured, /loading="lazy"/);
+    assert.doesNotMatch(featured, /fetchpriority="high"/);
+  }
+});
+
+test('the dashboard follows the shortcuts and offers a control and a full-size link for each report', () => {
+  for (const [code, doc] of Object.entries(html)) {
+    assert.match(doc.match(/<header\b[\s\S]*?<\/header>/)[0], /href="#dashboard"/);
+    const { shots } = locale(code).screens.find(s => s.id === 'dashboard');
+    const section = doc.match(/<section\b[^>]*\bid="dashboard"[\s\S]*?<\/section>/);
+    const shortcuts = doc.match(/<nav\b[^>]*shortcuts[^>]*>[\s\S]*?<\/nav>/);
+    assert.ok(section && shortcuts && section.index > shortcuts.index, code + ' position of dashboard');
+    assert.ok(section[0].includes(escapeText(locale(code).owner.example)), code + ' dashboard sample-data notice');
+    const controls = [...section[0].matchAll(/<button\b[^>]*\sdata-report="([^"]+)"[^>]*>/g)];
+    const links = [...section[0].matchAll(/<a\b[^>]*\sdata-report-image="([^"]+)"[^>]*>[\s\S]*?<\/a>/g)];
+    assert.ok(new Set(shots.map(s => s.src)).size >= 6);
+    assert.equal(controls.length, shots.length);
+    assert.equal(links.length, shots.length);
+    assert.equal(new Set(controls.map(m => m[1])).size, shots.length);
+    for (const [i, { src, caption, detail }] of shots.entries()) {
+      const url = capture(src, code);
+      const [link, key] = links[i];
+      assert.equal(key, controls[i][1]);
+      assert.ok(section[0].includes(escapeText(caption)) && section[0].includes(escapeText(detail)), code + ' copy for ' + src);
+      assert.ok(link.includes('href="' + url + '"') && link.includes('src="' + url + '"'), code + ' report ' + src);
+      assert.match(link, /loading="lazy"/);
+    }
+  }
+});
+
 test('the gallery contains each product and its local screen captures', () => {
   for (const [code, doc] of Object.entries(html)) {
     const { screens } = locale(code);
@@ -48,8 +105,7 @@ test('the gallery contains each product and its local screen captures', () => {
       assert.equal((panel.match(/\sdata-shot=/g) || []).length, screen.shots.length);
       assert.equal((panel.match(/\sdata-select=/g) || []).length, screen.id === 'website' ? 6 : screen.shots.length);
       for (const shot of screen.shots) {
-        const localized = !['tables', 'reports', 'floor'].includes(shot.src);
-        const asset = '/assets/tour/' + shot.src + (localized ? '-' + code : '') + '.webp';
+        const asset = capture(shot.src, code);
         assert.ok(panel.includes('href="' + asset + '"') && panel.includes('src="' + asset + '"'), code + ' missing ' + asset);
         assert.ok(statSync(join(dist, asset)).size, 'empty capture ' + asset);
         assert.ok(panel.includes(escapeText(shot.caption)), code + ' missing caption ' + shot.src);
