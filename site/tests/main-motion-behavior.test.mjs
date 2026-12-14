@@ -26,6 +26,9 @@ function node(dataset = {}, children = {}) {
     getAttribute: key => attrs[key],
     hasAttribute: key => key.startsWith('data-') && key.slice(5) in dataset,
     matches() { return false; },
+    dispatchEvent(e) { this.emit(e.type); },
+    removeEventListener(type, fn) { listeners[type] = listeners[type]?.filter(f => f !== fn); },
+    focus() {}, scrollIntoView() {},
     closest() { return this; },
     addEventListener(type, callback) { (listeners[type] ??= []).push(callback); },
     emit(type, event = {}) {
@@ -36,46 +39,54 @@ function node(dataset = {}, children = {}) {
   };
 }
 
-function boot(code) {
+function boot(code, initialReduced = false) {
   const t = JSON.parse(readFileSync(new URL('../src/locales/' + code + '.json', import.meta.url), 'utf8'));
-  const brands = t.order.brands.map(b => node({ brand: b.id }));
-  const steps = t.order.steps.map((s, i) => node({ step: String(i), action: s.action }));
-  const counters = t.order.brands.map(b => node({ counter: b.id }, {
-    '[data-view]': ['0','1','2 3 4 5','3 4','5'].map(view => node({ view })),
-    '[data-dish]': b.items.map((item, i) => node({ dish: String(i), price: String(item.price) }, {
-      '.dish-name': { textContent: item.title }, img: { src: b.id + '-' + i },
-    })),
-    '[data-next] span': node(), '[data-title]': node(), '.ordered-photo': node(),
-    '[data-total]': node(), '[data-count]': [node(), node()],
-    '[data-qty="-1"]': node({ qty: '-1' }), '[data-qty="1"]': node({ qty: '1' }),
-  }));
+  const animation = () => node({ pause: t.motion.pause, play: t.motion.play });
+  const studio = node({}, { '[data-animation]': animation() });
+  const steps = t.motion.labels.map((_, i) => node({ step: String(i) }));
+  steps[0].setAttribute('aria-current', 'step');
+  const stage = node({ phase: '0' }, {
+    '[data-animation]': animation(), '[data-step]': steps,
+    '[data-caption]': steps.map(s => node({ caption: s.dataset.step })),
+    '[data-frame]': steps.flatMap(s => [node({ frame: s.dataset.step }), node({ frame: s.dataset.step })]),
+  });
+  for (const key of ['frame', 'caption']) {
+    for (const el of stage.querySelectorAll('[data-' + key + ']')) el.hidden = el.dataset[key] !== '0';
+  }
+  const dishes = t.order.brands.flatMap(brand => brand.items);
+  const checkout = {
+    '.phone-swipe': node(), '[data-scroll]': [-1, 1].map(scroll => node({ scroll: String(scroll) })),
+    '[data-line]': dishes.map((_, i) => node({ line: String(i) })),
+    '[data-tracking]': [0, 1, 2, 3].map(tracking => node({ tracking: String(tracking) })),
+    '.inbox-idle': node(), '.inbox-order': node(), '.menu-pages': node(), '.completed': node(),
+    '[data-send]': node(), '[data-accept]': node(), '[data-done]': node(), '[data-retry]': node(),
+  };
   const screens = t.screens.map(s => Object.assign(node({ screen: s.id }), { textContent: s.label }));
-  const panels = t.screens.map(s => node({}, {
+  const panels = t.screens.map(s => Object.assign(node({}, {
     '[data-shot]': s.shots.map(shot => Object.assign(node({}, { img: { alt: shot.caption } }), { href: shot.src })),
-    '[data-select]': s.shots.map(() => node()), '[data-enlarge]': node(),
-  }));
+    '[data-select]': (s.id === 'website' ? dishes : s.shots).map(() => node()),
+    '[data-offset]': s.id === 'kiosk' ? [-1, 1].map(offset => node({ offset: String(offset) }, { img: node() })) : [],
+    '[data-enlarge]': node(),
+    ...(s.id === 'website' ? checkout : {}),
+  }), { id: 'panel-' + s.id }));
+  const shop = panels.find(p => p.id === 'panel-website');
   const viewer = Object.assign(node(), {
-    showModal() { this.open = true; }, close() { this.open = false; },
+    showModal() { this.open = true; },
+    close() { this.open = false; this.emit('close'); },
   });
   const image = node();
   const canvas = Object.assign(node({}, { img: image }), { scrollTo() {} });
   const zoom = node({ actual: t.gallery.actual, fit: t.gallery.fit }, { span: node() });
-  const stage = node();
-  const book = node();
-  const store = node({ tab: 'website' });
-  const close = node();
   const toggle = node();
   const mobile = node();
   const first = node();
   const last = node();
   const document = node({}, {
-    '.nav-toggle': toggle,
-    '[data-brand]': brands, '[data-step]': steps, '[data-counter]': counters, '.demo-stage': stage,
-    '.journey': node(), '[data-back]': node({ back: '' }), '[data-book]': book, '[data-open-store]': store,
-    '[data-role-title]': node(), '[data-index]': node(), '[data-screen]': screens, '.screen-panel': panels,
-    '#viewer': viewer, '.viewer-canvas': canvas, '[data-zoom]': zoom, '[data-tab]': [store],
-    '#viewer-label': node(), '[data-position]': node(), '[data-close]': close,
-    '[data-move]': [node({ move: '-1' }),node({ move: '1' })],
+    '.screen-picker': node(), '.nav-toggle': toggle, '.relay': stage, '.studio': studio, '#panel-website': shop,
+    '[data-screen]': screens, '.screen-panel': panels, '#viewer': viewer,
+    '.viewer-canvas': canvas, '[data-zoom]': zoom, '[data-tab]': [node({ tab: 'website' })],
+    '#viewer-label': node(), '[data-position]': node(), '[data-close]': node(),
+    '[data-move]': [node({ move: '-1' }), node({ move: '1' })],
   });
   document.documentElement = Object.assign(node(), { dir: t.dir });
   document.body = { style: {} };
@@ -90,17 +101,44 @@ function boot(code) {
     if (type === 'scroll') assert.equal(options?.passive, true, 'passive scroll listener');
     register(type, listener);
   };
-  vm.runInNewContext(source, { document, window, fetch: () => assert.fail('unexpected network call') });
-  const click = target => stage.emit('click', { target });
-  const next = () => click(node({ next: '' }));
-  const back = () => click(document.querySelector('[data-back]'));
-  return { t, document, window, toggle, mobile, first, last, brands, steps, counters, stage, click, next, back, book, store, screens, panels, viewer, image, zoom, close };
+  const reduced = Object.assign(node(), { matches: initialReduced });
+  const observers = new Map();
+  class IntersectionObserver {
+    constructor(callback) { this.callback = callback; }
+    observe(element) { observers.set(element, this.callback); }
+  }
+  window.IntersectionObserver = IntersectionObserver;
+  window.matchMedia = () => reduced;
+  const intervals = new Set();
+  const visible = (el, on) => observers.get(el)([{ target: el, isIntersecting: on }]);
+  const tick = () => [...intervals].forEach(run => run());
+  vm.runInNewContext(source, {
+    document, window, Event, IntersectionObserver,
+    setInterval(run) { intervals.add(run); return run; },
+    clearInterval(run) { intervals.delete(run); },
+    setTimeout(run) { run(); },
+    fetch: () => assert.fail('unexpected network call'),
+  });
+  return { t, document, window, toggle, mobile, first, last, stage, studio, steps, reduced,
+    visible, tick, intervals, shop, screens, panels, viewer, image, zoom };
 }
 
 test('normal scrolling and reduced-motion preferences are preserved', () => {
   assert.doesNotMatch(source, /addEventListener\(\s*['"](?:wheel|mousewheel|touchmove|touchstart)['"]/);
-  assert.doesNotMatch(css, /animation[^;{}]*\binfinite\b/i);
-  assert.match(css, /prefers-reduced-motion:\s*reduce/);
+  // Repeating decoration belongs only to the two scenes with a pause control.
+  // Their live controls, visibility gates and timers are exercised below.
+  const loops = css.matchAll(/([^{}]+)\{[^{}]*animation(?:-iteration-count)?\s*:[^{};]*\binfinite\b[^{}]*\}/gi);
+  for (const [, selectors] of loops) {
+    for (const selector of selectors.split(',')) {
+      assert.match(selector, /\.(?:studio|relay|growth|rise|rise-head|rise-shadow|columns|receipt-main|receipt-kiosk|paper-slot|paper|touch-ring|tap-wave|kitchen-flash)\b/,
+        'loop outside a pausable scene: ' + selector.trim());
+    }
+    for (const scene of ['studio', 'relay']) {
+      assert.match(css, new RegExp('\\.' + scene + '\\.paused\\s*\\*[^{}]*\\{[^}]*animation-play-state\\s*:\\s*paused'));
+    }
+    assert.match(css, /\.no-js[^{]*\{[^}]*animation(?:-play-state)?:\s*(?:none|paused)/);
+  }
+  assert.match(css, /prefers-reduced-motion:\s*reduce\)[\s\S]*?animation(?:-iteration-count:\s*1|:\s*none)/);
   assert.doesNotMatch(source, /\b(?:localStorage|sessionStorage|sendBeacon|XMLHttpRequest)\b/);
   assert.equal((source.match(/\bfetch\(/g) || []).length, 1);
   assert.match(source, /\bfetch\(form\.action,/);
@@ -129,65 +167,153 @@ test('the mobile menu keeps keyboard focus inside and returns it on Escape or re
   assert.equal(document.body.style.overflow, '');
 });
 
-test('a selected dish and bounded quantity follow the same ticket through checkout, prep and pickup', () => {
-  const { t, stage, click, next, back, steps, counters, book, store } = boot('ar');
-  const counter = counters[0];
-  const dish = t.order.brands[0].items[1];
-  const add = counter.querySelector('[data-qty="1"]');
-  const remove = counter.querySelector('[data-qty="-1"]');
-  const total = counter.querySelector('[data-total]');
-  const views = counter.querySelectorAll('[data-view]');
-  next();
-  click(counter.querySelectorAll('[data-dish]')[1]);
-  assert.equal(remove.disabled, true);
-  for (let i = 0; i < 10; i++) click(add);
-  assert.equal(add.disabled, true);
-  assert.equal(total.textContent, '₪' + dish.price * 9);
-  click(remove);
-  next();
-  back();
-  for (let step = 1; step < steps.length; step++) {
-    assert.equal(Number(stage.dataset.phase), step);
-    assert.equal(steps[step].getAttribute('aria-current'), 'step');
+test('the five phone and cashier frames play only while visible and can be paused independently', () => {
+  const { t, document, stage, steps, studio, visible, viewer, tick, intervals } = boot('en');
+  const stageToggle = stage.querySelector('[data-animation]');
+  const heroToggle = studio.querySelector('[data-animation]');
+  assert.ok(stage.classList.contains('paused') && studio.classList.contains('paused'));
+  assert.equal(intervals.size, 0);
+  visible(stage, true);
+  visible(studio, true);
+  assert.equal(intervals.size, 1);
+  for (let i = 0; i < steps.length; i++) {
+    assert.equal(Number(stage.dataset.phase), i);
+    assert.equal(steps[i].getAttribute('aria-current'), 'step');
     assert.equal(steps.filter(s => s.getAttribute('aria-current')).length, 1);
-    assert.equal(views[2].hidden, step < 2);
-    assert.equal(views[3].hidden, step !== 3 && step !== 4);
-    assert.equal(views[4].hidden, step !== 5);
-    assert.equal(book.hidden, step !== 5);
-    assert.equal(store.hidden, step === 5);
-    assert.equal(counter.querySelector('[data-next] span').textContent, t.order.steps[step].action);
-    assert.equal(counter.querySelector('[data-title]').textContent, dish.title);
-    assert.equal(total.textContent, '₪' + dish.price * 8);
-    for (const count of counter.querySelectorAll('[data-count]')) assert.equal(Number(count.textContent), 8);
-    next();
+    const shown = key => stage.querySelectorAll('[data-' + key + ']').filter(e => !e.hidden).map(e => Number(e.dataset[key]));
+    assert.deepEqual(shown('caption'), [i]);
+    assert.deepEqual(shown('frame'), [i, i]);
+    tick();
   }
   assert.equal(Number(stage.dataset.phase), 0);
-  assert.equal(total.textContent, '₪' + t.order.brands[0].items[0].price);
+  heroToggle.emit('click');
+  assert.ok(studio.classList.contains('paused'));
+  assert.equal(heroToggle.getAttribute('aria-label'), t.motion.play);
+  assert.equal(intervals.size, 1);
+  steps[3].emit('click');
+  tick();
+  assert.equal(Number(stage.dataset.phase), 3);
+  assert.equal(intervals.size, 0);
+  stageToggle.emit('click');
+  tick();
+  assert.equal(Number(stage.dataset.phase), 4);
+  stageToggle.emit('click');
+  assert.equal(intervals.size, 0);
+  assert.equal(stageToggle.getAttribute('aria-label'), t.motion.play);
+  stageToggle.emit('click');
+  heroToggle.emit('click');
+  for (const setHidden of [
+    hidden => { document.hidden = hidden; document.emit('visibilitychange'); },
+    hidden => { viewer.open = hidden; viewer.emit(hidden ? 'opened' : 'close'); },
+    hidden => { visible(studio, !hidden); visible(stage, !hidden); },
+  ]) {
+    setHidden(true);
+    assert.equal(intervals.size, 0);
+    assert.ok(stage.classList.contains('paused') && studio.classList.contains('paused'));
+    setHidden(false);
+    assert.equal(intervals.size, 1);
+    assert.ok(!stage.classList.contains('paused') && !studio.classList.contains('paused'));
+  }
 });
 
-test('changing restaurants resets the cart and selects the matching website in the viewer', () => {
-  const { t, stage, click, next, brands, counters, store, viewer, image, close } = boot('he');
-  for (const [i, brand] of brands.entries()) {
-    brand.emit('click');
-    const data = t.order.brands[i];
-    const counter = counters[i];
-    assert.equal(Number(stage.dataset.phase), 0);
-    assert.equal(counter.hidden, false);
-    assert.equal(counters.filter(c => !c.hidden).length, 1);
-    assert.equal(counter.querySelector('[data-total]').textContent, '₪' + data.items[0].price);
-    store.emit('click');
-    assert.ok(viewer.open);
-    assert.equal(image.src, data.id + '-site');
-    close.emit('click');
-    assert.equal(viewer.open, false);
-    next();
-    click(counter.querySelector('[data-qty="1"]'));
-    click(counter.querySelectorAll('[data-dish]')[1]);
-    next();
+test('reduced motion on initial load and on a preference change keeps direct navigation available', () => {
+  const { stage, studio, steps, reduced, visible, intervals, tick } = boot('he', true);
+  visible(stage, true);
+  visible(studio, true);
+  assert.equal(intervals.size, 0);
+  assert.ok(studio.classList.contains('paused'));
+  steps[4].emit('click');
+  tick();
+  assert.equal(Number(stage.dataset.phase), 4);
+  reduced.emit('change', { matches: false });
+  assert.equal(intervals.size, 1);
+  reduced.emit('change', { matches: true });
+  assert.equal(intervals.size, 0);
+  assert.ok(stage.classList.contains('paused') && studio.classList.contains('paused'));
+});
+
+test('bookmarks from the previous product cards and floor story still open the correct gallery', () => {
+  const { screens, panels, window } = boot('ar');
+  for (const [hash, panelId, capture] of [
+    ['#story', 'pos', 'tables'], ['#showcase-kds', 'kds', 'kds'], ['#product-dashboard', 'dashboard', 'dashboard'],
+  ]) {
+    window.location = { hash };
+    window.emit('hashchange');
+    const index = screens.findIndex(screen => screen.dataset.screen === panelId);
+    assert.equal(panels[index].hidden, false);
+    assert.equal(panels[index].querySelectorAll('[data-shot]').find(el => !el.hidden).href, capture);
+  }
+});
+
+test('both kiosk colours include matching menus and floor plans', () => {
+  const { screens, panels } = boot('ar');
+  const i = screens.findIndex(s => s.dataset.screen === 'kiosk');
+  screens[i].emit('click');
+  const kiosk = panels[i];
+  const select = kiosk.querySelectorAll('[data-select]');
+  for (const [brand, table] of [[0, 2], [1, 3]]) {
+    select[brand].emit('click');
+    assert.equal(select[table].hidden, false);
+    select[table].emit('click');
+    const active = kiosk.querySelectorAll('[data-shot]').filter(s => !s.hidden);
+    assert.deepEqual(active.map(s => s.href), [brand ? 'pink-table' : 'table']);
+    assert.equal(kiosk.classList.contains('pink'), Boolean(brand));
   }
 });
 
 for (const code of ['ar','en','he']) {
+  test(code + ': website selection stays attached to the same dish through cashier acceptance and pickup', () => {
+    const { t, screens, shop, tick, visible, stage, viewer, document, image } = boot(code);
+    visible(stage, true);
+    screens.find(screen => screen.dataset.screen === 'website').emit('click');
+    const swipe = shop.querySelector('.phone-swipe');
+    const arrows = shop.querySelectorAll('[data-scroll]');
+    const shots = shop.querySelectorAll('[data-shot]');
+    const current = () => shots.findIndex(el => !el.hidden);
+    const lines = shop.querySelectorAll('[data-line]');
+    const controls = ['send', 'accept', 'done', 'retry'].map(key => shop.querySelector('[data-' + key + ']'));
+    assert.equal(lines.length, 6);
+    assert.equal(current(), 0);
+    const dx = t.dir === 'rtl' ? 60 : -60;
+    swipe.emit('pointerdown', { clientX: 100, clientY: 100 });
+    swipe.emit('pointerup', { clientX: 100 + dx, clientY: 103 });
+    assert.equal(current(), 1);
+    swipe.emit('pointerdown', { clientX: 100, clientY: 100 });
+    swipe.emit('pointerup', { clientX: 100 + dx, clientY: 210 });
+    assert.equal(current(), 1, 'vertical scrolling keeps the dish');
+    arrows[0].emit('click');
+    assert.equal(current(), 0);
+    swipe.emit('keydown', { key: t.dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft' });
+    assert.equal(current(), 5, 'backwards wraps to the last menu');
+    for (let item = 0; item < lines.length; item++) {
+      arrows[1].emit('click');
+      for (let phase = 0; phase < controls.length; phase++) {
+        tick();
+        assert.equal(Number(shop.dataset.progress), phase);
+        assert.equal(current(), phase * lines.length + item);
+        assert.equal(lines.findIndex(el => !el.hidden), item);
+        assert.equal(controls[phase].hidden, false);
+        assert.equal(shop.querySelector('.inbox-order').hidden, phase === 0);
+        assert.equal(shop.querySelector('.completed').hidden, phase !== 3);
+        assert.ok(arrows.every(a => a.disabled === (phase !== 0)));
+        if (phase > 0) {
+          shop.querySelector('[data-enlarge]').emit('click');
+          assert.ok(viewer.open);
+          assert.ok(document.querySelectorAll('[data-move]').every(el => el.hidden));
+          assert.equal(document.querySelector('[data-position]').textContent, '1 / 1');
+          for (const key of ['ArrowLeft', 'ArrowRight']) {
+            viewer.emit('keydown', { key });
+            assert.equal(current(), phase * lines.length + item, 'a status capture cannot change the pending order');
+            assert.equal(image.src, shots[current()].href);
+          }
+          viewer.close();
+        }
+        controls[phase].emit('click');
+      }
+      assert.equal(current(), item);
+    }
+  });
+
   test(code + ': the viewer wraps in reading order, supports zoom and preserves modified link clicks', () => {
     const { t, panels, screens, zoom, viewer, image } = boot(code);
     const forward = t.dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight';
@@ -196,13 +322,13 @@ for (const code of ['ar','en','he']) {
       screens[i].emit('click');
       assert.equal(screens[i].getAttribute('aria-pressed'), 'true');
       assert.equal(panels.filter(p => !p.hidden).length, 1);
-      const shots = panel.querySelectorAll('[data-shot]');
+      const shots = panel.querySelectorAll('[data-shot]').slice(0, panel.id === 'panel-website' ? 6 : undefined);
       assert.equal(shots[0].emit('click', { ctrlKey: true }).defaultPrevented, undefined);
       assert.equal(shots[0].emit('click').defaultPrevented, true);
       assert.equal(image.src, shots[0].href);
       viewer.emit('keydown', { key: reverse });
       assert.equal(image.src, shots.at(-1).href);
-      assert.equal(image.alt, t.screens[i].shots.at(-1).caption);
+      assert.equal(image.alt, t.screens[i].shots[shots.length - 1].caption);
       zoom.emit('click');
       assert.equal(zoom.getAttribute('aria-pressed'), 'true');
       assert.equal(viewer.emit('keydown', { key: forward }).defaultPrevented, undefined);

@@ -124,7 +124,31 @@ test('site output stays inside practical static-site budgets', () => {
     (sum, entry) => sum + (entry.isDirectory() ? bytes(join(dir, entry.name)) : statSync(join(dir, entry.name)).size),
     0,
   );
-  assert.ok(bytes(dist) <= 7 * 1024 * 1024, 'complete static output exceeds 7 MiB');
+  // Includes the localized screenshots for all menus, order states and kiosk variants.
+  assert.ok(bytes(dist) <= 11 * 1024 * 1024, 'complete static output exceeds 11 MiB');
+});
+
+test('the initial image budget excludes the localized gallery and walkthrough', () => {
+  for (const { file } of Object.values(expectPage)) {
+    const doc = readFileSync(join(dist, file), 'utf8');
+    const hero = doc.match(/<section\b[^>]*\bid="top"[\s\S]*?<\/section>/)[0];
+    const priority = doc.match(/<img\b[^>]*fetchpriority="high"[^>]*>/g) || [];
+    assert.ok(priority.length > 0 && priority.length <= 5, file + ' high-priority image count');
+    let bytes = 0;
+    for (const img of priority) {
+      assert.ok(hero.includes(img), file + ' high-priority image outside the hero');
+      const urls = [img.match(/\ssrc="([^"]+)"/)[1]];
+      const srcset = img.match(/\ssrcset="([^"]+)"/)?.[1];
+      if (srcset) urls.push(...srcset.split(',').map(s => s.trim().split(' ')[0]));
+      // Each browser fetches a single candidate for a responsive image.
+      bytes += Math.max(...urls.map(url => statSync(join(dist, url)).size));
+    }
+    assert.ok(bytes <= 500 * 1024, file + ' high-priority images exceed 500 KiB');
+    assert.doesNotMatch(doc, /<link\b[^>]*\bas="image"/, 'avoid additional eager image preloads');
+    for (const [img] of doc.replace(hero, '').matchAll(/<img\b[^>]*\bsrc="\/assets\/tour\/[^>]*>/g)) {
+      assert.match(img, /loading="lazy"/, file + ' eager gallery or walkthrough image');
+    }
+  }
 });
 
 test('sitemap, robots and manifest are emitted', () => {
@@ -163,6 +187,9 @@ test('the demo cannot place an order and quote-only software has no fabricated f
     const demo = html.match(/<section\b[^>]*\bid="online"[\s\S]*?<\/section>/)[0];
     assert.doesNotMatch(demo, /<form|https?:\/\/|\/api\//);
     assert.match(demo, /type="button"/);
+    const shop = html.match(/<article\b[^>]*\bid="panel-website"[\s\S]*?<\/article>/)[0];
+    assert.doesNotMatch(shop, /<form|<input|https?:\/\/|\/api\//);
+    for (const [button] of shop.matchAll(/<button\b[^>]*>/g)) assert.match(button, /type="button"/);
     const faq = html.match(/<section\b[^>]*\bid="faq"[\s\S]*?<\/section>/)[0];
     assert.equal((faq.match(/<details\b/g) || []).length, 5);
     const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);

@@ -88,11 +88,11 @@ function sectionHead(s, light = false) {
   </div>`;
 }
 
-// The hardware plate is the only illustration. Screen content comes from the apps.
+// Product screens on the illustrated equipment are captures from the apps.
 const asset = (name) => `/assets/tour/${name}.webp`;
 function capture(t, name) {
-  const localized = ['pos', 'louza-pos', 'dashboard', 'kiosk', 'service', 'table', 'sides', 'attract', 'item', 'cart', 'confirm', 'kds'];
-  return asset(localized.includes(name) ? `${name}-${t.code}` : name);
+  const localized = ['pos', 'louza-pos', 'dashboard', 'kiosk', 'table', 'item', 'cart', 'confirm', 'kds', 'pink-kds', 'pink-menu', 'pink-table', 'pink-item', 'pink-cart', 'maps-review', 'maps-accept', 'maps-prep', 'maps-done'];
+  return asset(localized.includes(name) || /-(menu|pending|preparing|ready)$/.test(name) ? `${name}-${t.code}` : name);
 }
 
 function hero(t) {
@@ -112,8 +112,24 @@ function hero(t) {
         </div>
       </div>
       <div class="studio">
-        <img src="${asset('studio')}" srcset="${asset('studio-small')} 840w, ${asset('studio')} 1536w" sizes="(max-width: 860px) 100vw, 60vw" alt="${esc(h.alt)}" width="1536" height="1024" fetchpriority="high">
-        ${device('pos', 'pos')}${device('kiosk', 'kiosk')}${device('website', 'maps-site')}
+        <img src="${asset('equipment')}" srcset="${asset('equipment-small')} 840w, ${asset('equipment')} 1536w" sizes="(max-width: 860px) 100vw, 60vw" alt="${esc(h.alt)}" width="1536" height="1024" fetchpriority="high">
+        ${device('pos', 'wide-pos')}${device('kds', 'kds')}${device('kiosk', 'kiosk')}${device('website', 'maps-menu')}
+        <div class="growth" aria-hidden="true">
+          <div class="sales-tag">${icon('chart')}${esc(t.motion.sales)}</div>
+          <svg viewBox="0 0 420 210" fill="none">
+            <g class="columns" stroke="currentColor" stroke-width="24" stroke-linecap="round">
+              <path d="M38 195V178M104 195V158M170 195V132M236 195V148M302 195V116M368 195V72"/>
+            </g>
+            <path class="rise-shadow" d="M10 170L112 119L166 130L220 78L262 92L374 22"/>
+            <path class="rise" pathLength="1" d="M10 170L112 119L166 130L220 78L262 92L374 22"/>
+            <path class="rise-head" d="M330 18L377 19L359 65"/>
+          </svg>
+        </div>
+        <div class="receipt-main paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#024</strong><i></i><i></i><i></i><span>₪40.00</span><u></u></div></div>
+        <div class="receipt-kiosk paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#039</strong><i></i><i></i><u></u></div></div>
+        <span class="tap-wave" aria-hidden="true"></span>
+        <span class="kitchen-flash" aria-hidden="true">${icon('check')} <bdi>#039</bdi></span>
+        ${motionToggle(t, 'equipment')}
       </div>
     </div>
   </section>
@@ -122,89 +138,106 @@ function hero(t) {
   </nav>`;
 }
 
-function orderPreview(t, brand, index) {
-  const o = t.order;
-  const img = (suffix, cls) => `<img loading="lazy" src="${asset(brand.id + '-' + suffix)}" alt="" class="${cls}">`;
-  const dishes = brand.items.map((item, i) => `<button type="button" data-dish="${i}" data-price="${item.price}" aria-pressed="${i === 0}">
-    ${img(i+1, 'dish-photo')}<span class="dish-name">${esc(item.title)}</span><b dir="ltr">₪${item.price}</b>${icon('check')}
-  </button>`).join('');
-  return `<div class="counter theme-${brand.id}" data-counter="${brand.id}" ${index ? 'hidden' : ''}>
-    <div class="phone-frame">
-      <div class="order-head">${img('logo', 'shop-logo')}<bdi>${esc(brand.name)}</bdi>${icon('bag')}</div>
-      <div class="device-body">
-        <div class="welcome" data-view="0">
-          <div class="store-url" dir="ltr">${icon('globe')}${brand.id === 'petal' ? 'petal.example' : 'menu.bizbot.systems/s/' + (brand.id === 'maps' ? 'mapsburger' : brand.id)}</div>
-          ${img('hero','shop-banner')}
-          <div class="teasers">${brand.items.map((item, i) =>
-            `<button type="button" data-try="${i}" aria-label="${esc(item.title)}">${img(i + 1, 'teaser-dish')}</button>`).join('')}</div>
-        </div>
-        <div data-view="1" hidden>
-          <div class="food-picks">${dishes}</div>
-          <div class="quantity">${esc(o.quantity)}
-            <div dir="ltr">
-              <button type="button" data-qty="-1" aria-label="${esc(o.quantity)} −1">−</button>
-              <b data-count>1</b>
-              <button type="button" data-qty="1" aria-label="${esc(o.quantity)} +1">+</button>
-            </div>
-          </div>
-        </div>
-        <div class="ticket" data-view="2 3 4 5" hidden>
-          <div class="ticket-title">
-            <span data-view="2">${icon('bag')} ${esc(o.pickup)}</span>
-            <span data-view="3" hidden>${icon('orders')} ${esc(o.inbox)}</span>
-            <span data-view="4" hidden>${icon('chef')} ${esc(o.ticket)}</span>
-            <span data-view="5" hidden>${icon('check')} ${esc(o.ready)}</span>
-          </div>
-          <div class="ticket-ref" data-view="3 4 5" hidden>${esc(o.number)} <b dir="ltr">#024</b></div>
-          <div class="ticket-item">
-            ${img(1, 'ordered-photo')}<strong data-title></strong><b dir="ltr">× <span data-count>1</span></b>
-          </div>
-          <p data-view="3 4" hidden>${esc(o.source)} · ${esc(o.pickup)}</p>
-        </div>
-      </div>
-      <div data-view="1 2 3 5" class="demo-total" hidden>${esc(o.total)}<b dir="ltr" data-total aria-live="polite"></b></div>
-      <button type="button" class="advance" data-next><span>${esc(o.steps[0].action)}</span>${icon('arrow')}</button>
-    </div>
-  </div>`;
+function motionToggle(t, id) {
+  return `<button type="button" class="animation-toggle" data-animation="${id}" aria-label="${esc(t.motion.pause)}" data-play="${esc(t.motion.play)}" data-pause="${esc(t.motion.pause)}">
+    ${icon('play')}<svg class="ic pause-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+  </button>`;
 }
 
 function online(t) {
+  const m = t.motion;
   const o = t.order;
-  const brands = o.brands.map((brand,i) => `<button type="button" data-brand="${brand.id}" aria-pressed="${i === 0}">
-    <img src="${asset(brand.id + '-logo')}" loading="lazy" width="48" height="48" alt="">
-    <span><bdi>${esc(brand.name)}</bdi><small>${esc(brand.desc)}</small></span>
-  </button>`).join('');
-  const roles = [o.website, o.phone, o.phone, o.cashier, o.kitchen, o.phone];
-  const steps = o.steps.map((step,i) => `<li>
-    <button type="button" data-step="${i}" data-action="${esc(step.action)}" data-role="${esc(roles[i])}" ${i === 0 ? 'aria-current="step"' : ''}>
-      <span>${i+1}</span>${esc(step.title)}
-    </button>
-    <p>${esc(step.desc)}</p>
-  </li>`).join('');
+  // Five frames from one pickup, matched to the customer state at each step.
+  const phases = m.labels.map((label,i) => `<button type="button" data-step="${i}"${i ? '' : ' aria-current="step"'}><bdi>0${i + 1}</bdi>${esc(label)}</button>`).join('');
+  const images = (names, labels) => names.map((name,i) => `<img src="${capture(t,name)}" alt="${esc(labels[i])}" data-frame="${i}" loading="lazy" ${i ? 'hidden' : ''}>`).join('');
+  const status = ['pending','preparing','ready'].map(key => 'maps-' + key);
   return `<section class="section walkthrough" id="online">
     <div class="container">
-      ${sectionHead(o)}
-      <div class="brands" role="group" aria-label="${esc(o.choose)}">${brands}</div>
-      <div class="journey" data-shop="maps">
-        <div class="journey-guide">
-          <ol>${steps}</ol>
-          <p class="disclaimer">${icon('shield')}${esc(o.note)}</p>
-        </div>
-        <div class="demo-stage" data-phase="0">
-          <div class="stage-head">
-            <button data-back type="button" disabled><span>${icon('arrow')}</span>${esc(o.back)}</button>
-            <strong aria-live="polite" data-role-title>${esc(o.website)}</strong>
-            <span dir="ltr" data-index>1 / 6</span>
+      ${sectionHead(m)}
+      <div class="relay" data-phase="0">
+        <div class="linked-devices">
+          <div class="relay-guest">
+            <span class="relay-caption">${icon('mobile')} ${esc(o.phone)}</span>
+            <div class="mobile-shell">
+              ${images(['maps-menu',status[0],status[0],status[1],status[2]], [m.deviceSite,m.waiting,m.waiting,m.accepted,m.ready])}
+              <img src="${capture(t,'maps-2-menu')}" class="swiping" loading="lazy" alt=""><i class="touch-ring" aria-hidden="true"></i>
+            </div>
           </div>
-          ${o.brands.map((b,i) => orderPreview(t,b,i)).join('')}
-          <div class="stage-footer">
-            <a href="#showcase" data-tab="website" data-open-store>${icon('expand')}${esc(o.view)}</a>
-            <a href="#contact" class="btn btn-primary" data-book hidden>${esc(t.nav.cta)}${icon('arrow')}</a>
+          <div class="transit" aria-hidden="true"><div class="packet">${icon('bag')}${icon('check')}</div></div>
+          <div class="relay-desk">
+            <span class="relay-caption">${icon('terminal')} ${esc(o.cashier)}</span>
+            <div class="terminal-shell">
+              ${images(['pos','maps-review','maps-accept','maps-prep','maps-done'], m.labels)}
+              <i class="touch-ring" aria-hidden="true"></i>
+            </div>
+            <div class="stand"></div>
           </div>
         </div>
+        <div class="phase-tracker">
+          ${motionToggle(t,'relay')}
+          <div class="phase-actions">${phases}</div>
+        </div>
+        <div class="phase-description">
+          ${m.captions.map((line,i) => `<p data-caption="${i}"${i ? ' hidden' : ''}>${esc(line)}</p>`).join('')}
+          <a href="#showcase" data-tab="website">${esc(m.more)} ${icon('arrow')}</a>
+        </div>
+        <noscript><ol>${m.captions.slice(1).map(line => `<li>${esc(line)}</li>`).join('')}</ol></noscript>
       </div>
     </div>
   </section>`;
+}
+
+function shopTour(t, s, shots) {
+  const {motion:m, order:o, gallery:g} = t;
+  const food = o.brands.flatMap(brand => brand.items.map((item, j) => ({...item, brand, suffix: j + 1})));
+  const dishes = food.map(({title,price,brand,suffix},i) => `<div class="order-row" data-line="${i}" ${i ? 'hidden' : ''}>
+    <img src="${asset(brand.id+'-'+suffix)}" alt="" loading="lazy">
+    <div><small><bdi>${esc(brand.name)}</bdi> · ${esc(brand.desc)}</small><strong>${esc(title)}</strong></div>
+    <b dir="ltr">₪${price}</b>
+  </div>`).join('');
+  const status = [m.swipe,m.waiting,m.accepted,m.ready].map((line,i) => `<div data-tracking="${i}" ${i ? 'hidden' : ''}>${icon(['touch','orders','chef','check'][i])}${esc(line)}</div>`).join('');
+  return `<article class="screen-panel shop-panel" id="panel-website" data-progress="0">
+    <div class="shop-heading"><h3>${esc(s.title)}</h3><p>${esc(s.desc)}</p></div>
+    <div class="shop-layout">
+      <div class="guest-display">
+        <div class="shop-status" aria-live="polite">${status}</div>
+        <div class="shop-carousel">
+          <button type="button" data-scroll="-1" aria-label="${esc(g.previous)}"><span>${icon('arrow')}</span></button>
+          <div class="phone-swipe">
+            ${shots}
+            <button type="button" class="menu-arrow" data-menu-slide="-1" aria-label="${esc(g.previous)}"></button>
+            <button type="button" class="menu-arrow" data-menu-slide="1" aria-label="${esc(g.next)}"></button>
+          </div>
+          <button type="button" data-scroll="1" aria-label="${esc(g.next)}">${icon('arrow')}</button>
+        </div>
+        <div class="menu-pages">${food.map(({brand,title},i) => `<button type="button" data-select="${i}" aria-pressed="${i===0}" aria-label="${esc(brand.name+' · '+title)}"></button>`).join('')}</div>
+        <button type="button" class="btn btn-primary" data-send>${icon('bag')}${esc(m.send)}${icon('arrow')}</button>
+        <button type="button" class="btn btn-ghost" data-enlarge hidden>${icon('expand')}${esc(m.view)}</button>
+      </div>
+      <div class="transit" aria-hidden="true"><div class="packet">${icon('bag')}${icon('check')}</div></div>
+      <div class="branch-display">
+        <span class="branch-label">${icon('terminal')}${esc(o.cashier)}</span>
+        <div class="cash-register">
+          <div class="register-bar">${icon('orders')} ${esc(o.inbox)} <bdi>BIZBOT</bdi></div>
+          <div class="register-body">
+            <div class="inbox-idle">
+              ${icon('bag')}<strong>${esc(m.empty)}</strong>
+            </div>
+            <div class="inbox-order" hidden>
+              <div class="order-banner"><span>${esc(o.pickup)}</span><bdi>#024</bdi></div>
+              ${dishes}
+              <button type="button" class="btn btn-primary" data-accept>${icon('check')}${esc(m.accept)}</button>
+              <button type="button" class="btn btn-primary" data-done hidden>${icon('chef')}${esc(m.done)}</button>
+              <div class="completed" hidden>${icon('check')} ${esc(m.ready)}</div>
+            </div>
+          </div>
+        </div>
+        <div class="stand"></div>
+        <button type="button" class="restart" data-retry hidden>${icon('update')}${esc(m.retry)}</button>
+      </div>
+    </div>
+    <p class="shop-note">${icon('shield')} ${esc(o.note)}</p>
+  </article>`;
 }
 
 function showcase(t) {
@@ -215,17 +248,18 @@ function showcase(t) {
   const panels = t.screens.map((s) => {
     const shots = s.shots.map(({src,caption},i) => {
       const url = capture(t,src);
-      const portrait = s.id === 'website' || (s.id === 'kiosk' && src !== 'kds');
+      const portrait = s.id === 'website' || (s.id === 'kiosk' && !src.endsWith('kds'));
       return `<a href="${url}" data-shot="${i}" class="capture${portrait ? ' tall' : ''}" aria-label="${esc(g.enlarge)} · ${esc(caption)}">
         <img src="${url}" alt="${esc(caption)}" loading="lazy" decoding="async">
         <span>${icon('expand')}</span>
       </a>`;
     }).join('');
+    if (s.id === 'website') return shopTour(t,s,shots);
     // Side previews let visitors compare the three sites or browse kiosk steps.
-    const side = (offset) => ['website', 'kiosk'].includes(s.id)
+    const side = (offset) => s.id === 'kiosk'
       ? `<button type="button" class="side-preview" data-offset="${offset}" aria-label="${esc(offset === 1 ? g.next : g.previous)}"><img alt="" loading="lazy"></button>`
       : '';
-    const items = s.shots.map(({caption},i) => `<button type="button" data-select="${i}" aria-pressed="${i === 0}">${esc(caption)}</button>`).join('');
+    const items = s.shots.map(({caption},i) => `<button type="button" data-select="${i}" aria-pressed="${i === 0}">${s.id === 'kiosk' && i < 2 ? `<img loading="lazy" src="${asset(t.order.brands[i].id + '-logo')}" alt="">` : ''}${esc(caption)}</button>`).join('');
     return `<article class="screen-panel" id="panel-${s.id}">
       <div class="screen-copy">
         <h3>${esc(s.title)}</h3>

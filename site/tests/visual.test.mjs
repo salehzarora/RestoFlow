@@ -16,9 +16,9 @@ const escapeText = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;')
 test('the device showcase and shortcuts link to the corresponding tour panels', () => {
   for (const [code, doc] of Object.entries(html)) {
     const hero = doc.match(/<section\b[^>]*\bid="top"[\s\S]*?<\/section>/)[0];
-    assert.match(hero, /studio-small\.webp 840w, [^"]+studio\.webp 1536w/);
+    assert.match(hero, /equipment-small\.webp 840w, [^"]+equipment\.webp 1536w/);
     for (const dest of ['online', 'showcase']) assert.ok(hero.includes('href="#' + dest + '"'));
-    for (const src of ['pos-' + code, 'kiosk-' + code, 'maps-site']) {
+    for (const src of ['wide-pos', 'kds-' + code, 'kiosk-' + code, 'maps-menu-' + code]) {
       assert.ok(hero.includes('/assets/tour/' + src + '.webp'), 'missing hero screen ' + src);
     }
     const shortcuts = doc.match(/<nav\b[^>]*shortcuts[^>]*>[\s\S]*?<\/nav>/)[0];
@@ -46,9 +46,9 @@ test('the gallery contains each product and its local screen captures', () => {
       assert.ok(screen.shots.length > 0);
       const panel = tour.split('id="panel-' + screen.id + '"')[1].split('</article>')[0];
       assert.equal((panel.match(/\sdata-shot=/g) || []).length, screen.shots.length);
-      assert.equal((panel.match(/\sdata-select=/g) || []).length, screen.shots.length);
+      assert.equal((panel.match(/\sdata-select=/g) || []).length, screen.id === 'website' ? 6 : screen.shots.length);
       for (const shot of screen.shots) {
-        const localized = ['pos', 'louza-pos', 'dashboard', 'kiosk', 'service', 'table', 'sides', 'attract', 'item', 'cart', 'confirm', 'kds'].includes(shot.src);
+        const localized = !['tables', 'reports', 'floor'].includes(shot.src);
         const asset = '/assets/tour/' + shot.src + (localized ? '-' + code : '') + '.webp';
         assert.ok(panel.includes('href="' + asset + '"') && panel.includes('src="' + asset + '"'), code + ' missing ' + asset);
         assert.ok(statSync(join(dist, asset)).size, 'empty capture ' + asset);
@@ -59,28 +59,64 @@ test('the gallery contains each product and its local screen captures', () => {
   }
 });
 
-test('the pickup simulation has the localized steps, restaurant choices and disclaimer', () => {
+test('each animated scene has its own localized control and five frames follow one pickup', () => {
   for (const [code, doc] of Object.entries(html)) {
-    const { order } = locale(code);
+    const { motion } = locale(code);
+    const hero = doc.match(/<section\b[^>]*\bid="top"[\s\S]*?<\/section>/)[0];
     const demo = doc.match(/<section\b[^>]*\bid="online"[\s\S]*?<\/section>/)[0];
-    assert.ok(demo.includes(escapeText(order.note)), code + ' simulation disclaimer');
-    for (const key of ['brand', 'step', 'dish', 'qty', 'next', 'back']) {
-      assert.match(demo, new RegExp('\\sdata-' + key + '(?:[=>\\s])'), key);
+    for (const [section, id] of [[hero, 'equipment'], [demo, 'relay']]) {
+      const buttons = [...section.matchAll(/<button\b[^>]*data-animation="([^"]+)"[^>]*>/g)];
+      assert.equal(buttons.length, 1);
+      const [[button, key]] = buttons;
+      assert.equal(key, id);
+      assert.ok(button.includes('data-play="' + escapeText(motion.play) + '"'));
+      assert.ok(button.includes('data-pause="' + escapeText(motion.pause) + '"'));
+      assert.match(button, /aria-label="[^"]+"/);
     }
-    for (const brand of order.brands) {
-      assert.ok(demo.includes(escapeText(brand.name)));
-      assert.ok(demo.includes('data-brand="' + brand.id + '"'));
-      const counter = demo.split('data-counter="' + brand.id + '"')[1].split('data-counter=')[0];
-      assert.deepEqual([...counter.matchAll(/data-price="([\d.]+)"/g)].map(m => Number(m[1])), brand.items.map(i => i.price));
-      for (const item of brand.items) assert.ok(counter.includes(escapeText(item.title)), item.title);
-    }
+    assert.doesNotMatch(demo, /data-(?:brand|dish|qty)=/);
     assert.equal((demo.match(/aria-current="step"/g) || []).length, 1);
-    for (const step of order.steps) {
-      assert.ok(demo.includes(escapeText(step.title)), step.title);
-      assert.ok(demo.includes(escapeText(step.action)), step.action);
+    assert.equal((demo.match(/\sdata-step=/g) || []).length, 5);
+    const phone = ['maps-menu', 'maps-pending', 'maps-pending', 'maps-preparing', 'maps-ready'];
+    const till = ['pos', 'maps-review', 'maps-accept', 'maps-prep', 'maps-done'];
+    for (const [i, label] of motion.labels.entries()) {
+      assert.ok(demo.includes('data-step="' + i + '"') && demo.includes(escapeText(label)));
+      assert.ok(demo.includes('data-caption="' + i + '"') && demo.includes(escapeText(motion.captions[i])));
+      const frames = [...demo.matchAll(/<img\b[^>]*data-frame="(\d+)"[^>]*>/g)].filter(m => Number(m[1]) === i);
+      assert.deepEqual(frames.map(([img]) => img.match(/src="([^"]+)"/)[1]),
+        [phone[i], till[i]].map(src => '/assets/tour/' + src + '-' + code + '.webp'));
+      for (const [frame] of frames) assert.equal(/\shidden\b/.test(frame), i !== 0);
     }
-    assert.match(demo, /aria-live="polite"|role="status"/);
-    assert.doesNotMatch(demo, /<input\b[^>]*type="(?:email|tel|password|text)"/);
+    assert.match(demo, /href="#showcase"[^>]*data-tab="website"/);
+  }
+});
+
+test('the website tour matches six dishes to all 18 status captures and preserves manual cashier approval', () => {
+  for (const [code, doc] of Object.entries(html)) {
+    const { order, screens, motion } = locale(code);
+    const shop = doc.match(/<article\b[^>]*\bid="panel-website"[\s\S]*?<\/article>/)[0];
+    const dishes = order.brands.flatMap(brand => brand.items.map((dish, i) => ({
+      ...dish, brand, key: brand.id + (i === 0 ? '' : '-' + (i + 1)),
+    })));
+    assert.equal(dishes.length, 6);
+    const phases = ['menu', 'pending', 'preparing', 'ready'];
+    const website = screens.find(s => s.id === 'website');
+    assert.deepEqual(website.shots.map(s => s.src), phases.flatMap(state => dishes.map(d => d.key + '-' + state)));
+    assert.ok(shop.includes(escapeText(order.note)), code + ' simulation disclaimer');
+    assert.match(shop, /aria-live="polite"/);
+    assert.equal((shop.match(/\sdata-tracking=/g) || []).length, 4);
+    for (const direction of [-1, 1]) assert.ok(shop.includes('data-scroll="' + direction + '"'));
+    for (const key of ['send', 'accept', 'done', 'retry']) {
+      assert.ok(shop.includes('data-' + key) && shop.includes(escapeText(motion[key])), code + ' ' + key);
+    }
+    for (const [i, dish] of dishes.entries()) {
+      const row = shop.split('data-line="' + i + '"')[1].split('data-line=')[0];
+      assert.ok(row.includes(escapeText(dish.brand.name)) && row.includes(escapeText(dish.title)), dish.title);
+      assert.ok(row.includes('₪' + dish.price), 'price for ' + dish.title);
+    }
+    const kiosk = screens.find(s => s.id === 'kiosk');
+    for (const src of ['kiosk', 'pink-menu', 'table', 'pink-table', 'item', 'pink-item', 'cart', 'pink-cart']) {
+      assert.ok(kiosk.shots.some(shot => shot.src === src), code + ' kiosk ' + src);
+    }
   }
 });
 

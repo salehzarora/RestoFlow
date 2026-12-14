@@ -79,11 +79,14 @@ test('the corrected claims are the ones shipped (spot checks)', () => {
 
 test('the order simulation discloses sample prices and requires cashier approval before preparation', () => {
   for (const code of LOCALES) {
-    const { order } = read(code);
+    const { order, motion, faq } = read(code);
     assert.match(order.note, { ar: /أسعار تجريبية/, en: /sample prices/i, he: /מחירים לדוגמה/ }[code]);
     assert.match(order.note, { ar: /لا يتم إرسال.*تحصيل/, en: /no order.*payment/i, he: /לא נשלחת.*אין חיוב/ }[code]);
-    assert.equal(order.steps.length, 6);
-    assert.match(order.steps[3].desc, { ar: /يقبله قبل/, en: /accept it before/i, he: /לאשר.*לפני/ }[code]);
+    assert.equal(motion.labels.length, 5);
+    assert.equal(motion.captions.length, motion.labels.length);
+    assert.match(motion.captions[1], { ar: /ينتظر الموافقة/, en: /waits for approval/i, he: /ממתינה לאישור/ }[code]);
+    assert.match(faq.items[1][1], { ar: /يقبله قبل/, en: /accepts each one before/i, he: /מאשר.*לפני/ }[code]);
+    assert.match(motion.accept, { ar: /قبول/, en: /Accept/i, he: /אישור/ }[code]);
     assert.deepEqual(order.brands.map(b => b.id), ['maps', 'louza', 'petal']);
     for (const brand of order.brands) {
       assert.ok(brand.items.length >= 2, brand.id + ' has choices');

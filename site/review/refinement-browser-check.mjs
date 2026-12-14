@@ -43,7 +43,7 @@ async function geometry(p, label) {
   const problems = await p.evaluate(() => {
     const items = [];
     if (document.documentElement.scrollWidth > innerWidth + 1) items.push('document');
-    const test = '.brand,.locale-picker,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.shortcuts a,.brands button,.phone-frame,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
+    const test = '.brand,.locale-picker,.header-actions .btn,.nav-toggle,.main-nav a,.intro-actions a,.glass,.shortcuts a,.linked-devices,.guest-display,.cash-register,.phase-actions button,.branch-display,.screen-picker button,.screen-copy,.capture,.bcard,.lead-form,.foot-col';
     for (const el of document.querySelectorAll(test)) {
       const r = el.getBoundingClientRect();
       if (!r.width || !r.height) continue;
@@ -63,9 +63,7 @@ async function save(p, name, target) {
 
 async function interactions(p, lang, width) {
   const click = sel => p.locator(sel).click();
-  const current = '.counter:visible ';
-  const next = () => click(current + '[data-next]');
-  const label = lang + '-' + width;
+  const label = lang+'-'+width;
   if (width < 700) {
     await click('.nav-toggle');
     await p.keyboard.press('Escape');
@@ -76,35 +74,63 @@ async function interactions(p, lang, width) {
     assert.ok(!(await p.locator('.locale-picker').evaluate(el => el.open)));
   }
   await click('.intro-actions [href="#online"]');
-  for (const brand of ['maps','louza','petal']) {
-    const name = label + '-' + brand;
-    await click(`[data-brand="${brand}"]`);
-    await click('[data-open-store]');
-    assert.ok((await p.locator('.viewer-canvas img').getAttribute('src')).endsWith('/'+brand+'-site.webp'));
-    await p.keyboard.press('Escape');
-    assert.ok(!(await p.locator('#viewer').isVisible()));
-    await next();
-    await click(current + '[data-dish="1"]');
-    await click(current + '[data-qty="1"]');
-    const expected = await p.locator(current + '[data-dish="1"]').evaluate(b => ({
-      title:b.querySelector('.dish-name').textContent, total:'₪'+Number(b.dataset.price)*2,
-    }));
-    if (lang === 'ar' && brand === 'louza') await save(p,name+'-choose',width < 700 ? '.demo-stage' : '.brands');
-    await next();
-    await click('[data-back]');
-    for (const step of [2,3,4,5]) {
-      await next();
-      assert.equal(await p.locator('.demo-stage').getAttribute('data-phase'), String(step));
-      assert.equal(await p.locator(current+'[data-title]').textContent(), expected.title);
-      assert.equal(await p.locator(current+'.ticket [data-count]').textContent(),'2');
-      if (step !== 4) assert.equal(await p.locator(current+'[data-total]').textContent(), expected.total);
-      if (step > 2) assert.ok((await p.locator(current+'.ticket-ref:visible').textContent()).includes('#024'));
-      if (lang === 'ar' && brand === 'louza') await save(p,name+'-'+step,width < 700 ? '.demo-stage' : '.brands');
+  assert.equal(await p.locator('#online [data-brand]').count(),0);
+  for (let i = 0; i < 5; i++) {
+    await click(`[data-step="${i}"]`);
+    assert.equal(await p.locator('.relay').getAttribute('data-phase'),String(i));
+    assert.equal(await p.locator('[data-frame]:visible').count(),2);
+    await p.locator('[data-frame]:visible').evaluateAll(imgs=>Promise.all(imgs.map(el=>el.decode())));
+    if (lang === 'ar' && [1,3].includes(i)) await save(p,label+'-relay-'+i,'.relay');
+  }
+  await click('.phase-description a');
+  const panel = '#panel-website';
+  const shot = p.locator(panel+' [data-shot]:visible');
+  const current = () => shot.getAttribute('data-shot');
+  const forward = lang === 'en' ? 'ArrowRight' : 'ArrowLeft';
+  await click('[data-scroll="1"]');
+  assert.equal(await current(),'1');
+  await click('[data-scroll="-1"]');
+  assert.equal(await current(),'0');
+  await click('[data-menu-slide="1"]');
+  assert.equal(await current(),'1');
+  await click('[data-menu-slide="-1"]');
+  assert.equal(await current(),'0');
+  await shot.focus();
+  await p.keyboard.press(forward);
+  assert.equal(await current(),'1');
+  await shot.evaluate(el => el.scrollIntoView({block:'center'}));
+  const box = await shot.boundingBox();
+  const x = box.x + box.width/2;
+  const sign = lang === 'en' ? -1 : 1;
+  await p.mouse.move(x,box.y+80);
+  await p.mouse.down();
+  await p.mouse.move(x + sign*52,box.y+80,{steps:4});
+  await p.mouse.up();
+  assert.equal(await current(),'2');
+  assert.equal(await p.locator('#viewer').isVisible(),false);
+  for(let i=0;i<6;i++) {
+    await click(panel+` [data-select="${i}"]`);
+    assert.equal(await current(),String(i));
+    await shot.locator('img').evaluate(el => el.decode());
+    if (lang==='ar' && i===2) await save(p,label+'-swipe','.shop-layout');
+    for (const [j,btn] of ['send','accept','done'].entries()) {
+      await click(`[data-${btn}]`);
+      assert.equal(await current(), String(i+(j+1)*6));
+      assert.equal(await p.locator('.order-row:visible').getAttribute('data-line'),String(i));
+      assert.equal(await p.locator('.order-row:visible b').textContent(),'₪'+[40,35,34,29,28,25][i]);
+      await shot.locator('img').evaluate(el=>el.decode());
+      await geometry(p,label+'-order-'+i+'-'+j);
+      if (lang==='ar' && i===2) await save(p,label+'-'+btn,'.shop-layout');
     }
-    assert.ok(await p.locator('[data-book]').isVisible());
-    await next();
-    assert.equal(await p.locator('.demo-stage').getAttribute('data-phase'), '0');
-    report.journeys.push(name);
+    if (i===2) {
+      await click(panel+' [data-enlarge]');
+      await p.keyboard.press(forward);
+      assert.equal(await p.locator('[data-position]').textContent(),'1 / 1');
+      await p.keyboard.press('Escape');
+      assert.equal(await current(),'20');
+    }
+    await click('[data-retry]');
+    report.journeys.push(label+'-'+i);
   }
   assert.equal(report.mockedLeads,0);
   for (const group of ['pos','dashboard','kiosk','kds','website']) {
@@ -114,21 +140,20 @@ async function interactions(p, lang, width) {
     assert.ok(n > 0 && await p.locator(panel).isVisible());
     const shot = p.locator(panel+' [data-shot]:visible');
     for (let i = 0; i < n; i++) {
-      await click(panel + ` [data-select="${i}"]`);
+      const select = j => click(panel + ` [data-select="${j}"]`);
+      if(group==='kiosk' && i>1) await select([3,5,7,10].includes(i) ? 1 : 0);
+      await select(i);
       await shot.locator('img').evaluate(img => { img.loading='eager'; return img.decode(); });
       assert.equal(await shot.getAttribute('data-shot'), String(i));
       await geometry(p,label+'-'+group+'-'+i);
+      if (group==='kiosk' && lang==='ar' && [0,1,3].includes(i)) await save(p,label+'-kiosk-'+i,'.screen-picker');
     }
     await click(panel+' [data-select="0"]');
-    if (width > 860 && ['kiosk','website'].includes(group)) {
+    if (width>860 && group==='kiosk') {
       await click(panel+' [data-offset="1"]');
       assert.equal(await shot.getAttribute('data-shot'),'1');
-      await click(panel+' [data-offset="-1"]');
-    }
-    if (lang === 'ar') {
-      if (group === 'kiosk') await click(panel + ' [data-select="3"]');
-      await save(p,label+'-'+group,'.screen-picker');
-      await click(panel+' [data-select="0"]');
+      await click(panel+' [data-offset="1"]');
+      assert.equal(await shot.getAttribute('data-shot'),'0');
     }
     await shot.click();
     await p.locator('.viewer-canvas img').evaluate(el=>el.decode());
@@ -136,18 +161,16 @@ async function interactions(p, lang, width) {
     await click('[data-zoom]');
     assert.equal(await p.locator('[data-zoom]').getAttribute('aria-pressed'),'true');
     await click('[data-zoom]');
-    await p.keyboard.press(lang === 'en' ? 'ArrowRight' : 'ArrowLeft');
-    assert.equal(await p.locator('[data-position]').textContent(), (n === 1 ? 1 : 2)+' / '+n);
+    await p.keyboard.press(forward);
+    assert.equal(await p.locator('[data-position]').textContent(),'2 / '+n);
     await p.keyboard.press('Escape');
     assert.ok(!(await p.locator('#viewer').isVisible()));
   }
+  if (lang === 'ar') await save(p,label+'-sectors','#business');
   for (const [hash,selector] of [['product-dashboard','#panel-dashboard'],['showcase-kds','#panel-kds'],['story','#panel-pos [data-shot="2"]']]) {
     await p.goto(base + (lang === 'ar' ? '/' : '/' + lang) + '#'+ hash);
     await p.locator(selector).waitFor({state:'visible'});
   }
-  await click('[data-brand="maps"]');
-  await click('.counter:visible [data-try="1"]');
-  assert.equal(await p.locator('.counter:visible [data-dish="1"]').getAttribute('aria-pressed'),'true');
   await click('.faq summary >> nth=0');
   assert.ok(await p.locator('.faq details[open] p').isVisible());
 }

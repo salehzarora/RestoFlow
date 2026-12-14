@@ -72,86 +72,133 @@
     });
   }
 
-  // All order state stays inside the walkthrough. Only the contact form uses the network.
+  // Timed motion runs only while visible. No order is created or sent.
   const all = (selector, parent = doc) => Array.from(parent.querySelectorAll(selector));
   const one = (selector, parent = doc) => parent.querySelector(selector);
   const pressed = (button, on) => button.setAttribute('aria-pressed', String(on));
-  const brands = all('[data-brand]');
-  const counters = all('[data-counter]');
-  const steps = all('[data-step]');
-  const stage = one('.demo-stage');
-  const book = one('[data-book]');
-  const viewStore = one('[data-open-store]');
-  let brand = 0;
-  let step = 0;
-  let dish = 0;
-  let qty = 1;
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const stage = one('.relay');
+  const steps = all('[data-step]', stage);
+  let phase = 0;
 
-  function renderOrder() {
-    const counter = counters[brand];
-    const current = steps[step];
-    stage.dataset.phase = step;
-    one('.journey').dataset.shop = counter.dataset.counter;
-    brands.forEach((button, i) => pressed(button, i === brand));
-    counters.forEach((item, i) => { item.hidden = i !== brand; });
-    steps.forEach((button, i) => {
-      if (i === step) button.setAttribute('aria-current', 'step');
+  function setPhase(i) {
+    phase = i;
+    stage.dataset.phase = i;
+    steps.forEach((button, k) => {
+      if (k === phase) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
-      button.classList.toggle('passed', i < step);
+      button.classList.toggle('passed', k < phase);
     });
-    all('[data-view]', counter).forEach(el => {
-      el.hidden = !el.dataset.view.split(' ').includes(String(step));
-    });
-    one('[data-next] span', counter).textContent = current.dataset.action;
-    one('[data-role-title]').textContent = current.dataset.role;
-    one('[data-index]').textContent = (step + 1) + ' / ' + steps.length;
-    one('[data-back]').disabled = step === 0;
-    book.hidden = step !== steps.length - 1;
-    viewStore.hidden = !book.hidden;
-    const dishes = all('[data-dish]', counter);
-    dishes.forEach((button, i) => pressed(button, dish === i));
-    const selected = dishes[dish];
-    one('[data-title]', counter).textContent = one('.dish-name', selected).textContent;
-    one('.ordered-photo', counter).src = one('img', selected).src;
-    one('[data-total]', counter).textContent = '₪' + Number(selected.dataset.price) * qty;
-    all('[data-count]', counter).forEach(el => { el.textContent = qty; });
-    one('[data-qty="-1"]', counter).disabled = qty <= 1;
-    one('[data-qty="1"]', counter).disabled = qty >= 9;
+    all('[data-frame]', stage).forEach(el => { el.hidden = Number(el.dataset.frame) !== phase; });
+    all('[data-caption]', stage).forEach(el => { el.hidden = Number(el.dataset.caption) !== phase; });
   }
-  function switchBrand(index) {
-    brand = index;
-    step = dish = 0;
-    qty = 1;
-    renderOrder();
-  }
-  brands.forEach((button, i) => button.addEventListener('click', () => {
-    switchBrand(i);
-    if (window.innerWidth <= 700 && stage.getBoundingClientRect().bottom > window.innerHeight) {
-      stage.scrollIntoView({block: 'nearest'});
+
+  function animation(element, interval) {
+    const toggle = one('[data-animation]', element);
+    let stopped = reduced.matches;
+    let visible = !('IntersectionObserver' in window);
+    let timer;
+    function sync() {
+      const playing = !stopped && visible && !doc.hidden && !one('#viewer').open;
+      element.classList.toggle('paused', !playing);
+      toggle.setAttribute('aria-label', stopped ? toggle.dataset.play : toggle.dataset.pause);
+      toggle.dataset.paused = stopped ? 'yes' : 'no';
+      clearInterval(timer);
+      if (interval && playing) timer = setInterval(() => setPhase((phase + 1) % steps.length), interval);
     }
-  }));
+    function pause(on) { stopped = on; sync(); }
+    toggle.addEventListener('click', () => pause(!stopped));
+    doc.addEventListener('visibilitychange', sync);
+    one('#viewer').addEventListener('close', sync);
+    one('#viewer').addEventListener('opened', sync);
+    reduced.addEventListener('change', e => pause(e.matches));
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(entries => {
+        visible = entries[entries.length - 1].isIntersecting;
+        sync();
+      }, { threshold: 0.15 }).observe(element);
+    }
+    sync();
+    return pause;
+  }
+  animation(one('.studio'));
+  const pauseJourney = animation(stage, 3800);
   steps.forEach((button, i) => button.addEventListener('click', () => {
-    step = i;
-    renderOrder();
+    pauseJourney(true);
+    setPhase(i);
   }));
-  stage.addEventListener('click', e => {
-    const btn = e.target.closest('button');
-    if (!btn || btn.disabled) return;
-    if (btn.hasAttribute('data-try')) {
-      dish = Number(btn.dataset.try);
-      step = 1;
-    } else if (btn.hasAttribute('data-next')) {
-      if (step === steps.length - 1) return switchBrand(brand);
-      step += 1;
-    } else if (btn.hasAttribute('data-back')) step = Math.max(0, step - 1);
-    else if (btn.hasAttribute('data-dish')) dish = Number(btn.dataset.dish);
-    else if (btn.hasAttribute('data-qty')) qty = Math.max(1, Math.min(9, qty + Number(btn.dataset.qty)));
-    else return;
-    renderOrder();
-    if (btn.hasAttribute('data-try')) one('[data-dish][aria-pressed=true]', counters[brand]).focus({preventScroll:true});
-    if (btn.disabled && btn.matches(':focus')) one('[data-next]', counters[brand]).focus();
+
+  // Shop images are grouped by state. Every row uses the same six item keys.
+  const shop = one('#panel-website');
+  const menuKeys = all('[data-line]', shop);
+  const nItems = menuKeys.length;
+  const swipe = one('.phone-swipe', shop);
+  const arrows = all('[data-scroll]', shop);
+  const send = one('[data-send]', shop);
+  const accept = one('[data-accept]', shop);
+  const done = one('[data-done]', shop);
+  const retry = one('[data-retry]', shop);
+  const zoomPhone = one('[data-enlarge]', shop);
+
+  function showShop(index) {
+    const status = Math.floor(index / nItems);
+    const item = index % nItems;
+    shop.dataset.progress = status;
+    menuKeys.forEach((el, i) => { el.hidden = item !== i; });
+    all('[data-tracking]', shop).forEach((el, i) => { el.hidden = status !== i; });
+    one('.inbox-idle', shop).hidden = status !== 0;
+    one('.inbox-order', shop).hidden = status === 0;
+    one('.menu-pages', shop).hidden = status !== 0;
+    arrows.forEach(b => { b.disabled = status !== 0; });
+    send.hidden = status !== 0;
+    zoomPhone.hidden = status === 0;
+    accept.hidden = status !== 1;
+    done.hidden = status !== 2;
+    retry.hidden = status === 0;
+    one('.completed', shop).hidden = status !== 3;
+  }
+  function changeOrder(status) {
+    selectScreen(group, status * nItems + (index % nItems));
+    const target = [send, accept, done, retry][status];
+    target.focus({preventScroll:true});
+    if (window.innerWidth <= 700) target.scrollIntoView({block:'nearest'});
+  }
+  send.addEventListener('click', () => changeOrder(1));
+  accept.addEventListener('click', () => changeOrder(2));
+  done.addEventListener('click', () => changeOrder(3));
+  retry.addEventListener('click', () => changeOrder(0));
+  function browse(delta) {
+    if (index >= nItems) return;
+    const direction = root.dir === 'rtl' ? -1 : 1;
+    swipe.classList.toggle('from-left', delta * direction < 0);
+    selectScreen(group, (index + delta + nItems) % nItems);
+  }
+  arrows.forEach(b => b.addEventListener('click', () => browse(Number(b.dataset.scroll))));
+  all('[data-menu-slide]', shop).forEach(b => b.addEventListener('click', () => browse(Number(b.dataset.menuSlide))));
+  let start;
+  swipe.addEventListener('pointerdown', e => {
+    start = {x: e.clientX, y:e.clientY};
   });
-  renderOrder();
+  swipe.addEventListener('dragstart', e => e.preventDefault());
+  swipe.addEventListener('pointercancel', () => { start = null; });
+  swipe.addEventListener('pointerup', e => {
+    if (!start) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    start = null;
+    if (index >= nItems || Math.abs(dx) < 28 || Math.abs(dx) < Math.abs(dy)) return;
+    browse(Math.sign(dx) * (root.dir === 'rtl' ? 1 : -1));
+    // A horizontal swipe changes the dish and must not also open the viewer.
+    const preventZoom = ev => { ev.preventDefault(); ev.stopPropagation(); };
+    swipe.addEventListener('click', preventZoom, {once:true, capture:true});
+    setTimeout(() => swipe.removeEventListener('click', preventZoom, true), 320);
+  });
+  swipe.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    browse((root.dir === 'rtl' ? -1 : 1) * (e.key === 'ArrowRight' ? 1 : -1));
+    shots()[index].focus({preventScroll:true});
+  });
 
   // The screenshots are regular links without JS. The enhanced viewer supports
   // native dialog focus management, keyboard navigation and pixel-size inspection.
@@ -172,16 +219,26 @@
     panels.forEach((panel, k) => { panel.hidden = k !== group; });
     const images = shots();
     images.forEach((shot, k) => { shot.hidden = k !== index; });
-    const portraits = images.filter(shot => shot.classList.contains('tall'));
-    all('[data-offset]', panels[group]).forEach(b => {
-      b.hidden = !portraits.includes(images[index]);
-      if (b.hidden) return;
-      const next = (portraits.indexOf(images[index]) + Number(b.dataset.offset) + portraits.length) % portraits.length;
-      b.dataset.to = images.indexOf(portraits[next]);
-      one('img', b).src = portraits[next].href;
-      b.title = one('img', portraits[next]).alt;
-    });
-    all('[data-select]', panels[group]).forEach((b, k) => pressed(b, k === index));
+    const panel = panels[group];
+    if (panel === shop) showShop(index);
+    if (panel.id === 'panel-kiosk') {
+      const pink = [1,3,5,7,10].includes(index);
+      panel.classList.toggle('pink', pink);
+      // Keep a parallel view of the other brand on either side of the chosen stage.
+      const ring = pink ? [1,0,5,7,3] : [0,1,4,6,8,2];
+      all('[data-offset]', panel).forEach(b => {
+        b.hidden = !ring.includes(index);
+        if (b.hidden) return;
+        const next = ring[(ring.indexOf(index) + Number(b.dataset.offset) + ring.length) % ring.length];
+        b.dataset.to = next;
+        one('img', b).src = images[next].href;
+        b.title = one('img', images[next]).alt;
+      });
+      all('[data-select]', panel).forEach((b, k) => {
+        b.hidden = k > 1 && (pink !== [3,5,7,10].includes(k));
+      });
+    }
+    all('[data-select]', panel).forEach((b, k) => pressed(b, k === index));
   }
   function setZoom(on) {
     canvas.classList.toggle('actual', on);
@@ -195,14 +252,21 @@
     full.src = current.href;
     full.alt = one('img', current).alt;
     one('#viewer-label').textContent = screens[group].textContent.trim() + ' · ' + full.alt;
-    one('[data-position]').textContent = (index + 1) + ' / ' + shots().length;
-    all('[data-move]').forEach(b => { b.hidden = shots().length === 1; });
-    if (!viewer.open) viewer.showModal();
+    const count = panels[group] === shop ? (index >= nItems ? 1 : nItems) : shots().length;
+    one('[data-position]').textContent = ((index % count) + 1) + ' / ' + count;
+    all('[data-move]').forEach(b => { b.hidden = count === 1; });
+    if (!viewer.open) {
+      viewer.showModal();
+      viewer.dispatchEvent(new Event('opened'));
+    }
     setZoom(false);
   }
   function move(amount) {
+    if (panels[group] === shop && index >= nItems) return;
     const n = shots().length;
-    selectScreen(group, (index + amount + n) % n);
+    const step = panels[group] === shop ? nItems : n;
+    const offset = Math.floor(index / step) * step;
+    selectScreen(group, offset + (index + amount + step) % step);
     enlarge();
   }
   screens.forEach((b, i) => b.addEventListener('click', () => selectScreen(i)));
@@ -217,13 +281,8 @@
     all('[data-offset]', panel).forEach(b => b.addEventListener('click', () => selectScreen(i, Number(b.dataset.to))));
     one('[data-enlarge]', panel).addEventListener('click', enlarge);
   });
-  all('[data-tab]').forEach(a => a.addEventListener('click', e => {
-    const fromStore = a === viewStore;
-    selectScreen(screens.findIndex(b => b.dataset.screen === a.dataset.tab), fromStore ? brand : 0);
-    if (fromStore) {
-      e.preventDefault();
-      enlarge();
-    }
+  all('[data-tab]').forEach(a => a.addEventListener('click', () => {
+    selectScreen(screens.findIndex(b => b.dataset.screen === a.dataset.tab));
   }));
   all('[data-move]').forEach(b => b.addEventListener('click', () => move(Number(b.dataset.move))));
   one('[data-close]').addEventListener('click', () => viewer.close());

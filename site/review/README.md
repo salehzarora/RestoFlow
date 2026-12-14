@@ -8,6 +8,6 @@ node review/refinement-browser-check.mjs '<Playwright host package.json>' '<Chro
 
 The review runs locally using Chrome and intercepts lead submission. It blocks external requests and uses synthetic form values. Output goes to the designated evidence directory outside the source checkout.
 
-The checks cover Arabic, English and Hebrew at eight widths from 320 to 1440 px, six fallback layouts without JavaScript, and eighteen sample order journeys across three restaurant identities. They exercise the menu and locale controls, quantities, cart, cashier and kitchen stages, image decoding and zoom, alternate screen navigation, old bookmarks, FAQ, form validation and duplicate submission guards. Screenshots and report.json document the run.
+The checks cover Arabic, English and Hebrew at eight widths from 320 to 1440 px, six fallback layouts without JavaScript and 36 simulated orders. They exercise the five paired animation states, six menu items, touch-style dragging, directional keys, both sets of arrows, status transitions, locked zoom, two kiosk themes, floor maps and kitchen views. They also check navigation, legacy bookmarks, FAQ, the mobile menu and locale picker, validation and repeated submission. See screenshots and report.json in the evidence directory. The VM suite covers autoplay and pause behavior.
 
-The legacy subdirectory holds the previous site's media. These files are outside the build's public directory.
+The legacy subdirectory holds the previous site's media outside the public build directory.
