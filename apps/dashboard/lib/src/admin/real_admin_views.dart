@@ -474,9 +474,13 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   ) {
     final reasons = <String>[
       if (gate.openOrders > 0)
-        l10n.dashboardSettingsCurrencyBlockedOrders(gate.openOrders),
+        dashboardCountsLabel(
+          l10n.dashboardSettingsCurrencyBlockedOrders(gate.openOrders),
+        ),
       if (gate.openShifts > 0)
-        l10n.dashboardSettingsCurrencyBlockedShifts(gate.openShifts),
+        dashboardCountsLabel(
+          l10n.dashboardSettingsCurrencyBlockedShifts(gate.openShifts),
+        ),
     ];
     if (reasons.isEmpty) {
       reasons.add(l10n.dashboardSettingsCurrencyBlockedUnknown);

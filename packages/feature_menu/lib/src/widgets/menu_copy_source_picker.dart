@@ -207,7 +207,10 @@ class _MenuCopySourceDialogState extends State<_MenuCopySourceDialog> {
           total + widget.snapshot.optionsForModifier(group.id).length,
     );
     final category = _categoryNames[item.menuCategoryId] ?? '';
-    final price = formatMinorUnits(item.basePriceMinor, widget.currencyCode);
+    final price = formatMenuPriceLabel(
+      item.basePriceMinor,
+      widget.currencyCode,
+    );
     return ListTile(
       key: ValueKey('menu-copy-source-${item.id}'),
       leading: const Icon(Icons.content_copy_outlined),
@@ -218,8 +221,8 @@ class _MenuCopySourceDialogState extends State<_MenuCopySourceDialog> {
         <String>[
           if (category.isNotEmpty) category,
           price,
-          '${l10n.menuCopyPreviewGroups(groups.length)} · '
-              '${l10n.menuCopyPreviewOptions(options)}',
+          dashboardCountsLabel(l10n.menuCopyPreviewGroups(groups.length)),
+          dashboardCountsLabel(l10n.menuCopyPreviewOptions(options)),
         ].join(' · '),
       ),
       onTap: () => setState(() => _selected = item),
@@ -238,15 +241,17 @@ class _MenuCopySourceDialogState extends State<_MenuCopySourceDialog> {
     );
     final lines = <String>[
       l10n.menuCopyPreviewBasePrice(
-        formatMinorUnits(config.basePriceMinor, widget.currencyCode),
+        formatMenuPriceLabel(config.basePriceMinor, widget.currencyCode),
       ),
-      l10n.menuCopyPreviewGroups(config.groupCount),
-      l10n.menuCopyPreviewOptions(config.optionCount),
-      l10n.menuCopyPreviewPrepRows(config.prepComponents.length),
-      if (config.kitchenCountOptionCount > 0)
-        l10n.menuCopyPreviewKitchenCounts(config.kitchenCountOptionCount),
-      if (config.classifierLinkCount > 0)
-        l10n.menuCopyPreviewClassifiers(config.classifierLinkCount),
+      ...<String>[
+        l10n.menuCopyPreviewGroups(config.groupCount),
+        l10n.menuCopyPreviewOptions(config.optionCount),
+        l10n.menuCopyPreviewPrepRows(config.prepComponents.length),
+        if (config.kitchenCountOptionCount > 0)
+          l10n.menuCopyPreviewKitchenCounts(config.kitchenCountOptionCount),
+        if (config.classifierLinkCount > 0)
+          l10n.menuCopyPreviewClassifiers(config.classifierLinkCount),
+      ].map(dashboardCountsLabel),
     ];
     return SingleChildScrollView(
       child: Column(

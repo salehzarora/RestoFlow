@@ -132,7 +132,9 @@ class _StorefrontItemImagesState extends State<StorefrontItemImages> {
     return ExpansionTile(
       key: const Key('storefront-item-images'),
       title: Text(l10n.storefrontItemImagesTitle),
-      subtitle: Text(l10n.storefrontItemImagesCount(items.length)),
+      subtitle: Text(
+        dashboardCountsLabel(l10n.storefrontItemImagesCount(items.length)),
+      ),
       childrenPadding: const EdgeInsets.all(12),
       expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

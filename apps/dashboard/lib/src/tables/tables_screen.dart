@@ -667,7 +667,7 @@ class _TableCard extends StatelessWidget {
       // RESTAURANT-OPERATIONS-V1-001: DERIVED occupancy, always shown — a
       // floor manager reads "1 open order" here the moment a POS seats a
       // party, independently of the manual floor status above.
-      l10n.tablesOpenOrders(table.activeOrderCount),
+      dashboardCountsLabel(l10n.tablesOpenOrders(table.activeOrderCount)),
       if (effectiveDiffers)
         '${l10n.tablesEffective}: ${tableEffectiveLabel(context, table.effectiveState!)}',
     ].join(' · ');

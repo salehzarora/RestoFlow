@@ -1007,7 +1007,9 @@ class _StorefrontMediaSlotState extends State<StorefrontMediaSlot> {
           if (inUse)
             chip(l10n.storefrontMediaInUse, RestoflowTone.info.styleOf(theme)),
           Text(
-            l10n.storefrontMediaDimensions(row.width, row.height),
+            dashboardCountsLabel(
+              l10n.storefrontMediaDimensions(row.width, row.height),
+            ),
             style: theme.textTheme.bodySmall,
           ),
           Text(

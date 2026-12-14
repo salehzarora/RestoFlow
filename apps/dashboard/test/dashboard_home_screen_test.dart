@@ -89,14 +89,14 @@ class _HourlyRepo implements OwnerReportsRepository {
   }) async => const DashboardReport(
     currencyCode: 'ILS',
     businessDateLabel: '2026-07-05',
-    grossSalesMinor: 12000,
-    netSalesMinor: 12000,
+    grossSalesMinor: 1518700,
+    netSalesMinor: 1518700,
     discountTotalMinor: 0,
-    collectedMinor: 12000,
-    cashSalesMinor: 12000,
+    collectedMinor: 1518700,
+    cashSalesMinor: 1518700,
     lastCashPaymentMinor: 0,
-    orderCount: 5,
-    completedOrderCount: 3,
+    orderCount: 1234,
+    completedOrderCount: 1232,
     openOrderCount: 2,
     unpaidOrderCount: 2,
     voidCount: 0,
@@ -108,15 +108,28 @@ class _HourlyRepo implements OwnerReportsRepository {
     branches: [],
     topItems: [],
     recentOrders: [],
-    paymentMethods: [],
+    paymentMethods: [
+      PaymentMethodLine(
+        method: 'cash',
+        count: 1232,
+        totalMinor: 1518700,
+        currencyCode: 'ILS',
+      ),
+    ],
+    comparison: ReportComparison(
+      grossSalesMinor: 1545600,
+      netSalesMinor: 1545600,
+      orderCount: 1281,
+      cashSalesMinor: 1545600,
+    ),
     hourlyNetSales: [
-      HourlyNetSales(hourLabel: '09:00', netSalesMinor: 4000),
-      HourlyNetSales(hourLabel: '14:00', netSalesMinor: 8000),
+      HourlyNetSales(hourLabel: '09:00', netSalesMinor: 500000),
+      HourlyNetSales(hourLabel: '14:00', netSalesMinor: 1018700),
     ],
   );
 }
 
-Widget _wrapHourly() => ProviderScope(
+Widget _wrapHourly([Locale locale = const Locale('en')]) => ProviderScope(
   overrides: [
     runtimeConfigProvider.overrideWithValue(
       RuntimeConfig.test(isDemoMode: false),
@@ -127,13 +140,23 @@ Widget _wrapHourly() => ProviderScope(
     dashboardCurrencyGuardProvider.overrideWith(
       (ref) async => const ReportCurrencyGuard.single('ILS'),
     ),
+    ownerOverviewBreakdownProvider.overrideWith(
+      (ref, key) async => OwnerOverviewBreakdown.fromPayload({
+        'closed_shift_currency': 'ILS',
+        'current_currencies': ['ILS'],
+        'prior_currencies': ['ILS'],
+        'channels': [],
+        'order_types': [],
+        'branches': [],
+      }),
+    ),
     ownerReportsRepositoryProvider.overrideWithValue(const _HourlyRepo()),
   ],
-  child: const MaterialApp(
-    locale: Locale('en'),
+  child: MaterialApp(
+    locale: locale,
     localizationsDelegates: restoflowLocalizationsDelegates,
     supportedLocales: kSupportedLocales,
-    home: DashboardHomeScreen(),
+    home: const DashboardHomeScreen(),
   ),
 );
 
@@ -669,6 +692,42 @@ void main() {
       expect(find.byKey(const Key('reports-limited-analytics')), findsNothing);
     },
   );
+
+  for (final locale in kSupportedLocales) {
+    testWidgets('grouped KPIs and chart values in $locale', (tester) async {
+      _useWideSurface(tester);
+      await tester.pumpWidget(_wrapHourly(locale));
+      await tester.pumpAndSettle();
+      expect(_kpi(tester, 'kpi-net-sales'), '₪15,187.00');
+      expect(_kpi(tester, 'kpi-orders'), '1,234');
+      expect(_kpi(tester, 'kpi-completed'), '1,232');
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('overview-gauge-previous')),
+          matching: find.text('₪15,456.00'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<RestoflowDonutChart>(find.byType(RestoflowDonutChart))
+            .centerLabel,
+        '₪15,187.00',
+      );
+      expect(
+        find.textContaining('1,232', findRichText: true),
+        findsAtLeastNWidgets(2),
+      );
+      final chart = tester.widget<RestoflowAreaChart>(
+        find.byKey(const Key('sales-by-hour-chart')),
+      );
+      expect(chart.peakValueLabel, '₪10,187.00');
+      expect(chart.yAxisLabelBuilder!(200000), '₪2,000.00');
+      expect(chart.tooltipBuilder!(chart.points.last), '14:00\n₪10,187.00');
+      expect(chart.semanticsLabel, contains('₪10,187.00'));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'RF-REPORT-003: renders the Shift & cash card with real reconciliation data '

@@ -65,7 +65,7 @@ void main() {
     testWidgets('A4. a 0-decimal currency renders without a fabricated '
         'fraction', (tester) async {
       await _pump(tester, guard: const ReportCurrencyGuard.single('JPY'));
-      expect(_kpi(tester, 'kpi-net-sales'), 'JPY 62000');
+      expect(_kpi(tester, 'kpi-net-sales'), 'JPY 62,000');
     });
 
     testWidgets('A5. a 3-decimal currency keeps three digits', (tester) async {

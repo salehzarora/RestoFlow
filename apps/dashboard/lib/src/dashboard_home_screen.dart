@@ -1086,7 +1086,7 @@ class _TopItemsCard extends ConsumerWidget {
               rank: i + 1,
               name: items.items[i].name,
               meta:
-                  '×${items.items[i].quantity} · '
+                  '×${dashboardCount(items.items[i].quantity)} · '
                   '${MoneyFormatter.formatMinor(items.items[i].lineRevenueMinor, currencyCode)}',
               // Display-only ratio for the share bar. Money itself stays integer
               // minor everywhere above (D-007) — this never reaches a total.
@@ -1131,7 +1131,7 @@ class _OverviewRankRow extends RestoflowRankRow {
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
-              '$rank',
+              dashboardCount(rank),
               style: theme.textTheme.labelLarge?.copyWith(
                 color: rank == 1 ? Colors.white : OverviewVisuals.deep,
                 fontWeight: FontWeight.w700,
@@ -1365,7 +1365,9 @@ class _CustomRangeCaption extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: RestoflowSpacing.sm),
       child: Semantics(
-        label: l10n.dashboardRangeCustomDays(w.inclusiveDayCount),
+        label: dashboardCountsLabel(
+          l10n.dashboardRangeCustomDays(w.inclusiveDayCount),
+        ),
         child: Text(
           key: const Key('range-custom-caption'),
           l10n.dashboardRangeCustomSelected(
@@ -1501,7 +1503,7 @@ class _ReportContent extends StatelessWidget {
     // selected range; a null comparison shows no delta (never invented). Integer
     // percentage math only (never floating-point).
     String deltaLabel(int pct) =>
-        analyticsComparisonDeltaLabel(l10n, window, pct);
+        dashboardCountsLabel(analyticsComparisonDeltaLabel(l10n, window, pct));
     final comparison = report.comparison;
     final groups = breakdown?.asData?.value;
     final exactCurrencies = groups?.currentCurrencies;
@@ -1603,9 +1605,9 @@ class _ReportContent extends StatelessWidget {
                             ),
                       child: SectionRow(
                         label: name,
-                        secondary: l10n.overviewLabelCount(
+                        secondary: l10n.overviewLabelValue(
                           l10n.dashboardOrders,
-                          row.count,
+                          dashboardCount(row.count),
                         ),
                         trailingValue: MoneyFormatter.formatMinor(
                           row.netMinor,
@@ -1627,7 +1629,10 @@ class _ReportContent extends StatelessWidget {
               row.deliveryTotalMinor != null)
             OverviewSectionCard(
               key: ValueKey('delivery-summary-${row.currency}'),
-              title: l10n.overviewLabelCount(deliveryLabel(l10n), row.count),
+              title: l10n.overviewLabelValue(
+                deliveryLabel(l10n),
+                dashboardCount(row.count),
+              ),
               children: [
                 InkWell(
                   onTap: !canInspect
@@ -1753,7 +1758,9 @@ class _ReportContent extends StatelessWidget {
     final paymentCaption = recordedPayments > 0
         ? l10n.overviewLabelValue(
             l10n.overviewAllPaymentMethods,
-            l10n.dashboardRecordedPaymentsCount(recordedPayments),
+            dashboardCountsLabel(
+              l10n.dashboardRecordedPaymentsCount(recordedPayments),
+            ),
           )
         : l10n.overviewAllPaymentMethods;
     final primaryKpis = <Widget>[
@@ -1798,7 +1805,7 @@ class _ReportContent extends StatelessWidget {
       OverviewHeadlineCard(
         key: const Key('kpi-orders'),
         label: l10n.dashboardOrders,
-        value: report.orderCount.toString(),
+        value: dashboardCount(report.orderCount),
         icon: Icons.receipt_long_outlined,
         onTap: contributors('orders', l10n.dashboardOrders),
         delta: deltaOf(report.orderCount, comparison?.orderCount),
@@ -1821,13 +1828,13 @@ class _ReportContent extends StatelessWidget {
         style: RestoflowMetricCardStyle.kpi,
         tone: RestoflowTone.success,
         label: l10n.dashboardCompletedOrders,
-        value: report.completedOrderCount.toString(),
+        value: dashboardCount(report.completedOrderCount),
         icon: Icons.task_alt,
       ),
       OverviewMetricCard(
         key: const Key('kpi-open'),
         label: l10n.overviewOpenInPeriod,
-        value: report.openOrderCount.toString(),
+        value: dashboardCount(report.openOrderCount),
         icon: Icons.pending_outlined,
         onTap: contributors('open', l10n.overviewOpenInPeriod),
       ),
@@ -1836,7 +1843,7 @@ class _ReportContent extends StatelessWidget {
         style: RestoflowMetricCardStyle.kpi,
         tone: RestoflowTone.warning,
         label: l10n.dashboardUnpaidOrders,
-        value: report.unpaidOrderCount.toString(),
+        value: dashboardCount(report.unpaidOrderCount),
         icon: Icons.pending_actions_outlined,
         onTap: contributors('unpaid', l10n.dashboardUnpaidOrders),
       ),
@@ -1873,7 +1880,8 @@ class _ReportContent extends StatelessWidget {
         SummaryRow(
           onTap: contributors('voids', l10n.dashboardVoids),
           label: l10n.dashboardVoids,
-          value: '${report.voidCount} · ${money(report.voidTotalMinor)}',
+          value:
+              '${dashboardCount(report.voidCount)} · ${money(report.voidTotalMinor)}',
         ),
         // DASHBOARD-COLLECTED-LABEL-001: collectedMinor is every tender (cash,
         // card, Bit, external), so it carries the tender-neutral "Collected" the
@@ -1963,7 +1971,8 @@ class _ReportContent extends StatelessWidget {
               filter: method.method,
             ),
             label: _methodLabel(l10n, method.method),
-            value: '${method.count} · ${money(method.totalMinor)}',
+            value:
+                '${dashboardCount(method.count)} · ${money(method.totalMinor)}',
           ),
       ],
     );
@@ -2237,7 +2246,7 @@ class _ReportContent extends StatelessWidget {
                     report.completedOrderCount,
                     comparison.completedOrderCount,
                   ),
-                  format: (v) => v.toString(),
+                  format: dashboardCount,
                 ),
               if (comparable && comparison.discountTotalMinor != null)
                 _ComparisonRowData(
@@ -2522,7 +2531,7 @@ class _ComparisonRow extends StatelessWidget {
     final amount = absolute > 0
         ? '+${data.format(absolute)}'
         : data.format(absolute);
-    final pct = percent > 0 ? '+$percent%' : '$percent%';
+    final pct = "${percent > 0 ? '+' : ''}${dashboardCount(percent)}%";
     return '$amount · $pct';
   }
 }
@@ -2677,7 +2686,7 @@ class _SalesByDayCard extends ConsumerWidget {
               final bucket = byDatum[datum];
               if (bucket == null) return money(datum.value);
               return '${bucket.day.label}\n${money(bucket.netMinor)}\n'
-                  '${bucket.orderCount} · ${l10n.dashboardOrders}';
+                  '${dashboardCount(bucket.orderCount)} · ${l10n.dashboardOrders}';
             },
             semanticsLabel: l10n.dashboardSalesByDaySemantics(
               peak.day.label,
@@ -2824,9 +2833,9 @@ class _OverviewBranchBars extends StatelessWidget {
                 children: [
                   SectionRow(
                     label: row.label,
-                    secondary: l10n.overviewLabelCount(
+                    secondary: l10n.overviewLabelValue(
                       l10n.dashboardOrders,
-                      row.count,
+                      dashboardCount(row.count),
                     ),
                     trailingValue: MoneyFormatter.formatMinor(
                       row.netMinor,
@@ -3153,8 +3162,12 @@ class _ShiftCashCard extends StatelessWidget {
               .where((s) => s.shiftId != last.shiftId)
               .toList(growable: false);
     final closedLabel = isToday
-        ? l10n.dashboardShiftClosedToday(shiftCash.closedShiftCount)
-        : l10n.dashboardShiftClosedInRange(shiftCash.closedShiftCount);
+        ? dashboardCountsLabel(
+            l10n.dashboardShiftClosedToday(shiftCash.closedShiftCount),
+          )
+        : dashboardCountsLabel(
+            l10n.dashboardShiftClosedInRange(shiftCash.closedShiftCount),
+          );
 
     return OverviewSectionCard(
       key: const Key('shift-cash-card'),
@@ -3185,7 +3198,9 @@ class _ShiftCashCard extends StatelessWidget {
               key: const Key('shift-open-records'),
               onTap: inspect(true),
               child: RestoflowStatusPill(
-                label: l10n.dashboardShiftOpenNow(shiftCash.openShiftCount),
+                label: dashboardCountsLabel(
+                  l10n.dashboardShiftOpenNow(shiftCash.openShiftCount),
+                ),
                 tone: RestoflowTone.neutral,
               ),
             ),
@@ -3390,7 +3405,7 @@ class _ShiftDetailChips extends StatelessWidget {
         money(shift.countedCashMinor),
       ),
       if (shift.orderCount != null)
-        '${l10n.dashboardOrders}: ${shift.orderCount}',
+        '${l10n.dashboardOrders}: ${dashboardCount(shift.orderCount!)}',
       if (shift.collectedMinor != null)
         '${l10n.dashboardShiftCollected}: ${money(shift.collectedMinor!)}',
       if (shift.cashSalesMinor != null)
@@ -3440,7 +3455,7 @@ class _RecentShiftsList extends StatelessWidget {
         tilePadding: EdgeInsets.zero,
         childrenPadding: EdgeInsets.zero,
         title: Text(
-          l10n.dashboardShiftRecentTitle(shifts.length),
+          dashboardCountsLabel(l10n.dashboardShiftRecentTitle(shifts.length)),
           style: theme.textTheme.labelMedium?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),
@@ -3552,7 +3567,7 @@ class _CurrencyCheckPending extends StatelessWidget {
           style: RestoflowMetricCardStyle.kpi,
           tone: RestoflowTone.info,
           label: l10n.dashboardOrders,
-          value: report.orderCount.toString(),
+          value: dashboardCount(report.orderCount),
           icon: Icons.receipt_long_outlined,
         ),
       ],
@@ -3611,7 +3626,7 @@ class _CurrencySafetySection extends StatelessWidget {
             style: RestoflowMetricCardStyle.kpi,
             tone: RestoflowTone.info,
             label: l10n.dashboardOrders,
-            value: report.orderCount.toString(),
+            value: dashboardCount(report.orderCount),
             icon: Icons.receipt_long_outlined,
           ),
         ],
@@ -3653,7 +3668,11 @@ class _CurrencySafetySection extends StatelessWidget {
                       total.currencyCode,
                     ),
                   ),
-                  ('orders', l10n.dashboardOrders, total.orderCount.toString()),
+                  (
+                    'orders',
+                    l10n.dashboardOrders,
+                    dashboardCount(total.orderCount),
+                  ),
                 ])
                   InkWell(
                     onTap: canInspect
@@ -3689,7 +3708,7 @@ class _CurrencySafetySection extends StatelessWidget {
           style: RestoflowMetricCardStyle.kpi,
           tone: RestoflowTone.info,
           label: l10n.dashboardOrders,
-          value: report.orderCount.toString(),
+          value: dashboardCount(report.orderCount),
           icon: Icons.receipt_long_outlined,
         ),
       ],
@@ -3727,7 +3746,9 @@ String _rangeSubtitle(AppLocalizations l10n, DashboardReport report) {
 /// Formats a whole-minute shift duration as a localized "Xh Ym" data string.
 String _shiftDurationText(AppLocalizations l10n, int minutes) {
   final safe = minutes < 0 ? 0 : minutes;
-  return l10n.dashboardShiftDurationValue(safe ~/ 60, safe % 60);
+  return dashboardCountsLabel(
+    l10n.dashboardShiftDurationValue(safe ~/ 60, safe % 60),
+  );
 }
 
 /// DASHBOARD-OWNER-ANALYTICS-PHASE-A (CLIENT-C) — the payment mix, enriched.
@@ -3831,7 +3852,9 @@ class _PaymentMixCard extends StatelessWidget {
                   ),
                   Text(
                     [
-                      l10n.dashboardRecordedPaymentsCount(m.count),
+                      dashboardCountsLabel(
+                        l10n.dashboardRecordedPaymentsCount(m.count),
+                      ),
                       if (m.shareBps != null && totalCollectedMinor > 0)
                         l10n.dashboardShareOfCollected(
                           formatShareBps(
@@ -3963,7 +3986,7 @@ class _OrderTypeCard extends ConsumerWidget {
               // Count first (the existing "N · Orders" idiom), then the share
               // with its denominator spelled out.
               secondary: [
-                '${row.orderCount} · ${l10n.dashboardOrders}',
+                '${dashboardCount(row.orderCount)} · ${l10n.dashboardOrders}',
                 if (row.shareBps case final bps?)
                   l10n.dashboardShareOfOrders(formatShareBps(bps)),
               ].join(' · '),

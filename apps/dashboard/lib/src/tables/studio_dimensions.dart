@@ -472,7 +472,7 @@ class StudioDimensionsState extends State<StudioDimensions> {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
               child: Text(
-                '${(area / 10000).toStringAsFixed(2)} ${_l.studioM}²',
+                '${dashboardDecimal((area / 10000).toStringAsFixed(2))} ${_l.studioM}²',
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: theme.colorScheme.onPrimaryContainer,
                 ),

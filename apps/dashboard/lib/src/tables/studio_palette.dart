@@ -746,7 +746,7 @@ class _WallPicker extends StatelessWidget {
                 value: i,
                 enabled: edge.fits,
                 child: Text(
-                  '${l.studioWall} ${i + 1} · ${edge.length} ${l.studioCm}',
+                  '${l.studioWall} ${i + 1} · ${dashboardCount(edge.length)} ${l.studioCm}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

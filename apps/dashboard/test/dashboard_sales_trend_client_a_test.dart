@@ -339,7 +339,7 @@ void main() {
         .value;
     expect(
       kpi,
-      '₪${(total ~/ 100)}.${(total % 100).toString().padLeft(2, '0')}',
+      '₪${dashboardCount(total ~/ 100)}.${(total % 100).toString().padLeft(2, '0')}',
     );
   });
 

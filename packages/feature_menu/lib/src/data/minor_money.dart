@@ -31,7 +31,7 @@ int _pow10(int exponent) {
 
 final RegExp _digits = RegExp(r'^[0-9]*$');
 
-/// Formats integer minor units to a major-unit display string using ONLY
+/// Formats integer minor units for an editable major-unit field using only
 /// integer arithmetic, e.g. `(4242, 'USD') -> "42.42"`, `(-50, 'USD') -> "-0.50"`,
 /// `(500, 'JPY') -> "500"`.
 String formatMinorUnits(int minorUnits, String currencyCode) =>
@@ -39,6 +39,16 @@ String formatMinorUnits(int minorUnits, String currencyCode) =>
       minorUnits,
       currencyCode,
       style: currency.CurrencySymbolStyle.bare,
+    );
+
+/// Read-only prices and modifier deltas may use grouping, while editor fields
+/// must keep the ungrouped [formatMinorUnits] accepted by [parseMajorToMinor].
+String formatMenuPriceLabel(int minorUnits, String currencyCode) =>
+    currency.formatCurrencyMinor(
+      minorUnits,
+      currencyCode,
+      style: currency.CurrencySymbolStyle.bare,
+      grouped: true,
     );
 
 /// Parses a major-unit string (e.g. `"12.50"`) into integer minor units for

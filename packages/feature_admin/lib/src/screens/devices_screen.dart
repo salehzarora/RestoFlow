@@ -242,10 +242,16 @@ class _DeviceCounts extends StatelessWidget {
           color: theme.colorScheme.onSurfaceVariant,
         ),
         const SizedBox(width: RestoflowSpacing.xs),
-        Text(l10n.adminDevicesShownCount(activeCount), style: style),
+        Text(
+          dashboardCountsLabel(l10n.adminDevicesShownCount(activeCount)),
+          style: style,
+        ),
         if (revokedCount > 0) ...[
           Text('  ·  ', style: style),
-          Text(l10n.adminDevicesRevokedCount(revokedCount), style: style),
+          Text(
+            dashboardCountsLabel(l10n.adminDevicesRevokedCount(revokedCount)),
+            style: style,
+          ),
         ],
       ],
     );
@@ -277,7 +283,9 @@ class _RevokedDevicesSection extends StatelessWidget {
         key: const Key('revoked-devices-section'),
         leading: Icon(Icons.block, color: theme.colorScheme.onSurfaceVariant),
         title: Text(l10n.adminDevicesRevokedSection),
-        subtitle: Text(l10n.adminDevicesRevokedCount(devices.length)),
+        subtitle: Text(
+          dashboardCountsLabel(l10n.adminDevicesRevokedCount(devices.length)),
+        ),
         childrenPadding: const EdgeInsetsDirectional.fromSTEB(
           RestoflowSpacing.md,
           0,

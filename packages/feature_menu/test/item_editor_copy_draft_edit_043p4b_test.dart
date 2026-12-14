@@ -609,12 +609,14 @@ void main() {
 
       await _tapKey(tester, 'menu-copy-draft-option-edit-opt-240');
       await _typeKey(tester, 'menu-copy-draft-option-name', 'Extra large');
-      await _typeKey(tester, 'menu-copy-draft-option-delta', '18.00');
-      await _typeKey(tester, 'menu-copy-draft-option-meat-quantity', '3');
+      await _typeKey(tester, 'menu-copy-draft-option-delta', '15187.00');
+      await _typeKey(tester, 'menu-copy-draft-option-meat-quantity', '1250.5');
       await _typeKey(tester, 'menu-copy-draft-option-meat-unit', 'patties');
       await _tapKey(tester, 'menu-copy-draft-option-save');
 
       expect(find.text('Extra large'), findsOneWidget);
+      expect(find.text('15,187.00'), findsOneWidget);
+      expect(find.textContaining('1,250.5 patties'), findsOneWidget);
       expect(store.writes, isEmpty);
       expect((await store.load(demoMenuScope)).modifierOptions, hasLength(4));
     });

@@ -96,7 +96,7 @@ _RecordingStore _seededStore() => _RecordingStore(
       menuCategoryId: 'cat-1',
       name: 'House Burger',
       description: null,
-      basePriceMinor: 4800,
+      basePriceMinor: 1518705,
       currencyCode: demoCurrencyCode,
       defaultStationId: null,
       displayOrder: 0,
@@ -254,6 +254,7 @@ void main() {
       'price, active pill, tag preview); a new item does not', (tester) async {
     final store = _seededStore();
     final l10n = await _pump(tester, store);
+    expect(find.text('15,187.05'), findsOneWidget);
     await _openItem(tester, 'House Burger');
 
     final strip = find.byKey(const ValueKey('menu-item-summary'));
@@ -262,11 +263,15 @@ void main() {
       find.descendant(of: strip, matching: find.text('House Burger')),
       findsOneWidget,
     );
-    // Integer-minor money rendered through formatMinorUnits (D-007).
+    // Only the labels group thousands. The editor keeps parseable input.
     expect(
-      find.descendant(of: strip, matching: find.text('48.00')),
+      find.descendant(of: strip, matching: find.text('15,187.05')),
       findsOneWidget,
     );
+    final price = tester.widget<TextField>(
+      find.byKey(const ValueKey('menu-item-price')),
+    );
+    expect(price.controller!.text, '15187.05');
     expect(
       find.descendant(of: strip, matching: find.text(l10n.menuFilterActive)),
       findsOneWidget,

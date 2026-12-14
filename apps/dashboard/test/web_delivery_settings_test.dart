@@ -142,6 +142,45 @@ void main() {
     expect(db.calls.single.$1, 'get_web_delivery_settings');
   });
   for (final lang in ['ar', 'he', 'en']) {
+    testWidgets('delivery groups amounts only in summaries • $lang', (t) async {
+      final db = _Transport();
+      db.data['zones'] = [
+        <String, dynamic>{
+          'id': 'z',
+          'name': 'Village',
+          'enabled': true,
+          'fee_minor': 100005,
+          'minimum_minor': 1518700,
+          'free_from_minor': 2055550,
+          'transit_minutes': 20,
+        },
+      ];
+      await open(t, db, lang);
+      for (final amount in ['1,000.05', '15,187', '20,555.50']) {
+        expect(find.textContaining(amount), findsOneWidget);
+      }
+      final row = find.text('Village');
+      await t.ensureVisible(row);
+      await t.pumpAndSettle();
+      await t.tap(row);
+      await t.pumpAndSettle();
+      String input(String key) =>
+          t.widget<TextFormField>(find.byKey(Key('zone-$key'))).initialValue!;
+      expect(input('fee_minor'), '1000.05');
+      expect(input('minimum_minor'), '15187');
+      expect(input('free_from_minor'), '20555.50');
+      await tap(t, 'apply-zone');
+      expect(find.byKey(const Key('apply-zone')), findsNothing);
+      await tap(t, 'save-delivery');
+      final config = db.calls.last.$2['p_config'] as Map<String, dynamic>;
+      final zone = (config['zones'] as List).single as Map<String, dynamic>;
+      expect(
+        [zone['fee_minor'], zone['minimum_minor'], zone['free_from_minor']],
+        [100005, 1518700, 2055550],
+      );
+      expect(t.takeException(), isNull);
+    });
+
     testWidgets(
       'scoped opt-in requires a zone and device confirmation • $lang',
       (t) async {

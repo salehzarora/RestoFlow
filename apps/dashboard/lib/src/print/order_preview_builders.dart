@@ -35,7 +35,8 @@ String _paymentMethodLabel(AppLocalizations l10n, String method) =>
     paymentMethodLabel(l10n, method);
 
 /// A compact "×N" suffix for a repeated modifier/item (N>1 only).
-String _timesSuffix(int quantity) => quantity > 1 ? ' ×$quantity' : '';
+String _timesSuffix(int quantity) =>
+    quantity > 1 ? ' ×${dashboardCount(quantity)}' : '';
 
 /// MONEY-VOID-001: a voided/cancelled order's stored total is NOT a live bill.
 /// A reprinted preview of such an order is stamped with a prominent banner so it
@@ -87,7 +88,7 @@ PrintDocument buildOrderReceiptPreview(
   for (final item in detail.items) {
     lines.add(
       PrintLine.item(
-        '${item.quantity} × ${item.name}',
+        '${dashboardCount(item.quantity)} × ${item.name}',
         money(item.lineTotalMinor),
       ),
     );
@@ -202,7 +203,10 @@ PrintDocument buildOrderKitchenTicketPreview(
     for (final c in counts) {
       lines.add(
         PrintLine.title(
-          l10n.kdsMeatTotalLabel(formatCountQuantity(c.quantity), c.unit),
+          l10n.kdsMeatTotalLabel(
+            dashboardDecimal(formatCountQuantity(c.quantity)),
+            c.unit,
+          ),
         ),
       );
     }
@@ -210,7 +214,9 @@ PrintDocument buildOrderKitchenTicketPreview(
 
   lines.add(PrintLine.rule());
   for (final item in detail.items) {
-    lines.add(PrintLine.item('${item.quantity} × ${item.name}', ''));
+    lines.add(
+      PrintLine.item('${dashboardCount(item.quantity)} × ${item.name}', ''),
+    );
     for (final mod in item.modifiers) {
       lines.add(
         PrintLine.sub('+ ${mod.optionName}${_timesSuffix(mod.quantity)}'),
@@ -218,7 +224,7 @@ PrintDocument buildOrderKitchenTicketPreview(
     }
     for (final prep in item.prepComponents) {
       final unit = prep.unit;
-      final qty = formatCountQuantity(prep.quantity);
+      final qty = dashboardDecimal(formatCountQuantity(prep.quantity));
       lines.add(
         PrintLine.sub(
           '· ${prep.name} $qty${unit != null && unit.isNotEmpty ? ' $unit' : ''}',

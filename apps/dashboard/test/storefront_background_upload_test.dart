@@ -375,7 +375,7 @@ void main() {
       expect(old.qualityInvoker.calls, hasLength(1));
       expect(next.qualityInvoker.calls, isEmpty);
       expect(next.repo.writes, isEmpty);
-      expect(find.textContaining('2560×1706'), findsNothing);
+      expect(find.textContaining('2,560×1,706'), findsNothing);
     },
   );
 
@@ -389,11 +389,12 @@ void main() {
       expect(rig.qualityInvoker.calls.single['base_media_id'], _media);
       expect(rig.qualityInvoker.calls.single['base_rung'], 0);
       expect(rig.repo.writes, isEmpty);
-      expect(find.textContaining('2560×1706'), findsOneWidget);
+      expect(find.textContaining('2,560×1,706'), findsOneWidget);
+      expect(find.textContaining('400,000'), findsOneWidget);
       await setContentGroup(tester, 'background', expanded: false);
       await setContentGroup(tester, 'background');
       expect(rig.qualityInvoker.calls, hasLength(1));
-      expect(find.textContaining('2560×1706'), findsOneWidget);
+      expect(find.textContaining('2,560×1,706'), findsOneWidget);
       await _tap(tester, 'content-save');
       expect(
         (rig.repo.document.json['appearance']
@@ -448,7 +449,7 @@ void main() {
       });
       expect(rig.storage.uploads, hasLength(1));
       expect(rig.repo.writes, hasLength(1));
-      expect(find.textContaining('2560×1706'), findsOneWidget);
+      expect(find.textContaining('2,560×1,706'), findsOneWidget);
     },
   );
 
@@ -468,7 +469,7 @@ void main() {
       expect(next.repo.writes, isEmpty);
       expect(next.refreshes, 0);
       expect(next.qualityInvoker.calls, isEmpty);
-      expect(find.textContaining('2560×1706'), findsNothing);
+      expect(find.textContaining('2,560×1,706'), findsNothing);
     },
   );
 

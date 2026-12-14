@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
+import 'package:restoflow_l10n/restoflow_l10n.dart' show dashboardCount;
 
 import 'overview_visuals.dart';
 
@@ -343,7 +344,7 @@ class _ReadinessStat extends StatelessWidget {
       child: Icon(stat.icon, color: semantic.accent, size: compact ? 18 : 19),
     );
     final count = Text(
-      '${stat.done}/${stat.total}',
+      '${dashboardCount(stat.done)}/${dashboardCount(stat.total)}',
       style: theme.textTheme.titleLarge?.copyWith(
         fontSize: 20,
         height: 1.15,

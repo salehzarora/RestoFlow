@@ -8,6 +8,7 @@
 /// data-driven via the Flutter global delegates — no manual direction handling.
 library;
 
+export 'src/dashboard_numbers.dart';
 export 'src/generated/app_localizations.dart';
 export 'src/localization_wiring.dart';
 // ORDER-EDIT-001C: the closed order-edit reason codes and their shared,

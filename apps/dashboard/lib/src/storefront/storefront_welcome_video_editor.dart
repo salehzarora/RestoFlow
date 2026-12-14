@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'storefront_settings_group.dart';
 import 'storefront_welcome_video_copy.dart';
@@ -265,7 +266,7 @@ class _EditorState extends State<StorefrontWelcomeVideoEditor> {
                   DropdownMenuItem(
                     value: row.id,
                     child: Text(
-                      '${c('videoNumber').replaceAll('{number}', '${rows.indexOf(row) + 1}')} · ${(row.durationMs / 1000).toStringAsFixed(0)} s · ${row.width}×${row.height}',
+                      '${c('videoNumber').replaceAll('{number}', '${rows.indexOf(row) + 1}')} · ${(row.durationMs / 1000).toStringAsFixed(0)} s · ${dashboardCount(row.width)}×${dashboardCount(row.height)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

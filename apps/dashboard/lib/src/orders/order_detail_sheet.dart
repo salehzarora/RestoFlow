@@ -455,7 +455,10 @@ class _DetailContent extends StatelessWidget {
       children: [
         for (final c in counts)
           _Row(
-            l10n.kdsMeatTotalLabel(formatCountQuantity(c.quantity), c.unit),
+            l10n.kdsMeatTotalLabel(
+              dashboardDecimal(formatCountQuantity(c.quantity)),
+              c.unit,
+            ),
             '',
           ),
       ],
@@ -530,7 +533,7 @@ class _ItemTile extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${item.quantity} × ${item.name}',
+                  '${dashboardCount(item.quantity)} × ${item.name}',
                   style: theme.textTheme.bodyLarge,
                 ),
               ),
@@ -545,7 +548,7 @@ class _ItemTile extends StatelessWidget {
             Padding(
               padding: const EdgeInsetsDirectional.only(start: 14, top: 1),
               child: Text(
-                '+ ${mod.optionName}${mod.quantity > 1 ? ' ×${mod.quantity}' : ''}',
+                '+ ${mod.optionName}${mod.quantity > 1 ? ' ×${dashboardCount(mod.quantity)}' : ''}',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: kRestoflowInk3,
                 ),

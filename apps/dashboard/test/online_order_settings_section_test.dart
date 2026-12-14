@@ -204,6 +204,14 @@ Future<void> _capture(WidgetTester tester, String name) async {
 }
 
 void main() {
+  test('shift duration uses the same thousands separator in every locale', () {
+    for (final code in ['ar', 'he', 'en']) {
+      final copy = OnlineOrderSettingsCopy(code);
+      expect(copy.ringCapMinutes(1440), contains('1,440'));
+      expect(copy.ringCapMinutes(480), contains('480'));
+    }
+  });
+
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     // Real glyphs for opt-in local captures; ordinary tests keep Flutter's

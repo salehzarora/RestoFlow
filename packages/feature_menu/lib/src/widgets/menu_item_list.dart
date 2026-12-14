@@ -392,11 +392,11 @@ class _ItemTile extends StatelessWidget {
                         ...buildMenuTagPills(context, item.tags),
                         if (modifierGroupCount > 0)
                           Tooltip(
-                            message: l10n.menuModifierGroupCount(
-                              modifierGroupCount,
+                            message: dashboardCountsLabel(
+                              l10n.menuModifierGroupCount(modifierGroupCount),
                             ),
                             child: MenuPill(
-                              label: modifierGroupCount.toString(),
+                              label: dashboardCount(modifierGroupCount),
                               icon: Icons.tune,
                               background: scheme.surfaceContainerHighest,
                               foreground: scheme.onSurfaceVariant,
@@ -409,7 +409,7 @@ class _ItemTile extends StatelessWidget {
               ),
               const SizedBox(width: RestoflowSpacing.sm),
               Text(
-                formatMinorUnits(item.basePriceMinor, item.currencyCode),
+                formatMenuPriceLabel(item.basePriceMinor, item.currencyCode),
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w700,
                 ),

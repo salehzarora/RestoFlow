@@ -798,7 +798,7 @@ class AuditEventPresenter {
     if (value == null) return null;
     return switch (kind) {
       _Kind.money => MoneyFormatter.formatMinor(_int(value), currencyCode),
-      _Kind.count => _int(value).toString(),
+      _Kind.count => dashboardCount(_int(value)),
       _Kind.boolean => _bool(value),
       _Kind.role => _roleLabel(value.toString()),
       _Kind.paymentStatus => _paymentStatusLabel(value.toString()),

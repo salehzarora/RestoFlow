@@ -140,8 +140,9 @@ class _OrderEditsBody extends ConsumerWidget {
     String money(int minor) => MoneyFormatter.formatMinor(minor, currencyCode);
     // Signed and neutral: a net change is neither good nor bad news, so it is
     // never tinted. Zero is unsigned, so nothing reads "+₪0.00".
-    String signed(int minor) =>
-        minor == 0 ? money(0) : formatSignedCurrencyMinor(minor, currencyCode);
+    String signed(int minor) => minor == 0
+        ? money(0)
+        : formatSignedCurrencyMinor(minor, currencyCode, grouped: true);
 
     final summary = data.summary;
     final pages = ref.watch(orderEditsPagesControllerProvider(queryKey));
@@ -166,10 +167,10 @@ class _OrderEditsBody extends ConsumerWidget {
     // Arabic and Hebrew the sign then stays on the left of the amount, as in
     // the forced-LTR value column, instead of drifting to its right.
     String breakdownSecondary(OrderEditFigures f) => showMoney
-        ? '${f.editCount} · ${l10n.dashboardOrderEditsEditCount} · '
+        ? '${dashboardCount(f.editCount)} · ${l10n.dashboardOrderEditsEditCount} · '
               '${l10n.dashboardOrderEditsNetChange} '
               '\u2066${signed(f.netChangeMinor)}\u2069'
-        : '${f.editCount} · ${l10n.dashboardOrderEditsEditCount}';
+        : '${dashboardCount(f.editCount)} · ${l10n.dashboardOrderEditsEditCount}';
 
     return Column(
       key: const Key('order-edits-body'),
@@ -178,12 +179,12 @@ class _OrderEditsBody extends ConsumerWidget {
         _FigureRow(
           key: const Key('order-edits-edit-count'),
           label: l10n.dashboardOrderEditsEditCount,
-          value: '${summary.editCount}',
+          value: dashboardCount(summary.editCount),
         ),
         _FigureRow(
           key: const Key('order-edits-edited-orders'),
           label: l10n.dashboardOrderEditsEditedOrders,
-          value: '${summary.editedOrderCount}',
+          value: dashboardCount(summary.editedOrderCount),
         ),
         if (showMoney) ...[
           _FigureRow(
@@ -253,7 +254,7 @@ class _OrderEditsBody extends ConsumerWidget {
               secondary: breakdownSecondary(r.figures),
               value: showMoney
                   ? money(r.figures.grossRetiredMinor)
-                  : '${r.figures.editCount}',
+                  : dashboardCount(r.figures.editCount),
             ),
         ],
         if (data.staffVisible && data.byStaff.isNotEmpty) ...[
@@ -265,7 +266,7 @@ class _OrderEditsBody extends ConsumerWidget {
               secondary: breakdownSecondary(data.byStaff[i].figures),
               value: showMoney
                   ? money(data.byStaff[i].figures.grossRetiredMinor)
-                  : '${data.byStaff[i].figures.editCount}',
+                  : dashboardCount(data.byStaff[i].figures.editCount),
             ),
         ],
         if (rows.isNotEmpty) ...[
@@ -334,7 +335,9 @@ class _OrderEditsBody extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.only(top: RestoflowSpacing.xs),
             child: Text(
-              l10n.adminShowingRange(1, rows.length, data.matching),
+              dashboardCountsLabel(
+                l10n.adminShowingRange(1, rows.length, data.matching),
+              ),
               key: const Key('order-edits-showing'),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,

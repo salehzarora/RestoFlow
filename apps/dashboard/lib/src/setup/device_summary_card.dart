@@ -102,7 +102,7 @@ class DashboardDeviceSummaryCard extends ConsumerWidget {
           style: RestoflowMetricCardStyle.kpi,
           tone: tone,
           label: l10n.dashboardNavDevices,
-          value: '$active/$total',
+          value: '${dashboardCount(active)}/${dashboardCount(total)}',
           caption: l10n.dashboardDevicesActiveOfConfigured,
           icon: Icons.devices_outlined,
           onTap: onOpenDevices ?? () => showSetupDevices(context, live),
