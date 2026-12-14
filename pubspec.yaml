@@ -33,8 +33,7 @@ dev_dependencies:
   melos: ^7.0.0
   # CI runs Flutter widget tests from the workspace root. Bundle the
   # same shared floor graphics as the three apps during these tests.
-  restoflow_design_system:
-    path: packages/design_system
+  restoflow_design_system: 0.0.1
 
 # Melos 7 reads its configuration from this `melos:` key when the root pubspec
 # defines a Dart pub `workspace:` (a standalone melos.yaml is not used in that
