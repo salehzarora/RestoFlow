@@ -174,7 +174,16 @@ final posContactLoaderProvider = Provider.autoDispose<ContactLoader>((ref) {
   };
 });
 
-enum ContactAction { whatsApp, dial }
+enum ContactAction {
+  whatsApp,
+  whatsAppBusiness,
+  dial;
+
+  bool get isChat => switch (this) {
+    whatsApp || whatsAppBusiness => true,
+    dial => false,
+  };
+}
 
 typedef ContactLauncher =
     Future<bool> Function(ContactAction action, String phone, String message);
@@ -185,7 +194,7 @@ final posContactLauncherProvider = Provider<ContactLauncher>((ref) {
     try {
       return await channel.invokeMethod<bool>(action.name, {
             'phone': phone,
-            if (action == ContactAction.whatsApp) 'message': message,
+            if (action.isChat) 'message': message,
           }) ==
           true;
     } on PlatformException {

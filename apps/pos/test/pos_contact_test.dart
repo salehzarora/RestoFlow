@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
@@ -155,6 +156,39 @@ Future<void> _tap(WidgetTester t, String key) async {
 }
 
 void main() {
+  testWidgets('platform requests target only the app chosen by the cashier', (
+    t,
+  ) async {
+    const channel = MethodChannel('restoflow.pos/customer_contact');
+    final messenger = t.binding.defaultBinaryMessenger;
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return false;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final launch = container.read(posContactLauncherProvider);
+    const phone = '+972500000000';
+    const text = '🍔 #123 & عمر';
+    for (final (action, method) in [
+      (ContactAction.whatsApp, 'whatsApp'),
+      (ContactAction.whatsAppBusiness, 'whatsAppBusiness'),
+      (ContactAction.dial, 'dial'),
+    ]) {
+      calls.clear();
+      expect(await launch(action, phone, text), isFalse);
+      expect(calls.single.method, method);
+      expect(calls.single.arguments, {
+        'phone': phone,
+        if (action != ContactAction.dial) 'message': text,
+      });
+    }
+    calls.clear();
+    expect(await launch(ContactAction.whatsAppBusiness, '123', text), isFalse);
+    expect(calls, isEmpty);
+  });
   test('local and international phones retain their subscriber digits', () {
     for (final input in [
       '٠٥٠ ٠٠٠-٠٠٠٠',
@@ -242,6 +276,30 @@ void main() {
   });
   for (final lang in ['ar', 'he', 'en']) {
     testWidgets(
+      'Business receives the reviewed draft only after a tap - $lang',
+      (t) async {
+        final d = _Demo()
+          ..manual = false
+          ..language = lang
+          ..custom = '🍔 {restaurant} & {customer} {order}';
+        await _open(t, d, locale: lang, notice: ContactNotice.ready);
+        final business = find.byKey(const Key('pos-contact-whatsapp-business'));
+        final regular = find.byKey(const Key('pos-contact-whatsapp'));
+        expect(t.getTopLeft(business).dy, t.getTopLeft(regular).dy);
+        expect(
+          find.text(lang == 'ar' ? 'واتساب الأعمال' : 'WhatsApp Business'),
+          findsOneWidget,
+        );
+        await _tap(t, 'pos-contact-whatsapp-business');
+        expect(d.calls.single, (
+          ContactAction.whatsAppBusiness,
+          '+972500000000',
+          '🍔 Maps Burger & عمر #123456',
+        ));
+        expect(t.takeException(), isNull);
+      },
+    );
+    testWidgets(
       'explicit manual ready draft reads scoped order not stale popup fields - $lang',
       (t) async {
         t.view.physicalSize = const Size(360, 640);
@@ -309,6 +367,10 @@ void main() {
     final d = _Demo()..enabled = false;
     await _open(t, d, direct: true);
     expect(find.byKey(const Key('pos-contact-whatsapp')), findsNothing);
+    expect(
+      find.byKey(const Key('pos-contact-whatsapp-business')),
+      findsNothing,
+    );
     await _tap(t, 'pos-contact-dial');
     expect(d.calls.single, (ContactAction.dial, '+972520000000', ''));
   });
@@ -321,6 +383,42 @@ void main() {
       expect(d.calls.single, (ContactAction.whatsApp, '+972520000000', ''));
       expect(find.byKey(const Key('pos-contact-sheet')), findsOneWidget);
       expect(find.textContaining('تعذّر فتح واتساب'), findsOneWidget);
+    },
+  );
+  testWidgets(
+    'unavailable Business keeps draft for explicit retry in regular WhatsApp',
+    (t) async {
+      final d = _Demo()..appAvailable = false;
+      await _open(t, d);
+      await _tap(t, 'pos-contact-ready');
+      await _tap(t, 'pos-contact-whatsapp-business');
+      final attempt = d.calls.single;
+      expect(attempt.$1, ContactAction.whatsAppBusiness);
+      expect(attempt.$3, contains('جاهز للاستلام'));
+      expect(find.textContaining('تعذّر فتح واتساب الأعمال'), findsOneWidget);
+      expect(find.text(attempt.$3), findsOneWidget);
+      d.appAvailable = true;
+      await _tap(t, 'pos-contact-whatsapp');
+      expect(d.calls.last, (ContactAction.whatsApp, attempt.$2, attempt.$3));
+      expect(d.calls, hasLength(2));
+    },
+  );
+  testWidgets(
+    'business rechecks changed details and accepts no stale ready draft',
+    (t) async {
+      final d = _Demo()..manual = false;
+      await _open(t, d, notice: ContactNotice.ready);
+      d.details.phone = '0520000000';
+      await _tap(t, 'pos-contact-whatsapp-business');
+      expect(d.calls, isEmpty);
+      expect(find.text('0520000000'), findsOneWidget);
+      d.web.phase = 'preparing';
+      await _tap(t, 'pos-contact-whatsapp-business');
+      expect(d.calls, isEmpty);
+      expect(
+        find.byKey(const Key('pos-contact-whatsapp-business')),
+        findsNothing,
+      );
     },
   );
   for (final condition in [
@@ -356,6 +454,10 @@ void main() {
       }
       expect(d.calls, isEmpty);
       expect(find.byKey(const Key('pos-contact-whatsapp')), findsNothing);
+      expect(
+        find.byKey(const Key('pos-contact-whatsapp-business')),
+        findsNothing,
+      );
     });
   }
 }

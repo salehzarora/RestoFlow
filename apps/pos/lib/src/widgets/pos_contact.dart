@@ -115,6 +115,7 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
   }
 
   Future<void> _refresh({ContactAction? action}) async {
+    if (action != null && _busy) return;
     final ticket = ++_generation;
     setState(() {
       _busy = true;
@@ -153,7 +154,7 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
     }
     final phone = fresh.phone!;
     final message = _ready ? fresh.manualReady : fresh.message;
-    if (action == ContactAction.whatsApp &&
+    if (action.isChat &&
         (!fresh.enabled ||
             message == null ||
             (widget.request.orderId != null && message.isEmpty))) {
@@ -166,7 +167,7 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
     final result = await ref.read(posContactLauncherProvider)(
       action,
       phone,
-      action == ContactAction.whatsApp ? message! : '',
+      action.isChat ? message! : '',
     );
     if (!mounted || ticket != _generation) return;
     if (result && ModalRoute.of(context)?.isCurrent == true) {
@@ -174,9 +175,11 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
     } else {
       setState(() {
         _busy = false;
-        _feedback = action == ContactAction.whatsApp
-            ? copy.contactNoApp
-            : copy.contactNoDial;
+        _feedback = switch (action) {
+          ContactAction.whatsApp => copy.contactNoApp,
+          ContactAction.whatsAppBusiness => copy.contactNoBusiness,
+          ContactAction.dial => copy.contactNoDial,
+        };
       });
     }
   }
@@ -310,18 +313,8 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
                   ),
                 Text(copy.contactConsent, style: theme.textTheme.bodyMedium),
                 const SizedBox(height: 12),
-                FilledButton.icon(
-                  key: const Key('pos-contact-whatsapp'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xff08754c),
-                    foregroundColor: Colors.white,
-                    minimumSize: const Size(0, 52),
-                  ),
-                  onPressed: _busy
-                      ? null
-                      : () => _refresh(action: ContactAction.whatsApp),
-                  icon: const Icon(Icons.chat_outlined),
-                  label: Text(copy.contactChat),
+                _WhatsAppButtons(
+                  onSelect: _busy ? null : (action) => _refresh(action: action),
                 ),
               ] else
                 Text(copy.contactOff),
@@ -373,6 +366,66 @@ class _ContactSheetState extends ConsumerState<_ContactSheet> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _WhatsAppButtons extends StatelessWidget {
+  const _WhatsAppButtons({required this.onSelect});
+
+  final ValueChanged<ContactAction>? onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final copy = AppLocalizations.of(context);
+    // Two large targets on tablets, stacked on narrow screens or larger text.
+    final minWidth = MediaQuery.textScalerOf(context).scale(14) * 15;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 8.0;
+        final half = (constraints.maxWidth - gap) / 2;
+        final width = half >= minWidth ? half : constraints.maxWidth;
+        Widget chat(ContactAction action) {
+          final business = action == ContactAction.whatsAppBusiness;
+          return SizedBox(
+            width: width,
+            child: FilledButton.icon(
+              key: Key(
+                business
+                    ? 'pos-contact-whatsapp-business'
+                    : 'pos-contact-whatsapp',
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: business
+                    ? const Color(0xff075c60)
+                    : const Color(0xff08754c),
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 52),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+              ),
+              onPressed: onSelect == null ? null : () => onSelect!(action),
+              icon: Icon(
+                business ? Icons.business_center_outlined : Icons.chat_outlined,
+              ),
+              label: Text(
+                business ? copy.contactBusiness : copy.contactRegular,
+              ),
+            ),
+          );
+        }
+
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            chat(ContactAction.whatsApp),
+            chat(ContactAction.whatsAppBusiness),
+          ],
+        );
+      },
     );
   }
 }

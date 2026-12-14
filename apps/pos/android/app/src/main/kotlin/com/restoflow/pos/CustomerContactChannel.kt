@@ -27,17 +27,15 @@ internal class CustomerContactChannel(
             } else {
                 when (call.method) {
                     "dial" -> result.success(open(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null))))
-                    "whatsApp" -> {
+                    "whatsApp", "whatsAppBusiness" -> {
+                        // Never fall through to a different account when the selected app is missing.
+                        val target = if (call.method == "whatsAppBusiness") "com.whatsapp.w4b" else "com.whatsapp"
                         val text = call.argument<String>("message").orEmpty()
                         val link = Uri.Builder().scheme("https").authority("wa.me")
                             .appendPath(phone.drop(1))
                         if (text.isNotEmpty()) link.appendQueryParameter("text", text)
-                        // If both apps are present, hand off to the business client.
-                        val uri = link.build()
                         result.success(
-                            text.length <= 8192 && listOf("com.whatsapp.w4b", "com.whatsapp").any {
-                                open(Intent(Intent.ACTION_VIEW, uri).setPackage(it))
-                            },
+                            text.length <= 8192 && open(Intent(Intent.ACTION_VIEW, link.build()).setPackage(target)),
                         )
                     }
                     else -> result.notImplemented()

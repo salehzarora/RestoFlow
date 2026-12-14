@@ -19,6 +19,10 @@ extension PosContactCopy on AppLocalizations {
   );
   String get contactChat =>
       _text('فتح واتساب', 'פתיחת WhatsApp', 'Open WhatsApp');
+  String get contactRegular =>
+      _text('واتساب العادي', 'WhatsApp רגיל', 'WhatsApp');
+  String get contactBusiness =>
+      _text('واتساب الأعمال', 'WhatsApp Business', 'WhatsApp Business');
   String get contactCall => _text('اتصال', 'חיוג', 'Dial');
   String get contactCopy => _text('نسخ الرقم', 'העתקת המספר', 'Copy number');
   String get contactCopied =>
@@ -49,9 +53,14 @@ extension PosContactCopy on AppLocalizations {
     'WhatsApp is disabled at this branch.',
   );
   String get contactNoApp => _text(
-    'تعذّر فتح واتساب. تأكد من تثبيت التطبيق وربطه بحساب المطعم.',
-    'פתיחת WhatsApp נכשלה. יש לבדוק שהיישומון מותקן ומקושר לחשבון העסק.',
+    'تعذّر فتح واتساب العادي. تأكد من تثبيته وربطه بحساب المطعم.',
+    'פתיחת WhatsApp רגיל נכשלה. יש לבדוק שהיישומון מותקן ומקושר לחשבון העסק.',
     'Could not open WhatsApp. Check the app is installed and linked to the restaurant account.',
+  );
+  String get contactNoBusiness => _text(
+    'تعذّر فتح واتساب الأعمال. تأكد من تثبيته وربطه بحساب المطعم.',
+    'פתיחת WhatsApp Business נכשלה. יש לבדוק שהיישומון מותקן ומקושר לחשבון העסק.',
+    'Could not open WhatsApp Business. Check the app is installed and linked to the restaurant account.',
   );
   String get contactNoDial => _text(
     'تعذّر فتح الاتصال على هذا الجهاز. يمكنك نسخ الرقم.',
