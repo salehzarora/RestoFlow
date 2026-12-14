@@ -157,8 +157,8 @@ create temp table lt as select app.list_tables(
 reset role;
 select is(
   (select array(select jsonb_object_keys(res->'sections'->0) order by 1) from lt),
-  array['branch_id','display_order','floor_preset','id','is_active','name','room_frame_preset'],
-  'list_tables sections pin the 118 six keys + room_frame_preset');
+  array['branch_id','display_order','floor_plan','floor_plan_revision','floor_preset','id','is_active','name','room_frame_preset'],
+  'list_tables sections pin all legacy keys plus floor_plan and floor_plan_revision');
 select is((select s->>'room_frame_preset' from lt, jsonb_array_elements(res->'sections') s where s->>'name' = 'Main Hall'),
           'square', 'the sections catalog serves the stored frame');
 set local role authenticated;
