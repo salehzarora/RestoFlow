@@ -530,11 +530,15 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
       _flushProgress = null;
     });
     if (!report.ok) {
+      final partial = l10n.menuCopyFlushPartial(
+        report.groupsCreated,
+        report.optionsCreated,
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             '${l10n.menuWriteFailureText(report.failure!)}\n'
-            '${l10n.menuCopyFlushPartial(report.groupsCreated, report.optionsCreated)}',
+            '${dashboardCountsLabel(partial)}',
           ),
         ),
       );
@@ -557,9 +561,11 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          l10n.menuCopySavedSummary(
-            report.groupsCreated,
-            report.optionsCreated,
+          dashboardCountsLabel(
+            l10n.menuCopySavedSummary(
+              report.groupsCreated,
+              report.optionsCreated,
+            ),
           ),
         ),
       ),
@@ -952,7 +958,9 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
           if (progress != null) ...[
             const SizedBox(height: RestoflowSpacing.md),
             Text(
-              l10n.menuCopySavingProgress(progress.done, progress.total),
+              dashboardCountsLabel(
+                l10n.menuCopySavingProgress(progress.done, progress.total),
+              ),
               key: const ValueKey('menu-copy-progress'),
               style: theme.textTheme.bodySmall,
             ),
@@ -1027,7 +1035,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
               l10n.menuCopyPreviewPrepRows(copy.prepComponents.length),
               if (copy.classifierLinkCount > 0)
                 l10n.menuCopyPreviewClassifiers(copy.classifierLinkCount),
-            ].join(' · '),
+            ].map(dashboardCountsLabel).join(' · '),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -1334,7 +1342,7 @@ class _ProductSummaryStrip extends StatelessWidget {
                 ),
                 const SizedBox(height: RestoflowSpacing.xxs),
                 Text(
-                  formatMinorUnits(item.basePriceMinor, item.currencyCode),
+                  formatMenuPriceLabel(item.basePriceMinor, item.currencyCode),
                   style: theme.textTheme.titleSmall?.copyWith(
                     color: theme.colorScheme.primary,
                     fontWeight: FontWeight.w800,
@@ -1717,7 +1725,7 @@ class _PricedChildRow extends StatelessWidget {
             ),
           ),
           Text(
-            formatMinorUnits(row.deltaMinor, currencyCode),
+            formatMenuPriceLabel(row.deltaMinor, currencyCode),
             style: theme.textTheme.titleSmall,
           ),
           PopupMenuButton<String>(

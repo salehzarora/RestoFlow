@@ -319,7 +319,7 @@ class _CategoryTile extends StatelessWidget {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
-                          l10n.menuItemCount(itemCount),
+                          dashboardCountsLabel(l10n.menuItemCount(itemCount)),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),

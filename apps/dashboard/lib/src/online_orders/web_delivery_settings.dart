@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:restoflow_data_remote/restoflow_data_remote.dart'
     show SyncTransportException;
+import 'package:restoflow_l10n/restoflow_l10n.dart' show dashboardDecimal;
 
 import 'online_order_settings_repository.dart';
 
@@ -22,9 +23,11 @@ int? deliveryMinor(String text) {
   return amount <= 10000000 ? amount : null;
 }
 
-String _money(int n) => n % 100 == 0
+// A comma is a decimal separator during entry. Group only read-only labels.
+String _moneyInput(int n) => n % 100 == 0
     ? (n ~/ 100).toString()
     : '${n ~/ 100}.${(n % 100).toString().padLeft(2, '0')}';
+String _money(int n) => dashboardDecimal(_moneyInput(n));
 String _normalize(String value) =>
     value.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
 
@@ -710,7 +713,7 @@ class _ZoneEditorState extends State<_ZoneEditor> {
     'name': widget.zone?['name'] as String? ?? '',
     for (final k in ['fee_minor', 'minimum_minor', 'free_from_minor'])
       k: widget.zone?[k] != null
-          ? _money(widget.zone![k] as int)
+          ? _moneyInput(widget.zone![k] as int)
           : (k == 'minimum_minor' ? '0' : ''),
     'transit_minutes': (widget.zone?['transit_minutes'] ?? 20).toString(),
   };

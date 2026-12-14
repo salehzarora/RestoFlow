@@ -20,9 +20,9 @@ String welcomeVideoCopy(BuildContext context, String key) {
       'MP4, עד 30 שניות ו־20 MiB. העלאה לבדה אינה משנה את העמוד.',
     ],
     'fileDetails': [
-      'H.264 video, up to 1920×1080. AAC audio is allowed; background playback stays muted.',
-      'فيديو H.264 بدقة حتى 1920×1080. يُقبل صوت AAC، ويظهر فيديو الخلفية بلا صوت.',
-      'וידאו H.264 עד 1920×1080. שמע AAC נתמך; סרטון הרקע מוצג ללא קול.',
+      'H.264 video, up to 1,920×1,080. AAC audio is allowed; background playback stays muted.',
+      'فيديو H.264 بدقة حتى 1,920×1,080. يُقبل صوت AAC، ويظهر فيديو الخلفية بلا صوت.',
+      'וידאו H.264 עד 1,920×1,080. שמע AAC נתמך; סרטון הרקע מוצג ללא קול.',
     ],
     'cropHelp': [
       'Edges may be cropped to fill the screen without stretching the image.',

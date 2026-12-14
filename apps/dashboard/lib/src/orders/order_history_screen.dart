@@ -460,7 +460,7 @@ class OrderHistoryCard extends ConsumerWidget {
         '${l10n.posTableLabel} ${row.tableLabel}',
       if (row.customerName != null && row.customerName!.isNotEmpty)
         row.customerName!,
-      l10n.ordersItemsCount(row.itemCount),
+      dashboardCountsLabel(l10n.ordersItemsCount(row.itemCount)),
     ];
     return Material(
       color: theme.colorScheme.surface,
@@ -680,7 +680,7 @@ String orderTypeLabel(AppLocalizations l10n, String type) => switch (type) {
 Widget orderEditedBadge(AppLocalizations l10n, int editCount) =>
     RestoflowStatusPill(
       key: const Key('order-edited-badge'),
-      label: l10n.ordersEditedBadge(editCount),
+      label: dashboardCountsLabel(l10n.ordersEditedBadge(editCount)),
       tone: RestoflowTone.info,
       icon: Icons.edit_note_outlined,
     );

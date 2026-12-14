@@ -185,9 +185,9 @@ class _OperationalOpenOrdersState
           label: Text(
             snapshot == null
                 ? l10n.overviewOpenNow
-                : l10n.overviewLabelCount(
+                : l10n.overviewLabelValue(
                     l10n.overviewOpenNow,
-                    snapshot.summary.total,
+                    dashboardCount(snapshot.summary.total),
                   ),
           ),
         ),
@@ -203,7 +203,7 @@ class _OperationalOpenOrdersState
           children: [
             if (snapshot != null)
               Text(
-                '${snapshot.summary.total}',
+                dashboardCount(snapshot.summary.total),
                 style: theme.textTheme.headlineSmall,
               ),
             if (age != null) Text(l10n.overviewOldestOpen(age)),

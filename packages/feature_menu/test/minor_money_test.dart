@@ -28,6 +28,20 @@ void main() {
     });
   });
 
+  test('menu labels group thousands while editor text round-trips', () {
+    for (final (minor, code, label) in const [
+      (1518705, 'ILS', '15,187.05'),
+      (-1234567, 'JOD', '-1,234.567'),
+      (1000, 'JPY', '1,000'),
+      (99999, 'USD', '999.99'),
+    ]) {
+      expect(formatMenuPriceLabel(minor, code), label);
+      final editable = formatMinorUnits(minor, code);
+      expect(editable, isNot(contains(',')));
+      expect(parseMajorToMinor(editable, code), minor);
+    }
+  });
+
   group('parseMajorToMinor (integer-only)', () {
     test('valid inputs', () {
       expect(parseMajorToMinor('12.50', 'USD'), 1250);

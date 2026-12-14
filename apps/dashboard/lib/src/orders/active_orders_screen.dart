@@ -124,8 +124,10 @@ class _ActiveOrdersViewState extends ConsumerState<ActiveOrdersView> {
               key: const Key('active-orders-awaiting-backlog'),
               icon: Icons.inventory_2_outlined,
               tone: RestoflowTone.warning,
-              body: l10n.ordersAwaitingCloseBacklog(
-                state.data.summary.awaitingClose,
+              body: dashboardCountsLabel(
+                l10n.ordersAwaitingCloseBacklog(
+                  state.data.summary.awaitingClose,
+                ),
               ),
             ),
           ],
@@ -138,15 +140,17 @@ class _ActiveOrdersViewState extends ConsumerState<ActiveOrdersView> {
             key: const Key('active-orders-truncated'),
             icon: Icons.filter_list,
             tone: RestoflowTone.warning,
-            body: query.sort == ActiveOrdersSort.newest
-                ? l10n.ordersActiveTruncatedNewest(
-                    state.data.rows.length,
-                    state.data.matching,
-                  )
-                : l10n.ordersActiveTruncatedOldest(
-                    state.data.rows.length,
-                    state.data.matching,
-                  ),
+            body: dashboardCountsLabel(
+              query.sort == ActiveOrdersSort.newest
+                  ? l10n.ordersActiveTruncatedNewest(
+                      state.data.rows.length,
+                      state.data.matching,
+                    )
+                  : l10n.ordersActiveTruncatedOldest(
+                      state.data.rows.length,
+                      state.data.matching,
+                    ),
+            ),
           ),
         ],
         // A refresh failed but the rows are still usable — surface it BESIDE them
@@ -307,7 +311,7 @@ class _SummaryStrip extends StatelessWidget {
       RestoflowMetricCard(
         key: const Key('active-summary-total'),
         label: l10n.ordersActiveSummaryTotal,
-        value: '${summary.total}',
+        value: dashboardCount(summary.total),
         icon: Icons.pending_actions_outlined,
         tone: RestoflowTone.info,
         onTap: () => onApply(
@@ -321,7 +325,7 @@ class _SummaryStrip extends StatelessWidget {
       RestoflowMetricCard(
         key: const Key('active-summary-in-progress'),
         label: l10n.ordersQueueInProgress,
-        value: '${summary.inProgress}',
+        value: dashboardCount(summary.inProgress),
         icon: Icons.local_fire_department_outlined,
         tone: RestoflowTone.success,
         // The card IS the queue selector — tapping it opens the In-progress queue.
@@ -331,7 +335,7 @@ class _SummaryStrip extends StatelessWidget {
       RestoflowMetricCard(
         key: const Key('active-summary-awaiting-close'),
         label: l10n.ordersQueueAwaitingClose,
-        value: '${summary.awaitingClose}',
+        value: dashboardCount(summary.awaitingClose),
         icon: Icons.task_alt_outlined,
         tone: RestoflowTone.neutral,
         onTap: () =>
@@ -340,7 +344,7 @@ class _SummaryStrip extends StatelessWidget {
       RestoflowMetricCard(
         key: const Key('active-summary-unpaid'),
         label: l10n.dashboardUnpaid,
-        value: '${summary.unpaid}',
+        value: dashboardCount(summary.unpaid),
         icon: Icons.schedule,
         tone: RestoflowTone.warning,
         // Unpaid is a PAYMENT attribute, never an operational stage (D-025): this
@@ -785,7 +789,7 @@ class ActiveOrderTile extends ConsumerWidget {
       if (row.branchName != null && row.branchName!.isNotEmpty) row.branchName!,
       if (row.customerName != null && row.customerName!.isNotEmpty)
         row.customerName!,
-      l10n.ordersItemsCount(row.itemCount),
+      dashboardCountsLabel(l10n.ordersItemsCount(row.itemCount)),
     ].join(' · ');
 
     final pills = Wrap(
@@ -1027,7 +1031,7 @@ List<Widget> staleOrderPills(
     pills.add(
       RestoflowStatusPill(
         key: Key('stale-age-${row.orderId}'),
-        label: l10n.ordersStaleOpenFor(minutes ~/ 60),
+        label: dashboardCountsLabel(l10n.ordersStaleOpenFor(minutes ~/ 60)),
         tone: RestoflowTone.warning,
       ),
     );
@@ -1088,7 +1092,9 @@ List<Widget> staleOrderPills(
 String? activeAgeText(AppLocalizations l10n, int? minutes) {
   if (minutes == null) return null;
   if (minutes < 60) return l10n.ordersActiveAgeMinutes(minutes);
-  return l10n.ordersActiveAgeHours(minutes ~/ 60, minutes % 60);
+  return dashboardCountsLabel(
+    l10n.ordersActiveAgeHours(minutes ~/ 60, minutes % 60),
+  );
 }
 
 /// The localized label for an active-stage FILTER option (adds "All stages").

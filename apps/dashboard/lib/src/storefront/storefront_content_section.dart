@@ -1179,7 +1179,7 @@ class _ContentState extends State<StorefrontContentSection> {
         DropdownMenuItem(
           value: row.media.id,
           child: Text(
-            '${row.media.width}×${row.media.height} · ${row.media.id.substring(0, 8)}',
+            '${dashboardCount(row.media.width)}×${dashboardCount(row.media.height)} · ${row.media.id.substring(0, 8)}',
           ),
         ),
   ];
@@ -1567,13 +1567,14 @@ class _ContentState extends State<StorefrontContentSection> {
     final result = _backgroundQuality?.result;
     if (result == null) return c('backgroundQualityWorking');
     return switch (result.status) {
-      StorefrontBackgroundStatus.published =>
+      StorefrontBackgroundStatus.published => dashboardCountsLabel(
         c('backgroundQualityReady')
             .replaceAll(
               '{size}',
               '\u2066${result.width}×${result.height}\u2069',
             )
             .replaceAll('{bytes}', '${result.byteLength}'),
+      ),
       StorefrontBackgroundStatus.notNeeded => c('backgroundQualityNative'),
       StorefrontBackgroundStatus.uncertain => c('backgroundQualityUncertain'),
       _ => c('backgroundQualityUnavailable'),
@@ -1831,9 +1832,12 @@ class _ContentState extends State<StorefrontContentSection> {
     }
   }
 
-  String _mediaDimensions(StorefrontMediaRow media) => c(
-    'publishedDimensions',
-  ).replaceAll('{size}', '\u2066${media.width}×${media.height}\u2069');
+  String _mediaDimensions(
+    StorefrontMediaRow media,
+  ) => c('publishedDimensions').replaceAll(
+    '{size}',
+    '\u2066${dashboardCount(media.width)}×${dashboardCount(media.height)}\u2069',
+  );
 
   Widget _publishedImages() {
     final rows = _media?.rows.where((row) => row.media.isLive).toList() ?? [];

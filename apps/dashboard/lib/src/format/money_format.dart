@@ -14,10 +14,8 @@ import 'package:restoflow_money/restoflow_money.dart';
 /// the thing it is rendering — the ROW's code for stored money, the cart's for
 /// live money. Only the table underneath them was wrong.
 ///
-/// ILS/USD/EUR output is unchanged to the character; the difference is that a
-/// currency outside those three now renders with its CODE ("CHF 25.00") instead
-/// of a bare, unlabelled number, and 0-/3-decimal currencies get their real
-/// exponent.
+/// Group the whole amount for display only. The catalog still controls the
+/// currency symbol, sign and number of fractional digits.
 class MoneyFormatter {
   const MoneyFormatter._();
 
@@ -28,5 +26,5 @@ class MoneyFormatter {
   /// Renders an integer minor-unit amount for [currencyCode],
   /// e.g. `formatMinor(4200, 'ILS')` -> `"₪42.00"`.
   static String formatMinor(int amountMinor, String currencyCode) =>
-      formatCurrencyMinor(amountMinor, currencyCode);
+      formatCurrencyMinor(amountMinor, currencyCode, grouped: true);
 }

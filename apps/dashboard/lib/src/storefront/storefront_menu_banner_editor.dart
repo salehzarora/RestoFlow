@@ -110,7 +110,7 @@ class _BannerEditorState extends State<StorefrontMenuBannerEditor> {
 
   String _pixels(int value, {bool css = true}) => c(
     css ? 'bannerCssPixels' : 'bannerPixels',
-  ).replaceAll('{value}', value.toString());
+  ).replaceAll('{value}', dashboardCount(value));
 
   Widget _heightControl(bool phone) {
     final device = phone ? 'mobile' : 'desktop';
@@ -227,7 +227,7 @@ class _BannerEditorState extends State<StorefrontMenuBannerEditor> {
               DropdownMenuItem(
                 value: row.media.id,
                 child: Text(
-                  '${row.media.width}×${row.media.height} · ${row.media.id.substring(0, 8)}',
+                  '${dashboardCount(row.media.width)}×${dashboardCount(row.media.height)} · ${row.media.id.substring(0, 8)}',
                   textDirection: TextDirection.ltr,
                 ),
               ),
@@ -318,7 +318,7 @@ class _BannerEditorState extends State<StorefrontMenuBannerEditor> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '${c(phone ? 'bannerPhone' : 'bannerDesktop')} — ${phone ? _phoneWidth : 1280}px',
+          '${c(phone ? 'bannerPhone' : 'bannerDesktop')} — ${dashboardCount(phone ? _phoneWidth : 1280)}px',
           style: Theme.of(context).textTheme.titleSmall,
         ),
         const SizedBox(height: 8),
@@ -332,8 +332,8 @@ class _BannerEditorState extends State<StorefrontMenuBannerEditor> {
         ),
         if (crop != null && crop.imageLoaded) ...[
           Text(
-            '${crop.naturalWidth.round()}×${crop.naturalHeight.round()} → '
-            '${crop.viewWidth.round()}×${crop.viewHeight.toStringAsFixed(1)} CSS px',
+            '${dashboardCount(crop.naturalWidth.round())}×${dashboardCount(crop.naturalHeight.round())} → '
+            '${dashboardCount(crop.viewWidth.round())}×${dashboardDecimal(crop.viewHeight.toStringAsFixed(1))} CSS px',
             textDirection: TextDirection.ltr,
             style: Theme.of(context).textTheme.bodySmall,
           ),
@@ -428,7 +428,7 @@ class _BannerEditorState extends State<StorefrontMenuBannerEditor> {
                 DropdownMenuItem(
                   value: row.media.id,
                   child: Text(
-                    '${row.media.width}×${row.media.height} · ${row.media.id.substring(0, 8)}',
+                    '${dashboardCount(row.media.width)}×${dashboardCount(row.media.height)} · ${row.media.id.substring(0, 8)}',
                     textDirection: TextDirection.ltr,
                   ),
                 ),
@@ -502,7 +502,9 @@ class _BannerEditorState extends State<StorefrontMenuBannerEditor> {
               ChoiceChip(
                 key: ValueKey('banner-preview-width-$width'),
                 label: Text(
-                  c('bannerWidth').replaceFirst('{width}', width.toString()),
+                  c(
+                    'bannerWidth',
+                  ).replaceFirst('{width}', dashboardCount(width)),
                   textDirection: TextDirection.ltr,
                 ),
                 selected: _phoneWidth == width,

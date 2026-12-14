@@ -48,9 +48,9 @@ class SameTimeComparisonCard extends StatelessWidget {
               spacing: 16,
               children: [
                 Text(
-                  labels.overviewLabelCount(
+                  labels.overviewLabelValue(
                     labels.dashboardOrders,
-                    period.count,
+                    dashboardCount(period.count),
                   ),
                 ),
                 if (currency != null && period.net != null)

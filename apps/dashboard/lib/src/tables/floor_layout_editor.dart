@@ -1252,7 +1252,9 @@ class _FloorLayoutEditorState extends State<FloorLayoutEditor> {
           color: style.accent,
         ),
         footnote: table.activeOrderCount > 0
-            ? l10n.tablesOpenOrders(table.activeOrderCount)
+            ? dashboardCountsLabel(
+                l10n.tablesOpenOrders(table.activeOrderCount),
+              )
             : visual.label,
       ),
     );

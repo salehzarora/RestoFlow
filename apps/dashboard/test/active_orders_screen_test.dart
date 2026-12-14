@@ -528,6 +528,31 @@ void main() {
     expect(find.byKey(const Key('active-order-card-a-ready')), findsOneWidget);
   });
 
+  testWidgets(
+    'Arabic board groups the full count without changing order codes',
+    (tester) async {
+      _sized(tester, 1320);
+      final orders = List.generate(
+        1234,
+        (i) => _order('${1000 + i}', status: 'ready', minutesAgo: 1234 - i),
+      );
+      await tester.pumpWidget(
+        _wrap(_repo(orders: orders, limit: 2), locale: 'ar'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('active-summary-total')),
+          matching: find.text('1,234'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('2 من أصل 1,234'), findsOneWidget);
+      expect(find.textContaining('#1000'), findsWidgets);
+      expect(find.textContaining('#1,000'), findsNothing);
+    },
+  );
+
   testWidgets('D4 a truncated board says so', (tester) async {
     _sized(tester, 1320);
     await tester.pumpWidget(_wrap(_repo(limit: 2)));

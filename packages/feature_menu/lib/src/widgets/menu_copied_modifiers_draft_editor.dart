@@ -101,14 +101,14 @@ class _DraftGroupCard extends StatelessWidget {
       group.selectionType == 'multiple'
           ? l10n.menuSelectionMultiple
           : l10n.menuSelectionSingle,
-      '${l10n.menuMinSelectLabel} ${group.minSelect}',
+      '${l10n.menuMinSelectLabel} ${dashboardCount(group.minSelect)}',
       if (group.maxSelect != null)
-        '${l10n.menuMaxSelectLabel} ${group.maxSelect}',
+        '${l10n.menuMaxSelectLabel} ${dashboardCount(group.maxSelect!)}',
       if (group.isRequired) l10n.menuRequiredLabel,
       if (group.allowQuantity)
         group.maxQuantity == null
             ? l10n.menuAllowQuantityLabel
-            : '${l10n.menuAllowQuantityLabel} ≤ ${group.maxQuantity}',
+            : '${l10n.menuAllowQuantityLabel} ≤ ${dashboardCount(group.maxQuantity!)}',
     ];
     return parts.join(' · ');
   }
@@ -244,7 +244,8 @@ class _DraftOptionRow extends StatelessWidget {
     );
     final notes = <String>[
       if (option.hasKitchenMeat)
-        '${l10n.menuKitchenMeatSection}: ${formatPrepQuantityText(option.kitchenMeatQuantity)}'
+        '${l10n.menuKitchenMeatSection}: '
+            '${dashboardDecimal(formatPrepQuantityText(option.kitchenMeatQuantity))}'
             '${option.kitchenMeatUnit.isEmpty ? '' : ' ${option.kitchenMeatUnit}'}',
       if (classifierName != null && classifierName.isNotEmpty)
         '${l10n.menuPrepClassifierLabel}: $classifierName',
@@ -291,7 +292,7 @@ class _DraftOptionRow extends StatelessWidget {
             ),
           ),
           Text(
-            formatMinorUnits(option.priceDeltaMinor, currencyCode),
+            formatMenuPriceLabel(option.priceDeltaMinor, currencyCode),
             style: theme.textTheme.bodySmall,
           ),
           IconButton(

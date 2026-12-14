@@ -151,7 +151,7 @@ class _SalesGaugeCard extends StatelessWidget {
 }
 
 String _formatTenthsPercent(int tenths) {
-  final whole = tenths ~/ 10;
+  final whole = dashboardCount(tenths ~/ 10);
   final digit = tenths % 10;
   return digit == 0 ? '$whole%' : '$whole.$digit%';
 }

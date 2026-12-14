@@ -179,7 +179,9 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
       } else {
         period = l10n.overviewLabelValue(
           l10n.overviewPreviousPeriod,
-          l10n.dashboardRangeCustomDays(window.inclusiveDayCount),
+          dashboardCountsLabel(
+            l10n.dashboardRangeCustomDays(window.inclusiveDayCount),
+          ),
         );
       }
     }
@@ -322,7 +324,7 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
       'open',
       'unpaid',
     }.contains(widget.metric)) {
-      return rows.length.toString();
+      return dashboardCount(rows.length);
     }
     final sums = <String, int>{};
     for (final row in rows) {
@@ -348,7 +350,7 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
         0,
         (sum, row) => sum + (row.quantity ?? 0),
       );
-      return '×$quantity · $money';
+      return '×${dashboardCount(quantity)} · $money';
     }
     if (const {
       'branch',
@@ -357,7 +359,10 @@ class _ContributorDialogState extends ConsumerState<_ContributorDialog> {
       'voids',
     }.contains(widget.metric)) {
       return l10n.overviewLabelValue(
-        l10n.overviewLabelCount(l10n.dashboardOrders, rows.length),
+        l10n.overviewLabelValue(
+          l10n.dashboardOrders,
+          dashboardCount(rows.length),
+        ),
         money,
       );
     }
@@ -387,7 +392,7 @@ class OverviewContributorTile extends ConsumerWidget {
       if (row.method case final method?) paymentMethodLabel(l10n, method),
       if (row.paymentId case final id? when id.length >= 6)
         '#${id.substring(id.length - 6).toUpperCase()}',
-      if (row.quantity case final qty?) '×$qty',
+      if (row.quantity case final qty?) '×${dashboardCount(qty)}',
     ].join(' · ');
     return ListTile(
       title: Text(row.orderCode, maxLines: 2, overflow: TextOverflow.ellipsis),

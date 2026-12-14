@@ -155,7 +155,7 @@ void main() {
     });
 
     test('D2. a 0-decimal currency no longer renders 100x wrong', () {
-      expect(MoneyFormatter.formatMinor(1500, 'JPY'), 'JPY 1500');
+      expect(MoneyFormatter.formatMinor(1500, 'JPY'), 'JPY 1,500');
     });
 
     test('D3. a 3-decimal currency keeps three digits', () {

@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:restoflow_l10n/restoflow_l10n.dart' show dashboardCount;
 
 /// Workstream-owned AR/HE/EN copy. Kept outside the shared payment-owned ARBs;
 /// this module can move to the shared catalog in its coordinated integration.
@@ -56,11 +57,15 @@ class OnlineOrderSettingsCopy {
     "משך משמרת מרבי בשעות",
     "Maximum shift duration in hours",
   );
-  String ringCapMinutes(int minutes) => _text(
-    "الحد الأقصى بالدقائق $minutes",
-    "משך מרבי בדקות $minutes",
-    "Maximum duration in minutes $minutes",
-  );
+  String ringCapMinutes(int minutes) {
+    final duration = dashboardCount(minutes);
+    return _text(
+      'الحد الأقصى بالدقائق $duration',
+      'משך מרבי בדקות $duration',
+      'Maximum duration in minutes $duration',
+    );
+  }
+
   String get ringDenied => _text(
     'إعدادات الرنّ متاحة فقط للمالك المخوّل بإدارة هذا الفرع.',
     'הגדרות הצלצול זמינות רק לבעלים שמורשה לנהל סניף זה.',
