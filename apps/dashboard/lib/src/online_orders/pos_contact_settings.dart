@@ -295,6 +295,7 @@ class _PosContactSettingsPanelState extends State<PosContactSettingsPanel>
   Widget _editor(PosContactCopy copy) {
     final field = _fields[_kind]!;
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final text = field.text;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -304,10 +305,10 @@ class _PosContactSettingsPanelState extends State<PosContactSettingsPanel>
           initialValue: _language,
           isExpanded: true,
           decoration: InputDecoration(labelText: copy.language),
-          items: const [
-            DropdownMenuItem(value: 'ar', child: Text('العربية')),
-            DropdownMenuItem(value: 'he', child: Text('עברית')),
-            DropdownMenuItem(value: 'en', child: Text('English')),
+          items: [
+            DropdownMenuItem(value: 'ar', child: Text(l10n.languageArabic)),
+            DropdownMenuItem(value: 'he', child: Text(l10n.languageHebrew)),
+            DropdownMenuItem(value: 'en', child: Text(l10n.languageEnglish)),
           ],
           onChanged: _locked ? null : _changeLanguage,
         ),
