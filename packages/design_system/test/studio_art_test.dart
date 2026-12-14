@@ -112,12 +112,13 @@ void main() {
     (tester) async {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
       final bundled = manifest.listAssets();
+      final prefix = _prefix(bundled);
       for (final name in [
         for (var k = 0; k < StudioObject.sizes.length; k++)
           if (k != 7 && k != 14) 'fixture_$k',
         for (var floor = 0; floor < 12; floor++) 'floor_$floor',
       ]) {
-        expect(bundled, contains('assets/floor_studio/$name.webp'));
+        expect(bundled, contains('${prefix}assets/floor_studio/$name.webp'));
       }
       await tester.pumpWidget(
         DefaultAssetBundle(
@@ -149,11 +150,18 @@ void main() {
   );
 }
 
-// flutter test runs this package as the root app. Consumers in Dashboard,
-// POS and Kiosk see the same files through the package-scoped paths.
+// Package-local tests treat design_system as the root. Workspace tests
+// resolve the package prefix exactly like Dashboard, POS and Kiosk.
+const _package = 'packages/restoflow_design_system/';
+String _prefix(List<String> assets) =>
+    assets.any((s) => s.startsWith(_package)) ? _package : '';
+
 class _DesignAssets extends CachingAssetBundle {
   @override
-  Future<ByteData> load(String key) => rootBundle.load(
-    key.replaceFirst('packages/restoflow_design_system/', ''),
-  );
+  Future<ByteData> load(String key) async {
+    final assets = await AssetManifest.loadFromAssetBundle(rootBundle);
+    return rootBundle.load(
+      key.replaceFirst(_package, _prefix(assets.listAssets())),
+    );
+  }
 }
