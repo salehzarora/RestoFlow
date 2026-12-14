@@ -3,6 +3,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../design/pos_visual_tokens.dart';
 import '../format/fulfillment_copy.dart';
+import '../format/pos_numbers.dart';
 
 /// The green number means work for the cashier. Dispatched orders are
 /// deliberately separate, since another tap cannot complete a delivery.
@@ -65,14 +66,14 @@ class OnlineOrderTabs extends StatelessWidget {
               final title = track ? l.siteAccepted : l.sitePending;
               final countLabel = count == null
                   ? (failed ? l.acceptedError : l.posOnlineInboxLoading)
-                  : '$count';
+                  : posCount(count);
               final courier = track && reminderCount > 0;
               return Semantics(
                 key: Key(track ? 'site-accepted-tab' : 'site-pending-tab'),
                 button: true,
                 selected: selected,
                 label:
-                    '$title, $countLabel${courier ? ', ${l.dispatched} $reminderCount' : ''}',
+                    '$title, $countLabel${courier ? ', ${l.dispatched} ${posCount(reminderCount)}' : ''}',
                 onTap: () => onSelect(track),
                 excludeSemantics: true,
                 child: Material(
@@ -145,7 +146,7 @@ class OnlineOrderTabs extends StatelessWidget {
                                 horizontal: 7,
                               ),
                               child: Text(
-                                '$count',
+                                posCount(count),
                                 key: Key(
                                   track
                                       ? 'accepted-active-count'
@@ -199,7 +200,7 @@ class OnlineOrderTabs extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 3),
                                       Text(
-                                        '$reminderCount',
+                                        posCount(reminderCount),
                                         key: const Key(
                                           'accepted-reminder-count',
                                         ),

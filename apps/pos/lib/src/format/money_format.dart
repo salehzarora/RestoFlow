@@ -14,10 +14,8 @@ import 'package:restoflow_money/restoflow_money.dart';
 /// the thing it is rendering — the ROW's code for stored money, the cart's for
 /// live money. Only the table underneath them was wrong.
 ///
-/// ILS/USD/EUR output is unchanged to the character; the difference is that a
-/// currency outside those three now renders with its CODE ("CHF 25.00") instead
-/// of a bare, unlabelled number, and 0-/3-decimal currencies get their real
-/// exponent.
+/// Group whole units on screen and in receipt text. Cash-entry controllers
+/// use the catalog's ungrouped bare format so the parser gets raw digits.
 class MoneyFormatter {
   const MoneyFormatter._();
 
@@ -28,7 +26,7 @@ class MoneyFormatter {
   /// Renders an integer minor-unit amount for [currencyCode],
   /// e.g. `formatMinor(4200, 'ILS')` -> `"₪42.00"`.
   static String formatMinor(int amountMinor, String currencyCode) =>
-      formatCurrencyMinor(amountMinor, currencyCode);
+      formatCurrencyMinor(amountMinor, currencyCode, grouped: true);
 
   /// Renders a SIGNED minor-unit price delta with an explicit sign, e.g.
   /// `formatSignedDeltaMinor(300, 'ILS')` -> `"+₪3.00"` and `-300` ->
@@ -36,5 +34,5 @@ class MoneyFormatter {
   /// option sheet and on cart sub-lines. Zero renders as `"+₪0.00"` — callers
   /// showing "free" for zero deltas must branch before calling.
   static String formatSignedDeltaMinor(int deltaMinor, String currencyCode) =>
-      formatSignedCurrencyMinor(deltaMinor, currencyCode);
+      formatSignedCurrencyMinor(deltaMinor, currencyCode, grouped: true);
 }

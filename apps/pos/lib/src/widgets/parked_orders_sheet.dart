@@ -6,6 +6,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/parked_carts_store.dart';
 import '../format/money_format.dart';
+import '../format/pos_numbers.dart';
 import '../state/parked_carts_controller.dart';
 
 /// PARKED-CARTS-001 — the parked-orders surface.
@@ -28,7 +29,7 @@ class ParkedOrdersButton extends ConsumerWidget {
     if (count == 0) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
-    final tooltip = l10n.posParkedOrdersTooltip(count);
+    final tooltip = posCountsLabel(l10n.posParkedOrdersTooltip(count));
     final badge = Container(
       key: const Key('parked-orders-badge'),
       padding: const EdgeInsets.symmetric(
@@ -40,7 +41,7 @@ class ParkedOrdersButton extends ConsumerWidget {
         borderRadius: BorderRadius.circular(RestoflowRadii.pill),
       ),
       child: Text(
-        '$count',
+        posCount(count),
         style: theme.textTheme.labelSmall?.copyWith(
           color: theme.colorScheme.onPrimary,
           fontWeight: FontWeight.w700,
@@ -230,10 +231,12 @@ class _ParkedRow extends ConsumerWidget {
       typeLabel,
       if (cart.orderType == OrderType.dineIn && table != null)
         '${l10n.posTableLabel} ${table.label}',
-      l10n.posParkedItemCount(cart.itemCount),
+      posCountsLabel(l10n.posParkedItemCount(cart.itemCount)),
     ].join(' · ');
     final items = cart.draft.lines
-        .map((l) => l.quantity > 1 ? '${l.quantity}× ${l.name}' : l.name)
+        .map(
+          (l) => l.quantity > 1 ? '${posCount(l.quantity)}× ${l.name}' : l.name,
+        )
         .join(', ');
 
     return Padding(

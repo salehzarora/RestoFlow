@@ -14,6 +14,7 @@ import '../data/payment.dart';
 import '../format/money_format.dart';
 import '../format/order_note_copy.dart';
 import '../format/payment_method_label.dart';
+import '../format/pos_numbers.dart';
 import '../print/print_document.dart';
 import '../print/print_service.dart';
 import '../print/receipt_logo_asset.dart';
@@ -186,7 +187,7 @@ class ReceiptPrintPreview extends ConsumerWidget {
                           const _Rule(),
                           for (final line in order.printOrderedLines) ...[
                             _ItemLine(
-                              label: '${line.quantity}× ${line.name}',
+                              label: '${posCount(line.quantity)}× ${line.name}',
                               value: MoneyFormatter.formatMinor(
                                 line.lineTotalMinor,
                                 line.currencyCode,
@@ -518,7 +519,7 @@ PrintDocument _buildCustomerDocument(
       for (var i = 0; i < items.length; i++) ...[
         if (i > 0) PrintLine.spacer(),
         PrintLine.item(
-          '${items[i].quantity} × ${items[i].name}',
+          '${posCount(items[i].quantity)} × ${items[i].name}',
           MoneyFormatter.formatMinor(
             items[i].lineTotalMinor,
             items[i].currencyCode,

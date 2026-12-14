@@ -11,6 +11,7 @@ import '../data/recent_order.dart';
 import '../format/delivery_copy.dart';
 import '../format/money_format.dart';
 import '../format/payment_method_label.dart';
+import '../format/pos_numbers.dart';
 import '../state/fulfillment_feed.dart';
 import '../state/order_preview_controller.dart';
 import 'delivery_panel.dart';
@@ -573,7 +574,7 @@ class _LineRow extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  '${line.quantity} × ${line.name}',
+                  '${posCount(line.quantity)} × ${line.name}',
                   // Long Arabic / Hebrew names WRAP rather than clipping.
                   style: theme.textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w600,
@@ -661,7 +662,7 @@ class _LineRow extends StatelessWidget {
   static String _modifierLabel(OrderPreviewModifier modifier) {
     final quantity = modifier.quantity;
     if (quantity != null && quantity > 1) {
-      return '+ ${modifier.name} ×$quantity';
+      return '+ ${modifier.name} ×${posCount(quantity)}';
     }
     return '+ ${modifier.name}';
   }

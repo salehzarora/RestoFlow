@@ -7,6 +7,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 
 import '../format/delivery_copy.dart';
+import '../format/pos_numbers.dart';
 import '../state/fulfillment_feed.dart';
 import 'online_order_tabs.dart';
 import 'fulfillment_queue.dart';
@@ -218,7 +219,8 @@ class _InboxButtonState extends ConsumerState<OnlineOrderInboxButton>
             Brightness.dark
         ? RestoflowSemanticColors.dark
         : RestoflowSemanticColors.light;
-    final label = '${l10n.posOnlineInboxTitle}, $description, $count';
+    final label =
+        '${l10n.posOnlineInboxTitle}, $description, ${posCount(count)}';
     final icon = Badge(
       isLabelVisible: count > 0,
       label: Text(l10n.posOnlineInboxCount(count, state.hasMore ? '+' : '')),
@@ -791,12 +793,14 @@ class _InboxContentState extends ConsumerState<_InboxContent> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    l10n.posMenuItemCount(_itemCount(request)),
+                    posCountsLabel(l10n.posMenuItemCount(_itemCount(request))),
                     style: theme.textTheme.labelLarge,
                   ),
                   Text(
                     request.items
-                        .map((item) => '${item.quantity} × ${item.name}')
+                        .map(
+                          (item) => '${posCount(item.quantity)} × ${item.name}',
+                        )
                         .join(' · '),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -1089,7 +1093,7 @@ class _RequestDetailState extends ConsumerState<_RequestDetail> {
           ),
           const Divider(height: 24),
           Text(
-            l10n.posMenuItemCount(_itemCount(request)),
+            posCountsLabel(l10n.posMenuItemCount(_itemCount(request))),
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 12),
@@ -1574,7 +1578,7 @@ class _RequestItem extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Text(
-                        '${item.quantity} × ${item.name}',
+                        '${posCount(item.quantity)} × ${item.name}',
                         style: theme.textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                         ),
@@ -1602,7 +1606,7 @@ class _RequestItem extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  '${option.quantity} × ${option.name} · ${money(option.priceMinor)}',
+                  '${posCount(option.quantity)} × ${option.name} · ${money(option.priceMinor)}',
                   style: theme.textTheme.bodyLarge,
                 ),
               ),

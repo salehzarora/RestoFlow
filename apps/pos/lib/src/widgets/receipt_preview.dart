@@ -11,6 +11,7 @@ import '../data/payment.dart';
 import '../format/money_format.dart';
 import '../format/order_note_copy.dart';
 import '../format/payment_method_label.dart';
+import '../format/pos_numbers.dart';
 import '../state/receipt_print_controller.dart';
 import '../state/submitted_order_view.dart';
 import 'receipt_print_preview.dart';
@@ -102,7 +103,7 @@ class ReceiptPreview extends ConsumerWidget {
             const _DashedRule(),
             for (final line in order.printOrderedLines) ...[
               _ReceiptItemLine(
-                label: '${line.quantity}× ${line.name}',
+                label: '${posCount(line.quantity)}× ${line.name}',
                 value: MoneyFormatter.formatMinor(
                   line.lineTotalMinor,
                   line.currencyCode,

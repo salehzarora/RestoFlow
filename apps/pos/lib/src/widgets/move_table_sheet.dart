@@ -18,6 +18,7 @@ import 'package:restoflow_domain/restoflow_domain.dart'
 import '../data/demo_tables.dart';
 import '../data/recent_order.dart';
 import '../data/table_move_repository.dart';
+import '../format/pos_numbers.dart';
 import '../state/order_setup_controller.dart'
     show floorElementsProvider, tablesProvider, tablesSnapshotProvider;
 import '../state/order_sync_controller.dart';
@@ -597,7 +598,7 @@ class _MoveFloorTile extends StatelessWidget {
     final String? footnote = isCurrent
         ? l10n.posTableStatusSelected
         : table.activeOrderCount > 0
-        ? l10n.posTableOpenOrders(table.activeOrderCount)
+        ? posCountsLabel(l10n.posTableOpenOrders(table.activeOrderCount))
         : table.status == TableStatusKind.occupied
         ? l10n.posTableStatusOccupied
         : table.status == TableStatusKind.reserved
@@ -744,7 +745,9 @@ class _TableTile extends StatelessWidget {
                   // orders; picking it merges parties, and the cashier should
                   // know that before tapping.
                   Text(
-                    l10n.posTableOpenOrders(table.activeOrderCount),
+                    posCountsLabel(
+                      l10n.posTableOpenOrders(table.activeOrderCount),
+                    ),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: RestoflowTone.warning.styleOf(theme).accent,
                     ),

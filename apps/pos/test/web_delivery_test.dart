@@ -90,6 +90,39 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
 }
 
 void main() {
+  test(
+    'driver slip groups the fee and amount to collect but keeps contact digits',
+    () async {
+      final labels = await AppLocalizations.delegate.load(const Locale('ar'));
+      final detail = PosDeliveryDetail.fromJson({
+        'ok': true,
+        ..._order(110000),
+        'customer_phone': '+972520000001',
+        'payment_status': 'unpaid',
+        'delivery': {
+          'zone_name': 'Zone A',
+          'address': 'Synthetic street 1234',
+          'instructions': 'Side gate',
+          'transit_minutes': 15,
+          'phase': 'ready',
+        },
+      }, canonicalId);
+      final slip = buildDriverHandoff(labels, detail, '#1234', 'ILS');
+      expect(
+        slip.lines.map((l) => l.left),
+        containsAll(['0520000001', 'Synthetic street 1234']),
+      );
+      expect(
+        slip.lines.singleWhere((l) => l.left == labels.deliveryFee).right,
+        '₪1,100.00',
+      );
+      expect(
+        slip.lines.singleWhere((l) => l.left == labels.deliveryCollect).right,
+        '₪1,200.00',
+      );
+    },
+  );
+
   testWidgets(
     'a dispatched driver slip expires while the order panel stays open',
     (tester) async {

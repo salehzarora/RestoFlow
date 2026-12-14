@@ -10,6 +10,7 @@ import '../data/customer_phone.dart';
 import '../data/order_submission.dart' show kCustomerNameMaxLength;
 import '../data/pos_customer_directory.dart';
 import '../format/money_format.dart';
+import '../format/pos_numbers.dart';
 import '../state/pos_customer_directory_provider.dart';
 import '../state/pos_customer_suggestions.dart';
 import 'order_status_pills.dart' show orderStatusLabelFor;
@@ -230,7 +231,11 @@ class _DirectoryViewState extends State<_DirectoryView> {
                                 ].join('\n'),
                               ),
                               trailing: Text(
-                                l10n.posCustomerDirectoryCount(row.orderCount),
+                                posCountsLabel(
+                                  l10n.posCustomerDirectoryCount(
+                                    row.orderCount,
+                                  ),
+                                ),
                               ),
                               onTap: () {
                                 FocusManager.instance.primaryFocus?.unfocus();
@@ -318,7 +323,9 @@ class _HistoryOrderTile extends StatelessWidget {
         for (final line in order.items)
           ListTile(
             dense: true,
-            leading: Text(l10n.posCustomerDirectoryQuantity(line.quantity)),
+            leading: Text(
+              posCountsLabel(l10n.posCustomerDirectoryQuantity(line.quantity)),
+            ),
             title: Text(
               line.name.trim().isEmpty
                   ? l10n.posCustomerDirectoryUnnamedItem
@@ -329,7 +336,7 @@ class _HistoryOrderTile extends StatelessWidget {
                 : Text(
                     [
                       for (final m in line.modifiers)
-                        '${m.name.trim().isEmpty ? l10n.posCustomerDirectoryUnnamedOption : m.name} ${l10n.posCustomerDirectoryQuantity(m.quantity)}',
+                        '${m.name.trim().isEmpty ? l10n.posCustomerDirectoryUnnamedOption : m.name} ${posCountsLabel(l10n.posCustomerDirectoryQuantity(m.quantity))}',
                       if (line.note case final note? when note.isNotEmpty) note,
                     ].join('\n'),
                   ),

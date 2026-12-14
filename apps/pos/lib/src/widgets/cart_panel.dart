@@ -21,6 +21,7 @@ import '../data/outbox_repository.dart';
 import '../data/recent_order.dart' show PosRecentOrder;
 import '../format/money_format.dart';
 import '../format/payment_method_label.dart';
+import '../format/pos_numbers.dart';
 import '../format/tax_math.dart';
 import '../media/pos_media_image.dart';
 import '../pos_palette.dart';
@@ -77,7 +78,7 @@ import 'shift_context_bar.dart';
 /// A four-modifier line used to be four separate rows and ~124px tall, with the
 /// important numbers the same size as the option names. Joining them costs
 /// nothing: this keeps the modifiers in their CONFIGURED ORDER, keeps each
-/// option quantity (`displayName` already carries `xN`), and keeps every paid
+/// option quantity (grouped only for display), and keeps every paid
 /// delta inline through the same `MoneyFormatter` the rows used. Nothing is
 /// dropped to make the string shorter — the RENDERING is clamped to two lines,
 /// the DATA never is, and the full string stays reachable through the line's
@@ -85,13 +86,16 @@ import 'shift_context_bar.dart';
 String posCartModifierSummary(
   Iterable<SelectedModifier> modifiers,
   String currencyCode,
-) => [
-  for (final modifier in modifiers)
-    modifier.totalDeltaMinor == 0
-        ? modifier.displayName
-        : '${modifier.displayName} '
-              '${MoneyFormatter.formatSignedDeltaMinor(modifier.totalDeltaMinor, currencyCode)}',
-].join(' \u00b7 ');
+) => modifiers
+    .map((modifier) {
+      final name = modifier.quantity > 1
+          ? '${modifier.optionName} ×${posCount(modifier.quantity)}'
+          : modifier.optionName;
+      final delta = modifier.totalDeltaMinor;
+      if (delta == 0) return name;
+      return '$name ${MoneyFormatter.formatSignedDeltaMinor(delta, currencyCode)}';
+    })
+    .join(' \u00b7 ');
 
 /// A formatted amount with the DIGITS promoted and the currency symbol demoted
 /// (spec §9.3). The plain text is byte-identical to [formatted], so the money
@@ -1934,7 +1938,7 @@ class _CartHeader extends StatelessWidget {
                   borderRadius: BorderRadius.circular(7),
                 ),
                 child: Text(
-                  itemCount.toString(),
+                  posCount(itemCount),
                   style: theme.textTheme.labelMedium?.copyWith(
                     // 010: shipped WHITE on every preset (onActionMark);
                     // contrast-derived only for custom pairs.
@@ -1948,7 +1952,7 @@ class _CartHeader extends StatelessWidget {
               const SizedBox(width: 6),
               _PendingSyncChip(
                 count: pendingSync,
-                tooltip: l10n.posSyncPendingCount(pendingSync),
+                tooltip: posCountsLabel(l10n.posSyncPendingCount(pendingSync)),
               ),
             ],
             const Spacer(),
@@ -2030,7 +2034,7 @@ class _PendingSyncChip extends StatelessWidget {
               ),
               const SizedBox(width: RestoflowSpacing.xxs),
               Text(
-                count.toString(),
+                posCount(count),
                 style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
@@ -2162,7 +2166,7 @@ class _CartLineTile extends StatelessWidget {
     // standalone string per the test contract). In dense mode it rides the
     // controls row; otherwise it keeps its own line under the name.
     final qtyUnit = Text(
-      l10n.posCartQtyUnit(line.quantity, unitPriceText),
+      posCountsLabel(l10n.posCartQtyUnit(line.quantity, unitPriceText)),
       style: theme.textTheme.bodySmall?.copyWith(
         color: kRestoflowInk3,
         fontFeatures: const [FontFeature.tabularFigures()],

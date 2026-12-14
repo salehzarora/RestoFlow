@@ -5,6 +5,7 @@ import '../data/order_edit_diff.dart' show OrderEditSendBlock;
 import '../data/order_edit_journal_store.dart' show OrderEditJournalRecord;
 import '../data/order_edit_read_model.dart' show PosKitchenChannel;
 import '../data/order_edit_response.dart' show OrderEditApplied;
+import '../format/pos_numbers.dart';
 import '../state/order_edit_controller.dart';
 import '../state/order_edit_slip_controller.dart' show OrderEditSlipOutcome;
 
@@ -94,7 +95,7 @@ String orderEditAppliedMessage(
       ? l10n.posOrderEditResultPrinted(n)
       : l10n.posOrderEditResultSaved(n);
   if (remakeCount <= 0) return head;
-  return '$head\n${l10n.posOrderEditResultRemake(remakeCount)}';
+  return '$head\n${posCountsLabel(l10n.posOrderEditResultRemake(remakeCount))}';
 }
 
 /// The message of any [OrderEditResult], or null when there is nothing to say

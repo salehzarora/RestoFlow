@@ -61,6 +61,77 @@ SubmittedOrderView _order({
 
 void main() {
   group('cashier receipt layout', () {
+    for (final locale in kSupportedLocales) {
+      test(
+        'large bill and receipt keep the order code, phone and item name intact ($locale)',
+        () async {
+          final labels = await AppLocalizations.delegate.load(locale);
+          const order = SubmittedOrderView(
+            orderNumber: '#15187',
+            orderType: OrderType.takeaway,
+            customerPhone: '0520000001',
+            currencyCode: 'ILS',
+            subtotalMinor: 1617700,
+            discountTotalMinor: 100000,
+            deliveryFeeMinor: 1000,
+            lines: [
+              SubmittedLineView(
+                name: 'Box 2026',
+                quantity: 1000,
+                lineTotalMinor: 1617700,
+                currencyCode: 'ILS',
+              ),
+            ],
+          );
+          final payment = CashPayment(
+            paymentId: 'payment',
+            orderNumber: order.orderNumber,
+            deviceId: 'device',
+            localOperationId: 'local',
+            method: PaymentMethod.cash,
+            status: PaymentStatus.completed,
+            amountMinor: order.grandTotalMinor,
+            tenderedMinor: 1700000,
+            changeMinor: 181300,
+            currencyCode: 'ILS',
+            receiptNumber: 'internal',
+            paidAt: DateTime.utc(2026, 12, 14),
+          );
+          final bill = buildBillDocument(labels, order, isDemo: false);
+          final receipt = buildReceiptDocument(
+            labels,
+            order,
+            payment,
+            isDemo: false,
+          );
+          for (final doc in [bill, receipt]) {
+            final html = documentToHtml(doc);
+            expect(html, contains('₪15,187.00'));
+            for (final columns in [32, 48]) {
+              final native = receiptToEscPosDocument(doc, columns: columns);
+              final text = native.lines
+                  .whereType<pp.PrintTextLine>()
+                  .map((line) => line.text)
+                  .join('\n');
+              for (final value in [
+                '#15187',
+                '0520000001',
+                '1,000 × Box 2026',
+                '₪16,177.00',
+                '−₪1,000.00',
+                '₪10.00',
+                '₪15,187.00',
+              ]) {
+                expect(text, contains(value));
+              }
+              expect(text.contains('₪17,000.00'), doc == receipt);
+              expect(text.contains('₪1,813.00'), doc == receipt);
+            }
+          }
+        },
+      );
+    }
+
     test('does NOT print the internal receipt number', () async {
       final l10n = await _l10n('en');
       final doc = buildReceiptDocument(
