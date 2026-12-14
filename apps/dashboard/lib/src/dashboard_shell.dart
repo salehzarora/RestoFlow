@@ -23,6 +23,7 @@ import 'devices/device_pairing_panel.dart';
 import 'activity/activity_log_screen.dart';
 import 'orders/orders_screen.dart';
 import 'online_orders/online_order_settings_repository.dart';
+import 'online_orders/pos_contact_settings_repository.dart';
 import 'online_orders/cashier_shift_ring_repository.dart';
 import 'printers/printers_repository.dart';
 import 'printers/printers_screen.dart';
@@ -434,6 +435,30 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   late final CashierShiftRingRepository? _shiftRingRepo = _buildShiftRingRepo();
+  late final PosContactSettingsRepository? _contactRepo = _buildContactRepo();
+
+  PosContactSettingsRepository? _buildContactRepo() {
+    final m = widget.membership;
+    final auth = widget.ringOwnerAuthentication;
+    final transport = widget.reportsTransport;
+    if (m == null ||
+        m.status != 'active' ||
+        (m.role != MembershipRole.orgOwner &&
+            m.role != MembershipRole.restaurantOwner) ||
+        m.restaurantId == null ||
+        m.branchId == null ||
+        transport == null ||
+        auth == null)
+      return null;
+    return PosContactSettingsRepository(
+      transport: transport,
+      auth: auth,
+      organizationId: m.organizationId,
+      restaurantId: m.restaurantId!,
+      branchId: m.branchId!,
+    );
+  }
+
   CashierShiftRingRepository? _buildShiftRingRepo() {
     final m = widget.membership,
         auth = widget.ringOwnerAuthentication,
@@ -871,6 +896,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   cashierShiftRingRepository: supportMode
                       ? null
                       : _shiftRingRepo,
+                  contactSettingsRepository: supportMode ? null : _contactRepo,
                   onlineOrderSettingsRepository: supportMode
                       ? null
                       : _onlineOrderSettingsRepo,
