@@ -323,6 +323,12 @@ void main() {
       );
       expect(find.byKey(const Key('content-group-appearance')), findsOneWidget);
       await _capture(tester, 'colors');
+      // The last row can be below the fold. The next shortcut must open
+      // the media controls at the top, with tappable tab hit targets.
+      final colorSave = find.byKey(const Key('content-save'));
+      await tester.ensureVisible(colorSave);
+      await tester.pumpAndSettle();
+      expect(colorSave.hitTestable(), findsOneWidget);
       await _tap(tester, 'settings-quick-media');
       expect(find.byKey(const Key('content-tab-websiteLogo')), findsOneWidget);
       if (kIsWeb) {
@@ -336,6 +342,13 @@ void main() {
         );
       }
       await _capture(tester, 'media');
+      final backgroundTab = find.byKey(
+        const Key('content-tab-backgroundAndScene'),
+      );
+      expect(backgroundTab.hitTestable(), findsOneWidget);
+      await tester.tap(backgroundTab);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(backgroundTab).selected, isTrue);
       await _tap(tester, 'settings-quick-logo');
       expect(find.byKey(const Key('branding-pick')), findsOneWidget);
       expect(

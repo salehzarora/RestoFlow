@@ -25,7 +25,7 @@ class SettingsDirectory extends StatefulWidget {
 
 class _SettingsDirectoryState extends State<SettingsDirectory> {
   final _search = TextEditingController();
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   final _headerKey = GlobalKey();
   final _contentKey = GlobalKey();
   SettingsGroup? _selected;
@@ -512,6 +512,9 @@ class _SettingsDirectoryState extends State<SettingsDirectory> {
             child: _header(copy, c.maxWidth - 2 * pad),
           );
           final page = SingleChildScrollView(
+            // Give each editor its own viewport. A reused web semantics tree
+            // can keep the previous form's scroll offset after a shortcut.
+            key: ValueKey((group, detail)),
             controller: _scroll,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
