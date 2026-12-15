@@ -3231,7 +3231,7 @@ test('welcome image and MP4 → actual Edge → owner save/reload → public wel
   expect(sourceImage.length).toBeLessThanOrEqual(2 * 1024 * 1024);
   expect(sourceImage.length).toBe(106220);
   expect(imageHash).toBe('ee92e4a4ae7bb1b3591bc568e4b0faf97322522d8a1a4cbf5754a523b3453224');
-  const videoPath = resolve('..', 'site/public/assets/video/kiosk-attract.mp4');
+  const videoPath = resolve('cinematic/fixtures/kiosk-attract.mp4');
   const sourceVideo = readFileSync(videoPath);
   const videoHash = createHash('sha256').update(sourceVideo).digest('hex');
   expect(sourceVideo.length).toBe(660459);

@@ -8,7 +8,7 @@ import { validateWelcomeMp4, WelcomeVideoRejected, WELCOME_VIDEO_LIMITS } from '
 import { validateWelcomeVideoRequest } from '../lib/welcome-video.mjs';
 
 // Existing repository-owned, real H.264 sample. No network/encoder/dependency.
-const real = new Uint8Array(await readFile(new URL('../../../../site/public/assets/video/kiosk-attract.mp4', import.meta.url)));
+const real = new Uint8Array(await readFile(new URL('../../../../e2e/cinematic/fixtures/kiosk-attract.mp4', import.meta.url)));
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const ORG = '0b5e0000-0000-4000-8000-000000000001', RESTO = '0b5e0000-0000-4000-8000-000000000002';
 const REQ = '0b5e0000-0000-4000-8000-000000000003', ID = '0b5e0000-0000-4000-8000-000000000004';
