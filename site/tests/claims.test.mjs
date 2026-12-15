@@ -77,6 +77,39 @@ test('the corrected claims are the ones shipped (spot checks)', () => {
   assert.match(ar.pricing.subtitle, /عرض سعر واضح/);
 });
 
+test('sample restaurants use the same anonymous names in menus and order status captions', () => {
+  const restaurant = { ar: 'مطعم', en: 'Restaurant', he: 'מסעדה' };
+  for (const code of LOCALES) {
+    const { order, screens } = read(code);
+    const names = ['A', 'B', 'C'].map(letter => restaurant[code] + ' ' + letter);
+    assert.deepEqual(order.brands.map(b => b.name), names);
+    for (const { src, caption } of screens.find(s => s.id === 'website').shots) {
+      const brand = order.brands.find(b => src.startsWith(b.id + '-'));
+      assert.ok(brand && caption.includes(brand.name), code + ' incorrect restaurant for ' + src);
+    }
+    const kiosk = screens.find(s => s.id === 'kiosk');
+    assert.deepEqual(kiosk.shots.slice(0, 2).map(s => s.caption), names.slice(0, 2));
+  }
+});
+
+test('the order simulation discloses sample prices and requires cashier approval before preparation', () => {
+  for (const code of LOCALES) {
+    const { order, motion, faq } = read(code);
+    assert.match(order.note, { ar: /أسعار تجريبية/, en: /sample prices/i, he: /מחירים לדוגמה/ }[code]);
+    assert.match(order.note, { ar: /لا يتم إرسال.*تحصيل/, en: /no order.*payment/i, he: /לא נשלחת.*אין חיוב/ }[code]);
+    assert.equal(motion.labels.length, 5);
+    assert.equal(motion.captions.length, motion.labels.length);
+    assert.match(motion.captions[1], { ar: /ينتظر الموافقة/, en: /waits for approval/i, he: /ממתינה לאישור/ }[code]);
+    assert.match(faq.items[1][1], { ar: /يقبله قبل/, en: /accepts each one before/i, he: /מאשר.*לפני/ }[code]);
+    assert.match(motion.accept, { ar: /قبول/, en: /Accept/i, he: /אישור/ }[code]);
+    assert.deepEqual(order.brands.map(b => b.id), ['maps', 'louza', 'petal']);
+    for (const brand of order.brands) {
+      assert.ok(brand.items.length >= 2, brand.id + ' has choices');
+      for (const item of brand.items) assert.ok(Number.isFinite(item.price) && item.price > 0, item.title);
+    }
+  }
+});
+
 test('ar / en / he carry the same structure (content parity)', () => {
   const shape = (node) => {
     if (Array.isArray(node)) return `[${node.map(shape).join(',')}]`;
@@ -97,9 +130,9 @@ test('ar / en / he carry the same structure (content parity)', () => {
   assert.equal(shape(strip(he)), shape(strip(ar)), 'he shape differs from ar');
   // Non-text identifiers must match exactly across locales.
   const ids = (o) => ({
-    products: o.products.items.map((i) => i.id),
-    tabs: o.showcase.tabs.map((t) => [t.id, t.shots.map((s) => s.src)]),
-    icons: [o.features.items, o.business.items, o.why.items, o.hero.trust].map((a) => a.map((i) => i.icon)),
+    screens: o.screens.map((t) => [t.id, t.icon, t.shots.map((s) => s.src)]),
+    brands: o.order.brands.map((b) => [b.id, b.items.map((item) => item.price)]),
+    icons: [o.features.items, o.business.items, o.why.items].map((a) => a.map((i) => i.icon)),
     typeValues: o.contact.form.typeOptions.map((x) => x.value),
     branchValues: o.contact.form.branchesOptions.map((x) => x.value),
   });

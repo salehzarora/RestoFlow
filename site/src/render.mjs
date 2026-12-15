@@ -2,12 +2,7 @@
 // No runtime dependencies — the build script feeds it the locale JSON, the
 // site config and the hashed asset names, and writes the returned string.
 //
-// Visual V4 (on V3): the scroll-driven order journey, hero scroll life and a
-// mobile presentation that never hides products behind a swipe. The Codex
-// polish pass gives every real BIZBOT capture a more credible physical home:
-// grounded POS hardware, a mounted KDS, a serviceable kiosk shell and a docked
-// manager display. Real captures remain the only product UI. Presentation only
-// — the lead form, its API contract and every product route are unchanged.
+// Static pages with local product captures and an illustrative pickup walkthrough.
 
 import { icon } from './icons.mjs';
 
@@ -22,136 +17,10 @@ const esc = (s) =>
 // is escaped so a stray angle bracket in a translation can never become markup.
 const rich = (s) => esc(s).replace(/&lt;em&gt;/g, '<em>').replace(/&lt;\/em&gt;/g, '</em>');
 
-const SHOT_WIDTHS = { land: [480, 800, 1200, 1600], port: [360, 600, 900] };
-const SHOT_DIMS = { land: [1920, 1136], port: [1200, 1920] };
-
-// Order-journey connectors in the stage's 1000×620 box (LTR; the SVG overlay is
-// mirrored for RTL). styles.css repeats the same three paths as `offset-path`
-// for the travelling tokens — visual.test.mjs asserts they stay identical.
-export const JOURNEY_PATHS = [
-  'M105 305 C 135 225 325 248 365 339', // kiosk top → reseated POS screen top
-  'M222 489 C 155 414 410 132 510 132', // thermal-printer slot → KDS side
-  'M780 132 C 875 132 820 270 820 367', // KDS (exits the other side) → tablet top
-];
-export const JOURNEY_PORTS = [
-  [105, 305],
-  [365, 339],
-  [510, 132],
-  [780, 132],
-  [820, 367],
-  [222, 489], // separate printer departure; screen arrival remains port 2
-];
-
-function kind(name) {
-  return name.startsWith('kiosk') ? 'port' : 'land';
-}
-
-export function shot(name, alt, sizes, opts = {}) {
-  const k = kind(name);
-  const widths = SHOT_WIDTHS[k];
-  const [w, h] = SHOT_DIMS[k];
-  const src = `/assets/shots/${name}-${widths[widths.length - 2]}.webp`;
-  const srcset = widths.map((x) => `/assets/shots/${name}-${x}.webp ${x}w`).join(', ');
-  const eager = opts.eager ? ' loading="eager" fetchpriority="high" decoding="sync"' : ' loading="lazy" decoding="async"';
-  const cls = opts.cls ? ` class="${opts.cls}"` : '';
-  const extra = opts.attrs || '';
-  return `<img${cls} src="${src}" srcset="${srcset}" sizes="${sizes}" width="${w}" height="${h}" alt="${esc(alt)}"${eager}${extra}>`;
-}
-
-/* ---------- environment plates (procedural, decorative) ---------- */
-
-const ENV_WIDTHS = [960, 1600];
-export function env(name, sizes = '(max-width: 960px) 100vw, 720px', opts = {}) {
-  const srcset = ENV_WIDTHS.map((w) => `/assets/env/${name}-${w}.webp ${w}w`).join(', ');
-  const eager = opts.eager ? ' loading="eager" fetchpriority="high"' : ' loading="lazy"';
-  return `<img class="env" src="/assets/env/${name}-960.webp" srcset="${srcset}" sizes="${sizes}" width="1600" height="1067" alt="" aria-hidden="true" decoding="async"${eager}>`;
-}
-
 function businessImg(name) {
-  return `<img class="bphoto" src="/assets/business/business-${name}-720.webp" width="720" height="480" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
+  return `<img class="bphoto" src="/assets/business/business-${name}-v2-720.webp" width="720" height="480" alt="" aria-hidden="true" loading="lazy" decoding="async">`;
 }
 
-/* ---------- device frames ---------- */
-
-function devPos(img, { printer = true, receiptTitle = 'Receipt', size = 'md', drawer = false, drawerAlt = '' } = {}) {
-  const terminal = `<div class="dev dev-pos dev-pos-${size}">
-    <div class="dev-screen"><span class="dev-cam" aria-hidden="true"></span>${img}<span class="glare" aria-hidden="true"></span></div>
-    <span class="dev-pivot" aria-hidden="true"><i></i></span>
-    <div class="dev-neck" aria-hidden="true"><i></i></div>
-    <div class="dev-base" aria-hidden="true"><i></i></div>
-  </div>`;
-  if (!drawer) return `${terminal}${printer ? devPrinter(receiptTitle) : ''}`;
-  return `<div class="counter-group">
-    <span class="counter-mat" aria-hidden="true"></span>
-    ${terminal}
-    <div class="dev dev-drawer" role="img" aria-label="${esc(drawerAlt)}">
-      <span class="drawer-top" aria-hidden="true"></span>
-      <span class="drawer-front" aria-hidden="true"><i class="drawer-seam"></i><i class="drawer-grip"></i><i class="drawer-lock"></i><i class="drawer-slot"></i></span>
-      <span class="drawer-foot drawer-foot-a" aria-hidden="true"></span><span class="drawer-foot drawer-foot-b" aria-hidden="true"></span>
-    </div>
-    ${printer ? devPrinter(receiptTitle) : ''}
-    <span class="pos-cable" aria-hidden="true"></span>
-    <span class="ground" aria-hidden="true"></span>
-  </div>`;
-}
-
-function devPrinter(receiptTitle) {
-  return `<div class="dev dev-printer" aria-hidden="true">
-    <div class="paper"><span class="paper-brand">BIZBOT</span><span class="paper-title">${esc(receiptTitle)}</span><i></i><i></i><i class="short"></i><b></b><i></i><i class="short"></i><span class="paper-check">${icon('check')}</span></div>
-    <div class="printer-body"><span class="printer-lid"><i></i></span><span class="slot"></span><span class="printer-seam"></span><span class="led"></span><span class="printer-control"></span><span class="printer-foot"></span></div>
-  </div>`;
-}
-
-function devKds(img, { mounted = false } = {}) {
-  return `<div class="dev dev-kds${mounted ? ' dev-kds-mounted' : ''}">
-    ${mounted ? '<div class="kds-arm" aria-hidden="true"><span class="kds-rail"></span><i></i><b></b><em></em></div>' : '<div class="dev-mount" aria-hidden="true"></div>'}
-    <div class="dev-screen">${img}<span class="glare" aria-hidden="true"></span><span class="kds-power" aria-hidden="true"></span></div>
-    <div class="dev-bumpbar" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-  </div>`;
-}
-
-function devKiosk(inner, { standing = false } = {}) {
-  return `<div class="dev dev-kiosk${standing ? ' dev-kiosk-standing' : ''}">
-    <div class="kiosk-body">
-      <div class="kiosk-cam" aria-hidden="true"></div>
-      <span class="kiosk-speaker" aria-hidden="true"><i></i><i></i><i></i></span>
-      <div class="dev-screen">${inner}<span class="glare" aria-hidden="true"></span></div>
-      <div class="kiosk-reader" aria-hidden="true"><i></i></div>
-      <span class="kiosk-receipt" aria-hidden="true"><i></i></span>
-      <span class="kiosk-service" aria-hidden="true"><i></i></span>
-    </div>
-    ${standing ? '<div class="kiosk-stand" aria-hidden="true"><i></i><b></b></div><div class="kiosk-base" aria-hidden="true"><i></i></div><span class="ground ground-kiosk" aria-hidden="true"></span>' : '<div class="kiosk-foot" aria-hidden="true"></div>'}
-  </div>`;
-}
-
-function devTablet(img) {
-  return `<div class="dev dev-tablet">
-    <span class="tablet-dock" aria-hidden="true"><i></i><b></b></span>
-    <div class="dev-screen">${img}<span class="glare" aria-hidden="true"></span></div>
-    <span class="tab-cam" aria-hidden="true"></span>
-    <span class="tab-key" aria-hidden="true"></span>
-    <span class="tablet-base" aria-hidden="true"><i></i></span>
-    <span class="ground ground-tablet" aria-hidden="true"></span>
-  </div>`;
-}
-
-function kioskVideo(t, posterOnly = false) {
-  if (posterOnly) {
-    return `<img class="kiosk-poster" src="/assets/video/kiosk-attract-poster.webp" width="540" height="864" alt="${esc(t.products.items[2].alt)}" loading="lazy" decoding="async">`;
-  }
-  return `<video class="kiosk-video" playsinline muted loop controls preload="none" poster="/assets/video/kiosk-attract-poster.webp" width="540" height="864" aria-label="${esc(t.showcase.tabs[2].shots[0].caption)}">
-      <source src="/assets/video/kiosk-attract.mp4" type="video/mp4">
-    </video>`;
-}
-
-function statusChip(text, ic = 'check', extra = '') {
-  return `<span class="chip${extra ? ' ' + extra : ''}"><span class="chip-ic">${icon(ic)}</span><span>${esc(text)}</span></span>`;
-}
-
-/* ---------- brand lockup ---------- */
-
-// Official brand bitmaps: WebP for browsers that take it, the PNG as the fallback
-// (and the canonical asset reference). Same pixels, roughly a quarter of the bytes.
 function brandImg(name, { cls = '', pic = '', w, h, alt = '', attrs = '' } = {}) {
   return `<picture class="pic${pic ? ' ' + pic : ''}"><source srcset="/assets/brand/${name}.webp" type="image/webp"><img class="${cls}" src="/assets/brand/${name}.png" width="${w}" height="${h}" alt="${esc(alt)}"${attrs}></picture>`;
 }
@@ -172,13 +41,13 @@ function lockup(t, { reverse = false, size = 'md' } = {}) {
 function header(t, cfg, locales) {
   const links = [
     ['#top', t.nav.home],
-    ['#products', t.nav.products],
+    ['#showcase', t.screens.find(s => s.id === 'dashboard').label, 'dashboard'],
+    ['#online', t.nav.online],
+    ['#showcase', t.nav.products],
     ['#business', t.nav.business],
-    ['#features', t.nav.features],
     ['#pricing', t.nav.pricing],
-    ['#contact', t.nav.contact],
   ];
-  const nav = links.map(([h, l]) => `<li><a href="${h}">${esc(l)}</a></li>`).join('');
+  const nav = links.map(([h, l, tab]) => `<li><a href="${h}"${tab ? ` data-tab="${tab}"` : ''}>${esc(l)}</a></li>`).join('');
   const langs = locales
     .map(
       (l) =>
@@ -187,12 +56,15 @@ function header(t, cfg, locales) {
     .join('');
   return `<header class="site-header" id="header">
   <div class="container header-inner">
-    <a class="brand" href="${t.path}" aria-label="${esc(t.code === 'en' ? 'BIZBOT — home' : 'بِزبط BIZBOT — ' + t.nav.home)}">${lockup(t, { reverse: true })}</a>
+    <a class="brand" href="${t.path}" aria-label="${esc(t.code === 'en' ? 'BIZBOT — home' : 'بِزبط BIZBOT — ' + t.nav.home)}">${lockup(t)}</a>
     <nav class="main-nav" aria-label="${esc(t.nav.menu)}"><ul>${nav}</ul></nav>
     <div class="header-actions">
-      <div class="lang-switch" role="group" aria-label="${esc(t.nav.langLabel)}">${langs}</div>
+      <details class="locale-picker">
+        <summary aria-label="${esc(t.nav.langLabel)}">${icon('globe')}${esc(t.name)}${icon('chevron')}</summary>
+        <div>${langs}</div>
+      </details>
       <a class="link-login" href="${cfg.appUrl}" rel="noopener" aria-label="${esc(t.nav.login)}">${icon('login')}<span>${esc(t.nav.login)}</span></a>
-      <a class="btn btn-primary btn-sm" href="#contact">${esc(t.nav.cta)}</a>
+      <a class="btn btn-primary btn-sm" href="#contact">${esc(t.nav.cta)}${icon('arrow')}</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="mobile-menu" aria-label="${esc(t.nav.menu)}">${icon('menu', 'ic-menu')}${icon('close', 'ic-close')}</button>
     </div>
   </div>
@@ -209,57 +81,6 @@ function header(t, cfg, locales) {
 </header>`;
 }
 
-function hero(t) {
-  const checks = t.hero.checks.map((c) => `<li>${icon('check')}<span>${esc(c)}</span></li>`).join('');
-  const trust = t.hero.trust.map((x) => `<li>${icon(x.icon)}<span>${esc(x.text)}</span></li>`).join('');
-  const states = t.hero.orderStates;
-  const cards = t.hero.cards
-    .map((c, i) =>
-      i === 0
-        ? `<li class="scard scard-1 scard-state" data-d="2">${icon('check')}<span class="st-stack"><span class="st-a">${esc(states[0])}</span><span class="st-b">${esc(states[1])}</span></span></li>`
-        : `<li class="scard scard-${i + 1}" data-d="${i + 2}">${icon(c.icon)}<span>${esc(c.text)}</span></li>`,
-    )
-    .join('');
-  const values = t.hero.cards
-    .map((c) => `<li><span class="hvalue-icon">${icon(c.icon)}</span><span>${esc(c.text)}</span></li>`)
-    .join('');
-  const posImg = shot('pos-1', t.hero.deviceAlt, '(max-width: 720px) 88vw, (max-width: 1100px) 60vw, 560px', { eager: true });
-  return `<section class="hero" id="top" data-scroll="hero">
-  <div class="hero-bg" aria-hidden="true"><span class="glow glow-a"></span><span class="glow glow-b"></span><span class="grid"></span><span class="spot"></span></div>
-  <div class="container hero-inner">
-    <div class="hero-copy">
-      <p class="eyebrow eyebrow-light reveal">${icon('spark')}<span>${esc(t.hero.eyebrow)}</span></p>
-      <h1 class="reveal" data-d="1">${rich(t.hero.title)}</h1>
-      <p class="lead reveal" data-d="2">${esc(t.hero.subtitle)}</p>
-      <ul class="checks reveal" data-d="3">${checks}</ul>
-      <div class="hero-cta reveal" data-d="4">
-        <a class="btn btn-primary btn-lg btn-glow" href="#contact">${esc(t.hero.ctaPrimary)}${icon('arrow')}</a>
-        <a class="btn btn-outline-light btn-lg" href="#showcase">${icon('play')}${esc(t.hero.ctaSecondary)}</a>
-      </div>
-      <ul class="trust reveal" data-d="5">${trust}</ul>
-    </div>
-    <div class="hero-visual reveal" data-d="2">
-      <div class="scene scene-hero" data-tilt role="img" aria-label="${esc(t.hero.sceneAlt)}">
-        ${env('env-counter-dark', '(max-width: 960px) 100vw, 760px', { eager: true })}
-        <span class="scene-haze" aria-hidden="true"></span>
-        <div class="layer layer-back" data-depth="0.35" aria-hidden="true">
-          <div class="obj obj-kiosk">${devKiosk(`<img src="/assets/video/kiosk-attract-poster.webp" width="540" height="864" alt="" loading="lazy" decoding="async">`, { standing: true })}</div>
-          <div class="obj obj-kds">${devKds(shot('kds-1', '', '(max-width: 960px) 34vw, 260px'), { mounted: true })}</div>
-          <div class="obj obj-tablet">${devTablet(shot('dash-1', '', '(max-width: 960px) 40vw, 300px'))}</div>
-        </div>
-        <div class="layer layer-front" data-depth="1" aria-hidden="true">
-          ${devPos(posImg, { printer: true, receiptTitle: t.hero.receiptTitle, size: 'lg', drawer: true, drawerAlt: t.hero.drawerAlt })}
-        </div>
-        <span class="scene-rim" aria-hidden="true"></span>
-      </div>
-      <ul class="scards" aria-hidden="true">${cards}</ul>
-    </div>
-  </div>
-  <div class="container"><ul class="hero-value-strip reveal" data-d="5">${values}</ul></div>
-  <span class="hero-link" aria-hidden="true"><i></i></span>
-</section>`;
-}
-
 function sectionHead(s, light = false) {
   return `<div class="section-head reveal${light ? ' section-head-light' : ''}">
     <p class="eyebrow${light ? ' eyebrow-light' : ''}">${icon('spark')}<span>${esc(s.eyebrow)}</span></p>
@@ -268,172 +89,392 @@ function sectionHead(s, light = false) {
   </div>`;
 }
 
-// A short emerald thread at the top of a section: the page reads as one connected story.
-function flowLink(dark = false) {
-  return `<span class="flow-link${dark ? ' flow-link-dark' : ''} reveal" aria-hidden="true"><i></i><b></b></span>`;
+// Product screens on the illustrated equipment are captures from the apps.
+const asset = (name) => `/assets/tour/${name}.webp`;
+function capture(t, name) {
+  const localized = ['pos', 'louza-pos', 'dashboard', 'owner-week', 'kiosk', 'table', 'item', 'cart', 'confirm', 'kds', 'pink-kds', 'pink-menu', 'pink-table', 'pink-item', 'pink-cart'];
+  return asset(localized.includes(name) || /-(menu|pending|preparing|ready|review|accept|prep|done)$/.test(name) ? `${name}-${t.code}` : name);
 }
 
-function journey(t) {
-  const j = t.journey;
-  // KDS focus frame: an overlay that rides the real capture's ticket columns (new → preparing → ready)
-  const kdsFocus = '<span class="jkds-focus" aria-hidden="true"><i></i></span>';
-  const receipt = `<div class="jreceipt-wrap" aria-hidden="true"><div class="jreceipt">
-          <span class="jr-head"><b>BIZBOT</b><span>${esc(t.hero.receiptTitle)}</span></span>
-          <i class="jr-cut"></i>
-          <span class="jr-row"><i class="jr-name"></i><i class="jr-amt"></i></span>
-          <span class="jr-row"><i class="jr-name jr-w2"></i><i class="jr-amt"></i></span>
-          <span class="jr-row"><i class="jr-name jr-w3"></i><i class="jr-amt"></i></span>
-          <i class="jr-cut"></i>
-          <span class="jr-row jr-total"><span>${esc(j.total)}</span><i class="jr-amt jr-amt-strong"></i></span>
-          <span class="jr-paid">${icon('check')}<span>${esc(j.paid)}</span></span>
-        </div></div>`;
-  const pickup = `<div class="jpickup" aria-hidden="true"><span class="jp-ic">${icon('check')}</span><span class="jp-text"><b>${esc(j.pickup)}</b><small>${esc(j.pickupSub)}</small></span></div>`;
-  const impact = `<ul class="jimpact" aria-hidden="true">
-          <li class="jimpact-line"><svg class="jgrowth" viewBox="0 0 64 26" focusable="false"><path class="jgrowth-track" d="M2 22 C 12 20 16 12 24 14 S 38 8 46 9 S 56 4 62 3"/><path class="jgrowth-lit" pathLength="1" d="M2 22 C 12 20 16 12 24 14 S 38 8 46 9 S 56 4 62 3"/></svg></li>
-          ${j.impact.map((x, i) => `<li class="jimpact-chip" data-i="${i + 1}">${icon('check')}<span>${esc(x)}</span></li>`).join('')}
-        </ul>`;
-  const mini = {
-    kiosk: () => devKiosk(`<img src="/assets/video/kiosk-attract-poster.webp" width="540" height="864" alt="" loading="lazy" decoding="async">`, { standing: true }),
-    pos: () => devPos(shot('pos-1', '', '(max-width: 1024px) 60vw, 1px'), { printer: true, receiptTitle: t.hero.receiptTitle, size: 'sm', drawer: true, drawerAlt: t.hero.drawerAlt }),
-    kds: () => devKds(shot('kds-1', '', '(max-width: 1024px) 60vw, 1px') + kdsFocus, { mounted: true }),
-    ready: () => pickup,
-    dashboard: () => devTablet(shot('dash-1', '', '(max-width: 1024px) 60vw, 1px')) + impact,
+function zoomHint() {
+  return `<span class="device-zoom" aria-hidden="true">${icon('zoomIn')}</span>`;
+}
+
+function previewAttrs(t, id, label) {
+  return `type="button" data-preview="${id}" data-label="${esc(label)}" aria-label="${esc(t.gallery.enlarge+' · '+label)}" aria-haspopup="dialog" aria-controls="viewer" disabled`;
+}
+
+function hero(t) {
+  const h = t.hero;
+  const device = id => {
+    const screen = t.screens.find(s => s.id === id);
+    const { label } = screen;
+    const show = id === 'dashboard' ? t.owner.explore : t.gallery.enlarge+' · '+label;
+    return `<button type="button" class="glass glass-${id}" data-device="${id}" aria-expanded="false" aria-controls="device-controls"
+      aria-label="${esc(show)}" data-show="${esc(show)}" data-hide="${esc(t.nav.close+' · '+label)}" disabled>
+      <span class="role-surface" aria-hidden="true">${playbackFrames(t,screen,true)}</span>
+      ${zoomHint()}
+    </button>`;
   };
-  const steps = j.steps
-    .map(
-      (st, i) => `<li class="jstep jstep-${st.id} reveal" data-step="${i + 1}" data-d="${(i % 3) + 1}">
-        <span class="jmark" aria-hidden="true"><i class="jnum">${i + 1}</i><span class="jdot"></span></span>
-        <figure class="jmini jmini-${st.id}" aria-hidden="true">${mini[st.id]()}</figure>
-        <div class="jtext">
-          <h3>${esc(st.title)}</h3>
-          <p>${esc(st.desc)}</p>
-          <span class="jstate">${icon(st.icon)}<span>${esc(st.state)}</span></span>
+  return `<section class="intro" id="top">
+    <div class="container introduction">
+      <div class="intro-copy">
+        <p class="kicker">${icon('store')}${esc(h.eyebrow)}</p>
+        <h1>${rich(h.title)}</h1>
+        <p class="intro-desc">${esc(h.subtitle)}</p>
+        <div class="intro-actions">
+          <a class="btn btn-primary btn-lg" href="#online">${esc(h.primary)}${icon('arrow')}</a>
+          <a class="btn btn-ghost btn-lg" href="#showcase">${icon('devices')}${esc(h.secondary)}</a>
         </div>
-      </li>`,
-    )
-    .join('');
-  const kds = j.kdsStates.map((k, i) => `<li data-k="${i + 1}">${esc(k)}</li>`).join('');
-  // Connector geometry in a 1000×620 box (LTR); the whole overlay is mirrored for RTL.
-  // Ports sit on the device bezels: kiosk top → POS screen top → KDS side in/out → tablet top.
-  const [P1, P2, P3] = JOURNEY_PATHS;
-  // glow = a wide translucent stroke under the lit line (cheaper than a drop-shadow filter that re-rasterises every frame)
-  const seg = (d, n) => `<path class="jtrack" d="${d}"/><path class="jglow jlit-${n}" pathLength="1" d="${d}"/><path class="jlit jlit-${n}" pathLength="1" d="${d}"/>`;
-  const token = (d, n) => `<g class="jtoken jtoken-${n}"><circle class="jtoken-halo" r="18"/><circle class="jtoken-core" r="7"/></g>`;
-  // the POS → kitchen token is the printed kitchen ticket itself (no text, so the RTL mirror is harmless)
-  const ticket = `<g class="jtoken jtoken-2 jticket"><circle class="jtoken-halo" r="20"/><rect class="jticket-bg" x="-17" y="-12" width="34" height="24" rx="3.5"/><rect class="jticket-bar" x="-12" y="-7" width="24" height="3.5" rx="1.75"/><rect class="jticket-line" x="-12" y="0" width="17" height="2.4" rx="1.2"/><rect class="jticket-line" x="-12" y="5" width="12" height="2.4" rx="1.2"/></g>`;
-  return `<section class="journey" id="journey" data-scroll="journey" aria-labelledby="journey-title">
-  ${flowLink(true)}
-  <div class="journey-sticky">
-    <div class="container journey-grid">
-      <div class="journey-copy">
-        <p class="eyebrow eyebrow-light reveal">${icon('spark')}<span>${esc(j.eyebrow)}</span></p>
-        <h2 id="journey-title" class="reveal" data-d="1">${rich(j.title)}</h2>
-        <p class="sub reveal" data-d="2">${esc(j.subtitle)}</p>
-        <ol class="jsteps">${steps}</ol>
-        <p class="jhint" aria-hidden="true">${icon('arrow')}<span>${esc(j.hint)}</span></p>
       </div>
-      <div class="journey-stage" aria-hidden="true">
-        ${env('env-counter-dark', '(max-width: 1024px) 1px, 780px')}
-        <span class="scene-haze"></span>
-        <div class="jo jo-kiosk">${devKiosk(`<img src="/assets/video/kiosk-attract-poster.webp" width="540" height="864" alt="" loading="lazy" decoding="async">`, { standing: true })}</div>
-        <div class="jo jo-pos">${devPos(shot('pos-1', '', '(max-width: 1024px) 1px, 240px'), { printer: true, receiptTitle: t.hero.receiptTitle, size: 'sm', drawer: true, drawerAlt: t.hero.drawerAlt })}</div>
-        <div class="jo jo-kds">${devKds(shot('kds-1', '', '(max-width: 1024px) 1px, 230px') + kdsFocus, { mounted: true })}<ul class="jkds">${kds}</ul></div>
-        <div class="jo jo-dash">${devTablet(shot('dash-1', '', '(max-width: 1024px) 1px, 210px'))}</div>
-        ${receipt}
-        <svg class="jlines" viewBox="0 0 1000 620" preserveAspectRatio="none" focusable="false">
-          ${seg(P1, 1)}${seg(P2, 2)}${seg(P3, 3)}
-          ${JOURNEY_PORTS.map(([x, y], i) => `<circle class="jport jport-${i + 1}" cx="${x}" cy="${y}" r="6"/>`).join('')}
-          ${token(P1, 1)}${ticket}${token(P3, 3)}
-        </svg>
-        ${pickup}
-        ${impact}
-        <span class="jbadge jbadge-final">${icon('check')}<span>${esc(j.final)}</span></span>
-        <span class="jveil"></span>
+      <div class="studio">
+        <div class="equipment-scene">
+          <div class="behind-devices">
+            ${device('dashboard')}
+          </div>
+          ${device('pos')}${device('kds')}${device('kiosk')}${device('website')}
+          <div id="device-controls" hidden>
+            <div class="device-info">
+              ${t.screens.map(s => `<span data-device-title="${s.id}" hidden>${icon(s.icon)}${esc(s.label)} <small>${esc(t.owner.example)}</small></span>`).join('')}
+              <span data-device-step></span>
+            </div>
+            <button type="button" data-device-close>${icon('close')}${esc(t.nav.close)}</button>
+          </div>
+          <div class="hardware">
+            <img src="${asset('equipment')}" srcset="${asset('equipment-small')} 840w, ${asset('equipment')} 1536w" sizes="(max-width: 860px) 100vw, 60vw" alt="${esc(h.alt)}" width="1536" height="1024" fetchpriority="high">
+            <div class="growth" aria-hidden="true">
+              <div class="sales-tag">${icon('chart')}${esc(t.motion.sales)}</div>
+              <svg viewBox="0 0 420 210" fill="none">
+                <g class="columns" stroke="currentColor" stroke-width="34" stroke-linecap="round">
+                  <path d="M38 195V178M104 195V158M170 195V132M236 195V148M302 195V116M368 195V72"/>
+                </g>
+                <path class="rise-shadow" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
+                <path class="rise" pathLength="1" d="M10 168L112 111L167 132L225 72L274 90L391 9"/>
+                <path class="rise-head" d="M329 6L391 9L375 71"/>
+              </svg>
+            </div>
+            <div class="receipt-main paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#024</strong><i></i><i></i><i></i><span>₪40.00</span><u></u></div></div>
+            <div class="receipt-kiosk paper-slot" aria-hidden="true"><div class="paper"><b>BIZBOT</b><strong>#039</strong><i></i><i></i><u></u></div></div>
+            <span class="tap-wave" aria-hidden="true"></span>
+            <span class="kitchen-flash" aria-hidden="true">${icon('check')} <bdi>#039</bdi></span>
+            <div class="payment-flash" aria-hidden="true">
+              <span class="coin">₪</span>
+              <span><bdi dir="ltr">+₪40</bdi><small>${esc(t.owner.paid)}</small></span>
+              <i></i><i></i><i></i>
+            </div>
+          </div>
+        </div>
+        ${motionToggle(t, 'equipment')}
       </div>
     </div>
-  </div>
-</section>`;
+  </section>
+  <nav class="shortcuts container" aria-label="${esc(t.nav.products)}">
+    ${t.screens.map(s => `<a href="#showcase" data-tab="${s.id}">${icon(s.icon)}${esc(s.label)}</a>`).join('')}
+  </nav>`;
 }
 
-function products(t) {
-  const tabsById = Object.fromEntries(t.showcase.tabs.map((tab) => [tab.id, tab]));
-  const scene = {
-    pos: (it) => `<div class="scene scene-pos">
-        ${env('env-counter-dark')}
-        <span class="scene-haze" aria-hidden="true"></span>
-        <div class="layer layer-front" data-depth="1">
-          ${devPos(shot('pos-1', it.alt, '(max-width: 960px) 80vw, 440px'), { printer: true, receiptTitle: t.hero.receiptTitle, size: 'md', drawer: true, drawerAlt: t.hero.drawerAlt })}
+function motionToggle(t, id) {
+  return `<button type="button" class="animation-toggle" data-animation="${id}" aria-label="${esc(t.motion.pause)}" data-play="${esc(t.motion.play)}" data-pause="${esc(t.motion.pause)}">
+    ${icon('play')}<svg class="ic pause-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/></svg>
+  </button>`;
+}
+
+function online(t) {
+  const m = t.motion;
+  const o = t.order;
+  // The same waffle follows the customer into the interactive menu.
+  const start = t.screens.find(s => s.id === 'website').shots.findIndex(s => s.src === 'louza-menu');
+  const phases = m.labels.map((label,i) => `<button type="button" data-step="${i}" data-label="${esc(label)}"${i ? '' : ' aria-current="step"'}><bdi>0${i + 1}</bdi>${esc(label)}</button>`).join('');
+  const images = (names, labels) => names.map((name,i) => `<img src="${capture(t,name)}" alt="${esc(labels[i])}" data-frame="${i}" loading="lazy" ${i ? 'hidden' : ''}>`).join('');
+  const status = ['pending','preparing','ready'].map(key => 'louza-' + key);
+  return `<section class="section walkthrough" id="online">
+    <div class="container">
+      ${sectionHead(m)}
+      <div class="relay" data-phase="0">
+        <div class="linked-devices">
+          <div class="relay-guest">
+            <span class="relay-caption">${icon('mobile')} ${esc(o.phone)}</span>
+            <button class="mobile-shell" ${previewAttrs(t,'guest',o.phone)}>
+              <span class="relay-screen guest-flow">
+                ${images(['louza-menu',status[0],status[0],status[1],status[2]], [m.deviceSite,m.waiting,m.waiting,m.accepted,m.ready])}
+                <img src="${capture(t,'louza-2-menu')}" class="swiping" loading="lazy" alt=""><i class="touch-ring" aria-hidden="true"></i>
+              </span>${zoomHint()}
+            </button>
+          </div>
+          <div class="transit" aria-hidden="true"><div class="packet">${icon('bag')}${icon('check')}</div></div>
+          <div class="relay-desk">
+            <span class="relay-caption">${icon('terminal')} ${esc(o.cashier)}</span>
+            <button class="terminal-shell" ${previewAttrs(t,'desk',o.cashier)}>
+              <span class="relay-screen desk-flow">
+                ${images(['louza-pos','louza-review','louza-accept','louza-prep','louza-done'], m.labels)}
+                <i class="touch-ring" aria-hidden="true"></i>
+              </span>${zoomHint()}
+            </button>
+            <div class="stand"></div>
+          </div>
         </div>
-        ${statusChip(it.chip, 'check', 'chip-float chip-a')}
-      </div>`,
-    kds: (it) => `<div class="scene scene-kds">
-        ${env('env-kitchen')}
-        <div class="layer layer-front" data-depth="1">${devKds(shot('kds-1', it.alt, '(max-width: 960px) 86vw, 520px'), { mounted: true })}<span class="kds-ping" aria-hidden="true"></span></div>
-        ${statusChip(it.chip, 'chef', 'chip-float chip-b chip-dark')}
-      </div>`,
-    kiosk: (it) => `<div class="scene scene-kiosk">
-        ${env('env-showroom')}
-        <div class="layer layer-front" data-depth="1">${devKiosk(kioskVideo(t, true) + '<span class="kiosk-wake" aria-hidden="true"></span>', { standing: true })}</div>
-        ${statusChip(it.chip, 'touch', 'chip-float chip-c')}
-      </div>`,
-    dashboard: (it) => `<div class="scene scene-dashboard">
-        ${env('env-office')}
-        <div class="layer layer-front" data-depth="1">${devTablet(shot('dash-1', it.alt, '(max-width: 960px) 86vw, 520px') + '<span class="dash-scan" aria-hidden="true"></span>')}</div>
-        ${statusChip(it.chip, 'chart', 'chip-float chip-d')}
-      </div>`,
-  };
-  const rows = t.products.items
-    .map((it, i) => {
-      const tab = tabsById[it.id];
-      const points = (tab ? tab.points : []).slice(0, 2).map((p) => `<li>${icon('check')}<span>${esc(p)}</span></li>`).join('');
-      return `<article class="product-card product-card-${it.id} reveal" id="product-${it.id}" data-d="${(i % 2) + 1}">
-      <div class="product-media">${scene[it.id](it)}</div>
-      <div class="product-copy">
-        <span class="tag">${esc(it.tag)}</span>
-        <h3>${esc(it.title)}</h3>
-        <p class="product-desc">${esc(it.desc)}</p>
-        <ul class="points">${points}</ul>
-        <a class="more" href="#showcase" data-tab="${it.id}">${esc(t.products.more)}${icon('arrow')}</a>
+        <div class="phase-tracker">
+          <div class="phase-slot"><div class="journey-player">${motionToggle(t,'relay')}<span></span><bdi dir="ltr"></bdi></div></div>
+          <div class="phase-actions">${phases}</div>
+        </div>
+        <div class="phase-description">
+          ${m.captions.map((line,i) => `<p data-caption="${i}"${i ? ' hidden' : ''}>${esc(line)}</p>`).join('')}
+          <a href="#showcase" data-tab="website" data-start="${start}">${esc(m.more)} ${icon('arrow')}</a>
+        </div>
+        <noscript><ol>${m.captions.slice(1).map(line => `<li>${esc(line)}</li>`).join('')}</ol></noscript>
       </div>
+    </div>
+  </section>`;
+}
+
+function shopTour(t, s, shots) {
+  const {motion:m, order:o, gallery:g} = t;
+  const food = o.brands.flatMap(brand => brand.items.map((item, j) => ({...item, brand, suffix: j + 1})));
+  const dishes = food.map(({title,price,brand,suffix},i) => `<div class="order-row" data-line="${i}" ${i ? 'hidden' : ''}>
+    <img src="${asset(brand.id+'-'+suffix)}" alt="" loading="lazy">
+    <div><small><bdi>${esc(brand.name)}</bdi> · ${esc(brand.desc)}</small><strong>${esc(title)}</strong></div>
+    <b dir="ltr">₪${price}</b>
+  </div>`).join('');
+  const status = [m.swipe,m.waiting,m.accepted,m.ready].map((line,i) => `<div data-tracking="${i}" ${i ? 'hidden' : ''}>${icon(['touch','orders','chef','check'][i])}${esc(line)}</div>`).join('');
+  return `<article class="screen-panel shop-panel" id="panel-website" data-progress="0">
+    <div class="shop-heading"><h3>${esc(s.title)}</h3><p>${esc(s.desc)}</p></div>
+    <div class="shop-layout">
+      <div class="guest-display">
+        <div class="shop-status" aria-live="polite">${status}</div>
+        <div class="shop-carousel">
+          <button type="button" data-scroll="-1" aria-label="${esc(g.previous)}"><span>${icon('arrow')}</span></button>
+          <div class="phone-swipe">
+            ${shots}
+            <button type="button" class="menu-arrow" data-menu-slide="-1" aria-label="${esc(g.previous)}"></button>
+            <button type="button" class="menu-arrow" data-menu-slide="1" aria-label="${esc(g.next)}"></button>
+          </div>
+          <button type="button" data-scroll="1" aria-label="${esc(g.next)}">${icon('arrow')}</button>
+        </div>
+        <div class="menu-pages">${food.map(({brand,title},i) => `<button type="button" data-select="${i}" aria-pressed="${i===0}" aria-label="${esc(brand.name+' · '+title)}"></button>`).join('')}</div>
+        <button type="button" class="btn btn-primary" data-send>${icon('bag')}${esc(m.send)}${icon('arrow')}</button>
+        <button type="button" class="btn btn-ghost" data-enlarge hidden>${icon('expand')}${esc(m.view)}</button>
+      </div>
+      <div class="transit" aria-hidden="true"><div class="packet">${icon('bag')}${icon('check')}</div></div>
+      <div class="branch-display">
+        <span class="branch-label">${icon('terminal')}${esc(o.cashier)}</span>
+        <div class="register-slot">
+          <div class="cash-register">
+            <div class="register-bar">${icon('orders')} ${esc(o.inbox)} <bdi>BIZBOT</bdi></div>
+            <div class="register-body">
+              <div class="inbox-idle">
+                ${icon('bag')}<strong>${esc(m.empty)}</strong>
+              </div>
+              <div class="inbox-order" hidden>
+                <div class="order-banner"><span>${esc(o.pickup)}</span><bdi>#024</bdi></div>
+                ${dishes}
+                <button type="button" class="btn btn-primary" data-accept>${icon('check')}${esc(m.accept)}</button>
+                <button type="button" class="btn btn-primary" data-done hidden>${icon('chef')}${esc(m.done)}</button>
+                <div class="completed" hidden>${icon('check')} ${esc(m.ready)}</div>
+              </div>
+            </div>
+          </div>
+          <button ${previewAttrs(t,'register',o.cashier)}>${zoomHint()}</button>
+        </div>
+        <div class="stand"></div>
+        <button type="button" class="restart" data-retry hidden>${icon('update')}${esc(m.retry)}</button>
+      </div>
+    </div>
+    <p class="shop-note">${icon('shield')} ${esc(o.note)}</p>
+  </article>`;
+}
+
+// The story is the entry point to the actual, zoomable screen below it.
+// One sequence per role. The two coordinates mark the outgoing touch on
+// the Arabic capture, as percentages of the device screen before projection.
+// The corresponding English controls are mirrored. A final still has no tap.
+const walkthrough = {
+  pos: [
+    ['pos', 20, 4],
+    ['maps-review', 53, 90, 'open'],
+    ['maps-accept', 37, 67, 'open'],
+    ['maps-prep', 87, 36, 'accepted'],
+    ['maps-done', 0, 0, 'ready'],
+  ],
+  dashboard: [
+    ['owner-week', 11, 4, 'week'],
+    ['dashboard', 15, 46, 'sales'],
+    ['dashboard', 11, 4, 'chart'],
+  ],
+  kiosk: [
+    ['kiosk-empty', 54, 30],
+    ['item', 50, 95, 'sheet'],
+    ['kiosk', 20, 86, 'basket'],
+    ['kiosk-side', 50, 95, 'sheet'],
+    ['cart', 50, 93, 'sheet'],
+    ['confirm', 0, 0, 'ready'],
+  ],
+  kds: [
+    ['kds', 87, 50.5],
+    ['kds-accepted', 62.3, 53.9, 'receive'],
+    ['kds-preparing', 62.3, 53.9, 'cook'],
+    ['kds-ready', 0, 0, 'serve'],
+  ],
+  website: [
+    ['petal-menu', 12, 84],
+    ['petal-2-menu', 18, 94, 'swipe'],
+    ['petal-2-pending', 0, 0, 'open'],
+    ['petal-2-preparing', 0, 0, 'accepted'],
+    ['petal-2-ready', 0, 0, 'ready'],
+  ],
+};
+
+// The hero phone follows the ₪40 pickup shown on the adjoining till.
+const pickup = [
+  ['maps-menu', 18, 94], ['maps-pending', 0, 0, 'open'],
+  ['maps-preparing', 0, 0, 'accepted'], ['maps-ready', 0, 0, 'ready'],
+];
+function playbackFrames(t, { id, story }, hero = false) {
+  const phone = hero && id === 'website';
+  const m = t.motion;
+  const labels = phone ? [m.labels[0], m.waiting, m.accepted, m.ready] : story.actions;
+  return (phone ? pickup : walkthrough[id]).map(([src,x,y,effect],j) => {
+    const first = hero && j === 0;
+    const url = asset(first && id === 'pos' ? 'wide-pos' : src+'-'+t.code);
+    const loading = first ? (id === 'dashboard' ? 'width="2048" height="1070"' : 'fetchpriority="high"') : 'loading="lazy"';
+    const tap = (x && t.code === 'en' && !(first && id === 'pos') ? 100-x : x)+'% '+y+'%';
+    return `<img src="${url}" ${loading} alt="${esc(labels[j])}" data-tap="${tap}"${effect ? ' data-fx="'+effect+'"' : ''}${j ? ' hidden' : ''}>`;
+  }).join('');
+}
+
+function roles(t, choices) {
+  const g = t.gallery;
+  const symbols = {
+    pos: ['menuboard','orders','restaurant','globe'],
+    dashboard: ['chart','menuboard','audit','team'],
+    kiosk: ['store','touch','bag','chef'],
+    kds: ['orders','pulse','kiosk','check'],
+    website: ['mobile','touch','terminal','check'],
+  };
+  const cards = t.screens.map(({id, label, icon:appIcon, story:s},i) => {
+    const frames = playbackFrames(t, t.screens[i]);
+    const place = i > 2 ? i - t.screens.length : i;
+    return `<article class="role-card" data-role-card="${id}" data-place="${place}">
+      <div class="role-viewport"><div class="role-art">
+        <img class="role-photo" src="${asset('role-'+id)}" width="880" height="1100" alt="${esc(s.alt)}" loading="lazy" decoding="async" draggable="false">
+        <div class="role-glass" aria-hidden="true"><div class="role-surface">${frames}</div></div>
+      </div>
+        <button type="button" data-role-zoom aria-haspopup="dialog" aria-label="${esc(g.enlarge+' · '+label)}">${zoomHint()}</button>
+      </div>
+      <div class="role-story">
+        <div class="role-meta"><span class="role-badge">${icon(appIcon)}${esc(s.role)}</span></div>
+        <h3>${esc(s.headline)}</h3>
+        <p>${esc(s.benefit)}</p>
+        <ul>${s.features.map((item,j)=>`<li>${icon(symbols[id][j])}${esc(item)}</li>`).join('')}</ul>
+        <button type="button" class="role-cta" data-explore aria-controls="panel-${id}">${esc(s.explore)}${icon('arrow')}</button>
+      </div>
+      <button type="button" class="role-pick" data-neighbor="${i}" aria-label="${esc(label+' · '+s.role)}">
+        <strong>${icon(appIcon)}${esc(label)}</strong><span>${esc(s.summary)}</span>
+        <span class="role-cta">${esc(s.explore)}${icon('arrow')}</span>
+      </button>
     </article>`;
-    })
-    .join('');
-  return `<section class="section products" id="products">
-  <div class="container">
-    ${sectionHead(t.products)}
-    <div class="product-grid">${rows}</div>
-  </div>
-</section>`;
+  }).join('');
+  const dots = t.screens.map(({label},i)=>`<button type="button" data-role-dot="${i}" aria-label="${esc(label)}" aria-pressed="${i===0}"></button>`).join('');
+  return `<div class="role-show">
+    <img alt="" class="role-room" loading="lazy" src="${asset('role-dining')}" width="1728" height="864">
+    ${sectionHead(g)}
+    <div class="screen-picker" role="group" aria-label="${esc(t.nav.products)}">${choices}</div>
+    <div class="role-deck" role="group" aria-label="${esc(g.eyebrow)}">
+      <div class="role-stage">${cards}</div>
+      <div class="role-player">${motionToggle(t,'roles')}<span></span></div>
+      <button type="button" data-role-step="-1" aria-label="${esc(g.previous)}"><span>${icon('arrow')}</span></button>
+      <button type="button" data-role-step="1" aria-label="${esc(g.next)}">${icon('arrow')}</button>
+    </div>
+    <div class="role-dots">${dots}</div>
+    <p class="role-announcement" aria-live="polite" aria-atomic="true"></p>
+  </div>`;
 }
 
-function story(t) {
-  const problems = t.story.items
-    .map((s) => `<li><span class="story-bullet story-bullet-muted">${icon(s.icon)}</span><span>${esc(s.problem)}</span></li>`)
-    .join('');
-  const solutions = t.story.items
-    .map((s) => `<li><span class="story-bullet">${icon('check')}</span><span><strong>${esc(s.solution)}</strong><small>${esc(s.tag)}</small></span></li>`)
-    .join('');
-  return `<section class="section story" id="story">
-  ${flowLink(true)}
-  <div class="container">
-    ${sectionHead(t.story)}
-    <div class="story-shift reveal" data-d="1">
-      <div class="story-side story-before">
-        <span class="story-label">${esc(t.story.problemLabel)}</span>
-        <ul>${problems}</ul>
+function showcase(t) {
+  const g = t.gallery;
+  const choices = t.screens.map((s,i) => `<button type="button" data-screen="${s.id}" aria-pressed="${i === 0}" aria-controls="panel-${s.id}">
+    ${icon(s.icon)}${esc(s.label)}
+  </button>`).join('');
+  const panels = t.screens.map((s) => {
+    const shots = s.shots.map(({src,caption},i) => {
+      const url = capture(t,src);
+      const portrait = s.id === 'website' || (s.id === 'kiosk' && !src.endsWith('kds'));
+      const image = `<img src="${url}" alt="${esc(caption)}" loading="lazy" decoding="async">`;
+      return `<a href="${url}" data-shot="${i}" aria-haspopup="dialog" class="capture${portrait ? ' tall' : ''}" aria-label="${esc(g.enlarge)} · ${esc(caption)}">
+        ${s.id === 'website' ? `<span class="phone-clip">${image}</span>` : image}
+        ${zoomHint()}
+      </a>`;
+    }).join('');
+    if (s.id === 'website') return shopTour(t,s,shots);
+    // Side previews let visitors compare the three sites or browse kiosk steps.
+    const side = (offset) => s.id === 'kiosk'
+      ? `<div class="side-tile"><button type="button" class="side-preview" data-offset="${offset}" aria-label="${esc(offset === 1 ? g.next : g.previous)}"><img alt="" loading="lazy"></button>
+         <button type="button" data-side-zoom aria-haspopup="dialog" aria-label="${esc(g.enlarge)}">${zoomHint()}</button></div>`
+      : '';
+    const items = s.shots.map(({caption,scene},i) => {
+      const thumb = (s.id === 'kiosk' || s.id === 'pos') && i < 2;
+      const image = thumb ? `<img loading="lazy" src="${asset(t.order.brands[i].id+'-1')}" alt="">` : '';
+      const text = scene ? `<span><bdi>${esc(caption)}</bdi><small>${esc(scene)}</small></span>` : esc(caption);
+      return `<button type="button" data-select="${i}" aria-pressed="${i === 0}">${image}${text}</button>`;
+    }).join('');
+    const description = s.id === 'dashboard'
+      ? `<div class="report-details" aria-live="polite">${s.shots.map(({detail,caption},i) =>
+          `<p data-detail="${i}"><strong>${esc(caption)}</strong>${esc(detail)}</p>`).join('')}</div>`
+      : `<p>${esc(s.desc)}</p>`;
+    return `<article class="screen-panel" id="panel-${s.id}">
+      <div class="screen-copy">
+        <h3>${esc(s.title)}</h3>
+        ${description}
+        <div class="shot-choices" role="group" aria-label="${esc(g.captures)}">${items}</div>
+        ${s.id === 'pos' ? `<div class="pos-notes" aria-live="polite">${s.shots.map(({note},j)=>`<p data-pos-note="${j}"${j?' hidden':''}>${esc(note)}</p>`).join('')}</div>` : ''}
+        <button class="btn btn-primary" type="button" data-enlarge>${icon('expand')}${esc(g.enlarge)}</button>
+        ${s.id === 'dashboard' ? `<small>${esc(t.owner.example)}</small>` : ''}
       </div>
-      <div class="story-transition" aria-hidden="true"><span>${icon('arrow')}</span><i></i></div>
-      <div class="story-side story-after">
-        <span class="story-label">${esc(t.story.solutionLabel)}</span>
-        <ul>${solutions}</ul>
+      <div class="captures">${side(-1)}${shots}${side(1)}</div>
+    </article>`;
+  }).join('');
+  return `<section class="section tour" id="showcase">
+    <div class="container" id="products">
+      ${roles(t,choices)}
+      <div class="screen-demo" tabindex="-1">
+        <div class="demo-bar">
+          <strong>${icon('devices')}${esc(g.demo)}</strong>
+          <button type="button" data-to-roles>${esc(g.back)}${icon('chevron')}</button>
+        </div>
+        ${panels}
+        <p class="tour-hint">${icon('touch')} ${esc(g.hint)}</p>
       </div>
     </div>
-  </div>
-</section>`;
+    <dialog id="viewer" aria-labelledby="viewer-label">
+      <div class="viewer-tools">
+        <button type="button" data-close aria-label="${esc(t.nav.close)}" autofocus>${icon('close')}</button>
+        <strong id="viewer-label" aria-live="polite"></strong>
+        <button type="button" data-zoom aria-pressed="false" data-fit="${esc(g.fit)}" data-actual="${esc(g.actual)}">${icon('zoomIn')}${icon('expand')}<span>${esc(g.actual)}</span></button>
+      </div>
+      <div class="viewer-canvas" tabindex="0"><img alt=""><div class="viewer-film" dir="${t.dir}" hidden></div></div>
+      <div class="viewer-guide" hidden>
+        <span class="screen-map" aria-hidden="true"><img alt=""></span>
+        <span class="pan-hint">${icon('touch')}${esc(g.pan)}</span>
+        <button type="button" data-fit-view data-fit="${esc(g.fit)}" data-read="${esc(g.enlarge)}">${esc(g.fit)}</button>
+      </div>
+      <div class="viewer-move">
+        <button type="button" data-move="-1" aria-label="${esc(g.previous)}"><span>${icon('arrow')}</span></button>
+        <span dir="ltr" data-position></span>
+        <button type="button" data-move="1" aria-label="${esc(g.next)}">${icon('arrow')}</button>
+      </div>
+    </dialog>
+  </section>`;
+}
+
+function faq(t) {
+  const questions = t.faq.items.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('');
+  return `<section class="faq container" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">${esc(t.faq.title)}</h2>
+    <div>${questions}</div>
+  </section>`;
 }
 
 function features(t) {
-  const selected = [t.features.items[4], t.features.items[7], t.why.items[0], t.why.items[1], t.why.items[3], t.why.items[5]];
+  const selected = [t.features.items[2], t.why.items[2], t.why.items[0], t.why.items[1], t.why.items[3], t.features.items[4]];
   const tiles = selected
     .map(
       (f, i) => `<li class="benefit-card reveal" data-d="${(i % 3) + 1}">
@@ -442,9 +483,7 @@ function features(t) {
     </li>`,
     )
     .join('');
-  const promises = t.statement.lines.map((line) => `<span>${esc(line)}</span>`).join('');
   return `<section class="section benefits" id="features">
-  ${flowLink(true)}
   <div class="benefits-bg" aria-hidden="true"><span class="glow glow-a"></span><span class="grid"></span></div>
   <div class="container benefits-layout">
     <div class="benefits-copy reveal">
@@ -452,26 +491,8 @@ function features(t) {
       <p class="eyebrow eyebrow-light">${icon('spark')}<span>${esc(t.features.eyebrow)}</span></p>
       <h2>${esc(t.statement.brandLine)}</h2>
       <p>${esc(t.features.subtitle)}</p>
-      <div class="promise-line">${promises}</div>
     </div>
     <ul class="benefit-grid">${tiles}</ul>
-  </div>
-</section>`;
-}
-
-function statement(t) {
-  const lines = t.statement.lines.map((l, i) => `<span class="st-line" data-d="${i + 1}">${esc(l)}</span>`).join('');
-  return `<section class="statement" aria-label="${esc(t.statement.brandLine)}">
-  <div class="container statement-inner">
-    <div class="st-brand reveal">
-      <img class="st-symbol" src="/assets/brand/bizbot-symbol-512.webp" width="512" height="512" alt="${esc(t.statement.symbolAlt)}" loading="lazy" decoding="async">
-      <div class="st-words">
-        ${brandImg('bizbot-wordmark-ar', { cls: 'st-wm st-wm-ar', w: 456, h: 224, alt: 'بِزبط', attrs: ' loading="lazy"' })}
-        ${brandImg('bizbot-wordmark-en', { cls: 'st-wm st-wm-en', w: 796, h: 152, alt: 'BIZBOT', attrs: ' loading="lazy"' })}
-        <p>${esc(t.statement.brandLine)}</p>
-      </div>
-    </div>
-    <p class="st-lines reveal" data-d="2">${lines}<span class="st-underline" aria-hidden="true"></span></p>
   </div>
 </section>`;
 }
@@ -487,7 +508,6 @@ function business(t) {
     )
     .join('');
   return `<section class="section business" id="business">
-  ${flowLink(false)}
   <div class="container">
     ${sectionHead(t.business)}
     <ul class="bgrid">${cards}</ul>
@@ -496,85 +516,9 @@ function business(t) {
 </section>`;
 }
 
-function showcase(t) {
-  const tabs = t.showcase.tabs
-    .map(
-      (tab, i) =>
-        `<button class="tab" role="tab" id="tab-${tab.id}" aria-controls="panel-${tab.id}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}" data-tab="${tab.id}">${esc(tab.label)}</button>`,
-    )
-    .join('');
-
-  const stageFor = (tab) => {
-    const first = tab.shots[0];
-    const sizes = '(max-width: 900px) 92vw, 680px';
-    if (tab.id === 'pos') return `${env('env-counter-dark')}<div class="layer layer-front">${devPos(shot(first.src, `${tab.label} — ${first.caption}`, sizes, { attrs: ' data-stage-img' }), { printer: true, receiptTitle: t.hero.receiptTitle, size: 'lg', drawer: true, drawerAlt: t.hero.drawerAlt })}</div>`;
-    if (tab.id === 'kds') return `${env('env-kitchen')}<div class="layer layer-front">${devKds(shot(first.src, `${tab.label} — ${first.caption}`, sizes, { attrs: ' data-stage-img' }), { mounted: true })}</div>`;
-    if (tab.id === 'dashboard') return `${env('env-office')}<div class="layer layer-front">${devTablet(shot(first.src, `${tab.label} — ${first.caption}`, sizes, { attrs: ' data-stage-img' }))}</div>`;
-    // kiosk: video first, images swap in
-    return `${env('env-showroom')}<div class="layer layer-front">${devKiosk(
-      `${kioskVideo(t)}${shot('kiosk-3', `${tab.label} — ${tab.shots[1].caption}`, '(max-width: 900px) 60vw, 300px', { attrs: ' data-stage-img hidden' })}`,
-      { standing: true },
-    )}</div>`;
-  };
-
-  const panels = t.showcase.tabs
-    .map((tab, i) => {
-      const points = tab.points.map((p) => `<li>${icon('check')}<span>${esc(p)}</span></li>`).join('');
-      const thumbs = tab.shots
-        .map((s, j) => {
-          const isVideo = s.src === 'video';
-          const inner = isVideo
-            ? `<img src="/assets/video/kiosk-attract-poster.webp" width="540" height="864" alt="" loading="lazy"><span class="thumb-play">${icon('play')}</span>`
-            : shot(s.src, '', '120px', { attrs: ' aria-hidden="true"' });
-          return `<button class="thumb${j === 0 ? ' is-active' : ''}" type="button" data-shot="${s.src}" aria-label="${esc(s.caption)}" aria-pressed="${j === 0}">${inner}</button>`;
-        })
-        .join('');
-      return `<div class="panel" role="tabpanel" id="panel-${tab.id}" aria-labelledby="tab-${tab.id}"${i === 0 ? '' : ' hidden'} data-kind="${tab.id}">
-      <div class="show-grid">
-        <div class="stage scene scene-stage scene-${tab.id} stage-${tab.id}">${stageFor(tab)}</div>
-        <div class="show-copy">
-          <h3>${esc(tab.title)}</h3>
-          <ul class="points points-light">${points}</ul>
-          <p class="caption" data-caption>${esc(tab.shots[0].caption)}</p>
-          <div class="thumbs" role="group">${thumbs}</div>
-        </div>
-      </div>
-    </div>`;
-    })
-    .join('');
-
-  return `<section class="section showcase" id="showcase">
-  ${flowLink(true)}
-  <div class="showcase-bg" aria-hidden="true"><span class="glow glow-a"></span><span class="grid"></span></div>
-  <div class="container">
-    ${sectionHead(t.showcase, true)}
-    <div class="tabs reveal" role="tablist" aria-label="${esc(t.showcase.eyebrow)}">${tabs}</div>
-    <div class="panels reveal" data-d="1">${panels}</div>
-  </div>
-</section>`;
-}
-
-function why(t) {
-  const items = t.why.items
-    .map(
-      (w, i) => `<li class="wcard reveal" data-d="${(i % 3) + 1}">
-      <span class="wicon">${icon(w.icon)}</span>
-      <div><h3>${esc(w.title)}</h3><p>${esc(w.desc)}</p></div>
-    </li>`,
-    )
-    .join('');
-  return `<section class="section why" id="why">
-  <div class="container">
-    ${sectionHead(t.why)}
-    <ul class="wgrid">${items}</ul>
-  </div>
-</section>`;
-}
-
 function pricing(t) {
   const inc = t.pricing.includes.map((x) => `<li>${icon('check')}<span>${esc(x)}</span></li>`).join('');
   return `<section class="section pricing" id="pricing">
-  ${flowLink(false)}
   <div class="container">
     <div class="price-card reveal">
       <div class="price-copy">
@@ -608,7 +552,6 @@ function contact(t, cfg) {
     : '';
   const perks = t.contact.perks.map((p) => `<li>${icon('check')}<span>${esc(p)}</span></li>`).join('');
   return `<section class="section contact" id="contact">
-  ${flowLink(true)}
   <div class="contact-bg" aria-hidden="true"><span class="glow glow-a"></span><span class="glow glow-b"></span></div>
   <div class="container contact-grid">
     <div class="contact-copy reveal">
@@ -616,14 +559,8 @@ function contact(t, cfg) {
       <h2>${rich(t.contact.title)}</h2>
       <p class="sub">${esc(t.contact.subtitle)}</p>
       <ul class="perks">${perks}</ul>
-      <ul class="contact-list">
-        <li>${icon('mail')}<span><small>${esc(t.contact.emailLabel)}</small><a href="mailto:${esc(cfg.contact.sales)}" dir="ltr">${esc(cfg.contact.sales)}</a></span></li>
-        <li>${icon('shield')}<span><small>${esc(t.contact.supportLabel)}</small><a href="mailto:${esc(cfg.contact.support)}" dir="ltr">${esc(cfg.contact.support)}</a></span></li>
-        ${phoneRow}${waRow}
-        <li>${icon('login')}<span><small>${esc(t.contact.appLabel)}</small><a href="${cfg.appUrl}" rel="noopener">${esc(t.contact.appLink)}</a></span></li>
-      </ul>
-      <div class="contact-visual" aria-hidden="true">${devTablet(shot('dash-1', '', '(max-width: 960px) 70vw, 380px'))}</div>
     </div>
+    <noscript><a class="btn btn-ghost" href="mailto:${esc(cfg.contact.sales)}">${esc(t.contact.emailLabel)} · ${esc(cfg.contact.sales)}</a></noscript>
     <form class="lead-form reveal" id="lead-form" method="post" action="/api/lead" novalidate data-d="1" data-sales="${esc(cfg.contact.sales)}">
       <div class="form-grid">
         <div class="field"><label for="f-name">${esc(f.name)}</label><input id="f-name" name="name" type="text" autocomplete="name" required minlength="2" maxlength="80" placeholder="${esc(f.namePh)}"></div>
@@ -643,19 +580,24 @@ function contact(t, cfg) {
       </div>
       <p class="form-status" role="status" aria-live="polite" data-success="${esc(f.success)}" data-error="${esc(f.errorGeneric)}" data-invalid="${esc(f.errorInvalid)}"></p>
     </form>
+    <ul class="contact-list">
+      <li>${icon('mail')}<span><small>${esc(t.contact.emailLabel)}</small><a href="mailto:${esc(cfg.contact.sales)}" dir="ltr">${esc(cfg.contact.sales)}</a></span></li>
+      <li>${icon('shield')}<span><small>${esc(t.contact.supportLabel)}</small><a href="mailto:${esc(cfg.contact.support)}" dir="ltr">${esc(cfg.contact.support)}</a></span></li>
+      ${phoneRow}${waRow}
+      <li>${icon('login')}<span><small>${esc(t.contact.appLabel)}</small><a href="${cfg.appUrl}" rel="noopener">${esc(t.contact.appLink)}</a></span></li>
+    </ul>
   </div>
 </section>`;
 }
 
 function footer(t, cfg, locales) {
-  const prod = t.footer.productLinks
-    .map((l, i) => `<li><a href="#showcase" data-tab="${['pos', 'kds', 'kiosk', 'dashboard'][i]}">${esc(l)}</a></li>`)
-    .join('');
+  const prod = t.screens.map(s => `<li><a href="#showcase" data-tab="${s.id}">${esc(s.label)}</a></li>`).join('');
   const links = [
     ['#top', t.nav.home],
     ['#business', t.nav.business],
     ['#features', t.nav.features],
     ['#pricing', t.nav.pricing],
+    ['#faq', t.faq.title],
     ['#contact', t.nav.contact],
   ]
     .map(([h, l]) => `<li><a href="${h}">${esc(l)}</a></li>`)
@@ -676,7 +618,7 @@ function footer(t, cfg, locales) {
         <p>${esc(t.footer.tagline)}</p>
         ${socials ? `<div class="socials">${socials}</div>` : ''}
       </div>
-      <div class="foot-col"><h3>${esc(t.footer.products)}</h3><ul>${prod}</ul></div>
+      <div class="foot-col"><h3>${esc(t.footer.products)}</h3><ul><li><a href="#online">${esc(t.nav.online)}</a></li>${prod}</ul></div>
       <div class="foot-col"><h3>${esc(t.footer.links)}</h3><ul>${links}</ul></div>
       <div class="foot-col">
         <h3>${esc(t.footer.contact)}</h3>
@@ -723,7 +665,6 @@ function jsonLd(t, cfg, locales) {
       url,
       description: t.meta.description,
       inLanguage: locales.map((l) => l.htmlLang),
-      offers: { '@type': 'Offer', priceCurrency: 'ILS', price: '0', description: 'Custom quote' },
     },
   ];
   return `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
@@ -754,7 +695,7 @@ export function renderPage(t, ctx) {
   <link rel="canonical" href="${url}">
   ${alternates}
   <link rel="alternate" hreflang="x-default" href="${cfg.siteUrl}/">
-  <meta name="theme-color" content="#1F2937">
+  <meta name="theme-color" content="#f1faf6">
   <meta name="color-scheme" content="light">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="BIZBOT | بِزبط">
@@ -774,8 +715,6 @@ export function renderPage(t, ctx) {
   <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
   <link rel="manifest" href="/site.webmanifest">
   ${preload}
-  <link rel="preload" as="image" href="/assets/shots/pos-1-1200.webp" imagesrcset="/assets/shots/pos-1-800.webp 800w, /assets/shots/pos-1-1200.webp 1200w, /assets/shots/pos-1-1600.webp 1600w" imagesizes="(max-width: 720px) 88vw, (max-width: 1100px) 60vw, 560px">
-  <link rel="preload" as="image" href="/assets/env/env-counter-dark-960.webp" imagesrcset="/assets/env/env-counter-dark-960.webp 960w, /assets/env/env-counter-dark-1600.webp 1600w" imagesizes="(max-width: 960px) 100vw, 760px">
   <link rel="stylesheet" href="/assets/${assets.css}">
   ${jsonLd(t, cfg, locales)}
 </head>
@@ -784,13 +723,12 @@ export function renderPage(t, ctx) {
   ${header(t, cfg, locales)}
   <main id="main">
     ${hero(t)}
-    ${products(t)}
-    ${journey(t)}
-    ${story(t)}
+    ${online(t)}
+    ${showcase(t)}
     ${business(t)}
     ${features(t)}
-    ${showcase(t)}
     ${pricing(t)}
+    ${faq(t)}
     ${contact(t, cfg)}
   </main>
   ${footer(t, cfg, locales)}

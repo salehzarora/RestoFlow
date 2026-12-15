@@ -21,7 +21,7 @@ const CUTOUT_COPIED_INPUTS = [
   'supabase/functions/storefront-media-publish/lib/sniff.mjs',
   'supabase/functions/storefront-media-publish/lib/pngbound.mjs',
 ];
-const SITE_BUILDER_HASH = 'fb6cb2b72d9f889f29787fa64b84a931786324e79c8497c707d6c5d995f0d15e';
+const SITE_BUILDER_HASH = '4d3665892510df2ba553accb11df71c4f3c14070f59683856fcab80076bd76e1';
 // Exported so storefront/tests/config-hash.test.mjs can pin the file it
 // describes without exposing hash(). A changed next.config always BUILDs
 // until this pin is reviewed: that file decides what the build reads.

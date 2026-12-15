@@ -33,8 +33,8 @@ test('every page carries hreflang alternates, canonical and OG tags', () => {
   }
 });
 
-test('the nine V4 sections render once, in order, with the production lead form', () => {
-  const ids = ['top', 'products', 'journey', 'story', 'business', 'features', 'showcase', 'pricing', 'contact'];
+test('the marketing sections render once, in order, with the production lead form', () => {
+  const ids = ['top', 'online', 'showcase', 'business', 'features', 'pricing', 'faq', 'contact'];
   for (const exp of Object.values(expectPage)) {
     const html = readFileSync(join(dist, exp.file), 'utf8');
     const positions = ids.map((id) => {
@@ -91,11 +91,17 @@ test('CSS and markup use shipped local assets only, with no media hotlinks or in
   }
   for (const exp of Object.values(expectPage)) {
     const doc = readFileSync(join(dist, exp.file), 'utf8');
+    assert.doesNotMatch(doc, /\son\w+=|\sstyle=|<style\b/i, exp.file + ' inline event handlers or styles');
+    const clientScripts = [...doc.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)]
+      .filter(([, attributes]) => !attributes.includes('type="application/ld+json"'));
+    assert.equal(clientScripts.length, 1, exp.file + ' has one executable script');
+    assert.match(clientScripts[0][1], /src="\/assets\/site\.[a-f0-9]{10}\.js"/);
+    assert.equal(clientScripts[0][2].trim(), '', 'no inline executable script');
     assert.doesNotMatch(doc, /<(?:img|source|video)\b[^>]*(?:src|srcset|poster)="https?:\/\//i, `${exp.file} hotlinked media`);
   }
 });
 
-test('V3 output stays inside practical static-site budgets', () => {
+test('site output stays inside practical static-site budgets', () => {
   const pageBudget = 140 * 1024;
   for (const exp of Object.values(expectPage)) {
     assert.ok(statSync(join(dist, exp.file)).size <= pageBudget, `${exp.file} exceeds ${pageBudget} bytes`);
@@ -107,7 +113,7 @@ test('V3 output stays inside practical static-site budgets', () => {
   assert.ok(statSync(join(dist, 'assets', cssName)).size <= 100 * 1024, 'CSS exceeds 100 KiB');
   assert.ok(statSync(join(dist, 'assets', jsName)).size <= 32 * 1024, 'JS exceeds 32 KiB');
 
-  const visualDirs = ['env', 'business'];
+  const visualDirs = ['tour', 'business'];
   for (const dir of visualDirs) {
     for (const file of readdirSync(join(dist, 'assets', dir))) {
       assert.ok(statSync(join(dist, 'assets', dir, file)).size <= 180 * 1024, `${dir}/${file} exceeds 180 KiB`);
@@ -118,7 +124,31 @@ test('V3 output stays inside practical static-site budgets', () => {
     (sum, entry) => sum + (entry.isDirectory() ? bytes(join(dir, entry.name)) : statSync(join(dir, entry.name)).size),
     0,
   );
-  assert.ok(bytes(dist) <= 7 * 1024 * 1024, 'complete static output exceeds 7 MiB');
+  // Includes the localized screenshots for all menus, order states and kiosk variants.
+  assert.ok(bytes(dist) <= 11 * 1024 * 1024, 'complete static output exceeds 11 MiB');
+});
+
+test('the initial image budget excludes the localized gallery and walkthrough', () => {
+  for (const { file } of Object.values(expectPage)) {
+    const doc = readFileSync(join(dist, file), 'utf8');
+    const hero = doc.match(/<section\b[^>]*\bid="top"[\s\S]*?<\/section>/)[0];
+    const priority = doc.match(/<img\b[^>]*fetchpriority="high"[^>]*>/g) || [];
+    assert.ok(priority.length > 0 && priority.length <= 5, file + ' high-priority image count');
+    let bytes = 0;
+    for (const img of priority) {
+      assert.ok(hero.includes(img), file + ' high-priority image outside the hero');
+      const urls = [img.match(/\ssrc="([^"]+)"/)[1]];
+      const srcset = img.match(/\ssrcset="([^"]+)"/)?.[1];
+      if (srcset) urls.push(...srcset.split(',').map(s => s.trim().split(' ')[0]));
+      // Each browser fetches a single candidate for a responsive image.
+      bytes += Math.max(...urls.map(url => statSync(join(dist, url)).size));
+    }
+    assert.ok(bytes <= 500 * 1024, file + ' high-priority images exceed 500 KiB');
+    assert.doesNotMatch(doc, /<link\b[^>]*\bas="image"/, 'avoid additional eager image preloads');
+    for (const [img] of doc.replace(hero, '').matchAll(/<img\b[^>]*\bsrc="\/assets\/tour\/[^>]*>/g)) {
+      assert.match(img, /loading="lazy"/, file + ' eager gallery or walkthrough image');
+    }
+  }
 });
 
 test('sitemap, robots and manifest are emitted', () => {
@@ -149,4 +179,22 @@ test('contact / social: only confirmed values are rendered, never empty placehol
   }
   // The confirmed Instagram account is the only social link today.
   assert.equal(cfg.social.instagram, 'https://www.instagram.com/bizbot.systems/');
+});
+
+test('the demo cannot place an order and quote-only software has no fabricated free offer', () => {
+  for (const { file } of Object.values(expectPage)) {
+    const html = readFileSync(join(dist, file), 'utf8');
+    const demo = html.match(/<section\b[^>]*\bid="online"[\s\S]*?<\/section>/)[0];
+    assert.doesNotMatch(demo, /<form|https?:\/\/|\/api\//);
+    assert.match(demo, /type="button"/);
+    const shop = html.match(/<article\b[^>]*\bid="panel-website"[\s\S]*?<\/article>/)[0];
+    assert.doesNotMatch(shop, /<form|<input|https?:\/\/|\/api\//);
+    for (const [button] of shop.matchAll(/<button\b[^>]*>/g)) assert.match(button, /type="button"/);
+    const faq = html.match(/<section\b[^>]*\bid="faq"[\s\S]*?<\/section>/)[0];
+    assert.equal((faq.match(/<details\b/g) || []).length, 5);
+    const data = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+    const app = data.find(item => item['@type'] === 'SoftwareApplication');
+    assert.ok(app && !app.offers);
+    assert.match(html, /<noscript>[\s\S]*?mailto:sales@bizbot.systems/);
+  }
 });

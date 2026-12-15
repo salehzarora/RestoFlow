@@ -2,6 +2,13 @@
 // All icons are decorative unless a label is supplied by the caller.
 
 const P = {
+  zoomIn: '<circle cx="10.25" cy="10.25" r="7.25"/><path d="M15.5 15.5 21 21M7.25 10.25h6m-3-3v6"/>',
+  expand: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
+  terminal: '<rect x="2" y="3" width="20" height="13" rx="2"/><path d="M5 12h14M10 16l-1 4m5-4 1 4M6 20h12"/>',
+  mobile: '<rect x="5" y="2" width="14" height="20" rx="3"/><path d="M10 5h4m-3 14h2M9 12l2 2 4-4"/>',
+  kiosk: '<rect x="5" y="2" width="14" height="16" rx="2"/><path d="M9 18v3m6-3v3m-8 0h10m-9-7h8M8 5h8v6H8z"/>',
+  bag: '<path d="M4 7h16l1 13a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1L4 7Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/>',
+  chevron: '<path d="m6 9 6 6 6-6"/>',
   bolt: '<path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"/>',
   globe:
     '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
@@ -71,7 +78,7 @@ export function icon(name, cls = '') {
   const body = P[name];
   if (!body) throw new Error(`unknown icon: ${name}`);
   const flip = name === 'arrow' || name === 'login' || name === 'external' ? ' data-flip="1"' : '';
-  return `<svg class="ic${cls ? ' ' + cls : ''}"${flip} viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
+  return `<svg class="ic${cls ? ' ' + cls : ''}"${flip} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 }
 
 export const iconNames = Object.keys(P);
