@@ -669,7 +669,7 @@ async function revealButton(page: Page, name: string): Promise<void> {
   await reveal(page, actualButton(page, name), name === L.save ? 'content-save' : name === L.saveProfile ? 'profile-save' : 'other', name === L.save ? page.getByRole('button', { name, exact: true, includeHidden: true }).last() : page.getByRole('button', { name, exact: true, includeHidden: true }));
   await expect(actualButton(page, name), 'Actual revealed control is enabled').toBeEnabled();
 }
-async function fill(page: Page, name: string, value: string, { blur = false, initial }: { blur?: boolean; initial?: string } = {}): Promise<void> {
+async function fill(page: Page, name: string, value: string, { blur = false, initial }: { blur?: boolean; initial: string }): Promise<void> {
   await revealColorAdvanced(page, name);
   const field = page.getByRole('textbox', { name, exact: true });
   await reveal(page, field, 'field', page.getByRole('textbox', { name, exact: true, includeHidden: true }));
@@ -677,14 +677,12 @@ async function fill(page: Page, name: string, value: string, { blur = false, ini
   // There is still only one initial focus action, never a refocus while typing.
   if (!(await field.evaluate(el => el === document.activeElement))) await tapRevealedControl(page, field);
   await expect(field, 'Actual field receives focus before keyboard input').toBeFocused();
-  // DOM focus precedes the Flutter editing connection. Wait for the original
-  // headline to arrive before trying to select and replace it.
-  if (initial !== undefined) await expect(field).toHaveValue(initial);
+  // Flutter can focus an empty DOM input before installing the saved draft.
+  // Verify the original text and its selection before clearing any field.
+  await expect(field).toHaveValue(initial);
   await page.keyboard.press('ControlOrMeta+A');
-  if (initial !== undefined) {
-    await expect.poll(() => field.evaluate((el: HTMLInputElement) =>
-      [el === document.activeElement, el.selectionStart, el.selectionEnd])).toEqual([true, 0, initial.length]);
-  }
+  await expect.poll(() => field.evaluate((el: HTMLInputElement) =>
+    [el === document.activeElement, el.selectionStart, el.selectionEnd])).toEqual([true, 0, initial.length]);
   await page.keyboard.press('Delete');
   await expect(field, 'Actual field is cleared by keyboard input').toHaveValue('');
   await page.keyboard.type(value, { delay: 12 });
@@ -2728,6 +2726,7 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
 
     // Both profile and content pickers use the actual sheet, draft, writer and
     // reread path. Preview and Cancel never issue a persistence request.
+    const chosen = new Map<string, string>();
     for (const [scope, roles] of [
       ['profile', [[L.primary, 'primary_color'], [L.accent, 'accent_color']]],
       ['content', [[L.textColor, 'text_color'], [L.buttonText, 'button_text_color']]],
@@ -2735,7 +2734,6 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
       stage = `visual-picker-${scope}`;
       await openSettingsGroup(page, scope);
       await screenshot(page, resolve(out, `dashboard-${scope}-appearance-test-data.png`));
-      const chosen = new Map<string, string>();
       const writesBefore = draftWrites;
       const before = await rpc(f, token, scope === 'profile' ? 'get_restaurant_storefront_profile' : 'get_restaurant_storefront_content_v3');
       for (const [name, key] of roles) {
@@ -2774,8 +2772,8 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
 
     stage = 'profile-colours';
     await openSettingsGroup(page, 'profile');
-    await fill(page, L.primary, '#211A16', { blur: true });
-    await fill(page, L.accent, '#EAB082', { blur: true });
+    await fill(page, L.primary, '#211A16', { blur: true, initial: chosen.get('primary_color')! });
+    await fill(page, L.accent, '#EAB082', { blur: true, initial: chosen.get('accent_color')! });
     await saveProfile(page);
     const savedProfile = await rpc(f, token, 'get_restaurant_storefront_profile');
     expect(savedProfile.profile.primary_color, 'Authoritative saved primary HEX').toBe('#211a16');
@@ -2803,8 +2801,8 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
     ] as const) {
       stage = `appearance-${dim}`;
       await openSettingsGroup(page, 'content');
-      await fill(page, L.textColor, '#FFF1DA');
-      await fill(page, L.buttonText, '#20140C');
+      await fill(page, L.textColor, '#FFF1DA', { initial: chosen.get('text_color')! });
+      await fill(page, L.buttonText, '#20140C', { initial: chosen.get('button_text_color')! });
       await reveal(page, page.getByRole('button', { name: fromFont, exact: false }), 'other', page.getByRole('button', { name: fromFont, exact: false, includeHidden: true }));
       await selectRevealedDropdown(page, fromFont, label);
       // Save the text/font draft before leaving for the background controls.
@@ -2817,6 +2815,8 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
       expect(a.menu_background_dim, 'Explicit dimming survives save and reread').toBe(dim);
       expect(a.text_color).toBe('#fff1da');
       expect(a.button_text_color).toBe('#20140c');
+      chosen.set('text_color', a.text_color);
+      chosen.set('button_text_color', a.button_text_color);
       expect(a.font_family).toBe(font);
       await reveal(page, page.getByRole('button', { name: label, exact: false }), 'other', page.getByRole('button', { name: label, exact: false, includeHidden: true }));
       await textContains(page, label);
@@ -2922,8 +2922,8 @@ test('real owner Dashboard continuation → scene/welcome → replacement/clear 
     const menu = await context.newPage();
     stage = 'scene-bright-brand-before';
     await openSettingsGroup(page, 'profile');
-    await fill(page, L.primary, '#00FF00', { blur: true });
-    await fill(page, L.accent, '#FF00FF', { blur: true });
+    await fill(page, L.primary, '#00FF00', { blur: true, initial: currentProfile.primary_color });
+    await fill(page, L.accent, '#FF00FF', { blur: true, initial: currentProfile.accent_color });
     await saveProfile(page);
     await openEditor(page, true);
     await setDim(page, 15);
