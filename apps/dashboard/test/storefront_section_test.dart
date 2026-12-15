@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_dashboard/src/admin/real_admin_views.dart';
+import 'package:restoflow_dashboard/src/admin/settings_topic.dart';
 import 'package:restoflow_dashboard/src/branding/restaurant_logo_section.dart';
 import 'package:restoflow_dashboard/src/admin/supabase_settings_repository.dart';
 import 'package:restoflow_dashboard/src/admin/timezone_catalog.dart';
@@ -14,6 +15,7 @@ import 'package:restoflow_dashboard/src/storefront/opening_hours_editor.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_copy.dart';
 import 'helpers/storefront_settings_groups.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_color_picker.dart';
+import 'package:restoflow_dashboard/src/storefront/storefront_content_repository.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_featured_items.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_media_repository.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_media_publisher.dart';
@@ -365,6 +367,7 @@ StorefrontEditorSeams _seams(
   String identity = 'm-1|org-1|$_rest|manager',
   StorefrontBranchSource? branches,
   StorefrontFeaturedCatalog? featuredCatalog,
+  content_fixture.ContentRepo? content,
 }) => StorefrontEditorSeams(
   scopeIdentity: identity,
   profileRepository: repo,
@@ -372,6 +375,8 @@ StorefrontEditorSeams _seams(
   branchSource: branches ?? _FakeBranches(),
   sourceCatalog: _FakeSources(),
   featuredCatalog: featuredCatalog,
+  contentRepository: content,
+  contentCatalog: content == null ? null : content_fixture.ContentCatalog(),
 );
 
 /// Branch B is SUSPENDED (as `list_org_structure` serves it).
@@ -525,7 +530,11 @@ void main() {
     tester,
   ) async {
     final repo = _FakeProfileRepo(
-      profile: {..._profileJson(), 'locale_default': 'he'},
+      profile: {
+        ..._profileJson(),
+        'locale_default': 'he',
+        'visual_preset': 'light',
+      },
     );
     await _pump(
       tester,
@@ -545,6 +554,10 @@ void main() {
     );
     expect(
       find.byKey(const Key('storefront-locale'), skipOffstage: false),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('storefront-visual-preset'), skipOffstage: false),
       findsNothing,
     );
     final field = find.byKey(const Key('storefront-tagline'));
@@ -574,7 +587,118 @@ void main() {
     expect(repo.saves.single.patch, containsPair('tagline', 'Preserved draft'));
     expect(repo.saves.single.patch.containsKey('locale_default'), isFalse);
     expect(repo.profile!['locale_default'], 'he');
+    expect(repo.saves.single.patch.containsKey('visual_preset'), isFalse);
+    expect(repo.profile!['visual_preset'], 'light');
   });
+  testWidgets(
+    'website colors keep the current theme and save only the edited color',
+    (tester) async {
+      final repo = _HomeProfileRepo(
+        content: {'version': 3, 'visual_preset': 'light'},
+      );
+      final content = content_fixture.ContentRepo();
+      await _pump(
+        tester,
+        StorefrontSection(
+          topic: SettingsTopic.colors,
+          seams: _seams(repo, content: content),
+        ),
+        openGroups: false,
+      );
+      expect(
+        find.byKey(const Key('storefront-visual-preset'), skipOffstage: false),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const Key('content-appearance.site_theme-1')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('storefront-card-mode')), findsOneWidget);
+      expect(find.byKey(const Key('storefront-motion')), findsOneWidget);
+      await _tapInSettings(
+        tester,
+        find.byKey(const Key('storefront-accent-color-advanced')),
+      );
+      await tester.enterText(
+        find.byKey(const Key('storefront-accent-color')),
+        '#ffa100',
+      );
+      await tester.pumpAndSettle();
+      await _tapInSettings(tester, find.byKey(const Key('storefront-save')));
+      expect(repo.saves.single.patch, {'accent_color': '#ffa100'});
+      expect(repo.profile!['visual_preset'], 'light');
+      expect(content.calls, isEmpty);
+    },
+  );
+  testWidgets(
+    'failed logo change stays on its tab and leaves the welcome image intact',
+    (tester) async {
+      final repo =
+          _GatedWriteRepo(
+              profile: {
+                ..._profileJson(version: 3),
+                'logo_media_id': _featuredOne,
+                'hero_media_id': _featuredTwo,
+              },
+            )
+            ..saveOverrides.add(
+              const StorefrontWriteResult(StorefrontWriteStatus.denied),
+            );
+      final content = content_fixture.ContentRepo();
+      await _pump(
+        tester,
+        StorefrontSection(
+          topic: SettingsTopic.welcome,
+          seams: StorefrontEditorSeams(
+            scopeIdentity: 'logo-save',
+            profileRepository: repo,
+            mediaRepository: _FakeMediaRepo(),
+            branchSource: _FakeBranches(),
+            sourceCatalog: _FakeSources(),
+            contentRepository: content,
+            contentCatalog: content_fixture.ContentCatalog(),
+            publisher: StorefrontMediaPublisher(
+              invoker: content_fixture.PublisherInvoker(),
+              organizationId: _rest,
+              restaurantId: _rest,
+            ),
+          ),
+        ),
+        openGroups: false,
+      );
+      final welcome = find.byKey(const Key('content-tab-welcomePageTitle'));
+      final logo = find.byKey(const Key('content-tab-websiteLogo'));
+      expect(tester.widget<ChoiceChip>(welcome).selected, isTrue);
+      await _tapInSettings(tester, logo);
+      await _tapInSettings(
+        tester,
+        find.byKey(const Key('storefront-slot-logo-remove')),
+      );
+      await tester.tap(
+        find.byKey(const Key('storefront-slot-logo-remove-confirm-action')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(repo.saves.single.patch, {'logo_media_id': null});
+      expect(tester.widget<ChoiceChip>(welcome).onSelected, isNull);
+      repo.gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(logo).selected, isTrue);
+      expect(find.text((await _l10n()).storefrontErrorDenied), findsOneWidget);
+      await _tapInSettings(tester, welcome);
+      expect(tester.widget<ChoiceChip>(welcome).selected, isTrue);
+      expect(
+        find.byKey(
+          const Key('storefront-slot-hero-remove'),
+          skipOffstage: false,
+        ),
+        findsOneWidget,
+      );
+      expect(repo.profile!['hero_media_id'], _featuredTwo);
+      expect(repo.profile!['logo_media_id'], _featuredOne);
+      expect(content.calls, isEmpty);
+    },
+  );
   for (final role in ['primary', 'accent']) {
     testWidgets(
       '$role visual picker Cancel is clean; Apply waits for Save and reread',
@@ -1247,6 +1371,73 @@ void main() {
     );
   });
   group('Home content editor', () {
+    for (final status in [
+      StorefrontContentReadStatus.ok,
+      StorefrontContentReadStatus.denied,
+    ]) {
+      testWidgets('welcome uses only the content editor on a $status read', (
+        tester,
+      ) async {
+        final repo = _HomeProfileRepo(content: {'version': 3});
+        final content = content_fixture.ContentRepo()..readStatus = status;
+        await _pump(
+          tester,
+          StorefrontSection(
+            topic: SettingsTopic.welcome,
+            seams: _seams(repo, content: content),
+          ),
+          openGroups: false,
+        );
+        expect(
+          find.byKey(const Key('storefront-content-editor')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(
+            const Key('storefront-home-headline'),
+            skipOffstage: false,
+          ),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('storefront-home-save'), skipOffstage: false),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('content-hero-headline')),
+          status == StorefrontContentReadStatus.ok
+              ? findsOneWidget
+              : findsNothing,
+        );
+        expect(repo.homeSaves, isEmpty);
+      });
+    }
+    for (final topic in [SettingsTopic.welcome, SettingsTopic.content]) {
+      testWidgets(
+        '$topic keeps a single plain editor when no content repository exists',
+        (tester) async {
+          final repo = _HomeProfileRepo();
+          await _pump(
+            tester,
+            StorefrontSection(topic: topic, seams: _seams(repo)),
+            openGroups: false,
+          );
+          expect(
+            find.byKey(const Key('storefront-content-editor')),
+            findsNothing,
+          );
+          final headline = find.byKey(const Key('storefront-home-headline'));
+          expect(headline, findsOneWidget);
+          await tester.enterText(headline, 'Welcome');
+          await tester.pumpAndSettle();
+          await _tapInSettings(
+            tester,
+            find.byKey(const Key('storefront-home-save')),
+          );
+          expect(repo.homeSaves.single.patch['hero_headline'], 'Welcome');
+        },
+      );
+    }
     testWidgets('disposed scope cannot start a save from a retained callback', (
       tester,
     ) async {

@@ -207,6 +207,9 @@ Future<void> _privacy(WidgetTester tester, {required bool available}) async {
     return;
   await tester.tap(find.byKey(const Key('settings-group-site')));
   await tester.pumpAndSettle();
+  expect(topic, findsNothing);
+  await tester.tap(find.byKey(const Key('settings-site-advanced')));
+  await tester.pumpAndSettle();
   await tester.tap(topic);
   await tester.pumpAndSettle();
 }

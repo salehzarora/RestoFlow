@@ -237,7 +237,7 @@ enum SettingsTopic {
       'הסכמה להצגה עתידית במנועי חיפוש',
       'Consent to future search engine indexing',
     ),
-    'جوجل فهرسة seo google',
+    'جوجل فهرسة متقدم מתקדם advanced seo google',
   ),
   alerts(
     SettingsGroup.alerts,
@@ -361,11 +361,7 @@ enum SettingsTopic {
     Icons.place_outlined,
     SettingsScope.branch,
     ('بيانات الفرع', 'פרטי הסניף', 'Branch details'),
-    (
-      'الاسم وبادئة الإيصال والمنطقة الزمنية',
-      'שם, קידומת קבלה ואזור זמן',
-      'Name, receipt prefix and timezone',
-    ),
+    ('الاسم والمنطقة الزمنية', 'שם ואזור זמן', 'Name and timezone'),
     'توقيت اسم الفرع',
   ),
   currency(
@@ -407,6 +403,12 @@ enum SettingsTopic {
   final _Label hint;
   final String aliases;
 
+  /// These shortcuts select different starting tabs in the same site editor.
+  bool get opensSiteMedia =>
+      this == SettingsTopic.media ||
+      this == SettingsTopic.welcome ||
+      this == SettingsTopic.banner;
+
   bool matches(String query) {
     String normalize(String value) => value
         .toLowerCase()
@@ -433,6 +435,11 @@ class SettingsCopy {
     SettingsScope.restaurant => ('كل المطعم', 'כל המסעדה', 'Restaurant'),
     SettingsScope.account => ('الحساب', 'חשבון', 'Account'),
   });
+  String get mediaTabsHint => label((
+    'عدّل الصور والترحيب من التبويبات.',
+    'ערכו תמונות ופתיח בכרטיסיות.',
+    'Edit images and the welcome page in the tabs.',
+  ));
   String get search => label((
     'ابحث عن إعداد أو خدمة',
     'חיפוש הגדרה או שירות',

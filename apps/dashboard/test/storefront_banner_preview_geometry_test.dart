@@ -329,6 +329,20 @@ void main() {
       expect(html, isNot(contains('data-sf-hero=""')));
     },
   );
+  test(
+    'preview keeps one suggestion button when the featured dish is hidden',
+    () {
+      for (final intro in [false, true]) {
+        for (final featured in [false, true]) {
+          final value = data()..['showIntro'] = intro;
+          if (featured) value['hero'] = {'title': 'عنوان', 'cta': 'اختيار'};
+          final html = storefrontBannerPreviewDocument(value, base);
+          expect('class="suggest"'.allMatches(html), hasLength(1));
+          expect(html.contains('class="suggestionSlot"'), !(intro && featured));
+        }
+      }
+    },
+  );
   test('CSS data cannot inject URLs, fonts or metric overrides', () {
     final colours = storefrontBannerPreviewColours({
       'colours': {

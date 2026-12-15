@@ -354,7 +354,6 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     _announcement,
   ];
   String? _branchId;
-  StorefrontVisualPreset _preset = StorefrontVisualPreset.dark;
   StorefrontLocale _locale = StorefrontLocale.ar;
   StorefrontCardMode _cardMode = StorefrontCardMode.list;
   StorefrontMotion _motion = StorefrontMotion.full;
@@ -495,6 +494,7 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
       );
 
   bool get _homeSupported =>
+      widget.seams?.contentRepository == null &&
       (_profile?.supportsHomeContent ?? false) &&
       widget.seams?.profileRepository is StorefrontHomeContentRepository;
 
@@ -763,7 +763,6 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     _announcement.text = p?.announcementText ?? '';
     if (_featuredPending == null) _featuredIds = {...?p?.featuredItemIds};
     _branchId = p?.storefrontBranchId;
-    _preset = p?.visualPreset ?? StorefrontVisualPreset.dark;
     _locale = p?.localeDefault ?? StorefrontLocale.ar;
     _cardMode = p?.cardMode ?? StorefrontCardMode.list;
     _motion = p?.motion ?? StorefrontMotion.full;
@@ -809,7 +808,6 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
 
     color('primary_color', _primary, p.primaryColor);
     color('accent_color', _accent, p.accentColor);
-    if (_preset != p.visualPreset) out['visual_preset'] = _preset.name;
     if (_locale != p.localeDefault) out['locale_default'] = _locale.name;
     if (_cardMode != p.cardMode) out['card_mode'] = _cardMode.name;
     if (_motion != p.motion) out['motion'] = _motion.name;
@@ -1844,7 +1842,7 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
   }) => StorefrontSettingsGroup(
     key: ValueKey('storefront-group-$id'),
     title: title,
-    focused: widget.topic != null && (id != 'legacy-text' || open),
+    focused: widget.topic != null,
     initiallyExpanded: open,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1875,7 +1873,10 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
         : null;
     final topic = widget.topic;
     final content = widget.seams?.contentRepository;
-    final assignments = _shows(SettingsTopic.media)
+    final mediaSection =
+        topic == SettingsTopic.media ||
+        (content != null && topic?.opensSiteMedia == true);
+    final assignments = topic == null || mediaSection
         ? _settingsGroup('media', l10n.storefrontMediaTitle, [
             if (topic != null) Text(storefrontSettingsCopy(l10n, 'logoSource')),
             ..._mediaArea(
@@ -1898,19 +1899,15 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     final contentEditor =
         content != null &&
             (topic == null ||
+                mediaSection ||
                 const {
-                  SettingsTopic.welcome,
                   SettingsTopic.colors,
-                  SettingsTopic.banner,
                   SettingsTopic.content,
                   SettingsTopic.featured,
-                  SettingsTopic.media,
                 }.contains(topic))
         ? StorefrontContentSection(
             topic: topic,
-            profileMediaEditor: topic == SettingsTopic.media
-                ? assignments
-                : null,
+            profileMediaEditor: mediaSection ? assignments : null,
             key: ValueKey('storefront-content|${widget.seams!.scopeIdentity}'),
             repository: content,
             catalog: widget.seams!.contentCatalog,
@@ -2052,16 +2049,15 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
             ],
           ]),
         ], open: true),
-      if (_shows(SettingsTopic.welcome) ||
-          (topic == SettingsTopic.content && content == null))
+      // The content editor writes the same profile fields and owns formatting.
+      // A failed content read must never unlock the older plain-text writer.
+      if (content == null &&
+          (_shows(SettingsTopic.welcome) || topic == SettingsTopic.content))
         _settingsGroup(
-          'legacy-text',
-          storefrontSettingsCopy(l10n, 'legacyText'),
-          [
-            Text(storefrontSettingsCopy(l10n, 'legacyTextHelp')),
-            ..._homeContentEditor(l10n, theme, profile),
-          ],
-          open: widget.seams?.contentRepository == null,
+          'home-text',
+          l10n.storefrontHomeContentTitle,
+          _homeContentEditor(l10n, theme, profile),
+          open: true,
         ),
       if (topic == null && contentEditor != null) contentEditor,
       if (_shows(SettingsTopic.featured))
@@ -2157,23 +2153,9 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
         StorefrontColorRole.accent,
         '#e07b2c',
       ),
-      _dropdown<StorefrontVisualPreset>(
-        key: const Key('storefront-visual-preset'),
-        label: widget.topic == null
-            ? l10n.storefrontVisualPresetLabel
-            : storefrontSettingsCopy(l10n, 'legacyAppearance'),
-        value: _preset,
-        items: [
-          (StorefrontVisualPreset.dark, l10n.storefrontVisualPresetDark),
-          (StorefrontVisualPreset.light, l10n.storefrontVisualPresetLight),
-        ],
-        onChanged: (v) => _preset = v,
-      ),
       _dropdown<StorefrontCardMode>(
         key: const Key('storefront-card-mode'),
-        label: widget.topic == null
-            ? l10n.storefrontCardModeLabel
-            : storefrontSettingsCopy(l10n, 'searchResults'),
+        label: storefrontSettingsCopy(l10n, 'searchResults'),
         value: _cardMode,
         items: [
           (StorefrontCardMode.list, l10n.storefrontCardModeList),
@@ -2554,9 +2536,6 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     final subline = _blankToNull(_heroSubline.text);
     final announcement = _blankToNull(_announcement.text);
     return [
-      const Divider(height: RestoflowSpacing.xl),
-      Text(l10n.storefrontHomeContentTitle, style: theme.textTheme.titleSmall),
-      const SizedBox(height: RestoflowSpacing.xs),
       if (!_homeSupported)
         Text(
           l10n.storefrontHomeContentUnavailable,

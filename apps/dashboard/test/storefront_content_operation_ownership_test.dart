@@ -382,11 +382,16 @@ void _protected(WidgetTester tester) {
     reason: 'Parent profile editor stays locked by the content operation',
   );
   expect(
+    find.byKey(const Key('storefront-home-headline'), skipOffstage: false),
+    findsNothing,
+    reason: 'The plain-text editor cannot bypass the active content operation',
+  );
+  expect(
     tester
-        .widget<TextField>(find.byKey(const Key('storefront-home-headline')))
+        .widget<TextField>(find.byKey(const Key('content-hero-headline')))
         .enabled,
     isFalse,
-    reason: 'Legacy Home editor stays locked',
+    reason: 'The welcome editor stays locked',
   );
   expect(
     tester

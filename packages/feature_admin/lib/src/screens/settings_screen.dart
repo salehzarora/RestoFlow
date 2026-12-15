@@ -481,16 +481,12 @@ class _BranchFormState extends ConsumerState<_BranchForm>
     text: widget.initial.address ?? '',
   );
   late final _tz = TextEditingController(text: widget.initial.timezone ?? '');
-  late final _prefix = TextEditingController(
-    text: widget.initial.receiptPrefix ?? '',
-  );
   late String _status = widget.initial.status;
 
   void _reset() {
     _name.text = widget.initial.name;
     _address.text = widget.initial.address ?? '';
     _tz.text = widget.initial.timezone ?? '';
-    _prefix.text = widget.initial.receiptPrefix ?? '';
     setState(() {
       _status = widget.initial.status;
       dirty = false;
@@ -502,7 +498,6 @@ class _BranchFormState extends ConsumerState<_BranchForm>
     _name.dispose();
     _address.dispose();
     _tz.dispose();
-    _prefix.dispose();
     super.dispose();
   }
 
@@ -538,13 +533,6 @@ class _BranchFormState extends ConsumerState<_BranchForm>
               optional: true,
               onChanged: markDirty,
             ),
-            _Field(
-              controller: _prefix,
-              label: l10n.adminFieldReceiptPrefix,
-              enabled: widget.canEdit,
-              optional: true,
-              onChanged: markDirty,
-            ),
             _StatusField(
               value: _status,
               enabled: widget.canEdit,
@@ -566,7 +554,6 @@ class _BranchFormState extends ConsumerState<_BranchForm>
                         name: _name.text,
                         address: _address.text,
                         timezone: _tz.text,
-                        receiptPrefix: _prefix.text,
                         status: _status,
                       ),
                   onSuccess: () {},

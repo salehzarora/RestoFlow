@@ -73,6 +73,8 @@ void main() {
     expect(find.text(l10n.adminSectionOrg), findsOneWidget);
     expect(find.text(l10n.adminSectionRestaurant), findsOneWidget);
     expect(find.text(l10n.adminSectionBranch), findsOneWidget);
+    expect(find.text(l10n.adminFieldReceiptPrefix), findsNothing);
+    expect(find.text('MN-'), findsNothing);
     expect(find.text(l10n.adminFieldDefaultCurrency), findsOneWidget);
   });
 
