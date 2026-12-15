@@ -20,7 +20,8 @@ import '../online_orders/cashier_shift_ring_section.dart';
 import '../quick_notes/quick_notes_repository.dart';
 import '../quick_notes/quick_notes_section.dart';
 import '../storefront/storefront_section.dart';
-import '../storefront/storefront_settings_group.dart';
+import 'settings_directory.dart';
+import 'settings_topic.dart';
 import '../storefront/seo_consent_repository.dart';
 import '../storefront/seo_consent_section.dart';
 import '../storefront/seo_consent_operations.dart';
@@ -68,10 +69,7 @@ class RealUsersUnavailableView extends StatelessWidget {
   }
 }
 
-/// Settings tab, real mode: the REAL workspace values the dashboard actually
-/// knows (resolved org/restaurant/branch + currency + role), read-only, with
-/// an honest "saving is not connected" notice. No Save button exists — there
-/// is no settings READ API to round-trip against yet, so a form would lie.
+/// Settings for the signed-in workspace. No demo values or fake controls.
 class RealSettingsView extends StatefulWidget {
   const RealSettingsView({
     required this.membership,
@@ -152,10 +150,139 @@ class RealSettingsView extends StatefulWidget {
   final StorefrontEditorSeams? storefrontSeams;
 
   @override
-  State<RealSettingsView> createState() => _RealSettingsViewState();
+  State<RealSettingsView> createState() => RealSettingsViewState();
 }
 
-class _RealSettingsViewState extends State<RealSettingsView> {
+/// Reset every controller, draft, and async callback together on scope change.
+class RealSettingsViewState extends State<RealSettingsView> {
+  var _key = GlobalKey<_ScopedSettingsState>();
+
+  Object _scope(RealSettingsView view) {
+    final m = view.membership;
+    return (
+      m.id,
+      m.organizationId,
+      m.restaurantId,
+      m.branchId,
+      m.role,
+      m.status,
+      view.storefrontSeams?.scopeIdentity,
+    );
+  }
+
+  @override
+  void didUpdateWidget(RealSettingsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_scope(oldWidget) != _scope(widget))
+      _key = GlobalKey<_ScopedSettingsState>();
+  }
+
+  Future<bool> confirmLeave() =>
+      _key.currentState?.confirmLeave() ?? Future.value(true);
+
+  @override
+  Widget build(BuildContext context) =>
+      _ScopedSettings(key: _key, config: widget);
+}
+
+class _ScopedSettings extends StatefulWidget {
+  const _ScopedSettings({required this.config, super.key});
+  final RealSettingsView config;
+  @override
+  State<_ScopedSettings> createState() => _ScopedSettingsState();
+}
+
+class _ScopedSettingsState extends State<_ScopedSettings> {
+  RealSettingsView get config => widget.config;
+  final _storefrontGuard = StorefrontSettingsGuard();
+  final _logoKey = GlobalKey();
+  final _seoKey = GlobalKey();
+  final _contactKey = GlobalKey();
+  final _ringKey = GlobalKey();
+  final _deliveryKey = GlobalKey();
+  final _editingKey = GlobalKey();
+  final _notesKey = GlobalKey();
+  var _onlineKey = GlobalKey();
+  Key _siteKey = UniqueKey();
+  bool _reading = false;
+  bool _asking = false;
+  late String _savedRestaurant;
+  late String _savedBranch;
+
+  bool get _busy =>
+      _savingBranch ||
+      _savingRestaurant ||
+      _savingCurrency ||
+      _savingWorkflow ||
+      _savingPolicy ||
+      _storefrontGuard.busy ||
+      OnlineOrderSettingsSection.isSaving(_onlineKey) ||
+      PosContactSettingsPanel.isBusy(_contactKey) ||
+      CashierShiftRingSection.isBusy(_ringKey) ||
+      WebDeliverySettings.isBusy(_deliveryKey) ||
+      RestaurantLogoSection.isBusy(_logoKey) ||
+      OrderEditSettingsSection.isBusy(_editingKey) ||
+      QuickNotesSection.isBusy(_notesKey) ||
+      SeoConsentSection.isBusy(_seoKey);
+
+  bool get _dirty =>
+      _storefrontGuard.hasPendingChanges ||
+      _branchName.text != _savedBranch ||
+      _restaurantName.text != _savedRestaurant ||
+      _receiptPrefix.text.isNotEmpty ||
+      _branchTimezone != null ||
+      RestaurantLogoSection.hasPendingChanges(_logoKey) ||
+      SeoConsentSection.hasPendingChanges(_seoKey) ||
+      OnlineOrderSettingsSection.hasPendingChanges(_onlineKey) ||
+      PosContactSettingsPanel.hasPendingChanges(_contactKey) ||
+      CashierShiftRingSection.hasPendingChanges(_ringKey) ||
+      WebDeliverySettings.hasPendingChanges(_deliveryKey);
+
+  Future<bool> confirmLeave() async {
+    if (_asking) return false;
+    final copy = SettingsCopy(context);
+    if (_busy) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(copy.busy)));
+      return false;
+    }
+    final uncertain =
+        _storefrontGuard.hasUncertainResult ||
+        OnlineOrderSettingsSection.isBusy(_onlineKey);
+    if (!_dirty && !uncertain) return true;
+    _asking = true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('settings-unsaved'),
+        title: Text(uncertain ? copy.uncertain : copy.leave),
+        actions: [
+          TextButton(
+            key: const Key('settings-stay'),
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(copy.stay),
+          ),
+          FilledButton(
+            key: const Key('settings-discard'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(copy.discard),
+          ),
+        ],
+      ),
+    );
+    _asking = false;
+    if (!mounted || leave != true || _busy) return false;
+    _branchName.text = _savedBranch;
+    _restaurantName.text = _savedRestaurant;
+    _receiptPrefix.clear();
+    _branchTimezone = null;
+    _siteKey = UniqueKey();
+    _onlineKey = GlobalKey();
+    setState(() {});
+    return true;
+  }
+
   /// The current policy value; null while loading or after a read failure.
   bool? _shiftCloseEnabled;
   bool _loadingPolicy = false;
@@ -183,6 +310,7 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   /// so an unset/UTC pilot branch is visible; the owner explicitly picks the
   /// correct IANA zone (e.g. Asia/Jerusalem) to fix branch-local timestamps.
   String? _branchTimezone;
+  String? _savedTimezone;
 
   /// The global IANA catalog for the picker (loaded from `list_timezones`).
   List<TimezoneOption> _timezones = const [];
@@ -200,38 +328,40 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   /// rank >= restaurant_owner). Managers/cashiers see the current value
   /// read-only.
   bool get _canEdit =>
-      widget.membership.role == MembershipRole.orgOwner ||
-      widget.membership.role == MembershipRole.restaurantOwner;
+      config.membership.status == 'active' &&
+      (config.membership.role == MembershipRole.orgOwner ||
+          config.membership.role == MembershipRole.restaurantOwner);
 
   /// The owner-only editable section is shown only with a settings seam AND a
   /// concrete branch in scope — exactly like the RF-113 toggle. Otherwise the
   /// honest read-only workspace view remains (never a fake form).
   bool get _showEditable =>
-      widget.settingsRepository != null &&
+      config.settingsRepository != null &&
       _canEdit &&
-      widget.membership.branchId != null;
+      config.membership.branchId != null;
 
   /// A concrete restaurant is in scope, so its name is editable too.
-  bool get _hasRestaurant => widget.membership.restaurantId != null;
+  bool get _hasRestaurant => config.membership.restaurantId != null;
 
   @override
   void initState() {
     super.initState();
-    final repo = widget.policyRepository;
+    final repo = config.policyRepository;
     if (repo != null) {
       _loadingPolicy = true;
       _loadPolicy(repo);
     }
-    final workflow = widget.kitchenWorkflowRepository;
+    final workflow = config.kitchenWorkflowRepository;
     if (workflow != null) {
       _loadingWorkflow = true;
       _loadWorkflow(workflow);
     }
     // Seed the editable fields with the resolved membership names, then refine
     // them from list_org_structure (the source of truth for the current name).
-    _branchName.text = widget.membership.branchName ?? '';
-    _restaurantName.text = widget.membership.restaurantName ?? '';
-    final settings = widget.settingsRepository;
+    _savedBranch = _branchName.text = config.membership.branchName ?? '';
+    _savedRestaurant = _restaurantName.text =
+        config.membership.restaurantName ?? '';
+    final settings = config.settingsRepository;
     if (_showEditable && settings != null) {
       _loadPrefill(settings);
       _loadTimezones(settings);
@@ -275,7 +405,7 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   /// happen. Re-entrancy is blocked by [_savingWorkflow], so a double press
   /// cannot produce a second write.
   Future<void> _onWorkflowSelected(KitchenWorkflowMode next) async {
-    final repo = widget.kitchenWorkflowRepository;
+    final repo = config.kitchenWorkflowRepository;
     final current = _workflowMode;
     if (repo == null || _savingWorkflow || !_canEdit) return;
     if (current == null || current == next) return;
@@ -289,11 +419,7 @@ class _RealSettingsViewState extends State<RealSettingsView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              l10n.dashboardKitchenWorkflowConfirmBranch(
-                widget.membership.branchName ?? '',
-              ),
-            ),
+            Text(l10n.dashboardKitchenWorkflowConfirmBranch(_savedBranch)),
             const SizedBox(height: RestoflowSpacing.xs),
             Text(
               l10n.dashboardKitchenWorkflowConfirmChange(
@@ -360,16 +486,21 @@ class _RealSettingsViewState extends State<RealSettingsView> {
       };
 
   Future<void> _loadPrefill(SettingsRepository repo) async {
+    if (_reading) return;
+    setState(() => _reading = true);
     final prefill = await repo.readPrefill();
-    if (!mounted || prefill == null) return;
+    if (!mounted) return;
     setState(() {
+      _reading = false;
+      if (prefill == null) return;
       _prefill = prefill;
       // Overwrite the seeded fallback with the readable current value.
-      if (prefill.branchName != null) _branchName.text = prefill.branchName!;
+      if (prefill.branchName != null)
+        _savedBranch = _branchName.text = prefill.branchName!;
       if (prefill.restaurantName != null) {
-        _restaurantName.text = prefill.restaurantName!;
+        _savedRestaurant = _restaurantName.text = prefill.restaurantName!;
       }
-      // OPS-043: the authoritative pair. `widget.currencyCode` is already
+      // OPS-043: the authoritative pair. `config.currencyCode` is already
       // coalesced (and falls back to the demo currency), so it cannot say
       // whether the value is inherited — only this read can.
       _currencyCode = prefill.effectiveCurrency ?? _currencyCode;
@@ -390,7 +521,7 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   /// The restaurant's operating currency: the server-read value when we have
   /// one, else the coalesced value the shell resolved. Null only when neither
   /// is known, in which case the row shows an em dash rather than a guess.
-  String? get _operatingCurrency => _currencyCode ?? widget.currencyCode;
+  String? get _operatingCurrency => _currencyCode ?? config.currencyCode;
 
   /// The Operating currency row: what it is now, where it came from, and — for
   /// an owner — a picker that opens the confirmed change flow.
@@ -424,7 +555,7 @@ class _RealSettingsViewState extends State<RealSettingsView> {
     AppLocalizations l10n,
     String code,
   ) async {
-    final repo = widget.settingsRepository;
+    final repo = config.settingsRepository;
     if (repo == null || _savingCurrency) return;
     final current = _operatingCurrency;
     if (code == current) return;
@@ -434,7 +565,7 @@ class _RealSettingsViewState extends State<RealSettingsView> {
     try {
       // 1. D3 SAFETY GATE — open orders / open cash shift, fail closed.
       final gate =
-          await (widget.currencyChangeGuard?.check() ??
+          await (config.currencyChangeGuard?.check() ??
               Future.value(const CurrencyChangeGate.unknown()));
       if (!mounted) return;
       if (gate.blocksChange) {
@@ -586,8 +717,12 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   };
 
   Future<void> _saveBranch() async {
-    final repo = widget.settingsRepository;
-    if (repo == null || _savingBranch) return;
+    final repo = config.settingsRepository;
+    if (repo == null ||
+        _savingBranch ||
+        _reading ||
+        _prefill?.branchStatus == null)
+      return;
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final name = _branchName.text.trim();
@@ -598,24 +733,35 @@ class _RealSettingsViewState extends State<RealSettingsView> {
     setState(() => _savingBranch = true);
     final prefix = _receiptPrefix.text.trim();
     final result = await repo.saveBranch(
-      name: name,
+      name: name == _savedBranch.trim() ? null : name,
       // A blank receipt prefix leaves the current value unchanged (null param).
       receiptPrefix: prefix.isEmpty ? null : prefix,
-      status: _prefill?.branchStatus ?? 'active',
       // Null leaves the timezone unchanged; a picked zone corrects reporting's
       // branch-local bucketing (RF-REPORT-004).
       timezone: _branchTimezone,
     );
     if (!mounted) return;
-    setState(() => _savingBranch = false);
+    setState(() {
+      _savingBranch = false;
+      if (result == SettingsWrite.ok) {
+        _savedBranch = _branchName.text = name;
+        _receiptPrefix.clear();
+        _savedTimezone = _branchTimezone ?? _savedTimezone;
+        _branchTimezone = null;
+      }
+    });
     messenger.showSnackBar(
       SnackBar(content: Text(_writeMessage(l10n, result))),
     );
   }
 
   Future<void> _saveRestaurant() async {
-    final repo = widget.settingsRepository;
-    if (repo == null || _savingRestaurant) return;
+    final repo = config.settingsRepository;
+    if (repo == null ||
+        _savingRestaurant ||
+        _reading ||
+        _prefill?.restaurantStatus == null)
+      return;
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final name = _restaurantName.text.trim();
@@ -624,19 +770,20 @@ class _RealSettingsViewState extends State<RealSettingsView> {
       return;
     }
     setState(() => _savingRestaurant = true);
-    final result = await repo.saveRestaurant(
-      name: name,
-      status: _prefill?.restaurantStatus ?? 'active',
-    );
+    final result = await repo.saveRestaurant(name: name);
     if (!mounted) return;
-    setState(() => _savingRestaurant = false);
+    setState(() {
+      _savingRestaurant = false;
+      if (result == SettingsWrite.ok)
+        _savedRestaurant = _restaurantName.text = name;
+    });
     messenger.showSnackBar(
       SnackBar(content: Text(_writeMessage(l10n, result))),
     );
   }
 
   Future<void> _onToggle(bool next) async {
-    final repo = widget.policyRepository;
+    final repo = config.policyRepository;
     if (repo == null || _savingPolicy) return;
     final previous = _shiftCloseEnabled;
     setState(() {
@@ -663,236 +810,204 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final membership = widget.membership;
-    final online = widget.onlineOrderSettingsRepository;
-    final contact = widget.contactSettingsRepository;
-    return ListView(
-      padding: const EdgeInsets.all(RestoflowSpacing.lg),
-      children: [
-        AdminPageHeader(
-          title: l10n.adminSettingsTitle,
-          subtitle: l10n.adminSettingsSubtitle,
-          icon: Icons.tune_outlined,
+    final membership = config.membership;
+    final online = config.onlineOrderSettingsRepository;
+    final contact = config.contactSettingsRepository;
+    final restaurant = membership.restaurantId;
+    final branch = membership.branchId;
+    final active = membership.status == 'active';
+    final manage =
+        active && (_canEdit || membership.role == MembershipRole.manager);
+    final site = config.storefrontSeams;
+    final pages = <SettingsTopic, WidgetBuilder>{
+      SettingsTopic.workspace: (_) => _workspace(l10n),
+      if (_showEditable)
+        for (final t in [
+          SettingsTopic.branch,
+          if (_hasRestaurant) ...[
+            SettingsTopic.restaurant,
+            SettingsTopic.currency,
+          ],
+        ])
+          t: (_) => _adminEditor(t, l10n),
+      if (restaurant != null)
+        SettingsTopic.logo: (_) => RestaurantLogoSection(
+          key: _logoKey,
+          restaurantName: _savedRestaurant,
+          repository: config.brandingRepository,
+          storage: config.brandingStorage,
+          organizationId: membership.organizationId,
+          restaurantId: restaurant,
         ),
-        const SizedBox(height: RestoflowSpacing.md),
-        // The blanket "nothing to save" notice is honest ONLY when there is no
-        // editable control — with the RF-113 toggle or the RF-116 editable
-        // section present, the workspace fields below are self-evidently
-        // read-only.
-        if (widget.policyRepository == null && !_showEditable) ...[
-          RestoflowNoticeBanner(
-            tone: RestoflowTone.info,
-            icon: Icons.lock_outline,
-            body: l10n.dashboardSettingsRealNotice,
+      if (restaurant != null && site != null)
+        for (final t in SettingsTopic.values.where(
+          (t) => t.scope == SettingsScope.site,
+        ))
+          t: (_) => StorefrontSection(
+            key: _siteKey,
+            guard: _storefrontGuard,
+            topic: t,
+            embedded: true,
+            seams: site,
+            defaultDisplayName: _savedRestaurant,
           ),
-          const SizedBox(height: RestoflowSpacing.md),
-        ],
-        AdminSectionCard(
-          title: l10n.dashboardSettingsWorkspace,
-          icon: Icons.storefront_outlined,
-          // A responsive field grid (stacked label-over-value tiles that wrap)
-          // instead of the old rigid fixed-width label column.
-          child: Wrap(
-            spacing: RestoflowSpacing.xl,
-            runSpacing: RestoflowSpacing.md,
-            children: [
-              _ValueField(
-                label: l10n.authOrganization,
-                value: membership.organizationName,
-              ),
-              _ValueField(
-                label: l10n.authRestaurant,
-                value: membership.restaurantName,
-              ),
-              _ValueField(label: l10n.authBranch, value: membership.branchName),
-              _ValueField(
-                label: l10n.menuCurrencyLabel,
-                // OPS-043: the SAME value the Operating currency row shows, so
-                // a successful change cannot leave this card quoting the old
-                // currency until the next full reload.
-                value: _operatingCurrency,
-              ),
-              _ValueField(
-                label: l10n.authRole,
-                value: adminRoleLabel(l10n, membership.role),
-              ),
-            ],
+      if (restaurant != null && config.seoConsentRepository != null)
+        SettingsTopic.privacy: (_) => SeoConsentSection(
+          key: _seoKey,
+          scopeIdentity:
+              '${membership.id}|${membership.organizationId}|${membership.restaurantId}|${membership.role.name}|${membership.status}',
+          operationScope: SeoConsentOperationScope(
+            membershipId: membership.id,
+            organizationId: membership.organizationId,
+            restaurantId: restaurant,
           ),
+          repository: config.seoConsentRepository!,
+          restaurantName: _savedRestaurant,
+          canManage: active && _canEdit,
         ),
-        if (_showEditable) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          AdminSectionCard(
-            title: l10n.dashboardSettingsEditableTitle,
-            icon: Icons.edit_outlined,
-            child: _editableFields(context, l10n),
-          ),
-        ],
-        // PRINT-BRANDING-LOGO-001: the receipt-branding card, shown whenever a
-        // concrete restaurant is in scope. Editability is derived from the
-        // BACKEND capability (get_restaurant_receipt_logo.can_manage) inside the
-        // section — a covering non-manager sees a read-only preview — never the
-        // literal role name. An unbuilt repo/storage renders an honest note.
-        if (_hasRestaurant && membership.restaurantId != null) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          StorefrontSettingsGroup(
-            key: ValueKey(
-              'settings-receipt-logo-${membership.organizationId}-${membership.restaurantId}',
-            ),
-            title: l10n.brandingSectionTitle,
-            child: RestaurantLogoSection(
-              embedded: true,
-              repository: widget.brandingRepository,
-              storage: widget.brandingStorage,
-              organizationId: membership.organizationId,
-              restaurantId: membership.restaurantId!,
-            ),
-          ),
-        ],
-        // STOREFRONT-PUBLISH-001: the public storefront editor, restaurant-
-        // level like branding. READ BEFORE EDIT: the section shows nothing
-        // editable until the manager read answers, and the SERVER's verdict
-        // (not the client role) decides whether it is editable at all.
-        // STOREFRONT-PRODUCTION-ENABLE-001: no seams -> no card at all.
-        if (_hasRestaurant &&
-            membership.restaurantId != null &&
-            widget.storefrontSeams != null) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          StorefrontSettingsGroup(
-            key: ValueKey(
-              'settings-storefront-${membership.organizationId}-${membership.restaurantId}',
-            ),
-            title: l10n.storefrontSectionTitle,
-            initiallyExpanded: true,
-            child: StorefrontSection(
-              embedded: true,
-              seams: widget.storefrontSeams,
-              defaultDisplayName: membership.restaurantName,
-            ),
-          ),
-        ],
-        if (membership.restaurantId != null &&
-            widget.seoConsentRepository != null) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          SeoConsentSection(
-            key: ValueKey(
-              'seo-consent|${membership.id}|${membership.organizationId}|${membership.restaurantId}|${membership.role.name}|${membership.status}',
-            ),
-            scopeIdentity:
-                '${membership.id}|${membership.organizationId}|${membership.restaurantId}|${membership.role.name}|${membership.status}',
-            operationScope: SeoConsentOperationScope(
-              membershipId: membership.id,
-              organizationId: membership.organizationId,
-              restaurantId: membership.restaurantId!,
-            ),
-            repository: widget.seoConsentRepository!,
-            restaurantName: membership.restaurantName,
-            canManage:
-                membership.status == 'active' &&
-                (membership.role == MembershipRole.orgOwner ||
-                    membership.role == MembershipRole.restaurantOwner),
-          ),
-        ],
-        if (membership.restaurantId != null &&
-            membership.branchId != null &&
-            widget.onlineOrderSettingsRepository != null) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          OnlineOrderSettingsSection(
-            repository: widget.onlineOrderSettingsRepository!,
-            branchName: membership.branchName,
-            canManage:
-                membership.status == 'active' &&
-                (membership.role == MembershipRole.orgOwner ||
-                    membership.role == MembershipRole.restaurantOwner ||
-                    membership.role == MembershipRole.manager),
-          ),
-        ],
-        if (online is SupabaseOnlineOrderSettingsRepository &&
-            membership.status == 'active' &&
-            (membership.role == MembershipRole.orgOwner ||
-                membership.role == MembershipRole.restaurantOwner ||
-                membership.role == MembershipRole.manager) &&
-            (online.organizationId, online.restaurantId, online.branchId) ==
-                (
-                  membership.organizationId,
-                  membership.restaurantId,
-                  membership.branchId,
-                )) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          WebDeliverySettings(
-            key: ValueKey((
-              membership.id,
-              membership.role,
-              online.organizationId,
-              online.restaurantId,
-              online.branchId,
-            )),
+      if (restaurant != null && branch != null && online != null)
+        for (final t in [
+          SettingsTopic.orders,
+          SettingsTopic.alerts,
+          SettingsTopic.printing,
+        ])
+          t: (_) => OnlineOrderSettingsSection(
+            key: _onlineKey,
+            topic: t,
             repository: online,
-            branch: membership.branchName ?? '',
+            branchName: _savedBranch,
+            canManage: manage,
+          ),
+      if (online is SupabaseOnlineOrderSettingsRepository &&
+          manage &&
+          (online.organizationId, online.restaurantId, online.branchId) ==
+              (membership.organizationId, restaurant, branch))
+        SettingsTopic.delivery: (_) => WebDeliverySettings(
+          key: _deliveryKey,
+          initiallyExpanded: true,
+          repository: online,
+          branch: _savedBranch,
+        ),
+      if (_canEdit &&
+          active &&
+          branch != null &&
+          restaurant != null &&
+          config.cashierShiftRingRepository?.branchId == branch)
+        SettingsTopic.ring: (_) => CashierShiftRingSection(
+          key: _ringKey,
+          repository: config.cashierShiftRingRepository!,
+          branchName: _savedBranch,
+        ),
+      if (_canEdit &&
+          active &&
+          contact != null &&
+          contact.currentOwner &&
+          (contact.organizationId, contact.restaurantId, contact.branchId) ==
+              (membership.organizationId, restaurant, branch))
+        SettingsTopic.whatsapp: (_) => PosContactSettingsPanel(
+          key: _contactKey,
+          initiallyExpanded: true,
+          repository: contact,
+          branchName: _savedBranch,
+          restaurantName: _savedRestaurant,
+        ),
+      if (config.kitchenWorkflowRepository != null)
+        SettingsTopic.workflow: (_) => AdminSectionCard(
+          title: l10n.dashboardKitchenWorkflowSectionTitle,
+          icon: Icons.soup_kitchen_outlined,
+          child: _kitchenWorkflow(context, l10n),
+        ),
+      if (config.orderEditSettingsRepository != null)
+        SettingsTopic.editing: (_) => OrderEditSettingsSection(
+          key: _editingKey,
+          repository: config.orderEditSettingsRepository!,
+          kitchenMode: _workflowMode,
+          canEdit: _canEdit,
+        ),
+      if (config.policyRepository != null)
+        SettingsTopic.shift: (_) => AdminSectionCard(
+          title: l10n.dashboardShiftCloseSectionTitle,
+          icon: Icons.point_of_sale_outlined,
+          child: _shiftClosePolicy(context, l10n),
+        ),
+      if (config.quickNotesRepository != null)
+        SettingsTopic.notes: (_) => QuickNotesSection(
+          key: _notesKey,
+          repository: config.quickNotesRepository!,
+        ),
+    };
+    return SettingsDirectory(
+      pages: pages,
+      beforeLeave: confirmLeave,
+      orderSummary:
+          site != null &&
+              online is SupabaseOnlineOrderSettingsRepository &&
+              pages.containsKey(SettingsTopic.delivery)
+          ? BranchServiceSummary(
+              key: ObjectKey(online),
+              repository: online,
+              branch: _savedBranch,
+            )
+          : null,
+      branchName: _savedBranch,
+    );
+  }
+
+  Widget _workspace(AppLocalizations l10n) {
+    final membership = config.membership;
+    return AdminSectionCard(
+      title: l10n.dashboardSettingsWorkspace,
+      icon: Icons.storefront_outlined,
+      child: Wrap(
+        spacing: RestoflowSpacing.xl,
+        runSpacing: RestoflowSpacing.md,
+        children: [
+          _ValueField(
+            label: l10n.authOrganization,
+            value: membership.organizationName,
+          ),
+          _ValueField(label: l10n.authRestaurant, value: _savedRestaurant),
+          _ValueField(label: l10n.authBranch, value: _savedBranch),
+          _ValueField(label: l10n.menuCurrencyLabel, value: _operatingCurrency),
+          _ValueField(
+            label: l10n.authRole,
+            value: adminRoleLabel(l10n, membership.role),
           ),
         ],
-        if (_canEdit &&
-            membership.status == 'active' &&
-            membership.branchId != null &&
-            membership.restaurantId != null &&
-            widget.cashierShiftRingRepository?.branchId ==
-                membership.branchId) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          CashierShiftRingSection(
-            repository: widget.cashierShiftRingRepository!,
-            branchName: membership.branchName,
-          ),
-        ],
-        if (_canEdit &&
-            membership.status == 'active' &&
-            contact != null &&
-            contact.currentOwner &&
-            (contact.organizationId, contact.restaurantId, contact.branchId) ==
-                (
-                  membership.organizationId,
-                  membership.restaurantId,
-                  membership.branchId,
-                )) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          PosContactSettingsPanel(
-            key: ObjectKey(contact),
-            repository: contact,
-            branchName: membership.branchName ?? '',
-            restaurantName: membership.restaurantName ?? '',
-          ),
-        ],
-        if (widget.kitchenWorkflowRepository != null) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          AdminSectionCard(
-            title: l10n.dashboardKitchenWorkflowSectionTitle,
-            icon: Icons.soup_kitchen_outlined,
-            child: _kitchenWorkflow(context, l10n),
-          ),
-        ],
-        // ORDER-EDIT-001G: directly under the kitchen workflow, whose mode
-        // decides whether the finished-food switch can take effect.
-        if (widget.orderEditSettingsRepository != null) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          OrderEditSettingsSection(
-            repository: widget.orderEditSettingsRepository!,
-            kitchenMode: _workflowMode,
-            canEdit: _canEdit,
-          ),
-        ],
-        if (widget.policyRepository != null) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          AdminSectionCard(
-            title: l10n.dashboardShiftCloseSectionTitle,
-            icon: Icons.point_of_sale_outlined,
-            child: _shiftClosePolicy(context, l10n),
-          ),
-        ],
-        // POS-QUICK-NOTES-124: restaurant-wide POS input shortcuts. It brings
-        // its own AdminSectionCard because it owns its load/error/empty states.
-        if (widget.quickNotesRepository != null) ...[
-          const SizedBox(height: RestoflowSpacing.md),
-          QuickNotesSection(repository: widget.quickNotesRepository!),
-        ],
-      ],
+      ),
+    );
+  }
+
+  Widget _adminEditor(SettingsTopic t, AppLocalizations l10n) {
+    final ready = switch (t) {
+      SettingsTopic.branch =>
+        _prefill?.branchStatus != null && _prefill?.branchName != null,
+      SettingsTopic.restaurant =>
+        _prefill?.restaurantStatus != null && _prefill?.restaurantName != null,
+      _ => _prefill != null,
+    };
+    return AdminSectionCard(
+      title: l10n.dashboardSettingsEditableTitle,
+      icon: t.icon,
+      child: _reading
+          ? const LinearProgressIndicator()
+          : !ready
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(SettingsCopy(context).failed),
+                OutlinedButton.icon(
+                  key: const Key('settings-retry-read'),
+                  onPressed: () => _loadPrefill(config.settingsRepository!),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(l10n.storefrontRetry),
+                ),
+              ],
+            )
+          : AbsorbPointer(
+              absorbing: _savingBranch || _savingRestaurant,
+              child: _editableFields(context, l10n, t),
+            ),
     );
   }
 
@@ -903,67 +1018,82 @@ class _RealSettingsViewState extends State<RealSettingsView> {
   /// OPS-043 D1 replaced the "currency is fixed to ₪" note with a real
   /// Operating currency selector for THIS restaurant. Every Save calls the real
   /// backend RPC and reflects the true result.
-  Widget _editableFields(BuildContext context, AppLocalizations l10n) {
+  Widget _editableFields(
+    BuildContext context,
+    AppLocalizations l10n,
+    SettingsTopic topic,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_hasRestaurant) ...[
+        if (topic == SettingsTopic.currency)
           _operatingCurrencyField(context, l10n),
-          const Divider(height: RestoflowSpacing.xl),
+        if (topic == SettingsTopic.branch) ...[
+          TextField(
+            key: const Key('settings-branch-name'),
+            enabled: !_savingBranch,
+            controller: _branchName,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: l10n.dashboardSettingsBranchNameLabel,
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: RestoflowSpacing.md),
+          TextField(
+            key: const Key('settings-receipt-prefix'),
+            enabled: !_savingBranch,
+            controller: _receiptPrefix,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: l10n.adminFieldReceiptPrefix,
+              helperText: l10n.dashboardSettingsReceiptPrefixHint,
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: RestoflowSpacing.md),
+          // TIMEZONE-GLOBAL-001: searchable GLOBAL IANA timezone picker. Shows the
+          // branch's CURRENT zone (so an unset/UTC pilot branch is visible), lets
+          // the owner search the full catalog by country/city/IANA id, and stores
+          // the canonical IANA id. Null pick = leave unchanged. Correcting it fixes
+          // branch-local timestamps (Activity log + reporting).
+          TimezonePickerField(
+            l10n: l10n,
+            options: _timezones,
+            currentTimezone: _savedTimezone ?? _prefill?.branchTimezone,
+            selected: _branchTimezone,
+            onChanged: (value) => setState(() => _branchTimezone = value),
+          ),
+          const SizedBox(height: RestoflowSpacing.md),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: FilledButton(
+              key: const Key('settings-save-branch'),
+              onPressed:
+                  _savingBranch ||
+                      (_branchName.text.trim() == _savedBranch.trim() &&
+                          _receiptPrefix.text.trim().isEmpty &&
+                          _branchTimezone == null)
+                  ? null
+                  : _saveBranch,
+              child: _savingBranch
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(l10n.adminSave),
+            ),
+          ),
         ],
-        TextField(
-          key: const Key('settings-branch-name'),
-          controller: _branchName,
-          decoration: InputDecoration(
-            labelText: l10n.dashboardSettingsBranchNameLabel,
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: RestoflowSpacing.md),
-        TextField(
-          key: const Key('settings-receipt-prefix'),
-          controller: _receiptPrefix,
-          decoration: InputDecoration(
-            labelText: l10n.adminFieldReceiptPrefix,
-            helperText: l10n.dashboardSettingsReceiptPrefixHint,
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        const SizedBox(height: RestoflowSpacing.md),
-        // TIMEZONE-GLOBAL-001: searchable GLOBAL IANA timezone picker. Shows the
-        // branch's CURRENT zone (so an unset/UTC pilot branch is visible), lets
-        // the owner search the full catalog by country/city/IANA id, and stores
-        // the canonical IANA id. Null pick = leave unchanged. Correcting it fixes
-        // branch-local timestamps (Activity log + reporting).
-        TimezonePickerField(
-          l10n: l10n,
-          options: _timezones,
-          currentTimezone: _prefill?.branchTimezone,
-          selected: _branchTimezone,
-          onChanged: (value) => setState(() => _branchTimezone = value),
-        ),
-        const SizedBox(height: RestoflowSpacing.md),
-        Align(
-          alignment: AlignmentDirectional.centerEnd,
-          child: FilledButton(
-            key: const Key('settings-save-branch'),
-            onPressed: _savingBranch ? null : _saveBranch,
-            child: _savingBranch
-                ? const SizedBox(
-                    height: 18,
-                    width: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : Text(l10n.adminSave),
-          ),
-        ),
-        if (_hasRestaurant) ...[
-          const Divider(height: RestoflowSpacing.xl),
+        if (topic == SettingsTopic.restaurant) ...[
           TextField(
             key: const Key('settings-restaurant-name'),
+            enabled: !_savingRestaurant,
             controller: _restaurantName,
+            onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
               labelText: l10n.dashboardSettingsRestaurantNameLabel,
               border: const OutlineInputBorder(),
@@ -975,7 +1105,11 @@ class _RealSettingsViewState extends State<RealSettingsView> {
             alignment: AlignmentDirectional.centerEnd,
             child: FilledButton(
               key: const Key('settings-save-restaurant'),
-              onPressed: _savingRestaurant ? null : _saveRestaurant,
+              onPressed:
+                  _savingRestaurant ||
+                      _restaurantName.text.trim() == _savedRestaurant.trim()
+                  ? null
+                  : _saveRestaurant,
               child: _savingRestaurant
                   ? const SizedBox(
                       height: 18,

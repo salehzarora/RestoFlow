@@ -7,6 +7,7 @@ import 'storefront_media_publisher.dart';
 import 'storefront_media_repository.dart';
 import 'storefront_models.dart';
 import 'storefront_profile_repository.dart';
+import 'storefront_settings_guard.dart';
 import 'storefront_sources.dart';
 
 /// Assigns (or, with a null [mediaId], clears) a storefront slot through the
@@ -153,7 +154,13 @@ class _SourceChoice {
   final StorefrontMediaSource source;
 }
 
-class _StorefrontMediaSlotState extends State<StorefrontMediaSlot> {
+class _StorefrontMediaSlotState extends State<StorefrontMediaSlot>
+    with StorefrontDraft<StorefrontMediaSlot> {
+  @override
+  bool get writing => _busy;
+  @override
+  bool get uncertain => _retry != null;
+
   String? _selectedId;
   bool _busy = false;
   String? _message;

@@ -419,9 +419,8 @@ class _Repo implements SettingsRepository {
 
   @override
   Future<SettingsWrite> saveBranch({
-    required String name,
+    required String? name,
     String? receiptPrefix,
-    required String status,
     String? timezone,
   }) async {
     branchSaves++;
@@ -429,10 +428,7 @@ class _Repo implements SettingsRepository {
   }
 
   @override
-  Future<SettingsWrite> saveRestaurant({
-    required String name,
-    required String status,
-  }) async {
+  Future<SettingsWrite> saveRestaurant({required String name}) async {
     restaurantSaves++;
     return SettingsWrite.ok;
   }
@@ -475,6 +471,12 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-group-business')));
+  await tester.pumpAndSettle();
+  if (find.byKey(const Key('settings-topic-currency')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const Key('settings-topic-currency')));
+    await tester.pumpAndSettle();
+  }
 }
 
 /// Opens the searchable picker, narrows to one code and taps it.

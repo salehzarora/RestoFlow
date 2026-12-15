@@ -172,19 +172,13 @@ Future<void> _openSettings(WidgetTester tester, AppLocalizations l10n) async {
   expect(find.byType(RealSettingsView), findsOneWidget);
 }
 
-/// Scrolls the lazy Settings list until the Storefront card is built.
+/// The storefront is mounted only after entering one of its topics.
 Future<void> _revealStorefront(WidgetTester tester) async {
-  await tester.scrollUntilVisible(
-    find.byKey(const Key('storefront-section')),
-    300,
-    scrollable: find
-        .descendant(
-          of: find.byType(RealSettingsView),
-          matching: find.byType(Scrollable),
-        )
-        .first,
-  );
+  await tester.tap(find.byKey(const Key('settings-group-site')));
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-topic-identity')));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('storefront-section')), findsOneWidget);
 }
 
 void main() {

@@ -73,6 +73,10 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  if (find.byKey(const Key('settings-topic-shift')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const Key('settings-topic-shift')));
+    await tester.pumpAndSettle();
+  }
 }
 
 SwitchListTile _tile(WidgetTester tester) => tester.widget<SwitchListTile>(

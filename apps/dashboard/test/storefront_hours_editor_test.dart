@@ -14,6 +14,7 @@ class _Host extends StatefulWidget {
   const _Host({
     required this.initial,
     required this.emitted,
+    required this.enabled,
     this.timezone,
     this.pickTime,
     this.pickDate,
@@ -21,6 +22,7 @@ class _Host extends StatefulWidget {
 
   final OpeningHours initial;
   final List<OpeningHours> emitted;
+  final bool enabled;
   final String? timezone;
   final StorefrontTimePicker? pickTime;
   final StorefrontDatePicker? pickDate;
@@ -35,6 +37,7 @@ class _HostState extends State<_Host> {
   @override
   Widget build(BuildContext context) => OpeningHoursEditor(
     value: _value,
+    enabled: widget.enabled,
     timezone: widget.timezone,
     pickTime: widget.pickTime,
     pickDate: widget.pickDate,
@@ -73,8 +76,10 @@ void main() {
     _Picks? times,
     _Picks? dates,
     String locale = 'en',
+    double width = 900,
+    bool enabled = true,
   }) async {
-    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.physicalSize = Size(width, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -87,6 +92,7 @@ void main() {
             child: _Host(
               initial: initial,
               emitted: emitted,
+              enabled: enabled,
               timezone: timezone,
               pickTime: times?.call,
               pickDate: dates?.call,
@@ -123,6 +129,130 @@ void main() {
     await pump(tester, timezone: null);
     expect(find.text(l10n.storefrontHoursNoTimezone), findsOneWidget);
   });
+
+  const splitShift = OpeningHours(
+    weekly: [
+      WeeklyWindow(dow: 1, open: '08:00', close: '12:00'),
+      WeeklyWindow(dow: 1, open: '18:00', close: '02:00'),
+      WeeklyWindow(dow: 3, open: '10:00', close: '16:00'),
+      WeeklyWindow(dow: 5, open: '02:00', close: '06:00'),
+    ],
+    exceptions: [HoursException.closed('2027-01-01')],
+  );
+  Finder control(String id) => find.byKey(Key('storefront-hours-$id'));
+
+  Future<void> tap(WidgetTester tester, String id) async {
+    await tester.tap(control(id));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('copy replaces only selected weekdays in one draft change', (
+    tester,
+  ) async {
+    await pump(tester, initial: splitShift);
+    await tap(tester, 'copy');
+    expect(control('copy-target-1'), findsNothing);
+    expect(
+      tester.widget<FilledButton>(control('copy-apply')).onPressed,
+      isNull,
+    );
+    await tap(tester, 'copy-target-3');
+    await tap(tester, 'copy-target-4');
+    expect(emitted, isEmpty);
+    await tap(tester, 'copy-apply');
+    final result = emitted.single;
+    for (final day in [1, 3, 4]) {
+      expect(result.windowsFor(day), [
+        WeeklyWindow(dow: day, open: '08:00', close: '12:00'),
+        WeeklyWindow(dow: day, open: '18:00', close: '02:00'),
+      ]);
+    }
+    expect(result.windowsFor(5), splitShift.windowsFor(5));
+    expect(result.weekly, hasLength(7));
+    expect(result.exceptions, splitShift.exceptions);
+    expect(OpeningHours.isValidJson(result.toJson()), isTrue);
+    expect(control('copy-apply'), findsNothing);
+    expect(control('overnight-4-1'), findsOneWidget);
+    expect(control('touching-4'), findsOneWidget);
+    expect(control('touching-5'), findsOneWidget);
+  });
+
+  testWidgets('changing copy source clears targets, cancel emits no change', (
+    tester,
+  ) async {
+    await pump(tester, initial: splitShift);
+    await tap(tester, 'copy');
+    await tap(tester, 'copy-target-6');
+    await tap(tester, 'copy-source');
+    final l10n = await _l10n('en');
+    await tester.tap(find.text(l10n.storefrontHoursWednesday).last);
+    await tester.pumpAndSettle();
+    expect(control('copy-target-3'), findsNothing);
+    expect(
+      tester.widget<FilterChip>(control('copy-target-6')).selected,
+      isFalse,
+    );
+    await tap(tester, 'copy-target-1');
+    await tap(tester, 'copy-cancel');
+    expect(emitted, isEmpty);
+    expect(control('copy-apply'), findsNothing);
+  });
+
+  testWidgets('a locked editor disables copying and day switches', (
+    tester,
+  ) async {
+    await pump(tester, initial: splitShift, enabled: false);
+    expect(tester.widget<OutlinedButton>(control('copy')).onPressed, isNull);
+    expect(tester.widget<Switch>(control('switch-1')).onChanged, isNull);
+  });
+
+  testWidgets('a day switch restores all periods within the draft', (
+    tester,
+  ) async {
+    await pump(tester, initial: splitShift);
+    await tap(tester, 'switch-1');
+    expect(emitted.single.windowsFor(1), isEmpty);
+    expect(control('closed-1'), findsOneWidget);
+    await tap(tester, 'switch-1');
+    expect(emitted.last, splitShift);
+  });
+
+  testWidgets('a new editing context clears pending copy and paused days', (
+    tester,
+  ) async {
+    await pump(tester, initial: splitShift);
+    await tap(tester, 'switch-1');
+    await tap(tester, 'copy');
+    await tap(tester, 'copy-target-1');
+    await pump(tester, initial: splitShift, timezone: 'Europe/Berlin');
+    expect(control('copy-apply'), findsNothing);
+    await tap(tester, 'switch-1');
+    expect(emitted.last.windowsFor(1), [
+      const WeeklyWindow(dow: 1, open: '09:00', close: '17:00'),
+    ]);
+  });
+
+  testWidgets('narrow nested settings card fits an active copy panel', (
+    tester,
+  ) async {
+    await pump(tester, initial: splitShift, width: 210);
+    await tap(tester, 'copy');
+    await tap(tester, 'copy-target-0');
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final locale in ['en', 'he', 'ar']) {
+    testWidgets('320px [$locale] copy panel and split shifts fit', (
+      tester,
+    ) async {
+      await pump(tester, initial: splitShift, width: 320, locale: locale);
+      await tap(tester, 'copy');
+      await tap(tester, 'copy-target-0');
+      await tap(tester, 'copy-apply');
+      expect(emitted.single.windowsFor(0), hasLength(2));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('add a window emits {dow, open, close} with a JSON integer dow', (
     tester,

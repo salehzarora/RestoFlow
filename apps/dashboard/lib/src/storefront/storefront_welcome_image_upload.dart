@@ -9,6 +9,7 @@ import 'storefront_media_publisher.dart';
 import 'storefront_media_slot.dart';
 import 'storefront_models.dart';
 import 'storefront_profile_repository.dart';
+import 'storefront_settings_guard.dart';
 
 /// An independently uploaded welcome original, not the current receipt logo.
 /// The existing publisher creates the editorial w960 derivative; only the
@@ -94,7 +95,15 @@ class _Retry {
 }
 
 class _StorefrontWelcomeImageUploadState
-    extends State<StorefrontWelcomeImageUpload> {
+    extends State<StorefrontWelcomeImageUpload>
+    with StorefrontDraft<StorefrontWelcomeImageUpload> {
+  @override
+  bool get writing => _busy;
+  @override
+  bool get hasDraft => _picked != null;
+  @override
+  bool get uncertain => _unknown || _retry != null;
+
   int _generation = 0;
   bool _busy = false, _unknown = false;
   String? _message;

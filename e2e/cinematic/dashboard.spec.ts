@@ -29,7 +29,7 @@ const STOREFRONT = 'http://127.0.0.1:3000';
 const origins = new Set([API, DASHBOARD, STOREFRONT]);
 const L = {
   login: 'تسجيل الدخول', email: 'البريد الإلكتروني', nav: 'الإعدادات',
-  profileAppearance: 'المظهر', contentAppearance: 'مظهر النصوص',
+  colors: 'ألوان الموقع', media: 'رفع صور الموقع',
   backgroundAndScene: 'خلفية المنيو والمشهد', mediaLibrary: 'الصور المنشورة',
   upload: 'رفع ونشر خلفية المنيو', save: 'حفظ المحتوى',
   selected: 'نُشرت الخلفية وتم اختيارها. احفظ لتطبيقها على المنيو.',
@@ -497,7 +497,10 @@ async function scrollScope(page: Page, target: Locator): Promise<ScrollScope> {
       const r = surface.getBoundingClientRect(), top = Math.max(96, r.top), bottom = Math.min(innerHeight - 64, r.bottom);
       const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
       if (bottom - top < 160 || right - left < 160) return null;
-      return { x: Math.round(left + Math.min(24, (right - left) / 10)), y: Math.round((top + bottom) / 2),
+      // The Flutter view includes the page margin. Keep wheel events inside
+      // the editor even when an offscreen target has no clipping ancestor.
+      const inset = kind === 'flutter-view' ? 48 : 24;
+      return { x: Math.round(left + Math.min(inset, (right - left) / 10)), y: Math.round((top + bottom) / 2),
         width: Math.round(right - left), height: Math.round(bottom - top), kind };
     });
     if (box) {
@@ -511,7 +514,7 @@ async function scrollScope(page: Page, target: Locator): Promise<ScrollScope> {
   // Initial navigation can have no materialized editor control yet. Keep the
   // previously observed RTL Settings gutter explicit in the diagnostic record.
   const viewport = page.viewportSize()!;
-  return { x: 24, y: Math.round(viewport.height / 2), width: viewport.width,
+  return { x: 48, y: Math.round(viewport.height / 2), width: viewport.width,
     height: viewport.height - 160, source: 'settings-gutter', kind: 'settings-viewport' };
 }
 async function renderedProgress(page: Page, scope: ScrollScope): Promise<{ signature: string; visibleNodes: number }> {
@@ -593,7 +596,12 @@ async function reveal(page: Page, target: Locator, purpose: RevealPurpose = 'oth
     const geometry = controlGeometry(box, viewport, box?.centerHit ?? false, box?.flutterSurfaceHit ?? false);
     const statusOnly = purpose === 'content-status' || purpose === 'background-status';
     const readableStatus = statusOnly && visibleGeometry(box, viewport);
-    if ((readableStatus || geometry.ready) && await target.isVisible()) {
+    // A focused field can scroll its picker behind the fixed shortcuts.
+    // Both belong to the same Flutter view, so a surface hit alone can land
+    // on a shortcut. Respect the target's own scroll pane, never a cached one.
+    const abovePane = scope.source === 'target' && scope.kind === 'clipping-ancestor' &&
+      box !== null && box.y < Math.floor(scope.y - scope.height / 2);
+    if ((readableStatus || (geometry.ready && !abovePane)) && await target.isVisible()) {
       if (!statusOnly) {
         // Flutter temporarily disables its native range input after pointer
         // input; observe it re-enable before allowing keyboard interaction.
@@ -657,11 +665,26 @@ async function selectRevealedDropdown(page: Page, current: string | RegExp, opti
   await tapRevealedControl(page, page.getByRole('button', { name: current, exact: false }));
   await tapText(page, option, 'last');
 }
+async function selectBackground(page: Page, current: RegExp, option: string): Promise<void> {
+  const field = page.getByRole('button', { name: current });
+  await reveal(page, field, 'other', page.getByRole('button', { name: current, includeHidden: true }));
+  await selectRevealedDropdown(page, current, option);
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: option })).toHaveCount(1);
+  // Adding or removing the preview changes the height of this form. Flutter
+  // Web can retain Save's old rectangle until the next focus event. Give the
+  // real button focus before saveContent checks its geometry and activates it.
+  const save = actualButton(page, L.save);
+  await expect(save).toBeEnabled();
+  await save.focus();
+  await expect(save).toBeFocused();
+  await settleScroll(page, await scrollScope(page, save), true);
+}
 async function revealButton(page: Page, name: string): Promise<void> {
   await reveal(page, actualButton(page, name), name === L.save ? 'content-save' : name === L.saveProfile ? 'profile-save' : 'other', name === L.save ? page.getByRole('button', { name, exact: true, includeHidden: true }).last() : page.getByRole('button', { name, exact: true, includeHidden: true }));
   await expect(actualButton(page, name), 'Actual revealed control is enabled').toBeEnabled();
 }
-async function fill(page: Page, name: string, value: string, { blur = false }: { blur?: boolean } = {}): Promise<void> {
+async function fill(page: Page, name: string, value: string, { blur = false, initial }: { blur?: boolean; initial: string }): Promise<void> {
   await revealColorAdvanced(page, name);
   const field = page.getByRole('textbox', { name, exact: true });
   await reveal(page, field, 'field', page.getByRole('textbox', { name, exact: true, includeHidden: true }));
@@ -669,7 +692,12 @@ async function fill(page: Page, name: string, value: string, { blur = false }: {
   // There is still only one initial focus action, never a refocus while typing.
   if (!(await field.evaluate(el => el === document.activeElement))) await tapRevealedControl(page, field);
   await expect(field, 'Actual field receives focus before keyboard input').toBeFocused();
+  // Flutter can focus an empty DOM input before installing the saved draft.
+  // Verify the original text and its selection before clearing any field.
+  await expect(field).toHaveValue(initial);
   await page.keyboard.press('ControlOrMeta+A');
+  await expect.poll(() => field.evaluate((el: HTMLInputElement) =>
+    [el === document.activeElement, el.selectionStart, el.selectionEnd])).toEqual([true, 0, initial.length]);
   await page.keyboard.press('Delete');
   await expect(field, 'Actual field is cleared by keyboard input').toHaveValue('');
   await page.keyboard.type(value, { delay: 12 });
@@ -804,27 +832,42 @@ async function revealSavedStatus(page: Page): Promise<void> {
   // Flutter also copies live-region text into an offscreen announcement node.
   // Reveal the real form text instead of accepting that invisible duplicate.
   const status = page.locator('flt-semantics').getByText(L.saved, { exact: true });
+  await expect(status, 'The editor completes the authenticated reread').toHaveCount(1);
   await reveal(page, status, 'content-status');
   await textContains(page, L.saved);
 }
 type AppearanceGroup = 'profile' | 'content' | 'background' | 'banner';
-async function openFoldedGroup(page: Page, group: AppearanceGroup, overviewCapture?: string): Promise<void> {
-  const attributes = {
-    profile: { title: L.profileAppearance, control: L.primary },
-    content: { title: L.contentAppearance, control: L.textColor },
-    background: { title: L.backgroundAndScene, control: L.upload },
-    banner: { title: L.bannerTitle, control: L.bannerUpload },
-  }[group];
-  // Flutter exposes a folded ExpansionTile header as a button. After a
-  // normal click the expanded group exposes its actual child controls.
-  const header = page.getByRole('button', { name: attributes.title, exact: true });
-  const control = page.getByRole('button', { name: attributes.control, exact: true });
-  await reveal(page, header, 'other', page.getByRole('button', { name: attributes.title, exact: true, includeHidden: true }));
-  await expect(control, 'The folded section excludes its control from accessible navigation').toHaveCount(0);
-  if (overviewCapture) await screenshot(page, overviewCapture);
-  await tapRevealedControl(page, header);
+async function settingsButton(page: Page, name: string | RegExp): Promise<void> {
+  const button = page.getByRole('button', { name, exact: true });
+  await expect(button).toHaveCount(1);
+  await reveal(page, button, 'other', page.getByRole('button', { name, exact: true, includeHidden: true }));
+  await tapRevealedControl(page, button);
+}
+async function selectMediaTab(page: Page, name: string, child: Locator): Promise<void> {
+  // Flutter web exposes each selectable ChoiceChip as a checked control.
+  const tab = page.getByRole('checkbox', { name, exact: true });
+  await expect(tab).toHaveCount(1);
+  await reveal(page, tab, 'other', page.getByRole('checkbox', { name, exact: true, includeHidden: true }));
+  await expect(tab).not.toBeChecked();
+  await expect(child, 'Inactive media tabs exclude their controls from navigation').toHaveCount(0);
+  await tapRevealedControl(page, tab);
+  await expect(tab).toBeChecked();
+}
+async function openSettingsGroup(page: Page, group: AppearanceGroup): Promise<void> {
+  const name = { profile: L.primary, content: L.textColor, background: L.upload, banner: L.bannerUpload }[group];
+  const control = page.getByRole('button', { name, exact: true });
+  if (group === 'background') {
+    await settingsButton(page, L.media);
+    await selectMediaTab(page, L.backgroundAndScene, control);
+  } else if (group === 'banner') {
+    await selectMediaTab(page, L.bannerTitle, control);
+  } else {
+    // Both color editors now share a page but retain separate Save actions.
+    await settingsButton(page, L.colors);
+  }
+  await expect(control).toHaveCount(1);
   await reveal(page, control, group === 'background' ? 'upload' : 'field',
-    page.getByRole('button', { name: attributes.control, exact: true, includeHidden: true }));
+    page.getByRole('button', { name, exact: true, includeHidden: true }));
   await expect(control, 'Opening the section exposes its enabled control').toBeEnabled();
   await settleScroll(page, await scrollScope(page, control), true);
 }
@@ -832,19 +875,19 @@ async function openEditor(page: Page, reload = false, colours?: 'profile' | 'con
   if (reload) await page.reload({ waitUntil: 'domcontentloaded' });
   await semantics(page);
   await tapNav(page, L.nav);
-  const overview = reload ? undefined : resolve(process.env.CINEMATIC_ARTIFACT_DIR ?? 'cinematic-artifacts', 'dashboard-settings-folded-test-data.png');
-  await openFoldedGroup(page, 'background', overview);
-  if (colours) await openFoldedGroup(page, colours);
+  await expect(page.getByRole('button', { name: L.media, exact: true })).toBeVisible();
+  for (const name of [L.primary, L.textColor, L.upload, L.bannerUpload]) {
+    await expect(page.getByRole('button', { name, exact: true }), 'Directory excludes inactive editors').toHaveCount(0);
+  }
+  if (!reload) await screenshot(page, resolve(process.env.CINEMATIC_ARTIFACT_DIR ?? 'cinematic-artifacts', 'dashboard-settings-directory-test-data.png'));
+  await openSettingsGroup(page, colours ?? 'background');
 }
 async function captureMediaLibrary(page: Page, mediaId: string, path: string): Promise<void> {
-  const header = page.getByRole('button', { name: L.mediaLibrary, exact: true });
   // The full editor merges a published card's dimensions and ID into one
   // text node. The background dropdown does not expose that card label.
   const id = mediaId.slice(0, 8);
   const row = page.getByText(new RegExp(`أبعاد النسخة المنشورة:[\\s\\u2066]*\\d+×\\d+[\\s\\u2069]*بكسل[\\s\\u202a\\u2066]*${id}\\b`));
-  await reveal(page, header, 'other', page.getByRole('button', { name: L.mediaLibrary, exact: true, includeHidden: true }));
-  await expect(row, 'The folded library excludes the published card').toHaveCount(0);
-  await tapRevealedControl(page, header);
+  await selectMediaTab(page, L.mediaLibrary, row);
   await reveal(page, row, 'content-status');
   await expect(row, 'The gallery displays the published synthetic background').toHaveCount(1);
   await settleScroll(page, await scrollScope(page, row), true);
@@ -1162,6 +1205,9 @@ async function upload(page: Page, filename: string, diagnostics: UploadDiagnosti
       ? purpose !== 'background' ? 'نُشرت الصورة؛ اخترها واحفظ المحتوى.' : L.selected
       : L.unavailable;
     const status = page.locator('flt-semantics').getByText(statusText, { exact: true });
+    // Background preparation and the owner reread outlive the first HTTP
+    // response. A short panel may have no scroll range while they run.
+    await expect(status, 'Publication finishes in the editor').toHaveCount(1);
     await reveal(page, status, 'content-status');
     await textContains(page, statusText);
     return body;
@@ -1678,7 +1724,7 @@ async function verifyBannerFocalPersistence(page: Page, menu: Page, f: Fixture, 
     expect(reloadWire.storefront_branch_id).toBe(f.ownerA.branchId);
     expect(reloadWire.document.appearance.menu_banner_focal_x).toBe(38);
     expect(reloadWire.document.appearance.menu_banner_focal_y).toBe(9);
-    await openFoldedGroup(page, 'banner');
+    await openSettingsGroup(page, 'banner');
     await expect(focalText('x', 38)).toHaveCount(1); await expect(focalText('y', 9)).toHaveCount(1);
     const reread = await read();
     expect(reread.restaurant_id).toBe(f.ownerA.restaurantId); expect(reread.storefront_branch_id).toBe(f.ownerA.branchId);
@@ -1827,7 +1873,7 @@ async function verifyBannerResponsive(page: Page, menu: Page, f: Fixture, token:
       await expect(menu.locator('[data-sf-notice="closed"]'), 'Closed-state coverage includes the actual notice').toHaveCount(state === 'closed' ? 1 : 0);
       const first = await bannerGeometry(menu.locator('[data-sf-menu-top]'));
       if (expectedPath) expect(first.publicPath).toBe(expectedPath); else expectedPath = first.publicPath;
-      await openEditor(page, true); await openFoldedGroup(page, 'banner');
+      await openEditor(page, true); await openSettingsGroup(page, 'banner');
       await expect(frames).toHaveCount(2);
       for (const index of [0, 1]) {
         await expect(frames.nth(index)).toHaveAttribute('sandbox', 'allow-same-origin');
@@ -1933,7 +1979,7 @@ async function verifyBannerResponsive(page: Page, menu: Page, f: Fixture, token:
       await saveDocument(fixtureBase);
       await saveProfilePatch({ opening_hours: originalProfile.profile.opening_hours,
         paused_until: originalProfile.profile.paused_until, pause_reason: originalProfile.profile.pause_reason });
-      await openEditor(page, true); await openFoldedGroup(page, 'banner');
+      await openEditor(page, true); await openSettingsGroup(page, 'banner');
       receipt.syntheticSettingsRestored = true;
     } catch (error) {
       receipt.syntheticSettingsRestored = false;
@@ -1976,7 +2022,7 @@ async function runResponsiveBannerSettingsCase(page: Page, menu: Page, f: Fixtur
       const observed = observeResponse(page.waitForResponse(r => requestIs(r, '/rest/v1/rpc/get_restaurant_storefront_content_v7')));
       const response = await responseAfterAction(observed, () => openEditor(page, true));
       expect(response.status()).toBe(200); const readback = await response.json(); expect(readback.ok).toBe(true);
-      await openFoldedGroup(page, 'banner'); return readback;
+      await openSettingsGroup(page, 'banner'); return readback;
     },
     save: () => saveContent(page),
     upload: index => {
@@ -2016,7 +2062,7 @@ async function runResponsiveBannerSettingsCase(page: Page, menu: Page, f: Fixtur
       try {
         videoEvidence.failedSubstage = 'open_editor';
         await videoPage.goto(DASHBOARD, { waitUntil: 'domcontentloaded' }); await semantics(videoPage); await videoNetwork.fontsReady();
-        await openEditor(videoPage); await openFoldedGroup(videoPage, 'banner');
+        await openEditor(videoPage); await openSettingsGroup(videoPage, 'banner');
         expect(await videoPage.locator('input[type="password"]').count()).toBe(0);
         await expect.poll(() => readAccessibleText(videoPage)).toContain('CINEMATIC TEST A');
         const frame = videoPage.frameLocator('iframe[title="Storefront banner preview"]').nth(0).locator('[data-sf-menu-top]');
@@ -2029,8 +2075,9 @@ async function runResponsiveBannerSettingsCase(page: Page, menu: Page, f: Fixtur
         const capturePreview = async (label: 'high' | 'restored') => {
           const originalViewport = videoPage.viewportSize(); expect(originalViewport).not.toBeNull();
           const frameBox = await iframe.boundingBox(); expect(frameBox).not.toBeNull();
+          // Allow room for the pinned settings shortcuts above this read-only capture.
           const captureViewport = { width: originalViewport!.width,
-            height: Math.max(originalViewport!.height, Math.ceil(frameBox!.height) + 192) };
+            height: Math.max(originalViewport!.height, Math.ceil(frameBox!.height) + 320) };
           expect(captureViewport.height, 'The controlled synthetic preview has a bounded capture height').toBeLessThanOrEqual(2400);
           try {
             await videoPage.setViewportSize(captureViewport);
@@ -2141,10 +2188,10 @@ async function verifyBannerJourney(page: Page, menu: Page, f: Fixture, token: st
       // sources avoid collisions with independent Hero/product security inputs.
       const chosen = readFileSync(resolve(dirname(process.env.CINEMATIC_FIXTURE_FILE!), file));
       stage = index === 0 ? 'upload-save-first-banner' : 'replace-save-banner'; recordPhase(stage);
-      await openEditor(page, true); await openFoldedGroup(page, 'banner');
+      await openEditor(page, true); await openSettingsGroup(page, 'banner');
       const publication = await upload(page, file, diagnostics(), 200, 'banner', chosen);
       expect(publication.recipe).toBe('storefront-media-c4'); expect(publication.media.variant).toBe('w960');
-      await saveContent(page); await openEditor(page, true); await openFoldedGroup(page, 'banner');
+      await saveContent(page); await openEditor(page, true); await openSettingsGroup(page, 'banner');
       const document = await read();
       lastRetainedOwnerDocument = document;
       expect(document.appearance.menu_banner_media_id).toBe(publication.media.id);
@@ -2361,7 +2408,7 @@ test('warm saved banner → one clear → ordinary menu read/render trace', asyn
     const observed = observeResponse(page.waitForResponse(r => isPasswordGrantRequest(r.url(), r.request().method(), API)));
     const auth = await responseAfterAction(observed, () => tapButton(page, L.login, { which: 'last' }));
     expect(auth.status()).toBe(200); const session = await auth.json(); expect(session.user.email).toBe(f.ownerA.email);
-    await openEditor(page); await openFoldedGroup(page, 'banner');
+    await openEditor(page); await openSettingsGroup(page, 'banner');
     receipt.stage = 'initial-owner-read';
     const before = await rpc(f, session.access_token, 'get_restaurant_storefront_content_v6');
     receipt.before = bannerDocumentEvidence(before.document);
@@ -2456,7 +2503,7 @@ test('single publisher response - native body diagnostic', async ({ page, contex
     expect(auth.status()).toBe(200); const session = await auth.json();
     expect(session.user.email).toBe(b.ownerA.email); expect(typeof session.access_token).toBe('string');
     advance('open-banner-editor');
-    await openEditor(page); await openFoldedGroup(page, 'banner');
+    await openEditor(page); await openSettingsGroup(page, 'banner');
     advance('legacy-authenticated-pre-read');
     const before = await rpc(b, session.access_token, 'get_restaurant_storefront_content_v6');
     const bytes = readFileSync(resolve(dirname(process.env.CINEMATIC_FIXTURE_FILE!), 'ux003-banner-0.png'));
@@ -2627,14 +2674,15 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
     expect(themeBaseline.document.appearance.site_theme ?? null, 'Synthetic fixture starts with legacy appearance').toBeNull();
     let themeVersion: number = themeBaseline.version;
     let selectedTheme: string = L.siteThemeLegacy;
-    await openFoldedGroup(page, 'content');
+    await openSettingsGroup(page, 'content');
     for (const [mode, label] of [['light', L.siteThemeLight], ['dark', L.siteThemeDark], [null, L.siteThemeLegacy]] as const) {
       stage = mode === null ? 'site-theme-restore-legacy' : `site-theme-${mode}-save-reload`;
       const writesBefore = draftWrites, profileWritesBefore = profileWrites;
-      const dropdown = page.getByRole('button', { name: selectedTheme, exact: false });
-      await reveal(page, dropdown, 'field', page.getByRole('button', { name: selectedTheme, exact: false, includeHidden: true }));
+      const currentTheme = `مظهر الموقع ${selectedTheme}`;
+      const dropdown = page.getByRole('button', { name: currentTheme, exact: true });
+      await reveal(page, dropdown, 'field', page.getByRole('button', { name: currentTheme, exact: true, includeHidden: true }));
       await expect(dropdown, 'One actual site appearance dropdown is available').toHaveCount(1);
-      await selectRevealedDropdown(page, selectedTheme, label);
+      await selectRevealedDropdown(page, currentTheme, label);
       selectedTheme = label;
       expect(draftWrites, 'Choosing site appearance changes only the unsaved draft').toBe(writesBefore);
       const pending = await rpc(f, token, 'get_restaurant_storefront_content_v5');
@@ -2651,8 +2699,9 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
       expect(draftWrites, 'One content Save issues exactly one write').toBe(writesBefore + 1);
       expect(profileWrites, 'Site appearance never saves the independent profile').toBe(profileWritesBefore);
       await openEditor(page, true, 'content');
-      const reloaded = page.getByRole('button', { name: label, exact: false });
-      await reveal(page, reloaded, 'field', page.getByRole('button', { name: label, exact: false, includeHidden: true }));
+      const savedTheme = `مظهر الموقع ${label}`;
+      const reloaded = page.getByRole('button', { name: savedTheme, exact: true });
+      await reveal(page, reloaded, 'field', page.getByRole('button', { name: savedTheme, exact: true, includeHidden: true }));
       await expect(reloaded, 'The actual reloaded Dashboard retains its saved appearance').toHaveCount(1);
       const readback = await rpc(f, token, 'get_restaurant_storefront_content_v5');
       expect(readback.restaurant_id).toBe(f.ownerA.restaurantId);
@@ -2692,14 +2741,14 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
 
     // Both profile and content pickers use the actual sheet, draft, writer and
     // reread path. Preview and Cancel never issue a persistence request.
+    const chosen = new Map<string, string>();
     for (const [scope, roles] of [
       ['profile', [[L.primary, 'primary_color'], [L.accent, 'accent_color']]],
       ['content', [[L.textColor, 'text_color'], [L.buttonText, 'button_text_color']]],
     ] as const) {
       stage = `visual-picker-${scope}`;
-      await openFoldedGroup(page, scope);
+      await openSettingsGroup(page, scope);
       await screenshot(page, resolve(out, `dashboard-${scope}-appearance-test-data.png`));
-      const chosen = new Map<string, string>();
       const writesBefore = draftWrites;
       const before = await rpc(f, token, scope === 'profile' ? 'get_restaurant_storefront_profile' : 'get_restaurant_storefront_content_v3');
       for (const [name, key] of roles) {
@@ -2737,9 +2786,9 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
     }
 
     stage = 'profile-colours';
-    await openFoldedGroup(page, 'profile');
-    await fill(page, L.primary, '#211A16', { blur: true });
-    await fill(page, L.accent, '#EAB082', { blur: true });
+    await openSettingsGroup(page, 'profile');
+    await fill(page, L.primary, '#211A16', { blur: true, initial: chosen.get('primary_color')! });
+    await fill(page, L.accent, '#EAB082', { blur: true, initial: chosen.get('accent_color')! });
     await saveProfile(page);
     const savedProfile = await rpc(f, token, 'get_restaurant_storefront_profile');
     expect(savedProfile.profile.primary_color, 'Authoritative saved primary HEX').toBe('#211a16');
@@ -2760,17 +2809,20 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
     }
     stages.push(stage);
 
-    await openFoldedGroup(page, 'content');
     for (const [dim, fromFont, label, font] of [
       [0, L.fontDefault, L.fontAlexandria, 'alexandria'],
       [15, L.fontAlexandria, L.fontRubik, 'rubik'],
       [80, L.fontRubik, L.fontSystem, 'system'],
     ] as const) {
       stage = `appearance-${dim}`;
-      await fill(page, L.textColor, '#FFF1DA');
-      await fill(page, L.buttonText, '#20140C');
+      await openSettingsGroup(page, 'content');
+      await fill(page, L.textColor, '#FFF1DA', { initial: chosen.get('text_color')! });
+      await fill(page, L.buttonText, '#20140C', { initial: chosen.get('button_text_color')! });
       await reveal(page, page.getByRole('button', { name: fromFont, exact: false }), 'other', page.getByRole('button', { name: fromFont, exact: false, includeHidden: true }));
       await selectRevealedDropdown(page, fromFont, label);
+      // Save the text/font draft before leaving for the background controls.
+      await saveContent(page);
+      await openSettingsGroup(page, 'background');
       await setDim(page, dim);
       await saveContent(page);
       await openEditor(page, true, 'content');
@@ -2778,9 +2830,12 @@ test('real owner Dashboard → Storage → publisher → save → live menu; pub
       expect(a.menu_background_dim, 'Explicit dimming survives save and reread').toBe(dim);
       expect(a.text_color).toBe('#fff1da');
       expect(a.button_text_color).toBe('#20140c');
+      chosen.set('text_color', a.text_color);
+      chosen.set('button_text_color', a.button_text_color);
       expect(a.font_family).toBe(font);
       await reveal(page, page.getByRole('button', { name: label, exact: false }), 'other', page.getByRole('button', { name: label, exact: false, includeHidden: true }));
       await textContains(page, label);
+      await openSettingsGroup(page, 'background');
       await reveal(page, page.getByRole('slider'), 'dimming', page.getByRole('slider', { includeHidden: true }));
       expect(await readDim(page)).toBe(dim);
       await renderMenu(menu, f, firstUrl, dim, {
@@ -2881,10 +2936,11 @@ test('real owner Dashboard continuation → scene/welcome → replacement/clear 
       meaning: 'Earlier scalar publication evidence belongs to this same current run; all eight scene views and this case byte guard run independently here' };
     const menu = await context.newPage();
     stage = 'scene-bright-brand-before';
-    await openFoldedGroup(page, 'profile');
-    await fill(page, L.primary, '#00FF00', { blur: true });
-    await fill(page, L.accent, '#FF00FF', { blur: true });
+    await openSettingsGroup(page, 'profile');
+    await fill(page, L.primary, '#00FF00', { blur: true, initial: currentProfile.primary_color });
+    await fill(page, L.accent, '#FF00FF', { blur: true, initial: currentProfile.accent_color });
     await saveProfile(page);
+    await openEditor(page, true);
     await setDim(page, 15);
     await saveContent(page);
     const referenceColours = { text: '#fff1da', button: '#20140c', primary: '#151515', accent: '#ff00ff', font: 'system-ui' };
@@ -2995,8 +3051,7 @@ test('real owner Dashboard continuation → scene/welcome → replacement/clear 
     stages.push(stage);
 
     stage = 'clear-selection-fallback-media-retained';
-    await reveal(page, page.getByRole('button', { name: new RegExp(second.slice(0, 8)) }), 'other', page.getByRole('button', { name: new RegExp(second.slice(0, 8)), includeHidden: true }));
-    await selectRevealedDropdown(page, new RegExp(second.slice(0, 8)), L.inherit);
+    await selectBackground(page, new RegExp(second.slice(0, 8)), L.inherit);
     await saveContent(page);
     await openEditor(page, true);
     expect((await rpc(f, token, 'get_restaurant_storefront_content_v3')).document.appearance.menu_background_media_id).toBeNull();
@@ -3008,13 +3063,11 @@ test('real owner Dashboard continuation → scene/welcome → replacement/clear 
     stages.push(stage);
 
     stage = 'clear-shared-hero-media-retained';
-    await reveal(page, page.getByRole('button', { name: new RegExp(L.inherit) }), 'other', page.getByRole('button', { name: new RegExp(L.inherit), includeHidden: true }));
-    await selectRevealedDropdown(page, new RegExp(L.inherit), f.heroMediaId.slice(0, 8));
+    await selectBackground(page, new RegExp(L.inherit), f.heroMediaId.slice(0, 8));
     await saveContent(page);
     expect((await rpc(f, token, 'get_restaurant_storefront_content_v3')).document.appearance.menu_background_media_id).toBe(f.heroMediaId);
     await invariants(f, token);
-    await reveal(page, page.getByRole('button', { name: new RegExp(f.heroMediaId.slice(0, 8)) }), 'other', page.getByRole('button', { name: new RegExp(f.heroMediaId.slice(0, 8)), includeHidden: true }));
-    await selectRevealedDropdown(page, new RegExp(f.heroMediaId.slice(0, 8)), L.inherit);
+    await selectBackground(page, new RegExp(f.heroMediaId.slice(0, 8)), L.inherit);
     await saveContent(page);
     await openEditor(page, true);
     expect((await rpc(f, token, 'get_restaurant_storefront_content_v3')).document.appearance.menu_background_media_id).toBeNull();
@@ -3163,11 +3216,11 @@ test('independent responsive banner settings → actual owner save/reload → de
     receipt.freshAuthenticatedPrecondition = true;
     await invariants(f, token);
     stage('select-owned-phone-through-existing-library');
-    await openEditor(page); await openFoldedGroup(page, 'banner');
+    await openEditor(page); await openSettingsGroup(page, 'banner');
     const label = `${handoff.phone.width}×${handoff.phone.height} · ${handoff.phone.mediaId.slice(0, 8)}`;
     await selectRevealedDropdown(page, 'دون صورة بانر', label);
     expect(await rpc(f, token, 'get_restaurant_storefront_content_v7'), 'Library choice remains a draft').toEqual(before);
-    await saveContent(page); await openEditor(page, true); await openFoldedGroup(page, 'banner');
+    await saveContent(page); await openEditor(page, true); await openSettingsGroup(page, 'banner');
     const selected = await rpc(f, token, 'get_restaurant_storefront_content_v7');
     const expected = structuredClone(before.document); expected.appearance.menu_banner_media_id = handoff.phone.mediaId;
     expect(selected.document, 'Case setup changes only the base banner selection through the real UI').toEqual(expected);
@@ -3192,7 +3245,7 @@ test('independent responsive banner settings → actual owner save/reload → de
     receipt.cleanup = { status: 'RUNNING', materializedNullKeys: cleanupBaseline.materializedNullKeys,
       meaning: 'Exact pre-case document after the same six optional-null materializations already restored by the settings helper' };
     try { persist(); } catch { receipt.progressWriteFailed = true; }
-    await openEditor(page, true); await openFoldedGroup(page, 'banner');
+    await openEditor(page, true); await openSettingsGroup(page, 'banner');
     await revealButton(page, L.bannerClear); await tapRevealedButton(page, L.bannerClear); await saveContent(page); await openEditor(page, true);
     const restored = await rpc(f, token, 'get_restaurant_storefront_content_v7');
     Object.assign(receipt.cleanup, { realUiClearAndSave: true, authenticatedReadback: true,
@@ -3362,7 +3415,11 @@ test('welcome image and MP4 → actual Edge → owner save/reload → public wel
     await semantics(page);
     const observed = observeResponse(page.waitForResponse(r => requestIs(r, '/rest/v1/rpc/get_restaurant_storefront_content_v7')
       && r.request().postDataJSON()?.p_restaurant_id === f.ownerA.restaurantId));
-    const response = await responseAfterAction(observed, () => tapNav(page, L.nav));
+    const response = await responseAfterAction(observed, async () => {
+      await tapNav(page, L.nav);
+      await settingsButton(page, /^الموقع والمنيو\s/);
+      await settingsButton(page, /^صفحة الترحيب\s/);
+    });
     expect(response.status()).toBe(200);
     const actual = await response.json(); expect(actual.ok).toBe(true);
     expect(actual.restaurant_id).toBe(f.ownerA.restaurantId);
@@ -3698,7 +3755,7 @@ test('welcome image and MP4 → actual Edge → owner save/reload → public wel
     stage('image-mode-text-draft-preview');
     page.on('request', observeImageWrite);
     const headline = 'ترحيب اختبار — صورة وفيديو';
-    await fill(page, 'عنوان الواجهة الرئيسي', headline, { blur: true });
+    await fill(page, 'عنوان الواجهة الرئيسي', headline, { blur: true, initial: before.document.hero_headline });
     await choose(/الخلفية الافتراضية/, 'صورة');
     await revealButton(page, imagePicker);
     await focusImageControl(imagePicker);
@@ -3752,7 +3809,7 @@ test('welcome image and MP4 → actual Edge → owner save/reload → public wel
     // Reproduce the owner's blocked path: changing the mode and text must not
     // disable choosing a video or silently save either draft field.
     const videoHeadline = headline + ' — فيديو';
-    await fill(page, 'عنوان الواجهة الرئيسي', videoHeadline, { blur: true });
+    await fill(page, 'عنوان الواجهة الرئيسي', videoHeadline, { blur: true, initial: imageReload.document.hero_headline });
     await choose(/^صورة$|نوع الخلفية/, 'فيديو');
     const video = await publish('video');
     const notSelected = await read(); expect(notSelected.document.appearance.welcome_media_type).toBe('image');

@@ -120,6 +120,10 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  if (find.byKey(const Key('settings-topic-workflow')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const Key('settings-topic-workflow')));
+    await tester.pumpAndSettle();
+  }
 }
 
 RadioListTile<KitchenWorkflowMode> _tile(WidgetTester tester, String key) =>

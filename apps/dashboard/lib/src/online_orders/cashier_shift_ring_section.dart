@@ -13,6 +13,21 @@ class CashierShiftRingSection extends StatefulWidget {
   });
   final CashierShiftRingRepository repository;
   final String? branchName;
+
+  static bool hasPendingChanges(GlobalKey key) {
+    final state = key.currentState;
+    return state is _CashierShiftRingSectionState &&
+        state._policy != null &&
+        state._mode != state._policy!.mode;
+  }
+
+  static bool isBusy(GlobalKey key) {
+    final state = key.currentState;
+    return state is _CashierShiftRingSectionState &&
+        state._busy &&
+        state._policy != null;
+  }
+
   @override
   State<CashierShiftRingSection> createState() =>
       _CashierShiftRingSectionState();

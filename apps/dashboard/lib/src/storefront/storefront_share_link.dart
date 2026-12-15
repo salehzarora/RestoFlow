@@ -25,6 +25,7 @@ class StorefrontShareLink extends StatefulWidget {
 
 class _StorefrontShareLinkState extends State<StorefrontShareLink> {
   StorefrontLocale? _language;
+  bool _menu = false;
 
   Future<void> _copy(Uri uri, AppLocalizations l10n) async {
     var message = 'linkCopied';
@@ -47,7 +48,7 @@ class _StorefrontShareLinkState extends State<StorefrontShareLink> {
     final language = _language ?? profile.localeDefault;
     final uri = Uri.https(
       'menu.bizbot.systems',
-      '/${language.name}/s/${profile.slug}',
+      '/${language.name}/s/${profile.slug}${_menu ? '/menu' : ''}',
     );
     final names = {
       StorefrontLocale.ar: l10n.storefrontLocaleAr,
@@ -78,6 +79,25 @@ class _StorefrontShareLinkState extends State<StorefrontShareLink> {
               ),
           ],
           onChanged: (value) => setState(() => _language = value),
+        ),
+        Wrap(
+          spacing: 8,
+          children: [
+            for (final direct in [false, true])
+              ChoiceChip(
+                key: Key(
+                  direct ? 'storefront-link-menu' : 'storefront-link-welcome',
+                ),
+                label: Text(
+                  storefrontSettingsCopy(
+                    l10n,
+                    direct ? 'menuLink' : 'welcomeLink',
+                  ),
+                ),
+                selected: _menu == direct,
+                onSelected: (_) => setState(() => _menu = direct),
+              ),
+          ],
         ),
         SelectionArea(
           child: Text(

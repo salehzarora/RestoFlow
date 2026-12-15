@@ -118,6 +118,15 @@ Future<void> _pumpSettings(
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const Key('dashboard-nav-9')).first);
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-group-pos')));
+  await tester.pumpAndSettle();
+  if (supportMode) {
+    expect(find.byKey(const Key('settings-topic-editing')), findsNothing);
+    await tester.tap(find.byKey(const Key('settings-topic-workflow')));
+  } else {
+    await tester.tap(find.byKey(const Key('settings-topic-editing')));
+  }
+  await tester.pumpAndSettle();
 }
 
 void main() {

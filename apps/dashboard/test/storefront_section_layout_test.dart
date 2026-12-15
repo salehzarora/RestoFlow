@@ -1,6 +1,11 @@
 import 'helpers/storefront_settings_groups.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:restoflow_dashboard/src/admin/settings_topic.dart';
+import 'package:restoflow_dashboard/src/branding/restaurant_logo_storage.dart';
+import 'package:restoflow_dashboard/src/storefront/storefront_background_upload.dart';
+import 'package:restoflow_dashboard/src/storefront/storefront_color_picker.dart';
+import 'package:restoflow_dashboard/src/storefront/storefront_content_repository.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_media_publisher.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_media_repository.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_models.dart';
@@ -8,6 +13,8 @@ import 'package:restoflow_dashboard/src/storefront/storefront_profile_repository
 import 'package:restoflow_dashboard/src/storefront/storefront_section.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_sources.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
+import 'storefront_content_section_test.dart' show ContentCatalog, ContentRepo;
+import 'storefront_welcome_image_upload_test.dart' show picked;
 
 /// STOREFRONT-PUBLISH-001 — the Storefront card at a 360 px phone width (no
 /// overflow; fields stack), on a wide desktop (fields pair up like the rest
@@ -141,9 +148,10 @@ class _FakeMediaRepo implements StorefrontMediaRepository {
 }
 
 class _FakeBranches implements StorefrontBranchSource {
-  _FakeBranches({this.suspended = false});
+  _FakeBranches({this.suspended = false, this.includeSecond = false});
 
   final bool suspended;
+  final bool includeSecond;
 
   @override
   Future<List<StorefrontBranchOption>?> list() async => [
@@ -152,6 +160,12 @@ class _FakeBranches implements StorefrontBranchSource {
       name: 'Downtown branch with a remarkably long display name',
       status: suspended ? 'suspended' : 'active',
     ),
+    if (includeSecond)
+      const StorefrontBranchOption(
+        id: _live,
+        name: 'Hill branch',
+        status: 'active',
+      ),
   ];
 }
 
@@ -175,6 +189,8 @@ class _NeverInvoker implements StorefrontFunctionInvoker {
       const StorefrontFunctionReply.transportFailure();
 }
 
+class _NoStorage extends Fake implements RestaurantLogoStorage {}
+
 /// Refuses every source (the c4 envelope: too many pixels).
 class _RefusingInvoker implements StorefrontFunctionInvoker {
   @override
@@ -190,12 +206,27 @@ StorefrontEditorSeams _seams({
   Map<String, Object?> overrides = const {},
   bool suspended = false,
   StorefrontFunctionInvoker? invoker,
+  ContentRepo? content,
 }) => StorefrontEditorSeams(
   scopeIdentity: 'm-1|$_org|$_rest|manager',
   profileRepository: _FakeProfileRepo(exists: exists, overrides: overrides),
   mediaRepository: _FakeMediaRepo(),
-  branchSource: _FakeBranches(suspended: suspended),
+  branchSource: _FakeBranches(
+    suspended: suspended,
+    includeSecond: content != null,
+  ),
   sourceCatalog: _FakeSources(),
+  contentRepository: content,
+  contentCatalog: content == null ? null : ContentCatalog(),
+  backgroundUpload: content == null
+      ? null
+      : StorefrontBackgroundUpload(
+          storage: _NoStorage(),
+          organizationId: _org,
+          restaurantId: _rest,
+          pickerSupported: true,
+          picker: () async => picked(),
+        ),
   publisher: StorefrontMediaPublisher(
     invoker: invoker ?? _NeverInvoker(),
     organizationId: _org,
@@ -260,6 +291,177 @@ Future<void> _scrollThrough(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('uncertain content save warns instead of trapping navigation', (
+    tester,
+  ) async {
+    final guard = StorefrontSettingsGuard();
+    final repo = ContentRepo()..status = StorefrontContentWriteStatus.uncertain;
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: restoflowLocalizationsDelegates,
+        supportedLocales: kSupportedLocales,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: StorefrontSection(
+              topic: SettingsTopic.welcome,
+              embedded: true,
+              seams: _seams(content: repo),
+              guard: guard,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('content-hero-headline')),
+      'New greeting',
+    );
+    await tester.pumpAndSettle();
+    expect(guard.hasPendingChanges, isTrue);
+    expect(guard.hasUncertainResult, isFalse);
+    final save = find.byKey(const Key('content-welcome-save'));
+    await tester.ensureVisible(save);
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(repo.calls, hasLength(1));
+    expect(find.byKey(const Key('content-retry-save')), findsOneWidget);
+    expect(guard.hasPendingChanges, isTrue);
+    expect(guard.hasUncertainResult, isTrue);
+    expect(guard.busy, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(guard.hasPendingChanges, isFalse);
+    expect(repo.calls, hasLength(1));
+  });
+
+  for (final language in ['ar', 'he', 'en']) {
+    testWidgets(
+      'focused settings keep editors separate and usable at 360px [$language]',
+      (tester) async {
+        final guard = StorefrontSettingsGuard();
+        final repo = ContentRepo();
+        final seams = _seams(content: repo);
+        final topic = ValueNotifier(SettingsTopic.hours);
+        addTearDown(topic.dispose);
+        await tester.binding.setSurfaceSize(const Size(360, 780));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        Finder key(String id) => find.byKey(Key(id));
+        Future<void> tap(String id) async {
+          await tester.ensureVisible(key(id));
+          await tester.pumpAndSettle();
+          await tester.tap(key(id));
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> go(SettingsTopic target, String control) async {
+          expect(guard.hasPendingChanges, isFalse);
+          expect(guard.busy, isFalse);
+          topic.value = target;
+          await tester.pumpAndSettle();
+          expect(key(control), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+
+        final errors = await _overflowsDuring(() async {
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: restoflowLocalizationsDelegates,
+              supportedLocales: kSupportedLocales,
+              locale: Locale(language),
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  padding: const EdgeInsets.all(22),
+                  child: ValueListenableBuilder(
+                    valueListenable: topic,
+                    builder: (_, current, _) => StorefrontSection(
+                      seams: seams,
+                      topic: current,
+                      guard: guard,
+                      embedded: true,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(key('storefront-hours'), findsOneWidget);
+          expect(key('storefront-pickup'), findsNothing);
+          expect(key('storefront-pause-set'), findsNothing);
+          await go(SettingsTopic.pickup, 'storefront-pickup');
+          expect(key('storefront-hours'), findsNothing);
+          await tap('storefront-pickup');
+          expect(guard.hasPendingChanges, isTrue);
+          await tap('storefront-pickup');
+          await go(SettingsTopic.pause, 'storefront-pause-set');
+          await go(SettingsTopic.link, 'storefront-branch');
+          expect(key('storefront-display-name'), findsNothing);
+          await tap('storefront-link-menu');
+          expect(
+            tester.widget<Text>(key('storefront-path')).data,
+            endsWith('/menu'),
+          );
+          await tap('storefront-branch');
+          await tester.tap(find.text('Hill branch').last);
+          await tester.pumpAndSettle();
+          await tap('storefront-save');
+          expect(key('storefront-change-branch-confirm'), findsOneWidget);
+          expect(
+            find.textContaining(RegExp('Downtown branch.*Hill branch')),
+            findsOneWidget,
+          );
+          await tester.tap(
+            find.descendant(
+              of: key('storefront-change-branch-confirm'),
+              matching: find.byType(TextButton),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(key('storefront-banner'), findsNothing);
+          expect(guard.hasPendingChanges, isTrue);
+          await tap('storefront-discard');
+          if (find.byType(AlertDialog).evaluate().isNotEmpty) {
+            await tester.tap(
+              find.descendant(
+                of: find.byType(AlertDialog),
+                matching: find.byType(FilledButton),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
+          await go(SettingsTopic.identity, 'storefront-display-name');
+          expect(key('storefront-branch'), findsNothing);
+          await go(SettingsTopic.colors, 'storefront-primary-color-control');
+          expect(find.byType(StorefrontColorControl), findsNWidgets(4));
+          expect(key('content-hero-headline'), findsNothing);
+          await go(SettingsTopic.featured, 'content-group-editorial');
+          await go(SettingsTopic.content, 'content-group-editorial');
+          await go(SettingsTopic.banner, 'content-menu-banner-upload');
+          await go(SettingsTopic.welcome, 'content-hero-headline');
+          expect(key('content-welcome-save'), findsOneWidget);
+          expect(key('content-save'), findsNothing);
+          await go(SettingsTopic.media, 'welcome-image-upload-pick');
+          expect(key('content-hero-headline'), findsNothing);
+          await tap('content-tab-websiteLogo');
+          expect(key('storefront-slot-logo-publish'), findsOneWidget);
+          await tap('content-tab-menuBannerTitle');
+          expect(key('content-menu-banner-upload'), findsOneWidget);
+          await tap('content-tab-backgroundAndScene');
+          expect(key('content-menu-background-upload'), findsOneWidget);
+          await tap('content-tab-publishedImages');
+          expect(key('content-group-media'), findsOneWidget);
+          await tap('content-tab-welcomePageTitle');
+          await tap('welcome-image-upload-pick');
+          expect(guard.hasPendingChanges, isTrue);
+          await tap('content-tab-backgroundAndScene');
+          expect(guard.hasPendingChanges, isTrue);
+          expect(repo.calls, isEmpty);
+        });
+        expect(errors, isEmpty);
+      },
+    );
+  }
   testWidgets('the overflow capture is not vacuous (a real overflow is seen)', (
     tester,
   ) async {

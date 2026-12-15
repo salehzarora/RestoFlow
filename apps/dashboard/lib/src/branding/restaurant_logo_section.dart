@@ -26,11 +26,22 @@ import 'restaurant_logo_storage.dart';
 /// about failures, and never rolls back a committed pointer for a best-effort
 /// cleanup miss.
 class RestaurantLogoSection extends StatefulWidget {
+  static bool isBusy(GlobalKey key) {
+    final state = key.currentState;
+    return state is _RestaurantLogoSectionState && state._busy;
+  }
+
+  static bool hasPendingChanges(GlobalKey key) {
+    final state = key.currentState;
+    return state is _RestaurantLogoSectionState && (state._picked != null);
+  }
+
   const RestaurantLogoSection({
     required this.repository,
     required this.storage,
     required this.organizationId,
     required this.restaurantId,
+    this.restaurantName,
     this.isDemo = false,
     this.embedded = false,
     this.idGenerator,
@@ -44,6 +55,7 @@ class RestaurantLogoSection extends StatefulWidget {
   final RestaurantLogoStorage? storage;
   final String organizationId;
   final String restaurantId;
+  final String? restaurantName;
   final bool isDemo;
   final bool embedded;
 
@@ -553,14 +565,67 @@ class _RestaurantLogoSectionState extends State<RestaurantLogoSection> {
         Text(label, style: theme.textTheme.labelMedium),
         const SizedBox(height: RestoflowSpacing.xs),
         Container(
-          constraints: const BoxConstraints(maxWidth: 200, maxHeight: 120),
+          constraints: const BoxConstraints(maxWidth: 260),
           padding: const EdgeInsets.all(RestoflowSpacing.sm),
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(RestoflowRadii.sm),
             border: Border.all(color: theme.colorScheme.outlineVariant),
           ),
-          child: child,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxHeight: 120,
+                  maxWidth: 200,
+                ),
+                child: ColorFiltered(
+                  colorFilter: const ColorFilter.matrix([
+                    .2126,
+                    .7152,
+                    .0722,
+                    0,
+                    0,
+                    .2126,
+                    .7152,
+                    .0722,
+                    0,
+                    0,
+                    .2126,
+                    .7152,
+                    .0722,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                  ]),
+                  child: child,
+                ),
+              ),
+              if (widget.restaurantName case final name?
+                  when name.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text(
+                  name,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.titleSmall,
+                ),
+                const Divider(),
+                for (final width in [1.0, .76, .88])
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: FractionallySizedBox(
+                      widthFactor: width,
+                      child: const Divider(height: 2, thickness: 2),
+                    ),
+                  ),
+              ],
+            ],
+          ),
         ),
       ],
     );

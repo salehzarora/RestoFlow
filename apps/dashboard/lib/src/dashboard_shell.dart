@@ -252,6 +252,7 @@ class DashboardShell extends StatefulWidget {
 
 class _DashboardShellState extends State<DashboardShell> {
   int _index = 0;
+  final _settingsPage = GlobalKey<RealSettingsViewState>();
 
   /// The active menu scope (null when the membership is org-wide / restaurant-less).
   late final MenuScope? _menuScope = dashboardMenuScopeFor(
@@ -759,8 +760,14 @@ class _DashboardShellState extends State<DashboardShell> {
     }
   }
 
-  void _select(int value, WidgetRef ref) {
+  Future<void> _select(int value, WidgetRef ref) async {
     if (value == _index) return;
+    final current = _settingsPage.currentState;
+    if (current != null &&
+        (!await current.confirmLeave() ||
+            !mounted ||
+            current != _settingsPage.currentState))
+      return;
     _invalidateSetupSourcesFor(_index, ref);
     setState(() => _index = value);
   }
@@ -882,6 +889,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   demo: true,
                 )
               : RealSettingsView(
+                  key: _settingsPage,
                   membership: widget.membership!,
                   currencyCode: widget.currencyCode,
                   policyRepository: _shiftClosePolicyRepo,

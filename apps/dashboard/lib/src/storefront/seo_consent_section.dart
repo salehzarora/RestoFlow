@@ -9,6 +9,17 @@ import 'seo_consent_repository.dart';
 import 'seo_consent_operations.dart';
 
 class SeoConsentSection extends ConsumerStatefulWidget {
+  static bool isBusy(GlobalKey key) {
+    final state = key.currentState;
+    return state is _SeoConsentSectionState && state._busy;
+  }
+
+  static bool hasPendingChanges(GlobalKey key) {
+    final state = key.currentState;
+    return state is _SeoConsentSectionState &&
+        (state._dirty || state._uncertain);
+  }
+
   const SeoConsentSection({
     required this.repository,
     required this.canManage,

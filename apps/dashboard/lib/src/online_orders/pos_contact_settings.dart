@@ -12,10 +12,24 @@ class PosContactSettingsPanel extends StatefulWidget {
     required this.repository,
     required this.branchName,
     required this.restaurantName,
+    this.initiallyExpanded = false,
     super.key,
   });
   final PosContactSettingsRepository repository;
   final String branchName, restaurantName;
+  final bool initiallyExpanded;
+
+  static bool hasPendingChanges(GlobalKey key) {
+    final state = key.currentState;
+    return state is _PosContactSettingsPanelState && state._dirty;
+  }
+
+  static bool isBusy(GlobalKey key) {
+    final state = key.currentState;
+    return state is _PosContactSettingsPanelState &&
+        state._busy &&
+        state._baseline != null;
+  }
 
   @override
   State<PosContactSettingsPanel> createState() =>
@@ -63,13 +77,20 @@ class _PosContactSettingsPanelState extends State<PosContactSettingsPanel>
   bool get _dirty => _baseline != null && _values != _baseline!.values;
 
   @override
+  void initState() {
+    super.initState();
+    _expanded = widget.initiallyExpanded;
+    if (_expanded && widget.repository.currentOwner) _request();
+  }
+
+  @override
   void didUpdateWidget(PosContactSettingsPanel oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.repository != widget.repository) {
       _epoch++;
       _busy = false;
       _clear();
-      if (_expanded) _request();
+      if (_expanded && widget.repository.currentOwner) _request();
     }
   }
 
@@ -195,6 +216,7 @@ class _PosContactSettingsPanelState extends State<PosContactSettingsPanel>
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         key: const Key('pos-contact-settings'),
+        initiallyExpanded: widget.initiallyExpanded,
         maintainState: true,
         leading: Icon(Icons.chat_outlined, color: colors.primary),
         title: Text(copy.title),

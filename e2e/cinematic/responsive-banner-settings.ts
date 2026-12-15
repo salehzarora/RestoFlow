@@ -469,11 +469,11 @@ export async function verifyResponsiveBannerSettings(page: Page, menu: Page, d: 
       await bannerViewportScreenshot(surface, resolve(d.artifactDir, `responsive-settings-${label}-${width}.png`), `RESPONSIVE SETTINGS ${label} ${width}`);
       // A truthful custom-height phone preview can exceed the interactive
       // 1000px Dashboard viewport. Enlarge only this read-only capture surface;
-      // keep the logical preview width, image height, zoom and input guard.
+      // include the pinned shortcuts and keep preview width, image height, zoom and input guard.
       const dashboardViewport = page.viewportSize(); expect(dashboardViewport).not.toBeNull();
       const frameBox = await frames.nth(index).boundingBox(); expect(frameBox).not.toBeNull();
       const captureViewport = { width: dashboardViewport!.width,
-        height: Math.max(dashboardViewport!.height, Math.ceil(frameBox!.height) + 192) };
+        height: Math.max(dashboardViewport!.height, Math.ceil(frameBox!.height) + 320) };
       expect(captureViewport.height, 'The controlled synthetic preview has a bounded capture height').toBeLessThanOrEqual(2400);
       try {
         await page.setViewportSize(captureViewport);

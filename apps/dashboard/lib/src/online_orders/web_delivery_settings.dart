@@ -37,9 +37,24 @@ class WebDeliverySettings extends StatefulWidget {
     super.key,
     required this.repository,
     required this.branch,
+    this.initiallyExpanded = false,
   });
   final SupabaseOnlineOrderSettingsRepository repository;
   final String branch;
+  final bool initiallyExpanded;
+
+  static bool hasPendingChanges(GlobalKey key) {
+    final state = key.currentState;
+    return state is _WebDeliverySettingsState && state.dirty;
+  }
+
+  static bool isBusy(GlobalKey key) {
+    final state = key.currentState;
+    return state is _WebDeliverySettingsState &&
+        state.busy &&
+        state.saved != null;
+  }
+
   @override
   State<WebDeliverySettings> createState() => _WebDeliverySettingsState();
 }
@@ -62,6 +77,12 @@ class _WebDeliverySettingsState extends State<WebDeliverySettings> {
       };
   bool get owner => saved?['owner'] == true;
   bool get editable => saved?['selected'] == true && owner && !busy && !blocked;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.initiallyExpanded) _load();
+  }
 
   Future<void> _load({bool save = false, String? pause}) async {
     if (busy || (blocked && (save || pause != null))) return;
@@ -290,6 +311,7 @@ class _WebDeliverySettingsState extends State<WebDeliverySettings> {
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         key: const Key('delivery-settings'),
+        initiallyExpanded: widget.initiallyExpanded,
         maintainState: true,
         leading: Icon(Icons.delivery_dining_outlined, color: colors.primary),
         title: Text(
@@ -850,6 +872,122 @@ class _ZoneEditorState extends State<_ZoneEditor> {
           child: Text(t('تطبيق', 'החלה', 'Apply')),
         ),
       ],
+    );
+  }
+}
+
+/// A snapshot of the saved settings for this branch. Pickup being enabled
+/// alone is not evidence that checkout is open. Only the delivery window
+/// has an explicit server verdict about availability at this instant.
+class BranchServiceSummary extends StatefulWidget {
+  const BranchServiceSummary({
+    required this.repository,
+    required this.branch,
+    super.key,
+  });
+  final SupabaseOnlineOrderSettingsRepository repository;
+  final String branch;
+  @override
+  State<BranchServiceSummary> createState() => _BranchServiceSummaryState();
+}
+
+class _BranchServiceSummaryState extends State<BranchServiceSummary> {
+  late Future<_Json> _read = widget.repository.deliverySettings();
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = Localizations.localeOf(context).languageCode;
+    String t(String ar, String he, String en) => switch (lang) {
+      'ar' => ar,
+      'he' => he,
+      _ => en,
+    };
+    return FutureBuilder<_Json>(
+      future: _read,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done)
+          return const LinearProgressIndicator();
+        final data = snapshot.data;
+        final ok =
+            data != null && data['ok'] == true && data['selected'] is bool;
+        final linked = ok && data['selected'] == true;
+        final published = linked && data['published'] == true;
+        final summary = !ok
+            ? t(
+                'تعذّر قراءة حالة الموقع',
+                'לא ניתן לקרוא את מצב האתר',
+                'Could not read site status',
+              )
+            : !linked
+            ? t(
+                'الموقع غير مرتبط بهذا الفرع',
+                'האתר לא מקושר לסניף זה',
+                'Website not linked to this branch',
+              )
+            : published
+            ? t('المنيو منشور', 'התפריט מפורסם', 'Menu published')
+            : t('المنيو غير منشور', 'התפריט לא מפורסם', 'Menu not published');
+        final detail = <String>[
+          if (widget.branch.isNotEmpty) widget.branch,
+          if (linked && data['pickup_enabled'] is bool)
+            data['pickup_enabled'] == true
+                ? t('الاستلام مفعّل', 'איסוף מופעל', 'Pickup enabled')
+                : t('الاستلام معطّل', 'האיסוף כבוי', 'Pickup disabled'),
+          if (linked && data['open_now'] is bool)
+            published && data['open_now'] == true
+                ? t(
+                    'التوصيل متاح الآن',
+                    'משלוחים זמינים כעת',
+                    'Delivery available now',
+                  )
+                : t(
+                    'التوصيل غير متاح الآن',
+                    'משלוחים לא זמינים כעת',
+                    'Delivery not available now',
+                  ),
+        ];
+        final scheme = Theme.of(context).colorScheme;
+        return Material(
+          color: published ? const Color(0xffeaf7f0) : const Color(0xfff6f6f3),
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 4, 10),
+            child: Row(
+              children: [
+                Icon(
+                  published ? Icons.language : Icons.info_outline,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        summary,
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      if (detail.isNotEmpty)
+                        Text(
+                          detail.join('   ·   '),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  key: const Key('settings-service-refresh'),
+                  tooltip: t('تحديث الحالة', 'רענון מצב', 'Refresh status'),
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () => setState(
+                    () => _read = widget.repository.deliverySettings(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

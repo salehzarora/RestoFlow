@@ -20,6 +20,11 @@ import 'quick_notes_repository.dart';
 ///    server's idempotency ledger keys on a per-press request id, so two
 ///    presses are two genuinely different operations and it would not stop them.
 class QuickNotesSection extends StatefulWidget {
+  static bool isBusy(GlobalKey key) {
+    final state = key.currentState;
+    return state is _QuickNotesSectionState && state._busy;
+  }
+
   const QuickNotesSection({required this.repository, super.key});
 
   final QuickNotesRepository repository;

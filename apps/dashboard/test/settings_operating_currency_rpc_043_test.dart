@@ -98,9 +98,18 @@ void main() {
     test('A7. the NAME save still sends a null currency — it must never '
         're-denominate a restaurant as a side effect', () async {
       final t = _Transport((fn, params) => {'ok': true});
-      await _repo(t).saveRestaurant(name: 'Olive North', status: 'active');
+      await _repo(t).saveRestaurant(name: 'Olive North');
+      expect(t.lastParams!['p_status'], isNull);
       expect(t.lastParams!['p_currency_override'], isNull);
     });
+  });
+
+  test('A branch prefix update leaves status and the name untouched', () async {
+    final t = _Transport((fn, params) => {'ok': true});
+    await _repo(t).saveBranch(name: null, receiptPrefix: 'K');
+    expect(t.lastParams!, containsPair('p_name', null));
+    expect(t.lastParams!, containsPair('p_status', null));
+    expect(t.lastParams!, containsPair('p_receipt_prefix', 'K'));
   });
 
   group('B. readPrefill reports override vs inherited', () {

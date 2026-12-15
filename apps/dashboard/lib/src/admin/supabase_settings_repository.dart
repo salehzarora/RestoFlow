@@ -35,8 +35,7 @@ class SettingsPrefill {
 
   final String? branchName;
 
-  /// The branch's current status, preserved on save (the write RPC requires a
-  /// status; we never silently flip it).
+  /// Current status for display. A rename never writes this field back.
   final String? branchStatus;
 
   /// The branch's CURRENT IANA timezone (from `list_org_structure`), so the
@@ -46,7 +45,7 @@ class SettingsPrefill {
 
   final String? restaurantName;
 
-  /// The restaurant's current status, preserved on save.
+  /// Current restaurant status, never sent as part of a rename.
   final String? restaurantStatus;
 
   /// OPS-043 D1: `restaurants.currency_override` AS STORED — null means this
@@ -86,22 +85,18 @@ abstract interface class SettingsRepository {
   Future<List<TimezoneOption>> loadTimezones();
 
   /// Writes the branch display name (+ optional receipt prefix; blank = leave
-  /// unchanged). [status] preserves the branch's current status. [timezone] is an
+  /// unchanged). Null [name] leaves the stored name alone. [timezone] is an
   /// IANA zone to set (e.g. `Asia/Jerusalem`) or null to leave it unchanged —
   /// correcting it fixes reporting's branch-local hour/day bucketing
   /// (RF-REPORT-004).
   Future<SettingsWrite> saveBranch({
-    required String name,
+    required String? name,
     String? receiptPrefix,
-    required String status,
     String? timezone,
   });
 
-  /// Writes the restaurant display name. [status] preserves the current status.
-  Future<SettingsWrite> saveRestaurant({
-    required String name,
-    required String status,
-  });
+  /// Writes the restaurant display name. Status is left unchanged.
+  Future<SettingsWrite> saveRestaurant({required String name});
 
   /// OPS-043 D1: sets `restaurants.currency_override` for THIS restaurant only.
   ///
@@ -219,18 +214,16 @@ class SupabaseSettingsRepository implements SettingsRepository {
 
   @override
   Future<SettingsWrite> saveBranch({
-    required String name,
+    required String? name,
     String? receiptPrefix,
-    required String status,
     String? timezone,
   }) async {
     final Object? raw;
     try {
       raw = await _t.invoke('update_branch_settings', <String, dynamic>{
         'p_client_request_id': _requestId('branch', [
-          name,
+          name ?? '',
           receiptPrefix ?? '',
-          status,
           timezone ?? '',
         ]),
         'p_organization_id': organizationId,
@@ -244,7 +237,7 @@ class SupabaseSettingsRepository implements SettingsRepository {
         'p_address': null,
         'p_timezone': timezone,
         'p_receipt_prefix': receiptPrefix,
-        'p_status': status,
+        'p_status': null,
       });
     } catch (_) {
       return SettingsWrite.unavailable;
@@ -253,14 +246,11 @@ class SupabaseSettingsRepository implements SettingsRepository {
   }
 
   @override
-  Future<SettingsWrite> saveRestaurant({
-    required String name,
-    required String status,
-  }) async {
+  Future<SettingsWrite> saveRestaurant({required String name}) async {
     final Object? raw;
     try {
       raw = await _t.invoke('update_restaurant_settings', <String, dynamic>{
-        'p_client_request_id': _requestId('restaurant', [name, status]),
+        'p_client_request_id': _requestId('restaurant', [name]),
         'p_organization_id': organizationId,
         'p_restaurant_id': restaurantId,
         'p_name': name,
@@ -270,7 +260,7 @@ class SupabaseSettingsRepository implements SettingsRepository {
         // here either.
         'p_currency_override': null,
         'p_timezone': null,
-        'p_status': status,
+        'p_status': null,
       });
     } catch (_) {
       return SettingsWrite.unavailable;

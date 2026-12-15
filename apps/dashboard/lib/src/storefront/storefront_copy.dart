@@ -307,6 +307,16 @@ String storefrontContentCopy(AppLocalizations l10n, String key) {
       'כותרות, הודעות ותוכן מערכתי',
     ],
     'publishedImages': ['Published images', 'الصور المنشورة', 'תמונות שפורסמו'],
+    'websiteLogo': [
+      'Website logo and items',
+      'شعار الموقع وصور الأصناف',
+      'סמל האתר ותמונות פריטים',
+    ],
+    'welcomeMedia': [
+      'Welcome photo and video',
+      'صورة وفيديو الترحيب',
+      'תמונה וסרטון פתיחה',
+    ],
     'publishedImage': ['Published image', 'صورة منشورة', 'תמונה שפורסמה'],
     'welcomeImage': ['Welcome image', 'صورة الترحيب', 'תמונת הפתיחה'],
     'storefrontLogo': ['Storefront logo', 'شعار المتجر', 'לוגו החנות'],
