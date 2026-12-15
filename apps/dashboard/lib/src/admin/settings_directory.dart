@@ -501,7 +501,9 @@ class _SettingsDirectoryState extends State<SettingsDirectory> {
       child: LayoutBuilder(
         builder: (context, c) {
           final wide = c.maxWidth >= 800;
-          final pad = c.maxWidth >= 650 ? 22.0 : 12.0;
+          // Flutter's desktop dropdown route extends 24 px past the field.
+          // Leave its outer edge inside the window in both reading directions.
+          final pad = c.maxWidth >= 650 ? 26.0 : 12.0;
           // Keep the header within the scroll on short displays / open keyboard.
           final fixed =
               c.maxHeight >= 560 &&

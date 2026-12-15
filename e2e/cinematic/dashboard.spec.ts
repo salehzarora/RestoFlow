@@ -497,7 +497,10 @@ async function scrollScope(page: Page, target: Locator): Promise<ScrollScope> {
       const r = surface.getBoundingClientRect(), top = Math.max(96, r.top), bottom = Math.min(innerHeight - 64, r.bottom);
       const left = Math.max(0, r.left), right = Math.min(innerWidth, r.right);
       if (bottom - top < 160 || right - left < 160) return null;
-      return { x: Math.round(left + Math.min(24, (right - left) / 10)), y: Math.round((top + bottom) / 2),
+      // The Flutter view includes the page margin. Keep wheel events inside
+      // the editor even when an offscreen target has no clipping ancestor.
+      const inset = kind === 'flutter-view' ? 48 : 24;
+      return { x: Math.round(left + Math.min(inset, (right - left) / 10)), y: Math.round((top + bottom) / 2),
         width: Math.round(right - left), height: Math.round(bottom - top), kind };
     });
     if (box) {
@@ -511,7 +514,7 @@ async function scrollScope(page: Page, target: Locator): Promise<ScrollScope> {
   // Initial navigation can have no materialized editor control yet. Keep the
   // previously observed RTL Settings gutter explicit in the diagnostic record.
   const viewport = page.viewportSize()!;
-  return { x: 24, y: Math.round(viewport.height / 2), width: viewport.width,
+  return { x: 48, y: Math.round(viewport.height / 2), width: viewport.width,
     height: viewport.height - 160, source: 'settings-gutter', kind: 'settings-viewport' };
 }
 async function renderedProgress(page: Page, scope: ScrollScope): Promise<{ signature: string; visibleNodes: number }> {
@@ -661,7 +664,7 @@ async function revealButton(page: Page, name: string): Promise<void> {
   await reveal(page, actualButton(page, name), name === L.save ? 'content-save' : name === L.saveProfile ? 'profile-save' : 'other', name === L.save ? page.getByRole('button', { name, exact: true, includeHidden: true }).last() : page.getByRole('button', { name, exact: true, includeHidden: true }));
   await expect(actualButton(page, name), 'Actual revealed control is enabled').toBeEnabled();
 }
-async function fill(page: Page, name: string, value: string, { blur = false }: { blur?: boolean } = {}): Promise<void> {
+async function fill(page: Page, name: string, value: string, { blur = false, initial }: { blur?: boolean; initial?: string } = {}): Promise<void> {
   await revealColorAdvanced(page, name);
   const field = page.getByRole('textbox', { name, exact: true });
   await reveal(page, field, 'field', page.getByRole('textbox', { name, exact: true, includeHidden: true }));
@@ -669,7 +672,14 @@ async function fill(page: Page, name: string, value: string, { blur = false }: {
   // There is still only one initial focus action, never a refocus while typing.
   if (!(await field.evaluate(el => el === document.activeElement))) await tapRevealedControl(page, field);
   await expect(field, 'Actual field receives focus before keyboard input').toBeFocused();
+  // DOM focus precedes the Flutter editing connection. Wait for the original
+  // headline to arrive before trying to select and replace it.
+  if (initial !== undefined) await expect(field).toHaveValue(initial);
   await page.keyboard.press('ControlOrMeta+A');
+  if (initial !== undefined) {
+    await expect.poll(() => field.evaluate((el: HTMLInputElement) =>
+      [el === document.activeElement, el.selectionStart, el.selectionEnd])).toEqual([true, 0, initial.length]);
+  }
   await page.keyboard.press('Delete');
   await expect(field, 'Actual field is cleared by keyboard input').toHaveValue('');
   await page.keyboard.type(value, { delay: 12 });
@@ -804,6 +814,7 @@ async function revealSavedStatus(page: Page): Promise<void> {
   // Flutter also copies live-region text into an offscreen announcement node.
   // Reveal the real form text instead of accepting that invisible duplicate.
   const status = page.locator('flt-semantics').getByText(L.saved, { exact: true });
+  await expect(status, 'The editor completes the authenticated reread').toHaveCount(1);
   await reveal(page, status, 'content-status');
   await textContains(page, L.saved);
 }
@@ -1176,6 +1187,9 @@ async function upload(page: Page, filename: string, diagnostics: UploadDiagnosti
       ? purpose !== 'background' ? 'نُشرت الصورة؛ اخترها واحفظ المحتوى.' : L.selected
       : L.unavailable;
     const status = page.locator('flt-semantics').getByText(statusText, { exact: true });
+    // Background preparation and the owner reread outlive the first HTTP
+    // response. A short panel may have no scroll range while they run.
+    await expect(status, 'Publication finishes in the editor').toHaveCount(1);
     await reveal(page, status, 'content-status');
     await textContains(page, statusText);
     return body;
@@ -3724,7 +3738,7 @@ test('welcome image and MP4 → actual Edge → owner save/reload → public wel
     stage('image-mode-text-draft-preview');
     page.on('request', observeImageWrite);
     const headline = 'ترحيب اختبار — صورة وفيديو';
-    await fill(page, 'عنوان الواجهة الرئيسي', headline, { blur: true });
+    await fill(page, 'عنوان الواجهة الرئيسي', headline, { blur: true, initial: before.document.hero_headline });
     await choose(/الخلفية الافتراضية/, 'صورة');
     await revealButton(page, imagePicker);
     await focusImageControl(imagePicker);
@@ -3778,7 +3792,7 @@ test('welcome image and MP4 → actual Edge → owner save/reload → public wel
     // Reproduce the owner's blocked path: changing the mode and text must not
     // disable choosing a video or silently save either draft field.
     const videoHeadline = headline + ' — فيديو';
-    await fill(page, 'عنوان الواجهة الرئيسي', videoHeadline, { blur: true });
+    await fill(page, 'عنوان الواجهة الرئيسي', videoHeadline, { blur: true, initial: imageReload.document.hero_headline });
     await choose(/^صورة$|نوع الخلفية/, 'فيديو');
     const video = await publish('video');
     const notSelected = await read(); expect(notSelected.document.appearance.welcome_media_type).toBe('image');
