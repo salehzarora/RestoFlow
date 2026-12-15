@@ -521,7 +521,8 @@ class _SettingsDirectoryState extends State<SettingsDirectory> {
                   key: _contentKey,
                   child: _content(copy, wide && fixed),
                 ),
-                const SizedBox(height: 22),
+                // Leave room to scroll the final Save row clear of the edge.
+                SizedBox(height: detail == null ? 22 : 80),
               ],
             ),
           );

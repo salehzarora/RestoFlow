@@ -3,6 +3,22 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 /// Local organization/help copy; no server or shared localization changes.
 String storefrontSettingsCopy(AppLocalizations l10n, String key) {
   const labels = <String, List<String>>{
+    'copyHours': [
+      'Copy hours to other days',
+      'نسخ ساعات لأيام أخرى',
+      'העתקת שעות לימים אחרים',
+    ],
+    'copyHoursFrom': ['Copy hours from', 'نسخ ساعات يوم', 'העתקת שעות מיום'],
+    'copyHoursHelp': [
+      'Choose which days to replace. Special dates stay unchanged.',
+      'اختر الأيام التي تريد استبدال ساعاتها. تبقى التواريخ الخاصة كما هي.',
+      'בחרו באילו ימים להחליף את השעות. תאריכים מיוחדים לא ישתנו.',
+    ],
+    'applyHours': [
+      'Apply to selected days',
+      'تطبيق على الأيام المحددة',
+      'החלה על הימים שנבחרו',
+    ],
     'changeBranch': [
       'Change the menu branch?',
       'تغيير الفرع المرتبط بالمنيو؟',
@@ -88,7 +104,7 @@ String storefrontSettingsCopy(AppLocalizations l10n, String key) {
     ],
   };
   final values = labels[key]!;
-  return values[switch (l10n.localeName.split('_').first) {
+  return values[switch (l10n.localeName.split(RegExp('[-_]')).first) {
     'ar' => 1,
     'he' => 2,
     _ => 0,

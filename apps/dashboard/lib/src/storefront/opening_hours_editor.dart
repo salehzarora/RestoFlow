@@ -3,6 +3,7 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'storefront_models.dart';
+import 'storefront_settings_copy.dart';
 
 /// Picks a wall-clock time; returns `HH:MM` (24 h) or null when dismissed.
 typedef StorefrontTimePicker =
@@ -265,28 +266,6 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
   };
 
   Widget _weekHeader(AppLocalizations l10n, ThemeData theme) {
-    final language = l10n.localeName.split(RegExp('[-_]')).first;
-    final copy = switch (language) {
-      'ar' => (
-        title: 'نسخ ساعات لأيام أخرى',
-        from: 'نسخ ساعات يوم',
-        replace:
-            'اختر الأيام التي تريد استبدال ساعاتها. تبقى التواريخ الخاصة كما هي.',
-        apply: 'تطبيق على الأيام المحددة',
-      ),
-      'he' => (
-        title: 'העתקת שעות לימים אחרים',
-        from: 'העתקת שעות מיום',
-        replace: 'בחרו באילו ימים להחליף את השעות. תאריכים מיוחדים לא ישתנו.',
-        apply: 'החלה על הימים שנבחרו',
-      ),
-      _ => (
-        title: 'Copy hours to other days',
-        from: 'Copy hours from',
-        replace: 'Choose which days to replace. Special dates stay unchanged.',
-        apply: 'Apply to selected days',
-      ),
-    };
     final sourceDays = [
       for (var day = 0; day < 7; day++)
         if (_v.windowsFor(day) case final periods
@@ -325,7 +304,7 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
                     ? () => setState(() => _copyFrom = sourceDays.first)
                     : null,
                 icon: const Icon(Icons.copy_outlined, size: 18),
-                label: Text(copy.title),
+                label: Text(storefrontSettingsCopy(l10n, 'copyHours')),
               ),
           ],
         ),
@@ -345,7 +324,10 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
                   spacing: RestoflowSpacing.sm,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(copy.from, style: theme.textTheme.labelLarge),
+                    Text(
+                      storefrontSettingsCopy(l10n, 'copyHoursFrom'),
+                      style: theme.textTheme.labelLarge,
+                    ),
                     DropdownButton<int>(
                       key: const Key('storefront-hours-copy-source'),
                       value: from,
@@ -369,7 +351,10 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
                       ),
                   ],
                 ),
-                Text(copy.replace, style: theme.textTheme.bodyMedium),
+                Text(
+                  storefrontSettingsCopy(l10n, 'copyHoursHelp'),
+                  style: theme.textTheme.bodyMedium,
+                ),
                 Wrap(
                   spacing: RestoflowSpacing.sm,
                   children: [
@@ -408,7 +393,7 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
                               setState(_resetCopy);
                               _emit(next);
                             },
-                      child: Text(copy.apply),
+                      child: Text(storefrontSettingsCopy(l10n, 'applyHours')),
                     ),
                     TextButton(
                       key: const Key('storefront-hours-copy-cancel'),

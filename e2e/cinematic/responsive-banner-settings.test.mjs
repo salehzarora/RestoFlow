@@ -83,10 +83,10 @@ test('warm document readiness rejects a same-image stale height, wrong focus or 
 });
 
 test('recorded 932px phone iframe cannot fit the 1000px capture viewport without changing the guard', () => {
-  const frame = { x: 0, y: 96, width: 390, height: 932 }, original = { width: 1440, height: 1000 };
+  const frame = { x: 0, y: 224, width: 390, height: 932 }, original = { width: 1440, height: 1000 };
   assert.equal(visibleGeometry(frame, original), false, 'The existing usable vertical range is only 840px');
-  const capture = { width: original.width, height: Math.max(original.height, Math.ceil(frame.height) + 192) };
-  assert.equal(capture.height, 1124); assert.equal(capture.width, original.width);
+  const capture = { width: original.width, height: Math.max(original.height, Math.ceil(frame.height) + 320) };
+  assert.equal(capture.height, 1252); assert.equal(capture.width, original.width);
   assert.equal(visibleGeometry(frame, capture), true);
   assert.equal(controlGeometry(frame, capture, true).ready, true);
   assert.equal(controlGeometry(frame, capture, false, false).ready, false, 'A blocked input surface is still rejected');
@@ -439,7 +439,7 @@ test('UNIT_ONLY: actual settings cleanup normalizes only six optional keys and s
     const run = runInNewContext(code + '\ncleanup', { Error, Object, receipt, before, responsiveBannerFixture, bannerDocumentDifferences, bannerAssertionFailure,
       primary: null, page: {}, f: {}, token: 'unit-only', L: { bannerClear: 'clear' },
       stage: value => { receipt.stage = value; }, persist: () => writes.push(structuredClone(receipt)),
-      openEditor: async () => { calls.push('open-editor'); }, openFoldedGroup: async () => { calls.push('banner-group'); },
+      openEditor: async () => { calls.push('open-editor'); }, openSettingsGroup: async () => { calls.push('banner-group'); },
       revealButton: async () => { calls.push('reveal-clear'); }, tapRevealedButton: async () => { calls.push('click-clear'); },
       saveContent: async () => { calls.push('ui-save'); }, rpc: async () => { calls.push('server-read'); return { document: actual }; },
       invariants: async () => { calls.push('protected-invariants'); },
