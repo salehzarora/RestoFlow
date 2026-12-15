@@ -665,6 +665,21 @@ async function selectRevealedDropdown(page: Page, current: string | RegExp, opti
   await tapRevealedControl(page, page.getByRole('button', { name: current, exact: false }));
   await tapText(page, option, 'last');
 }
+async function selectBackground(page: Page, current: RegExp, option: string): Promise<void> {
+  const field = page.getByRole('button', { name: current });
+  await reveal(page, field, 'other', page.getByRole('button', { name: current, includeHidden: true }));
+  await selectRevealedDropdown(page, current, option);
+  await expect(page.getByRole('menuitem')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: option })).toHaveCount(1);
+  // Adding or removing the preview changes the height of this form. Flutter
+  // Web can retain Save's old rectangle until the next focus event. Give the
+  // real button focus before saveContent checks its geometry and activates it.
+  const save = actualButton(page, L.save);
+  await expect(save).toBeEnabled();
+  await save.focus();
+  await expect(save).toBeFocused();
+  await settleScroll(page, await scrollScope(page, save), true);
+}
 async function revealButton(page: Page, name: string): Promise<void> {
   await reveal(page, actualButton(page, name), name === L.save ? 'content-save' : name === L.saveProfile ? 'profile-save' : 'other', name === L.save ? page.getByRole('button', { name, exact: true, includeHidden: true }).last() : page.getByRole('button', { name, exact: true, includeHidden: true }));
   await expect(actualButton(page, name), 'Actual revealed control is enabled').toBeEnabled();
@@ -3036,8 +3051,7 @@ test('real owner Dashboard continuation → scene/welcome → replacement/clear 
     stages.push(stage);
 
     stage = 'clear-selection-fallback-media-retained';
-    await reveal(page, page.getByRole('button', { name: new RegExp(second.slice(0, 8)) }), 'other', page.getByRole('button', { name: new RegExp(second.slice(0, 8)), includeHidden: true }));
-    await selectRevealedDropdown(page, new RegExp(second.slice(0, 8)), L.inherit);
+    await selectBackground(page, new RegExp(second.slice(0, 8)), L.inherit);
     await saveContent(page);
     await openEditor(page, true);
     expect((await rpc(f, token, 'get_restaurant_storefront_content_v3')).document.appearance.menu_background_media_id).toBeNull();
@@ -3049,13 +3063,11 @@ test('real owner Dashboard continuation → scene/welcome → replacement/clear 
     stages.push(stage);
 
     stage = 'clear-shared-hero-media-retained';
-    await reveal(page, page.getByRole('button', { name: new RegExp(L.inherit) }), 'other', page.getByRole('button', { name: new RegExp(L.inherit), includeHidden: true }));
-    await selectRevealedDropdown(page, new RegExp(L.inherit), f.heroMediaId.slice(0, 8));
+    await selectBackground(page, new RegExp(L.inherit), f.heroMediaId.slice(0, 8));
     await saveContent(page);
     expect((await rpc(f, token, 'get_restaurant_storefront_content_v3')).document.appearance.menu_background_media_id).toBe(f.heroMediaId);
     await invariants(f, token);
-    await reveal(page, page.getByRole('button', { name: new RegExp(f.heroMediaId.slice(0, 8)) }), 'other', page.getByRole('button', { name: new RegExp(f.heroMediaId.slice(0, 8)), includeHidden: true }));
-    await selectRevealedDropdown(page, new RegExp(f.heroMediaId.slice(0, 8)), L.inherit);
+    await selectBackground(page, new RegExp(f.heroMediaId.slice(0, 8)), L.inherit);
     await saveContent(page);
     await openEditor(page, true);
     expect((await rpc(f, token, 'get_restaurant_storefront_content_v3')).document.appearance.menu_background_media_id).toBeNull();
