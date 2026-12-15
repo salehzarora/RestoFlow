@@ -12,6 +12,8 @@ import '../data/order_submission.dart'
 import '../pos_palette.dart';
 import '../state/order_setup_controller.dart';
 import '../state/pos_customer_suggestions.dart';
+import '../format/pos_contact_copy.dart';
+import 'pos_contact.dart';
 
 /// Optional order fields. Typing is local; only an explicit tap applies a match.
 class CustomerSuggestionFields extends ConsumerStatefulWidget {
@@ -115,11 +117,13 @@ class _CustomerSuggestionFieldsState
     required IconData icon,
     required String label,
     required String hint,
+    Widget? contact,
     String? error,
   }) => InputDecoration(
     isDense: true,
     counterText: '',
     prefixIcon: Icon(icon),
+    suffixIcon: contact,
     labelText: label,
     hintText: hint,
     errorText: error,
@@ -179,6 +183,22 @@ class _CustomerSuggestionFieldsState
         icon: Icons.phone_outlined,
         label: l10n.customerPhoneLabel,
         hint: l10n.customerPhonePlaceholder,
+        contact: setup.customerPhone == null
+            ? null
+            : IconButton(
+                key: const Key('draft-customer-contact'),
+                icon: const Icon(Icons.chat_outlined),
+                tooltip: l10n.contactTitle,
+                onPressed: () {
+                  _dismiss();
+                  showPosContact(
+                    context,
+                    ref,
+                    phone: setup.customerPhone,
+                    customer: setup.customerName,
+                  );
+                },
+              ),
         error: switch (setup.customerPhoneError) {
           CustomerPhoneError.unsupportedCharacters =>
             l10n.customerPhoneErrorChars,

@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_dashboard/src/admin/real_admin_views.dart';
 import 'package:restoflow_dashboard/src/online_orders/online_order_settings_repository.dart';
+import 'package:restoflow_dashboard/src/online_orders/pos_contact_settings_repository.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 class _Repo implements OnlineOrderSettingsRepository {
@@ -88,6 +89,7 @@ Future<void> _pump(
   WidgetTester tester, {
   OnlineOrderSettingsRepository? repository,
   CashierShiftRingRepository? ringRepository,
+  PosContactSettingsRepository? contactRepository,
   MembershipRole role = MembershipRole.manager,
   String? branch = 'synthetic-branch',
   String status = 'active',
@@ -118,6 +120,7 @@ Future<void> _pump(
             currencyCode: 'ILS',
             onlineOrderSettingsRepository: repository,
             cashierShiftRingRepository: ringRepository,
+            contactSettingsRepository: contactRepository,
           ),
         ),
       ),
@@ -188,6 +191,11 @@ void main() {
 
       await open('branch-a', false);
       await open('branch-b', false);
+      expect(find.byKey(const Key('pos-contact-settings')), findsOneWidget);
+      expect(
+        rpc.calls.where((call) => call.$1 == 'get_pos_contact_settings'),
+        isEmpty,
+      );
       expect(
         find.byKey(const Key('cashier-shift-ring-section')),
         findsOneWidget,
@@ -199,6 +207,7 @@ void main() {
         ['branch-a', 'branch-b'],
       );
       await open('support-branch', true);
+      expect(find.byKey(const Key('pos-contact-settings')), findsNothing);
       expect(find.byKey(const Key('cashier-shift-ring-section')), findsNothing);
       expect(
         rpc.calls.where((call) => call.$1 == 'get_pos_branch_ring'),
@@ -337,6 +346,53 @@ void main() {
         throwsA(RingPolicyFailure.unauthorized),
       );
       expect(rpc.calls.where((c) => c.$1.startsWith('set_')), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'only active owners of the selected branch see contact settings',
+    (tester) async {
+      final rpc = _RingRpc(), auth = _RingAuth();
+      final contact = PosContactSettingsRepository(
+        transport: rpc,
+        auth: auth,
+        organizationId: 'synthetic-org',
+        restaurantId: 'synthetic-restaurant',
+        branchId: 'synthetic-branch',
+      );
+      final panel = find.byKey(const Key('pos-contact-settings'));
+      for (final role in [MembershipRole.manager, MembershipRole.cashier]) {
+        await _pump(tester, role: role, contactRepository: contact);
+        expect(panel, findsNothing);
+      }
+      for (final (branch, status) in [
+        ('other-branch', 'active'),
+        (null, 'active'),
+        ('synthetic-branch', 'inactive'),
+      ]) {
+        await _pump(
+          tester,
+          role: MembershipRole.orgOwner,
+          branch: branch,
+          status: status,
+          contactRepository: contact,
+        );
+        expect(panel, findsNothing);
+      }
+      await _pump(
+        tester,
+        role: MembershipRole.orgOwner,
+        contactRepository: contact,
+      );
+      expect(panel, findsOneWidget);
+      auth.subject = null;
+      await _pump(
+        tester,
+        role: MembershipRole.orgOwner,
+        contactRepository: contact,
+      );
+      expect(panel, findsNothing);
+      expect(rpc.calls, isEmpty);
     },
   );
 

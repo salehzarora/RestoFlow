@@ -12,6 +12,7 @@ import '../format/money_format.dart';
 import '../print/native_print_bridges.dart';
 import '../print/print_document.dart';
 import '../state/receipt_print_controller.dart' show ReceiptReadiness;
+import 'pos_contact.dart';
 
 /// This document is only built on explicit request to the receipt printer.
 /// Never attach the address to kitchen dispatch, print history or order cache.
@@ -80,6 +81,8 @@ class DeliveryPanel extends ConsumerStatefulWidget {
   ConsumerState<DeliveryPanel> createState() => _DeliveryPanelState();
 }
 
+enum _Confirmation { update, updateAndContact }
+
 class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
     with WidgetsBindingObserver {
   PosDeliveryDetail? _detail;
@@ -129,10 +132,43 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
         ref.read(onlineOrderInboxRepositoryProvider),
       );
 
+  bool _canContact(PosDeliveryDetail detail) =>
+      detail.orderId == widget.orderId &&
+      detail.delivery.address.isNotEmpty &&
+      (detail.paymentStatus != 'not_chargeable' ||
+          detail.grandTotalMinor == 0) &&
+      (detail.delivery.nextPhases.isNotEmpty ||
+          (detail.delivery.phase == 'out_for_delivery' &&
+              (detail.reminderRemaining ?? Duration.zero) > Duration.zero));
+
+  Future<void> _contact(
+    PosDeliveryDetail detail, {
+    bool dispatched = false,
+  }) async {
+    if (_busy ||
+        !_current(_generation) ||
+        !identical(detail, _detail) ||
+        !_canContact(detail) ||
+        ModalRoute.of(context)?.isCurrent != true)
+      return;
+    if (dispatched &&
+        (detail.delivery.phase != 'out_for_delivery' ||
+            !ref.read(posWhatsAppEnabledProvider)))
+      return;
+    await showPosContact(
+      context,
+      ref,
+      orderId: widget.orderId,
+      orderCode: widget.orderCode,
+      notice: dispatched ? ContactNotice.dispatched : ContactNotice.general,
+    );
+  }
+
   Future<void> _read({String? next, bool handoff = false}) async {
     if (_busy || !_active) return;
     _refreshTimer?.cancel();
     final token = ++_generation;
+    var notify = false;
     setState(() {
       _busy = true;
       _printStatus = null;
@@ -143,26 +179,43 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
     try {
       if (next != null) {
         final l10n = AppLocalizations.of(context);
-        final confirmed = await showDialog<bool>(
+        void finish(BuildContext dialog, [_Confirmation? result]) {
+          if (ModalRoute.of(dialog)?.isCurrent == true) {
+            Navigator.pop(dialog, result);
+          }
+        }
+
+        final confirmed = await showDialog<_Confirmation>(
           context: context,
-          builder: (context) => AlertDialog(
-            title: Text(l10n.deliveryLabel),
-            content: Text(l10n.deliveryConfirm(next)),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(
-                  MaterialLocalizations.of(context).cancelButtonLabel,
+          builder: (context) => Consumer(
+            builder: (context, ref, _) => AlertDialog(
+              title: Text(l10n.deliveryLabel),
+              content: Text(l10n.deliveryConfirm(next)),
+              actions: [
+                TextButton(
+                  onPressed: () => finish(context),
+                  child: Text(
+                    MaterialLocalizations.of(context).cancelButtonLabel,
+                  ),
                 ),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(MaterialLocalizations.of(context).okButtonLabel),
-              ),
-            ],
+                FilledButton(
+                  onPressed: () => finish(context, _Confirmation.update),
+                  child: Text(MaterialLocalizations.of(context).okButtonLabel),
+                ),
+                if (next == 'out_for_delivery' && contactWhatsAppAvailable(ref))
+                  OutlinedButton.icon(
+                    key: const Key('delivery-confirm-whatsapp'),
+                    icon: const Icon(Icons.chat_outlined),
+                    label: Text(contactWhatsAppLabel(context, confirm: true)),
+                    onPressed: () =>
+                        finish(context, _Confirmation.updateAndContact),
+                  ),
+              ],
+            ),
           ),
         );
-        if (confirmed != true || !_current(token)) return;
+        if (confirmed == null || !_current(token)) return;
+        notify = confirmed == _Confirmation.updateAndContact;
       }
       final requestAge = Stopwatch()..start();
       final detail = next == null
@@ -209,6 +262,10 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
         }
       }
     }
+    // Keep draft failures independent of the already committed transition.
+    if (notify && _current(token) && _detail != null) {
+      await _contact(_detail!, dispatched: true);
+    }
   }
 
   Future<String> _print(
@@ -243,6 +300,8 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final detail = _detail;
+    final hasWhatsApp = contactWhatsAppAvailable(ref);
+    final canContact = !_busy && detail != null && _canContact(detail);
     if (!_active) return const SizedBox.shrink();
     return Card(
       child: Padding(
@@ -274,7 +333,15 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
               Text(detail.customerName),
               SelectableText(
                 formatReceiptCustomerPhone(detail.customerPhone),
+                key: const Key('delivery-contact-phone'),
                 textDirection: TextDirection.ltr,
+                onTap: canContact ? () => _contact(detail) : null,
+                style: canContact
+                    ? TextStyle(
+                        color: theme.colorScheme.primary,
+                        decoration: TextDecoration.underline,
+                      )
+                    : null,
               ),
               const Divider(),
               Text(detail.delivery.zoneName, style: theme.textTheme.titleSmall),
@@ -311,6 +378,16 @@ class _DeliveryPanelState extends ConsumerState<DeliveryPanel>
                         icon: const Icon(Icons.print),
                         label: Text(l10n.deliveryDriver),
                         onPressed: _busy ? null : () => _read(handoff: true),
+                      ),
+                    if (widget.managePhase &&
+                        hasWhatsApp &&
+                        canContact &&
+                        detail.delivery.phase == 'out_for_delivery')
+                      OutlinedButton.icon(
+                        key: const Key('delivery-whatsapp'),
+                        icon: const Icon(Icons.chat_outlined),
+                        label: Text(contactWhatsAppLabel(context)),
+                        onPressed: () => _contact(detail, dispatched: true),
                       ),
                   ],
                 ),

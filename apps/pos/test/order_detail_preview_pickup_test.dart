@@ -19,6 +19,7 @@ import 'package:restoflow_pos/src/state/pos_sync_scope_provider.dart';
 import 'package:restoflow_pos/src/state/recent_orders_controller.dart';
 import 'package:restoflow_pos/src/widgets/open_orders_strip.dart';
 import 'package:restoflow_pos/src/widgets/order_detail_preview.dart';
+import 'package:restoflow_pos/src/widgets/pos_contact.dart';
 
 const _orderId = '11111111-1111-4111-8111-111111111111';
 const _otherId = '22222222-2222-4222-8222-222222222222';
@@ -97,6 +98,7 @@ Future<void> _pump(
   StateProvider<String?>? identity,
   bool cancelling = false,
   bool strip = false,
+  bool whatsApp = false,
 }) async {
   final at = DateTime.now().toUtc();
   final state = status ?? (paid ? 'completed' : 'served');
@@ -123,6 +125,7 @@ Future<void> _pump(
   await t.pumpWidget(
     ProviderScope(
       overrides: [
+        posWhatsAppEnabledProvider.overrideWithValue(whatsApp),
         if (strip) ...[
           posRecentOrdersStoreProvider.overrideWithValue(store),
           orderSnapshotRepositoryProvider.overrideWithValue(
@@ -174,6 +177,38 @@ void main() {
   final panel = find.byKey(const Key('preview-web-pickup'));
   final advance = find.byKey(const Key('preview-pickup-advance'));
   final confirm = find.byKey(const Key('preview-pickup-confirm'));
+
+  testWidgets('pickup draft waits for the acknowledged ready status', (
+    t,
+  ) async {
+    final r = _Orders()..gate = Completer();
+    await _pump(t, r, whatsApp: true);
+    final sheet = find.byKey(const Key('pos-contact-sheet'));
+    final combined = find.byKey(const Key('preview-pickup-confirm-whatsapp'));
+    final contact = find.byKey(const Key('preview-pickup-whatsapp'));
+    expect(contact, findsNothing);
+    await t.tap(advance);
+    await t.pumpAndSettle();
+    await t.ensureVisible(combined);
+    await t.tap(combined);
+    await t.pump();
+    expect(sheet, findsNothing);
+    r.gate!.complete();
+    await t.pumpAndSettle();
+    expect(r.writes, ['ready']);
+    expect(sheet, findsOneWidget);
+    Navigator.of(t.element(sheet)).pop();
+    await t.pumpAndSettle();
+    expect(contact, findsOneWidget);
+    await t.ensureVisible(advance);
+    await t.tap(advance);
+    await t.pumpAndSettle();
+    expect(confirm, findsOneWidget);
+    expect(combined, findsNothing);
+    expect(contact, findsNothing);
+    expect(r.writes, ['ready']);
+    await t.pumpWidget(const SizedBox());
+  });
 
   testWidgets(
     'the home strip shows web preparation until handoff, without closing an unpaid order',

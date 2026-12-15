@@ -13,6 +13,7 @@ import 'package:restoflow_pos/src/format/money_format.dart';
 import 'package:restoflow_pos/src/print/print_bridge.dart';
 import 'package:restoflow_pos/src/print/pos_kitchen_ticket_printer.dart';
 import 'package:restoflow_pos/src/widgets/delivery_panel.dart';
+import 'package:restoflow_pos/src/widgets/pos_contact.dart';
 import 'package:restoflow_pos/src/widgets/receipt_print_preview.dart';
 
 import 'online_order_inbox_fixtures.dart';
@@ -65,7 +66,7 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
         ..._order(1000),
         'customer_phone': '+972520000001',
         'payment_status': paymentStatus,
-        if (dispatchedAddress) ...{
+        if (phase == 'out_for_delivery' && dispatchedAddress) ...{
           'server_now': '2026-12-12T10:00:00Z',
           'reminder_until': '2026-12-12T10:00:03Z',
         },
@@ -90,6 +91,64 @@ class _Repo extends FakeInboxRepository implements PosDeliveryRepository {
 }
 
 void main() {
+  testWidgets(
+    'phone and dispatch offer separate manual contact actions until expiry',
+    (t) async {
+      final repo = _Repo()
+        ..phase = 'ready'
+        ..dispatchedAddress = true;
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            onlineOrderInboxRepositoryProvider.overrideWithValue(repo),
+            posWhatsAppEnabledProvider.overrideWithValue(true),
+          ],
+          child: MaterialApp(
+            locale: const Locale('en'),
+            localizationsDelegates: restoflowLocalizationsDelegates,
+            supportedLocales: kSupportedLocales,
+            home: Scaffold(
+              body: DeliveryPanel(
+                repository: repo,
+                orderId: canonicalId,
+                orderCode: '#100',
+                currency: 'ILS',
+              ),
+            ),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      final sheet = find.byKey(const Key('pos-contact-sheet'));
+      final phone = find.byKey(const Key('delivery-contact-phone'));
+      final contact = find.byKey(const Key('delivery-whatsapp'));
+      expect(contact, findsNothing);
+      await t.tap(phone);
+      await t.pumpAndSettle();
+      expect(sheet, findsOneWidget);
+      Navigator.of(t.element(sheet)).pop();
+      await t.pumpAndSettle();
+      await t.tap(find.text('Out for delivery'));
+      await t.pumpAndSettle();
+      expect(repo.transitions, 0);
+      expect(sheet, findsNothing);
+      await t.tap(find.byKey(const Key('delivery-confirm-whatsapp')));
+      await t.pumpAndSettle();
+      expect(repo.transitions, 1);
+      expect(sheet, findsOneWidget);
+      Navigator.of(t.element(sheet)).pop();
+      await t.pumpAndSettle();
+      expect(contact, findsOneWidget);
+      repo.dispatchedAddress = false;
+      await t.pump(const Duration(seconds: 3));
+      await t.pumpAndSettle();
+      expect(contact, findsNothing);
+      expect(t.widget<SelectableText>(phone).onTap, isNull);
+      expect(repo.transitions, 1);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
   test(
     'driver slip groups the fee and amount to collect but keeps contact digits',
     () async {

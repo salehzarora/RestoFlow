@@ -19,6 +19,7 @@ import 'order_action_row.dart';
 import 'order_edit_messages.dart' show orderEditHoldLabel;
 import 'order_status_pills.dart';
 import 'pickup_panel.dart';
+import 'pos_contact.dart';
 
 /// ORDER-DETAIL-PREVIEW-001 — the order detail preview.
 ///
@@ -447,7 +448,19 @@ class _Body extends ConsumerWidget {
           ),
           const SizedBox(height: RestoflowSpacing.md),
         ] else if (model.hasCustomer) ...[
-          _CustomerBlock(l10n: l10n, model: model),
+          _CustomerBlock(
+            l10n: l10n,
+            model: model,
+            canContact:
+                model.isAuthoritative &&
+                !staleLocalCopy &&
+                model.orderId != null &&
+                model.orderId == order.orderId &&
+                !order.isVoided &&
+                !const {'voided', 'cancelled'}.contains(model.status),
+            manualPickup: checkPickup,
+            knownLocal: order.order != null,
+          ),
           const SizedBox(height: RestoflowSpacing.md),
         ],
         Text(
@@ -518,7 +531,15 @@ class _Notice extends StatelessWidget {
 }
 
 class _CustomerBlock extends StatelessWidget {
-  const _CustomerBlock({required this.l10n, required this.model});
+  const _CustomerBlock({
+    required this.l10n,
+    required this.model,
+    required this.canContact,
+    required this.manualPickup,
+    required this.knownLocal,
+  });
+  final bool canContact;
+  final bool manualPickup, knownLocal;
 
   final AppLocalizations l10n;
   final OrderDetailPreviewModel model;
@@ -535,16 +556,28 @@ class _CustomerBlock extends StatelessWidget {
             key: const Key('order-detail-preview-customer'),
             style: theme.textTheme.bodyMedium,
           ),
-        // Preview-only, by design: the phone is deliberately not added to the
-        // Orders list, and there is no copy/export affordance for it.
+        // Keep the phone out of the board. A deliberate tap re-reads details
+        // for this exact order in the current cashier's scope.
         if (model.customerPhone case final phone?)
-          Text(
-            '${l10n.customerPhoneLabel}: $phone',
-            key: const Key('order-detail-preview-customer-phone'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+          if (canContact)
+            ContactPhoneButton(
+              phone: phone,
+              orderId: model.orderId,
+              manualPickup: manualPickup,
+              knownLocal: knownLocal,
+              child: Text(
+                '${l10n.customerPhoneLabel}: $phone',
+                key: const Key('order-detail-preview-customer-phone'),
+              ),
+            )
+          else
+            Text(
+              '${l10n.customerPhoneLabel}: $phone',
+              key: const Key('order-detail-preview-customer-phone'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
-          ),
       ],
     );
   }

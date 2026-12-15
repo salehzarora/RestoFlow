@@ -60,9 +60,12 @@ class MainActivity : FlutterActivity() {
     private var onlineOrderAlertAudio: OnlineOrderAlertAudioChannel? = null
     private var backgroundOrderAlertBridge: BackgroundOrderAlertBridge? = null
     private var alertForeground = false
+    private var customerContact: CustomerContactChannel? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        customerContact?.detach()
+        customerContact = CustomerContactChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         onlineOrderAlertAudio?.detach()
         onlineOrderAlertAudio = OnlineOrderAlertAudioChannel(
             this,
@@ -110,6 +113,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        customerContact?.detach()
+        customerContact = null
         backgroundOrderAlertBridge?.detach()
         backgroundOrderAlertBridge = null
         onlineOrderAlertAudio?.detach()
@@ -118,6 +123,8 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        customerContact?.detach()
+        customerContact = null
         backgroundOrderAlertBridge?.detach()
         backgroundOrderAlertBridge = null
         onlineOrderAlertAudio?.detach()
