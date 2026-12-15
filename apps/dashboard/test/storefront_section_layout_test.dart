@@ -441,10 +441,9 @@ void main() {
           await go(SettingsTopic.welcome, 'content-hero-headline');
           expect(key('content-welcome-save'), findsOneWidget);
           expect(key('content-save'), findsNothing);
-          await go(SettingsTopic.media, 'welcome-image-upload-pick');
+          expect(key('welcome-image-upload-pick'), findsOneWidget);
+          await go(SettingsTopic.media, 'storefront-slot-logo-publish');
           expect(key('content-hero-headline'), findsNothing);
-          await tap('content-tab-websiteLogo');
-          expect(key('storefront-slot-logo-publish'), findsOneWidget);
           await tap('content-tab-menuBannerTitle');
           expect(key('content-menu-banner-upload'), findsOneWidget);
           await tap('content-tab-backgroundAndScene');
@@ -452,6 +451,9 @@ void main() {
           await tap('content-tab-publishedImages');
           expect(key('content-group-media'), findsOneWidget);
           await tap('content-tab-welcomePageTitle');
+          expect(key('content-hero-headline'), findsOneWidget);
+          expect(key('content-welcome-save'), findsOneWidget);
+          expect(key('content-save'), findsNothing);
           await tap('welcome-image-upload-pick');
           expect(guard.hasPendingChanges, isTrue);
           await tap('content-tab-backgroundAndScene');

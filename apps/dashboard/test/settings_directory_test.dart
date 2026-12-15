@@ -330,7 +330,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(colorSave.hitTestable(), findsOneWidget);
       await _tap(tester, 'settings-quick-media');
-      expect(find.byKey(const Key('content-tab-websiteLogo')), findsOneWidget);
+      void expectMediaTab(String tab) {
+        expect(
+          find.byKey(const Key('settings-site-media-hint')),
+          findsOneWidget,
+        );
+        final chip = find.byKey(Key('content-tab-$tab'));
+        expect(chip.hitTestable(), findsOneWidget);
+        expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      }
+
+      expectMediaTab('websiteLogo');
+      await _capture(tester, 'media');
+      final backgroundTab = find.byKey(
+        const Key('content-tab-backgroundAndScene'),
+      );
+      expect(backgroundTab.hitTestable(), findsOneWidget);
+      await tester.tap(backgroundTab);
+      await tester.pumpAndSettle();
+      expectMediaTab('backgroundAndScene');
+
+      await _tap(tester, 'settings-back');
+      await _tap(tester, 'settings-topic-welcome');
+      expectMediaTab('welcomePageTitle');
       if (kIsWeb) {
         expect(
           tester
@@ -341,14 +363,11 @@ void main() {
           isTrue,
         );
       }
-      await _capture(tester, 'media');
-      final backgroundTab = find.byKey(
-        const Key('content-tab-backgroundAndScene'),
-      );
-      expect(backgroundTab.hitTestable(), findsOneWidget);
-      await tester.tap(backgroundTab);
-      await tester.pumpAndSettle();
-      expect(tester.widget<ChoiceChip>(backgroundTab).selected, isTrue);
+      await _tap(tester, 'settings-back');
+      await _tap(tester, 'settings-topic-banner');
+      expectMediaTab('menuBannerTitle');
+      await _tap(tester, 'settings-quick-media');
+      expectMediaTab('websiteLogo');
       await _tap(tester, 'settings-quick-logo');
       expect(find.byKey(const Key('branding-pick')), findsOneWidget);
       expect(
@@ -366,6 +385,12 @@ void main() {
       );
     },
   );
+  test('Branch hints and search no longer offer a receipt prefix', () {
+    for (final query in ['بادئة الإيصال', 'קידומת קבלה', 'receipt prefix']) {
+      expect(SettingsTopic.branch.matches(query), isFalse);
+    }
+  });
+
   for (final locale in ['ar', 'he', 'en']) {
     testWidgets(
       'Settings navigation, narrow screens, search and keyboard [$locale]',
@@ -413,6 +438,26 @@ void main() {
         tester.view.physicalSize = const Size(845, 700);
         await tester.pumpAndSettle();
         final search = find.byKey(const Key('settings-search'));
+        await _tap(tester, 'settings-group-site');
+        final privacy = find.byKey(const Key('settings-topic-privacy'));
+        expect(privacy, findsNothing);
+        await _tap(tester, 'settings-site-advanced');
+        expect(privacy, findsOneWidget);
+        await _tap(tester, 'settings-site-advanced');
+        expect(privacy, findsNothing);
+        await tester.enterText(search, switch (locale) {
+          'ar' => 'فهرسة',
+          'he' => 'פרטיות',
+          _ => 'SEO',
+        });
+        await tester.pumpAndSettle();
+        expect(privacy, findsOneWidget);
+        expect(find.byKey(const Key('settings-site-advanced')), findsNothing);
+        await _tap(tester, 'settings-topic-privacy');
+        expect(
+          tester.widget<Text>(find.byKey(const Key('editor'))).data,
+          'privacy',
+        );
         await tester.enterText(search, 'واتس اب');
         tester.view.physicalSize = const Size(845, 330);
         await tester.pumpAndSettle();

@@ -150,7 +150,8 @@ export function HomeChrome({ addMore, tenant, locale, slug, language, categories
     button.dataset.sfItem = item.id;
     button.focus({ preventScroll: true });
   };
-  const heroItem = heroContent?.mode === 'item' ? items.find(item => item.id === heroContent.itemId) : undefined;
+  // Only a visible hero hosts the suggestion button. Otherwise it stays beside search.
+  const heroItem = showIntro && heroContent?.mode === 'item' ? items.find(item => item.id === heroContent.itemId) : undefined;
   const suggestion = <>
     <button className={styles.suggest} data-sf-suggest="" type="button" aria-label={m.suggestItem} disabled={candidates.length === 0} aria-disabled={candidates.length === 0 ? 'true' : undefined} aria-describedby={candidates.length === 0 ? 'sf-suggest-empty' : undefined} title={candidates.length === 0 ? m.suggestionEmpty : picks ? m.chefPicks : selected?.name}
       onClickCapture={e => prepareSuggestion(e.currentTarget)} onKeyDownCapture={e => {

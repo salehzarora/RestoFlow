@@ -134,8 +134,13 @@ class _ContentState extends State<StorefrontContentSection>
     if (widget.profileMediaEditor != null)
       'websiteLogo': Icons.storefront_outlined,
   };
-  String _activeTab = 'welcomePageTitle';
-  bool get _mediaPage => widget.topic == SettingsTopic.media;
+  String get _initialTab => switch (widget.topic) {
+    SettingsTopic.banner => 'menuBannerTitle',
+    SettingsTopic.media when widget.profileMediaEditor != null => 'websiteLogo',
+    _ => 'welcomePageTitle',
+  };
+  late String _activeTab = _initialTab;
+  bool get _mediaPage => widget.topic?.opensSiteMedia ?? false;
 
   // A tab switch never disposes upload handles or starts a second save path.
   Widget _mediaTab(String id, Widget child) => !_mediaPage
@@ -230,8 +235,9 @@ class _ContentState extends State<StorefrontContentSection>
   @override
   void didUpdateWidget(covariant StorefrontContentSection old) {
     super.didUpdateWidget(old);
-    if (widget.topic != old.topic) {
-      _activeTab = 'welcomePageTitle';
+    if (widget.topic != old.topic ||
+        (_activeTab == 'websiteLogo' && widget.profileMediaEditor == null)) {
+      _activeTab = _initialTab;
       if (!_stale && !_dirty && _message == 'saved') _message = null;
     }
     if (!identical(old.repository, widget.repository) ||
@@ -809,6 +815,7 @@ class _ContentState extends State<StorefrontContentSection>
     final appearance = _draft?['appearance'] as Map?;
     final mediaId = appearance?['menu_background_media_id'] as String?;
     final dim = appearance?['menu_background_dim'] as int?;
+    final light = appearance?['site_theme'] == 'light';
     final media = (_media?.rows ?? <StorefrontContentMediaRow>[])
         .where((row) => row.media.id == mediaId && row.media.isLive)
         .firstOrNull;
@@ -921,17 +928,17 @@ class _ContentState extends State<StorefrontContentSection>
           max: 80,
           divisions: 80,
           label: '${dim ?? 15}%',
-          onChanged: _editable && (media != null || referenceFallback)
+          onChanged: _editable && !light && (media != null || referenceFallback)
               ? (value) =>
                     _changeAppearance('menu_background_dim', value.round())
               : null,
         ),
-        Text(c('menuBackgroundDimHelp')),
+        Text(c(light ? 'menuBackgroundDimLight' : 'menuBackgroundDimHelp')),
         Align(
           alignment: AlignmentDirectional.centerStart,
           child: TextButton(
             key: const Key('content-menu-background-dim-reset'),
-            onPressed: _editable && dim != null
+            onPressed: _editable && !light && dim != null
                 ? () => _changeAppearance('menu_background_dim', null)
                 : null,
             child: Text(c('menuBackgroundDimDefault')),
@@ -1181,6 +1188,34 @@ class _ContentState extends State<StorefrontContentSection>
         ),
     ],
   );
+  // Segments take precedence on the public menu. Keep the single text in the
+  // document, so removing the last segment restores it without a migration.
+  Widget _announcement() {
+    const path = 'announcement_segments';
+    final segmented = (_get(path) as List?)?.isNotEmpty ?? false;
+    return Column(
+      key: const Key('content-announcement'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (segmented) ...[
+          _stringList(path, 'segments', 6),
+          Text(c('segmentsHelp')),
+        ] else ...[
+          _text('announcement_text', 'announcement', lines: 2),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const Key('content-use-segments'),
+              onPressed: _editable ? () => _change(path, ['']) : null,
+              icon: const Icon(Icons.view_week_outlined),
+              label: Text(c('useSegments')),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _stringList(String path, String label, int max) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -1373,7 +1408,8 @@ class _ContentState extends State<StorefrontContentSection>
                   if (categories) ...[
                     _text('$path.$i.heading', 'heading'),
                     _text('$path.$i.blurb', 'blurb'),
-                    _mediaPicker('$path.$i.editorial_media_id'),
+                    // The menu only uses text for category headers. Leave
+                    // any saved editorial_media_id intact in the row.
                   ],
                   _select(
                     '$path.$i.image_fit',
@@ -2046,7 +2082,9 @@ class _ContentState extends State<StorefrontContentSection>
             }),
           ),
           TextButton(onPressed: _busy ? null : _load, child: Text(c('reload'))),
-          if (widget.profileMediaEditor case final editor?) editor,
+          if (widget.topic == SettingsTopic.media &&
+              widget.profileMediaEditor != null)
+            widget.profileMediaEditor!,
         ] else ...[
           for (final warning in _read!.snapshot!.warnings)
             Text(_warningText(warning)),
@@ -2070,22 +2108,16 @@ class _ContentState extends State<StorefrontContentSection>
                     ChoiceChip(
                       key: ValueKey('content-tab-${tab.key}'),
                       avatar: Icon(tab.value, size: 18),
-                      label: Text(
-                        c(
-                          tab.key == 'welcomePageTitle'
-                              ? 'welcomeMedia'
-                              : tab.key,
-                        ),
-                      ),
+                      label: Text(c(tab.key)),
                       selected: tab.key == _activeTab,
-                      onSelected: writing || _dirty
+                      onSelected: !_editable || _dirty
                           ? null
                           : (_) => setState(() => _activeTab = tab.key),
                     ),
                 ],
               ),
             ),
-          if (_shows(SettingsTopic.welcome) || _mediaPage)
+          if (!scoped || _mediaPage)
             _mediaTab(
               'welcomePageTitle',
               StorefrontSettingsGroup(
@@ -2096,38 +2128,35 @@ class _ContentState extends State<StorefrontContentSection>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (!_mediaPage) ...[
-                      Text(c('welcomePageHelp')),
-                      Text(c('welcomeCopyHelp')),
-                      TextField(
-                        key: const Key('content-hero-headline'),
-                        controller: _headline,
-                        enabled: _editable,
-                        decoration: InputDecoration(labelText: c('headline')),
-                        onChanged: (value) {
-                          if (!mounted || !_editable) return;
-                          _change('hero_headline', value);
-                          _put('hero.format', null);
-                          _selection.clear();
-                        },
+                    Text(c('welcomePageHelp')),
+                    Text(c('welcomeCopyHelp')),
+                    TextField(
+                      key: const Key('content-hero-headline'),
+                      controller: _headline,
+                      enabled: _editable,
+                      decoration: InputDecoration(labelText: c('headline')),
+                      onChanged: (value) {
+                        if (!mounted || !_editable) return;
+                        _change('hero_headline', value);
+                        _put('hero.format', null);
+                        _selection.clear();
+                      },
+                    ),
+                    _text('hero_subline', 'subline', lines: 2),
+                    StorefrontSettingsGroup(
+                      key: const Key('content-group-welcome-options'),
+                      title: c('welcomeMore'),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _text('hero.eyebrow', 'eyebrow'),
+                          _text('hero.footnote', 'footnote'),
+                          _formatEditor(),
+                          Text(c('welcomeSharedTextHelp')),
+                        ],
                       ),
-                      _text('hero_subline', 'subline', lines: 2),
-                      StorefrontSettingsGroup(
-                        key: const Key('content-group-welcome-options'),
-                        title: c('welcomeMore'),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _text('hero.eyebrow', 'eyebrow'),
-                            _text('hero.stamp', 'stamp'),
-                            _text('hero.footnote', 'footnote'),
-                            _formatEditor(),
-                            Text(c('welcomeSharedTextHelp')),
-                          ],
-                        ),
-                      ),
-                      const Divider(height: 24),
-                    ],
+                    ),
+                    const Divider(height: 24),
                     _welcomeVideoEditor(),
                     if (widget.welcomeImageEditor case final buildImage?) ...[
                       const Divider(height: 24),
@@ -2162,31 +2191,29 @@ class _ContentState extends State<StorefrontContentSection>
                           ),
                         ),
                     ],
-                    if (!_mediaPage) ...[
-                      const SizedBox(height: 16),
-                      if (_dirty)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            c('welcomeUnsaved'),
-                            key: const Key('content-welcome-unsaved'),
-                          ),
-                        )
-                      else if (_message == 'saved')
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 8),
-                          child: Text(
-                            c('welcomeSaved'),
-                            key: const Key('welcome-save-status'),
-                          ),
+                    const SizedBox(height: 16),
+                    if (_dirty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          c('welcomeUnsaved'),
+                          key: const Key('content-welcome-unsaved'),
                         ),
-                      FilledButton.icon(
-                        key: const Key('content-welcome-save'),
-                        onPressed: _editable && _dirty ? () => _save() : null,
-                        icon: const Icon(Icons.save_outlined),
-                        label: Text(c('welcomeSave')),
+                      )
+                    else if (_message == 'saved')
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          c('welcomeSaved'),
+                          key: const Key('welcome-save-status'),
+                        ),
                       ),
-                    ],
+                    FilledButton.icon(
+                      key: const Key('content-welcome-save'),
+                      onPressed: _editable && _dirty ? () => _save() : null,
+                      icon: const Icon(Icons.save_outlined),
+                      label: Text(c('welcomeSave')),
+                    ),
                   ],
                 ),
               ),
@@ -2210,7 +2237,7 @@ class _ContentState extends State<StorefrontContentSection>
                 ],
               ),
             ),
-          if (_shows(SettingsTopic.banner) || _mediaPage)
+          if (!scoped || _mediaPage)
             _mediaTab(
               'menuBannerTitle',
               StorefrontSettingsGroup(
@@ -2260,7 +2287,7 @@ class _ContentState extends State<StorefrontContentSection>
                 ),
               ),
             ),
-          if (_shows(SettingsTopic.banner) || _mediaPage)
+          if (!scoped || _mediaPage)
             _mediaTab(
               'backgroundAndScene',
               StorefrontSettingsGroup(
@@ -2282,20 +2309,34 @@ class _ContentState extends State<StorefrontContentSection>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_shows(SettingsTopic.content)) ...[
-                    _text('announcement_text', 'announcement', lines: 2),
-                    _title('hero'),
-                    _select(
-                      'hero.mode',
-                      'hero',
-                      _enum(['editorial', 'item']),
-                      nullable: false,
-                    ),
-                    _select(
-                      'hero.item_id',
-                      'item',
-                      _options(_catalog?.items ?? []),
-                    ),
-                    _stringList('announcement_segments', 'segments', 6),
+                    _announcement(),
+                    const SizedBox(height: 12),
+                    _select('hero.mode', 'featuredIntro', [
+                      DropdownMenuItem(
+                        value: 'editorial',
+                        child: Text(c('noFeaturedDish')),
+                      ),
+                      DropdownMenuItem(
+                        value: 'item',
+                        child: Text(c('chooseFeaturedDish')),
+                      ),
+                    ], nullable: false),
+                    if (_get('hero.mode') == 'item') ...[
+                      if ((_draft?['appearance']
+                              as Map?)?['menu_intro_visible'] ==
+                          false)
+                        Text(
+                          c('featuredIntroHidden'),
+                          key: const Key('content-featured-intro-hidden'),
+                        ),
+                      _select(
+                        'hero.item_id',
+                        'item',
+                        _options(_catalog?.items ?? []),
+                      ),
+                      if (_get('hero.item_id') != null)
+                        _text('hero.stamp', 'stamp'),
+                    ],
                     _module('promo'),
                     _module('story'),
                   ],
@@ -2306,7 +2347,7 @@ class _ContentState extends State<StorefrontContentSection>
                 ],
               ),
             ),
-          if (_shows(SettingsTopic.media))
+          if (!scoped || _mediaPage)
             _mediaTab(
               'publishedImages',
               StorefrontSettingsGroup(
@@ -2321,8 +2362,9 @@ class _ContentState extends State<StorefrontContentSection>
           Wrap(
             spacing: 8,
             children: [
-              if (widget.topic != SettingsTopic.welcome &&
-                  (_activeTab != 'websiteLogo' || _dirty))
+              if (!_mediaPage ||
+                  (_activeTab != 'welcomePageTitle' &&
+                      (_activeTab != 'websiteLogo' || _dirty)))
                 FilledButton(
                   key: const Key('content-save'),
                   onPressed: _editable && _dirty ? () => _save() : null,

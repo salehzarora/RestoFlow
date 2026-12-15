@@ -47,11 +47,6 @@ String storefrontSettingsCopy(AppLocalizations l10n, String key) {
       'פריסת תוצאות החיפוש',
     ],
     'branchScope': ['Menu branch', 'فرع الموقع', 'סניף האתר'],
-    'legacyAppearance': [
-      'Search and order appearance',
-      'مظهر صفحات البحث والطلب',
-      'מראה עמודי החיפוש וההזמנה',
-    ],
     'logoSource': [
       'The site logo is a public copy. Changing the receipt logo will not automatically replace it.',
       'شعار الموقع نسخة عامة مستقلة. تغيير شعار الإيصال لا يستبدلها تلقائيًا.',
@@ -82,20 +77,10 @@ String storefrontSettingsCopy(AppLocalizations l10n, String key) {
       'אפשר לסמן את הקישור ולהעתיק אותו ידנית.',
     ],
     'details': ['Store details', 'تفاصيل المتجر', 'פרטי החנות'],
-    'legacyText': [
-      'Legacy welcome text',
-      'نص الترحيب للتوافق',
-      'טקסט פתיחה לתאימות',
-    ],
-    'legacyTextHelp': [
-      'For older clients. Prefer Storefront content when available. Each editor keeps its own Save action; folding a section does not save.',
-      'للعملاء الأقدم. استخدم محتوى واجهة المتجر عند توفره. لكل محرر زر حفظ مستقل؛ طي القسم لا يحفظ.',
-      'ללקוחות ישנים. מומלץ להשתמש בתוכן חלון הראווה כשהוא זמין. לכל עורך שמירה נפרדת; קיפול אינו שומר.',
-    ],
     'appearanceHelp': [
-      'Colors affect the current design. Theme affects search and order pages; card layout affects search results. Motion respects the visitor’s reduced-motion preference.',
-      'الألوان تؤثر على التصميم الحالي. السمة تُستخدم في البحث وصفحات الطلب؛ تخطيط البطاقات يؤثر على نتائج البحث. الحركة تراعي تفضيل الزائر لتقليلها.',
-      'הצבעים משפיעים על העיצוב הנוכחי. ערכת הנושא משמשת בחיפוש ובדפי הזמנה; פריסת הכרטיסים משפיעה על תוצאות החיפוש. התנועה מכבדת העדפה לתנועה מופחתת.',
+      'The layout applies only to the search results page. Animations respect the visitor’s reduced motion setting.',
+      'ينطبق التخطيط على صفحة نتائج البحث فقط. تراعي الحركات خيار تقليل الحركة على جهاز الزبون.',
+      'הפריסה חלה רק על עמוד תוצאות החיפוש. האנימציות מכבדות את הגדרת הפחתת התנועה במכשיר הלקוח.',
     ],
     'availability': [
       'Availability and opening hours',

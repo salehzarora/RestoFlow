@@ -13,7 +13,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 /// RF-116 CLIENT: the real Users tab (list + change-role + revoke over the three
 /// public member RPCs) and the owner-only editable Settings fields (branch /
-/// restaurant name + receipt prefix). No fabricated members; every editable
+/// restaurant name and branch timezone). No fabricated members; every editable
 /// control calls a real backend seam and reflects the true result.
 
 Future<AppLocalizations> _en() =>
@@ -474,6 +474,8 @@ void main() {
 
       expect(find.text(l10n.dashboardSettingsEditableTitle), findsOneWidget);
       expect(find.byKey(const Key('settings-branch-name')), findsOneWidget);
+      expect(find.byKey(const Key('settings-receipt-prefix')), findsNothing);
+      expect(find.text(l10n.adminFieldReceiptPrefix), findsNothing);
       await tester.tap(find.byKey(const Key('settings-back')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-topic-currency')));
@@ -536,17 +538,17 @@ void main() {
       );
       await _pumpSettings(tester, role: MembershipRole.orgOwner, repo: repo);
 
-      await tester.enterText(
-        find.byKey(const Key('settings-receipt-prefix')),
-        'T',
-      );
-      await tester.pump();
+      await tester.tap(find.byKey(const Key('settings-branch-timezone')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('timezone-option-Europe/London')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('settings-save-branch')));
       await tester.pumpAndSettle();
 
       expect(repo.branchSaves, 1);
       expect(repo.lastBranchName, isNull);
-      expect(repo.lastReceiptPrefix, 'T');
+      expect(repo.lastReceiptPrefix, isNull);
+      expect(repo.lastBranchTimezone, 'Europe/London');
       expect(find.text(l10n.dashboardShiftCloseDenied), findsOneWidget);
     });
 

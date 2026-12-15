@@ -229,7 +229,6 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
       _storefrontGuard.hasPendingChanges ||
       _branchName.text != _savedBranch ||
       _restaurantName.text != _savedRestaurant ||
-      _receiptPrefix.text.isNotEmpty ||
       _branchTimezone != null ||
       RestaurantLogoSection.hasPendingChanges(_logoKey) ||
       SeoConsentSection.hasPendingChanges(_seoKey) ||
@@ -275,7 +274,6 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
     if (!mounted || leave != true || _busy) return false;
     _branchName.text = _savedBranch;
     _restaurantName.text = _savedRestaurant;
-    _receiptPrefix.clear();
     _branchTimezone = null;
     _siteKey = UniqueKey();
     _onlineKey = GlobalKey();
@@ -299,7 +297,6 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
 
   /// RF-116: the editable branch/restaurant fields (owner-only).
   final _branchName = TextEditingController();
-  final _receiptPrefix = TextEditingController();
   final _restaurantName = TextEditingController();
   SettingsPrefill? _prefill;
   bool _savingBranch = false;
@@ -371,7 +368,6 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
   @override
   void dispose() {
     _branchName.dispose();
-    _receiptPrefix.dispose();
     _restaurantName.dispose();
     super.dispose();
   }
@@ -731,11 +727,9 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
       return;
     }
     setState(() => _savingBranch = true);
-    final prefix = _receiptPrefix.text.trim();
+    // Omit the receipt prefix so the server retains the stored value.
     final result = await repo.saveBranch(
       name: name == _savedBranch.trim() ? null : name,
-      // A blank receipt prefix leaves the current value unchanged (null param).
-      receiptPrefix: prefix.isEmpty ? null : prefix,
       // Null leaves the timezone unchanged; a picked zone corrects reporting's
       // branch-local bucketing (RF-REPORT-004).
       timezone: _branchTimezone,
@@ -745,7 +739,6 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
       _savingBranch = false;
       if (result == SettingsWrite.ok) {
         _savedBranch = _branchName.text = name;
-        _receiptPrefix.clear();
         _savedTimezone = _branchTimezone ?? _savedTimezone;
         _branchTimezone = null;
       }
@@ -1011,8 +1004,8 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
     );
   }
 
-  /// The owner-only editable fields (RF-116): branch display name + receipt
-  /// prefix (one Save), and — when a concrete restaurant is in scope — the
+  /// The owner-only editable fields (RF-116): branch display name and timezone
+  /// (one Save), and — when a concrete restaurant is in scope — the
   /// restaurant name (its own Save).
   ///
   /// OPS-043 D1 replaced the "currency is fixed to ₪" note with a real
@@ -1041,19 +1034,6 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
             ),
           ),
           const SizedBox(height: RestoflowSpacing.md),
-          TextField(
-            key: const Key('settings-receipt-prefix'),
-            enabled: !_savingBranch,
-            controller: _receiptPrefix,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              labelText: l10n.adminFieldReceiptPrefix,
-              helperText: l10n.dashboardSettingsReceiptPrefixHint,
-              border: const OutlineInputBorder(),
-              isDense: true,
-            ),
-          ),
-          const SizedBox(height: RestoflowSpacing.md),
           // TIMEZONE-GLOBAL-001: searchable GLOBAL IANA timezone picker. Shows the
           // branch's CURRENT zone (so an unset/UTC pilot branch is visible), lets
           // the owner search the full catalog by country/city/IANA id, and stores
@@ -1074,7 +1054,6 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
               onPressed:
                   _savingBranch ||
                       (_branchName.text.trim() == _savedBranch.trim() &&
-                          _receiptPrefix.text.trim().isEmpty &&
                           _branchTimezone == null)
                   ? null
                   : _saveBranch,

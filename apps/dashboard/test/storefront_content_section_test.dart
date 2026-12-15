@@ -244,7 +244,136 @@ Future<void> edit(WidgetTester tester, String key, String text) async {
   await tester.pumpAndSettle();
 }
 
+Finder _field(String path) => find.byWidgetPredicate((widget) {
+  final key = widget.key;
+  return key is ValueKey<String> && key.value.startsWith('content-$path-');
+});
+
+Future<void> _saveContent(WidgetTester tester) async {
+  final button = find.byKey(const Key('content-save'));
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets(
+    'editing one category keeps hidden image, stamp and both announcement forms',
+    (tester) async {
+      final repo = ContentRepo();
+      final saved = repo.doc.editableCopy()
+        ..['announcement_text'] = 'Previous message'
+        ..['announcement_segments'] = ['Friday', 'Special']
+        ..['category_presentation'] = [
+          {
+            'category_id': category,
+            'heading': 'Before',
+            'blurb': null,
+            'image_fit': 'whole-image',
+            'card_layout': 'cutout',
+            'editorial_media_id': request,
+          },
+        ];
+      (saved['hero'] as Map)['stamp'] = 'Popular';
+      repo.doc = StorefrontContentDocument.fromJson(saved);
+      await mount(tester, repo, locale: 'ar', catalog: ContentCatalog());
+      expect(
+        _field('select-category_presentation.0.editorial_media_id'),
+        findsNothing,
+      );
+      expect(_field('hero.stamp'), findsNothing);
+      expect(_field('announcement_text'), findsNothing);
+      expect(_field('announcement_segments.0'), findsOneWidget);
+      expect(repo.calls, isEmpty);
+      final heading = _field('category_presentation.0.heading');
+      await tester.ensureVisible(heading);
+      await tester.enterText(heading, 'After');
+      await tester.pumpAndSettle();
+      await _saveContent(tester);
+      (saved['category_presentation'] as List).single['heading'] = 'After';
+      expect(repo.calls.single.document.json, saved);
+    },
+  );
+
+  testWidgets(
+    'one announcement editor restores long text after the last segment is removed',
+    (tester) async {
+      final repo = ContentRepo();
+      final previous = 'a' * 240;
+      final saved = repo.doc.editableCopy()..['announcement_text'] = previous;
+      repo.doc = StorefrontContentDocument.fromJson(saved);
+      await mount(tester, repo, locale: 'he', catalog: ContentCatalog());
+      final start = find.byKey(const Key('content-use-segments'));
+      expect(_field('announcement_text'), findsOneWidget);
+      expect(_field('announcement_segments.0'), findsNothing);
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+      expect(repo.calls, isEmpty);
+      expect(_field('announcement_text'), findsNothing);
+      await tester.enterText(_field('announcement_segments.0'), 'Today');
+      await tester.pumpAndSettle();
+      await _saveContent(tester);
+      expect(repo.calls.single.document.json, {
+        ...saved,
+        'announcement_segments': ['Today'],
+      });
+      final remove = find.descendant(
+        of: find.byKey(const Key('content-announcement')),
+        matching: find.byIcon(Icons.remove_circle_outline),
+      );
+      await tester.ensureVisible(remove);
+      await tester.tap(remove);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextFormField>(_field('announcement_text')).initialValue,
+        previous,
+      );
+      await _saveContent(tester);
+      expect(repo.calls, hasLength(2));
+      expect(repo.doc.json, saved);
+    },
+  );
+
+  testWidgets('the stamp belongs only to the selected featured dish', (
+    tester,
+  ) async {
+    final repo = ContentRepo();
+    final saved = repo.doc.editableCopy()
+      ..['appearance'] = {
+        'text_color': null,
+        'button_text_color': null,
+        'menu_intro_visible': false,
+      };
+    (saved['hero'] as Map<String, dynamic>).addAll({
+      'mode': 'item',
+      'item_id': item,
+      'stamp': 'Popular',
+    });
+    repo.doc = StorefrontContentDocument.fromJson(saved);
+    await mount(tester, repo, catalog: ContentCatalog());
+    final stamp = _field('hero.stamp');
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('content-group-editorial')),
+        matching: stamp,
+      ),
+      findsOneWidget,
+    );
+    expect(stamp, findsOneWidget);
+    final hidden = find.byKey(const Key('content-featured-intro-hidden'));
+    expect(hidden, findsOneWidget);
+    tester
+        .widget<DropdownButtonFormField<String>>(_field('select-hero.mode'))
+        .onChanged!('editorial');
+    await tester.pumpAndSettle();
+    expect(stamp, findsNothing);
+    expect(hidden, findsNothing);
+    await _saveContent(tester);
+    (saved['hero'] as Map)['mode'] = 'editorial';
+    expect(repo.calls.single.document.json, saved);
+  });
+
   testWidgets(
     'welcome video selection stays draft until ordinary content CAS and reread',
     (tester) async {
@@ -1048,6 +1177,22 @@ void main() {
         'menu_background_dim': 35,
       });
       expect(repo.calls.single.document.json['hero'], hero);
+      expect(tester.widget<Slider>(dim).value, 35);
+      final theme = _field('appearance.site_theme');
+      tester.widget<DropdownButtonFormField<String>>(theme).onChanged!('light');
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(dim).onChanged, isNull);
+      expect(
+        tester
+            .widget<TextButton>(
+              find.byKey(const Key('content-menu-background-dim-reset')),
+            )
+            .onPressed,
+        isNull,
+      );
+      tester.widget<DropdownButtonFormField<String>>(theme).onChanged!('dark');
+      await tester.pumpAndSettle();
+      expect(tester.widget<Slider>(dim).onChanged, isNotNull);
       expect(tester.widget<Slider>(dim).value, 35);
       tester
           .widget<TextButton>(

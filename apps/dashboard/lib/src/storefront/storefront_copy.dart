@@ -295,6 +295,14 @@ String storefrontContentCopy(AppLocalizations l10n, String key) {
     'subline': ['Hero subline', 'النص الفرعي للواجهة', 'כותרת משנה'],
     'announcement': ['Announcement text', 'نص الإعلان', 'טקסט הודעה'],
     'hero': ['Hero', 'الواجهة الرئيسية', 'אזור ראשי'],
+    'featuredIntro': ['Menu introduction', 'مقدمة المنيو', 'פתיח התפריט'],
+    'noFeaturedDish': ['No featured dish', 'بدون وجبة بارزة', 'ללא מנה מובילה'],
+    'chooseFeaturedDish': ['Feature a dish', 'إبراز وجبة', 'הצגת מנה מובילה'],
+    'featuredIntroHidden': [
+      'The introduction is hidden. Enable it in the menu banner settings to show this dish at the top of the menu.',
+      'المقدمة مخفية. فعّلها من إعدادات بانر المنيو لتظهر الوجبة في أعلى المنيو.',
+      'הפתיח מוסתר. הפעילו אותו בהגדרות הבאנר כדי להציג את המנה בראש התפריט.',
+    ],
     'appearance': ['Text appearance', 'مظهر النصوص', 'עיצוב טקסט'],
     'backgroundAndScene': [
       'Menu background and scene',
@@ -311,11 +319,6 @@ String storefrontContentCopy(AppLocalizations l10n, String key) {
       'Website logo and items',
       'شعار الموقع وصور الأصناف',
       'סמל האתר ותמונות פריטים',
-    ],
-    'welcomeMedia': [
-      'Welcome photo and video',
-      'صورة وفيديو الترحيب',
-      'תמונה וסרטון פתיחה',
     ],
     'publishedImage': ['Published image', 'صورة منشورة', 'תמונה שפורסמה'],
     'welcomeImage': ['Welcome image', 'صورة الترحيب', 'תמונת הפתיחה'],
@@ -533,6 +536,11 @@ String storefrontContentCopy(AppLocalizations l10n, String key) {
       'تعتيم الصورة: {percent}%',
       'הכהיית התמונה: {percent}%',
     ],
+    'menuBackgroundDimLight': [
+      'The light theme hides the background. Your dimming level is kept for the dark theme.',
+      'المظهر الفاتح يخفي الخلفية. تبقى درجة التعتيم محفوظة للمظهر الداكن.',
+      'בערכת הנושא הבהירה הרקע מוסתר. רמת ההכהיה נשמרת לערכת הנושא הכהה.',
+    ],
     'menuBackgroundDimHelp': [
       '0% keeps the image bright; 80% darkens it most. Applies to the separate menu image.',
       '0% يبقي الصورة ساطعة؛ 80% أعلى تعتيم. يُطبّق على صورة المنيو المستقلة.',
@@ -569,7 +577,7 @@ String storefrontContentCopy(AppLocalizations l10n, String key) {
     'inherit': ['Inherit', 'حسب الإعداد العام', 'ירושה'],
     'none': ['None', 'بدون', 'ללא'],
     'eyebrow': ['Eyebrow', 'عنوان تمهيدي', 'כותרת מקדימה'],
-    'stamp': ['Stamp', 'وسم الواجهة', 'חותמת'],
+    'stamp': ['Featured item label', 'وسم الوجبة البارزة', 'תגית המנה המובילה'],
     'footnote': ['Footnote', 'ملاحظة الواجهة', 'הערה'],
     'format': [
       'Headline selection',
@@ -604,6 +612,16 @@ String storefrontContentCopy(AppLocalizations l10n, String key) {
       'ניקוי עיצוב כותרת',
     ],
     'segments': ['Announcement segments', 'مقاطع الإعلان', 'מקטעי הודעה'],
+    'useSegments': [
+      'Use short segments instead',
+      'استخدام مقاطع قصيرة بدل النص',
+      'שימוש במקטעים קצרים במקום הטקסט',
+    ],
+    'segmentsHelp': [
+      'The menu shows up to 6 segments of 40 characters each. Remove the last segment to return to the previous text.',
+      'يعرض المنيو حتى 6 مقاطع، بحد أقصى 40 حرفًا لكل مقطع. احذف آخر مقطع للرجوع إلى النص السابق.',
+      'בתפריט יוצגו עד 6 מקטעים של 40 תווים כל אחד. מחיקת המקטע האחרון תחזיר את הטקסט הקודם.',
+    ],
     'add': ['Add', 'إضافة', 'הוספה'],
     'remove': ['Remove', 'إزالة', 'הסרה'],
     'promo': ['Promo', 'العرض الترويجي', 'קידום'],

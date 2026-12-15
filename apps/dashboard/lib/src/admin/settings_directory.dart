@@ -356,81 +356,87 @@ class _SettingsDirectoryState extends State<SettingsDirectory> {
           for (final item in items) ...[
             if (item != items.first)
               const Divider(height: 1, color: _line, indent: 16, endIndent: 16),
-            Semantics(
-              button: true,
-              child: InkWell(
-                key: Key('settings-topic-${item.name}'),
-                onTap: () => _open(item.group, item),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: compact ? 12 : 18,
-                    vertical: 15,
-                  ),
-                  child: Row(
-                    children: [
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(11),
-                          color: const Color(0xfff0f6f3),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(9),
-                          child: Icon(item.icon, size: 20, color: _green),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              copy.label(item.title),
-                              style: const TextStyle(
-                                color: _ink,
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              query.isEmpty
-                                  ? copy.label(item.hint)
-                                  : copy.label(item.group.title),
-                              style: const TextStyle(
-                                color: _muted,
-                                fontSize: 13,
-                              ),
-                            ),
-                            if (compact) ...[
-                              const SizedBox(height: 5),
-                              _tag(copy, item),
-                            ],
-                          ],
-                        ),
-                      ),
-                      if (!compact) ...[
-                        const SizedBox(width: 8),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 155),
-                          child: _tag(copy, item),
-                        ),
-                      ],
-                      const SizedBox(width: 6),
-                      const Icon(
-                        Icons.arrow_forward_ios,
-                        size: 14,
-                        color: _muted,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            if (item == SettingsTopic.privacy && query.isEmpty)
+              ExpansionTile(
+                key: const Key('settings-site-advanced'),
+                leading: const Icon(Icons.tune, color: _green),
+                title: Text(AppLocalizations.of(context).menuAdvancedSection),
+                shape: const Border(),
+                collapsedShape: const Border(),
+                children: [_topicRow(copy, item, compact)],
+              )
+            else
+              _topicRow(copy, item, compact),
           ],
         ],
       ),
     );
   }
+
+  Widget _topicRow(
+    SettingsCopy copy,
+    SettingsTopic item,
+    bool compact,
+  ) => Semantics(
+    button: true,
+    child: InkWell(
+      key: Key('settings-topic-${item.name}'),
+      onTap: () => _open(item.group, item),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: compact ? 12 : 18,
+          vertical: 15,
+        ),
+        child: Row(
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(11),
+                color: const Color(0xfff0f6f3),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(9),
+                child: Icon(item.icon, size: 20, color: _green),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    copy.label(item.title),
+                    style: const TextStyle(
+                      color: _ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    query.isEmpty
+                        ? copy.label(item.hint)
+                        : copy.label(item.group.title),
+                    style: const TextStyle(color: _muted, fontSize: 13),
+                  ),
+                  if (compact) ...[const SizedBox(height: 5), _tag(copy, item)],
+                ],
+              ),
+            ),
+            if (!compact) ...[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 155),
+                child: _tag(copy, item),
+              ),
+            ],
+            const SizedBox(width: 6),
+            const Icon(Icons.arrow_forward_ios, size: 14, color: _muted),
+          ],
+        ),
+      ),
+    ),
+  );
 
   Widget _content(SettingsCopy copy, bool wide) {
     final current = detail;
@@ -478,6 +484,16 @@ class _SettingsDirectoryState extends State<SettingsDirectory> {
                                 fontWeight: FontWeight.bold,
                               ),
                         ),
+                        if (current.opensSiteMedia) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            copy.mediaTabsHint,
+                            key: const Key('settings-site-media-hint'),
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodySmall?.copyWith(color: _muted),
+                          ),
+                        ],
                         const SizedBox(height: 12),
                       ],
                       widget.pages[current]!(context),

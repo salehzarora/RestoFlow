@@ -312,7 +312,7 @@ String storefrontBannerPreviewDocument(
   final imageWidth = dimension(data['imageWidth'], 960);
   final imageHeight = dimension(data['imageHeight'], 420);
   final hero = _map(data['hero']);
-  final hasHero = hero.isNotEmpty;
+  final hasHero = showIntro && hero.isNotEmpty;
   final empty = data['empty'] == true;
   final segments = _list(data['segments']).whereType<String>().toList();
   final announcement = _string(data['announcement']);
@@ -357,14 +357,14 @@ String storefrontBannerPreviewDocument(
       '<div class="orderStatus inner" data-sf-order-status=""><span data-state="$state" class="$stateClass"><i class="stateDot" aria-hidden="true"></i>${state == 'unknown' ? (_string(copy['stateUnavailable']).isEmpty ? '—' : c('stateUnavailable')) : c(state == 'open' ? 'openNow' : state)}</span>'
       '<span>${_svg(_pickup)}${serviceCopy(service['pickupEnabled'], 'pickup', 'pickupOff')}</span>'
       '<span>${_svg(_delivery)}${serviceCopy(service['deliveryEnabled'], 'delivery', 'deliveryOff')}</span></div>'
-      '${showIntro && hasHero ? _hero(hero, assetBase, _string(copy['suggestLabel']), mediaOrigin: mediaOrigin, ghostName: _string(data['displayName'])) : ''}'
+      '${hasHero ? _hero(hero, assetBase, _string(copy['suggestLabel']), mediaOrigin: mediaOrigin, ghostName: _string(data['displayName'])) : ''}'
       '${announcement.isEmpty ? '' : '<div class="announce flexRow" data-sf-module="announce"><span aria-hidden="true">✦</span><span dir="auto">${segments.isEmpty ? _tenant(announcement) : segments.map(_tenant).join('<span aria-hidden="true"> ✦ </span>')}</span><span aria-hidden="true">✦</span><button class="announceClose gridCenter">${_svg(_close)}</button></div>'}'
       '${notices.isEmpty ? '' : '<div class="notices">${notices.map((n) {
               final notice = _map(n);
               return '<div class="notice"><span class="noticeIcon" aria-hidden="true">${_svg(_clock)}</span><span class="noticeCopy"><span class="noticeTitle">${_escape(notice['title'])}</span><span class="noticeBody">${_tenant(notice['body'])}</span></span></div>';
             }).join()}</div>'}'
       '${enabled && responsive ? '</div>' : ''}${enabled ? '<div class="menuBanner${responsive ? ' responsiveBanner' : ''}" data-sf-menu-banner="" ${responsive ? 'data-sf-banner-device="${phone ? 'phone' : 'desktop'}"' : ''} aria-hidden="true"><img id="banner-photo" src="${_escape(banner)}" alt="" width="${responsive ? imageWidth : 960}" height="${responsive ? imageHeight : 420}" decoding="async" fetchpriority="high"></div>' : ''}'
-      '${enabled && !responsive ? '<div class="sceneWindow" data-sf-scene-window="" ${showIntro && hasHero ? 'data-sf-hero=""' : ''} aria-hidden="true"></div>' : ''}'
+      '${enabled && !responsive ? '<div class="sceneWindow" data-sf-scene-window="" ${hasHero ? 'data-sf-hero=""' : ''} aria-hidden="true"></div>' : ''}'
       '${empty ? '' : '<div class="inner topControls menuHeading">${showIntro ? '<div class="menuIntro"><p class="eyebrow flexRow">${_escape(data['eyebrow'])}<span>${_escape(data['menuCaption'])}</span></p><h2>${_menuTitle(data['menuHeading'], locale)}</h2></div>' : ''}<div class="searchControls"><div class="searchBox flexRow" role="search">$_search<input type="search" placeholder="${_escape(data['searchText'])}" tabindex="-1"><kbd aria-hidden="true">/</kbd></div>${hasHero ? '' : '<div class="suggestionSlot"><button class="suggest">$_suggest${c('suggestLabel')}</button></div>'}</div></div>'}'
       '</div>${empty ? '' : '<section class="inner menu"><div class="categoryWrap" data-preview-categories=""><nav class="rail" data-sf-module="categories">${categories.indexed.map((entry) {
               final raw = entry.$2;
