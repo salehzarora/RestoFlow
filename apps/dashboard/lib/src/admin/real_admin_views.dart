@@ -12,6 +12,8 @@ import '../branding/restaurant_logo_section.dart';
 import '../branding/restaurant_logo_storage.dart';
 import '../online_orders/online_order_settings_repository.dart';
 import '../online_orders/online_order_settings_section.dart';
+import '../online_orders/pos_contact_settings.dart';
+import '../online_orders/pos_contact_settings_repository.dart';
 import '../online_orders/web_delivery_settings.dart';
 import '../online_orders/cashier_shift_ring_repository.dart';
 import '../online_orders/cashier_shift_ring_section.dart';
@@ -78,6 +80,7 @@ class RealSettingsView extends StatefulWidget {
     this.orderEditSettingsRepository,
     this.onlineOrderSettingsRepository,
     this.cashierShiftRingRepository,
+    this.contactSettingsRepository,
     this.settingsRepository,
     this.currencyChangeGuard,
     this.brandingRepository,
@@ -118,6 +121,7 @@ class RealSettingsView extends StatefulWidget {
   /// Omitted without an authenticated concrete branch, and in support mode.
   final OnlineOrderSettingsRepository? onlineOrderSettingsRepository;
   final CashierShiftRingRepository? cashierShiftRingRepository;
+  final PosContactSettingsRepository? contactSettingsRepository;
 
   /// Owner consent for future indexing; separate from publication and orders.
   final SeoConsentRepository? seoConsentRepository;
@@ -661,6 +665,7 @@ class _RealSettingsViewState extends State<RealSettingsView> {
     final l10n = AppLocalizations.of(context);
     final membership = widget.membership;
     final online = widget.onlineOrderSettingsRepository;
+    final contact = widget.contactSettingsRepository;
     return ListView(
       padding: const EdgeInsets.all(RestoflowSpacing.lg),
       children: [
@@ -835,6 +840,24 @@ class _RealSettingsViewState extends State<RealSettingsView> {
           CashierShiftRingSection(
             repository: widget.cashierShiftRingRepository!,
             branchName: membership.branchName,
+          ),
+        ],
+        if (_canEdit &&
+            membership.status == 'active' &&
+            contact != null &&
+            contact.currentOwner &&
+            (contact.organizationId, contact.restaurantId, contact.branchId) ==
+                (
+                  membership.organizationId,
+                  membership.restaurantId,
+                  membership.branchId,
+                )) ...[
+          const SizedBox(height: RestoflowSpacing.md),
+          PosContactSettingsPanel(
+            key: ObjectKey(contact),
+            repository: contact,
+            branchName: membership.branchName ?? '',
+            restaurantName: membership.restaurantName ?? '',
           ),
         ],
         if (widget.kitchenWorkflowRepository != null) ...[

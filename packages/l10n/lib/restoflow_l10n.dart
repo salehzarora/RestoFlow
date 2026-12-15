@@ -9,6 +9,7 @@
 library;
 
 export 'src/dashboard_numbers.dart';
+export 'src/pos_contact_templates.dart';
 export 'src/generated/app_localizations.dart';
 export 'src/localization_wiring.dart';
 // ORDER-EDIT-001C: the closed order-edit reason codes and their shared,

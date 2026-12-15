@@ -11,6 +11,7 @@ import '../format/pos_numbers.dart';
 import '../state/fulfillment_feed.dart';
 import 'online_order_tabs.dart';
 import 'fulfillment_queue.dart';
+import 'pos_contact.dart';
 import '../data/online_order_inbox.dart';
 import '../design/pos_visual_tokens.dart';
 import '../media/background_order_alert_bridge.dart';
@@ -1066,7 +1067,35 @@ class _RequestDetailState extends ConsumerState<_RequestDetail> {
           ),
           Directionality(
             textDirection: TextDirection.ltr,
-            child: SelectableText(request.customerPhone),
+            child: SelectableText(
+              request.customerPhone,
+              key: const Key('online-inbox-contact-phone'),
+              onTap: enabled && !_accepting && !_rejecting
+                  ? () {
+                      if (!identical(
+                            state,
+                            ref.read(onlineOrderInboxControllerProvider),
+                          ) ||
+                          request.expiredAt(controller.now()) ||
+                          ModalRoute.of(context)?.isCurrent != true)
+                        return;
+                      unawaited(
+                        showPosContact(
+                          context,
+                          ref,
+                          phone: request.customerPhone,
+                          customer: request.customerName,
+                        ),
+                      );
+                    }
+                  : null,
+              style: enabled
+                  ? TextStyle(
+                      color: Theme.of(context).colorScheme.primary,
+                      decoration: TextDecoration.underline,
+                    )
+                  : null,
+            ),
           ),
           if (request.delivery case final delivery?
               when !expired && delivery.address.isNotEmpty) ...[
