@@ -596,7 +596,12 @@ async function reveal(page: Page, target: Locator, purpose: RevealPurpose = 'oth
     const geometry = controlGeometry(box, viewport, box?.centerHit ?? false, box?.flutterSurfaceHit ?? false);
     const statusOnly = purpose === 'content-status' || purpose === 'background-status';
     const readableStatus = statusOnly && visibleGeometry(box, viewport);
-    if ((readableStatus || geometry.ready) && await target.isVisible()) {
+    // A focused field can scroll its picker behind the fixed shortcuts.
+    // Both belong to the same Flutter view, so a surface hit alone can land
+    // on a shortcut. Respect the target's own scroll pane, never a cached one.
+    const abovePane = scope.source === 'target' && scope.kind === 'clipping-ancestor' &&
+      box !== null && box.y < Math.floor(scope.y - scope.height / 2);
+    if ((readableStatus || (geometry.ready && !abovePane)) && await target.isVisible()) {
       if (!statusOnly) {
         // Flutter temporarily disables its native range input after pointer
         // input; observe it re-enable before allowing keyboard interaction.
