@@ -331,9 +331,16 @@ void main() {
       expect(colorSave.hitTestable(), findsOneWidget);
       await _tap(tester, 'settings-quick-media');
       void expectMediaTab(String tab) {
+        final hint = find.byKey(const Key('settings-site-media-hint'));
+        expect(hint, findsOneWidget);
+        // On wide screens keep the banner controls and their popup options
+        // clear of the bottom edge by sharing the title row.
         expect(
-          find.byKey(const Key('settings-site-media-hint')),
-          findsOneWidget,
+          tester.getCenter(hint).dy,
+          closeTo(
+            tester.getCenter(find.byKey(const Key('settings-site-title'))).dy,
+            1,
+          ),
         );
         final chip = find.byKey(Key('content-tab-$tab'));
         expect(chip.hitTestable(), findsOneWidget);

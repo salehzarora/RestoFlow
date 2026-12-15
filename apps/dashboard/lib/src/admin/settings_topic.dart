@@ -436,9 +436,9 @@ class SettingsCopy {
     SettingsScope.account => ('الحساب', 'חשבון', 'Account'),
   });
   String get mediaTabsHint => label((
-    'تنقّل بين التبويبات لتعديل الشعار والترحيب والبانر والخلفية.',
-    'עברו בין הכרטיסיות לעריכת הלוגו, עמוד הפתיחה, הבאנר והרקע.',
-    'Use the tabs to edit the logo, welcome page, banner and background.',
+    'عدّل الصور والترحيب من التبويبات.',
+    'ערכו תמונות ופתיח בכרטיסיות.',
+    'Edit images and the welcome page in the tabs.',
   ));
   String get search => label((
     'ابحث عن إعداد أو خدمة',

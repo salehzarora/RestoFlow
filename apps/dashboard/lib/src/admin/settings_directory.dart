@@ -476,24 +476,30 @@ class _SettingsDirectoryState extends State<SettingsDirectory> {
                       ),
                       const SizedBox(height: 6),
                       if (current.scope == SettingsScope.site) ...[
-                        Text(
-                          copy.label(current.title),
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(
-                                color: _ink,
-                                fontWeight: FontWeight.bold,
+                        Wrap(
+                          spacing: 16,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              copy.label(current.title),
+                              key: const Key('settings-site-title'),
+                              style: Theme.of(context).textTheme.titleLarge
+                                  ?.copyWith(
+                                    color: _ink,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                            ),
+                            if (current.opensSiteMedia)
+                              Text(
+                                copy.mediaTabsHint,
+                                key: const Key('settings-site-media-hint'),
+                                style: Theme.of(
+                                  context,
+                                ).textTheme.bodySmall?.copyWith(color: _muted),
                               ),
+                          ],
                         ),
-                        if (current.opensSiteMedia) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            copy.mediaTabsHint,
-                            key: const Key('settings-site-media-hint'),
-                            style: Theme.of(
-                              context,
-                            ).textTheme.bodySmall?.copyWith(color: _muted),
-                          ),
-                        ],
                         const SizedBox(height: 12),
                       ],
                       widget.pages[current]!(context),
