@@ -133,6 +133,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.adminDemoBanner), findsNothing);
+    Future<void> open(String key) async {
+      await tester.tap(find.byKey(Key('settings-$key')));
+      await tester.pumpAndSettle();
+    }
+
+    await open('group-business');
+    await open('topic-workspace');
     // The REAL resolved values (org + first restaurant/branch + currency).
     expect(find.text('Olive Group'), findsWidgets);
     // The restaurant name shows in the read-only workspace card AND the editable
@@ -145,12 +152,16 @@ void main() {
     ); // currency stays read-only (locked)
     expect(find.text('America/New_York'), findsNothing);
     expect(find.text('128 Main Street, Suite 4'), findsNothing);
+    await open('back');
+    await open('topic-branch');
     // RF-116: the org-wide OWNER (resolved to a concrete branch) gets the
     // editable section — a real Save affordance, no blanket "nothing to save".
     expect(find.text(l10n.dashboardSettingsRealNotice), findsNothing);
     expect(find.text(l10n.dashboardSettingsEditableTitle), findsOneWidget);
     expect(find.byKey(const Key('settings-branch-name')), findsOneWidget);
     expect(find.text(l10n.adminSave), findsWidgets);
+    await open('group-pos');
+    await open('topic-shift');
     // RF-113: the honest, editable shift-close toggle is also present.
     expect(find.text(l10n.dashboardShiftCloseSectionTitle), findsOneWidget);
     expect(find.byKey(const Key('shift-close-policy-toggle')), findsOneWidget);

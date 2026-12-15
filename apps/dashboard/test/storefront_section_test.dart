@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_dashboard/src/admin/real_admin_views.dart';
+import 'package:restoflow_dashboard/src/branding/restaurant_logo_section.dart';
 import 'package:restoflow_dashboard/src/admin/supabase_settings_repository.dart';
 import 'package:restoflow_dashboard/src/admin/timezone_catalog.dart';
 import 'package:restoflow_dashboard/src/storefront/opening_hours_editor.dart';
@@ -402,9 +402,7 @@ class _GatedRepo extends _FakeProfileRepo {
   }
 }
 
-/// The owner-only editable Settings section (time zone picker etc.) sits
-/// ABOVE the Storefront card — in the lazy Settings ListView the card then
-/// starts far below the first screen.
+/// Keeps the owner-only business settings available in the real directory.
 class _FakeSettings implements SettingsRepository {
   @override
   Future<SettingsPrefill?> readPrefill() async => null;
@@ -416,17 +414,14 @@ class _FakeSettings implements SettingsRepository {
 
   @override
   Future<SettingsWrite> saveBranch({
-    required String name,
+    required String? name,
     String? receiptPrefix,
-    required String status,
     String? timezone,
   }) => throw StateError('not used here');
 
   @override
-  Future<SettingsWrite> saveRestaurant({
-    required String name,
-    required String status,
-  }) => throw StateError('not used here');
+  Future<SettingsWrite> saveRestaurant({required String name}) =>
+      throw StateError('not used here');
 
   @override
   Future<SettingsWrite> saveOperatingCurrency({required String currencyCode}) =>
@@ -467,6 +462,10 @@ Future<void> _pump(
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await openStorefrontSettingsGroups(tester);
+  await _tapInSettings(tester, finder);
+}
+
+Future<void> _tapInSettings(WidgetTester tester, Finder finder) async {
   await tester.ensureVisible(finder);
   await tester.pumpAndSettle();
   await tester.tap(finder);
@@ -1866,8 +1865,13 @@ void main() {
             (k.value.contains('ordering') || k.value.contains('delivery'));
       });
       expect(keyed, findsNothing);
-      // The ONLY switch is pickup (browse-only release).
-      expect(find.byType(Switch), findsOneWidget);
+      // The only service switch is pickup. Each weekday has its own switch.
+      final weekly = find.descendant(
+        of: find.byType(OpeningHoursEditor),
+        matching: find.byType(Switch),
+      );
+      expect(weekly, findsNWidgets(7));
+      expect(find.byType(Switch), findsNWidgets(8));
       expect(find.byKey(const Key('storefront-pickup')), findsOneWidget);
     });
 
@@ -2629,26 +2633,18 @@ void main() {
           );
           await tester.pumpAndSettle();
           Future<void> reveal(Finder finder) async {
-            for (var step = 0; step < 50; step++) {
-              final rect = finder.evaluate().isEmpty
-                  ? null
-                  : tester.getRect(finder);
-              if (rect != null && rect.top >= 96 && rect.bottom <= 936) return;
-              await tester.sendEventToBinding(
-                PointerScrollEvent(
-                  position: const Offset(24, 500),
-                  scrollDelta: Offset(
-                    0,
-                    rect != null && rect.top < 96 ? -336 : 336,
-                  ),
-                ),
-              );
-              await tester.pumpAndSettle();
-            }
-            fail('The real Settings control never entered the viewport.');
+            await Scrollable.ensureVisible(
+              tester.element(finder),
+              alignment: 0.5,
+            );
+            await tester.pumpAndSettle();
+            expect(finder.hitTestable(), findsOneWidget);
           }
 
-          await openStorefrontSettingsGroups(tester);
+          await _tapInSettings(
+            tester,
+            find.byKey(const Key('settings-quick-colors')),
+          );
           final color = find.byKey(
             const Key('content-appearance.text_color-1'),
           );
@@ -2686,126 +2682,161 @@ void main() {
       );
     }
 
-    testWidgets('scrolled out of the lazy Settings list and back: the draft '
-        'and the same-request Try again are kept, with no extra read', (
-      tester,
-    ) async {
-      final l10n = await _l10n();
-      tester.view.physicalSize = const Size(1200, 600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      final repo = _FakeProfileRepo(profile: _profileJson())
-        ..saveOverrides.add(
-          const StorefrontWriteResult(
-            StorefrontWriteStatus.uncertain,
-            requestId: _retryId,
-          ),
-        );
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: restoflowLocalizationsDelegates,
-          supportedLocales: kSupportedLocales,
-          locale: const Locale('en'),
-          home: Scaffold(
-            body: RealSettingsView(
-              membership: owner,
-              currencyCode: 'ILS',
-              settingsRepository: _FakeSettings(),
-              storefrontSeams: _seams(repo),
+    for (final hours in [false, true]) {
+      testWidgets(
+        'scrolling and searching retain the ${hours ? "hours" : "identity"} draft '
+        'and the same-request Try again with no extra read',
+        (tester) async {
+          final l10n = await _l10n();
+          tester.view.physicalSize = const Size(1200, 600);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.reset);
+          final repo = _FakeProfileRepo(profile: _profileJson())
+            ..saveOverrides.add(
+              const StorefrontWriteResult(
+                StorefrontWriteStatus.uncertain,
+                requestId: _retryId,
+              ),
+            );
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: restoflowLocalizationsDelegates,
+              supportedLocales: kSupportedLocales,
+              locale: const Locale('en'),
+              home: Scaffold(
+                body: RealSettingsView(
+                  membership: owner,
+                  currencyCode: 'ILS',
+                  settingsRepository: _FakeSettings(),
+                  storefrontSeams: _seams(repo),
+                ),
+              ),
             ),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final position = tester
-          .state<ScrollableState>(find.byType(Scrollable).first)
-          .position;
-      // The card starts below the first screen (not even built yet).
-      expect(
-        find.byKey(const Key('storefront-section'), skipOffstage: false),
-        findsNothing,
-      );
-      position.jumpTo(position.maxScrollExtent);
-      await tester.pumpAndSettle();
-      expect(repo.reads, 1);
+          );
+          await tester.pumpAndSettle();
+          // Only opening an individual topic should issue a profile read.
+          expect(
+            find.byKey(const Key('storefront-section'), skipOffstage: false),
+            findsNothing,
+          );
+          expect(repo.reads, 0);
+          if (hours) {
+            await _tapInSettings(
+              tester,
+              find.byKey(const Key('settings-quick-hours')),
+            );
+          } else {
+            await _tapInSettings(
+              tester,
+              find.byKey(const Key('settings-group-site')),
+            );
+            await _tapInSettings(
+              tester,
+              find.byKey(const Key('settings-topic-identity')),
+            );
+          }
+          final position = Scrollable.of(
+            tester.element(find.byKey(const Key('storefront-section'))),
+          ).position;
+          expect(repo.reads, 1);
 
-      // A draft — a typed field AND picker-driven opening hours — then a
-      // save whose outcome is unknown.
-      final tagline = find.byKey(
-        const Key('storefront-tagline'),
-        skipOffstage: false,
-      );
-      await tester.ensureVisible(tagline);
-      await tester.pumpAndSettle();
-      await tester.enterText(tagline, 'Fresh pasta');
-      await tester.pumpAndSettle();
-      await _tap(
-        tester,
-        find.byKey(const Key('storefront-hours-add-1'), skipOffstage: false),
-      );
-      await _tap(tester, find.byKey(const Key('storefront-save')));
-      expect(find.text(l10n.storefrontErrorUncertain), findsOneWidget);
-      expect(find.byKey(const Key('storefront-save-retry')), findsOneWidget);
-      // No text field keeps focus (a focused field would keep its list child
-      // alive by itself and hide the bug): this is the hours-editing case.
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pumpAndSettle();
-      expect(
-        FocusManager.instance.primaryFocus?.context?.widget,
-        isNot(isA<EditableText>()),
-      );
-      final reads = repo.reads;
-      final there = position.pixels;
+          // The typed field and weekly schedule now have separate save actions.
+          if (hours) {
+            await _tapInSettings(
+              tester,
+              find.byKey(const Key('storefront-hours-add-1')),
+            );
+          } else {
+            final tagline = find.byKey(const Key('storefront-tagline'));
+            await tester.ensureVisible(tagline);
+            await tester.pumpAndSettle();
+            await tester.enterText(tagline, 'Fresh pasta');
+            await tester.pumpAndSettle();
+          }
+          await _tapInSettings(
+            tester,
+            find.byKey(const Key('storefront-save')),
+          );
+          expect(find.text(l10n.storefrontErrorUncertain), findsOneWidget);
+          expect(
+            find.byKey(const Key('storefront-save-retry')),
+            findsOneWidget,
+          );
+          // No text field keeps focus (a focused field would keep its list child
+          // alive by itself and hide the bug): this is the hours-editing case.
+          FocusManager.instance.primaryFocus?.unfocus();
+          await tester.pumpAndSettle();
+          expect(
+            FocusManager.instance.primaryFocus?.context?.widget,
+            isNot(isA<EditableText>()),
+          );
+          final reads = repo.reads;
+          final there = position.pixels;
 
-      // Up to the time zone setting the hours editor points to: the card
-      // leaves the list's build window entirely.
-      position.jumpTo(0);
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('storefront-section')), findsNothing);
-      expect(find.text(l10n.adminSettingsTitle), findsOneWidget);
-
-      // ...and back.
-      position.jumpTo(there);
-      await tester.pumpAndSettle();
-      expect(repo.reads, reads, reason: 'no extra read');
-      expect(
-        tester
-            .widget<TextField>(
-              find.byKey(const Key('storefront-tagline'), skipOffstage: false),
-            )
-            .controller!
-            .text,
-        'Fresh pasta',
-      );
-      expect(
-        find.byKey(const Key('storefront-unsaved'), skipOffstage: false),
-        findsOneWidget,
-      );
-      final retry = find.byKey(
-        const Key('storefront-save-retry'),
-        skipOffstage: false,
-      );
-      expect(retry, findsOneWidget);
-      expect(
-        find.byKey(const Key('storefront-hours-open-1-0'), skipOffstage: false),
-        findsOneWidget,
-        reason: 'the picker-driven hours draft is kept',
-      );
-      // The kept handle still replays THE SAME request.
-      await _tap(tester, retry);
-      expect(repo.saves, hasLength(2));
-      expect(repo.saves[1].requestId, _retryId);
-      expect(repo.saves[1].patch, repo.saves[0].patch);
-      expect(repo.saves[1].patch, {
-        'tagline': 'Fresh pasta',
-        'opening_hours': {
-          'weekly': [
-            {'dow': 1, 'open': '09:00', 'close': '17:00'},
-          ],
-          'exceptions': <Object?>[],
+          // Search puts the editor offstage. Its unknown outcome must remain
+          // associated with the original request, even after losing focus.
+          position.jumpTo(0);
+          final search = find.byKey(const Key('settings-search'));
+          await tester.enterText(search, 'hours');
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('storefront-section')), findsNothing);
+          expect(find.text(l10n.adminSettingsTitle), findsOneWidget);
+          await tester.enterText(search, '');
+          await tester.pumpAndSettle();
+          position.jumpTo(there);
+          await tester.pumpAndSettle();
+          expect(repo.reads, reads, reason: 'no extra read');
+          if (!hours) {
+            expect(
+              tester
+                  .widget<TextField>(
+                    find.byKey(
+                      const Key('storefront-tagline'),
+                      skipOffstage: false,
+                    ),
+                  )
+                  .controller!
+                  .text,
+              'Fresh pasta',
+            );
+          }
+          expect(
+            find.byKey(const Key('storefront-unsaved'), skipOffstage: false),
+            findsOneWidget,
+          );
+          final retry = find.byKey(
+            const Key('storefront-save-retry'),
+            skipOffstage: false,
+          );
+          expect(retry, findsOneWidget);
+          if (hours) {
+            expect(
+              find.byKey(
+                const Key('storefront-hours-open-1-0'),
+                skipOffstage: false,
+              ),
+              findsOneWidget,
+              reason: 'the picker-driven hours draft is kept',
+            );
+          }
+          // The kept handle still replays THE SAME request.
+          await _tapInSettings(tester, retry);
+          expect(repo.saves, hasLength(2));
+          expect(repo.saves[1].requestId, _retryId);
+          expect(repo.saves[1].patch, repo.saves[0].patch);
+          expect(repo.saves[1].patch, {
+            if (!hours) 'tagline': 'Fresh pasta',
+            if (hours)
+              'opening_hours': {
+                'weekly': [
+                  {'dow': 1, 'open': '09:00', 'close': '17:00'},
+                ],
+                'exceptions': <Object?>[],
+              },
+          });
         },
-      });
-    });
+      );
+    }
 
     testWidgets('another membership / restaurant identity drops the draft and '
         'the pending Try again, and starts from a fresh read', (tester) async {
@@ -3663,6 +3694,10 @@ void main() {
   });
 
   group('Settings placement', () {
+    Finder branding(AppLocalizations l10n) => find.descendant(
+      of: find.byType(RestaurantLogoSection),
+      matching: find.text(l10n.brandingSectionTitle),
+    );
     const placementMember = MembershipContext(
       id: 'm-1',
       organizationId: 'org-1',
@@ -3675,51 +3710,67 @@ void main() {
       status: 'active',
     );
 
-    testWidgets('RealSettingsView shows the card right after branding', (
-      tester,
-    ) async {
-      final l10n = await _l10n();
-      tester.view.physicalSize = const Size(1200, 5000);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      const membership = MembershipContext(
-        id: 'm-1',
-        organizationId: 'org-1',
-        organizationName: 'Olive Group',
-        restaurantId: 'rest-1',
-        restaurantName: 'Olive North',
-        branchId: 'branch-1',
-        branchName: 'Main hall',
-        role: MembershipRole.manager,
-        status: 'active',
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: restoflowLocalizationsDelegates,
-          supportedLocales: kSupportedLocales,
-          locale: const Locale('en'),
-          // STOREFRONT-PRODUCTION-ENABLE-001: the card exists only with
-          // seams (an enabled build outside platform support mode).
-          home: Scaffold(
-            body: RealSettingsView(
-              membership: membership,
-              storefrontSeams: _seams(
-                _FakeProfileRepo(profile: _profileJson()),
+    testWidgets(
+      'RealSettingsView separates receipt branding from site editing',
+      (tester) async {
+        final l10n = await _l10n();
+        tester.view.physicalSize = const Size(1200, 5000);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        const membership = MembershipContext(
+          id: 'm-1',
+          organizationId: 'org-1',
+          organizationName: 'Olive Group',
+          restaurantId: 'rest-1',
+          restaurantName: 'Olive North',
+          branchId: 'branch-1',
+          branchName: 'Main hall',
+          role: MembershipRole.manager,
+          status: 'active',
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: restoflowLocalizationsDelegates,
+            supportedLocales: kSupportedLocales,
+            locale: const Locale('en'),
+            // STOREFRONT-PRODUCTION-ENABLE-001: the card exists only with
+            // seams (an enabled build outside platform support mode).
+            home: Scaffold(
+              body: RealSettingsView(
+                membership: membership,
+                storefrontSeams: _seams(
+                  _FakeProfileRepo(profile: _profileJson()),
+                ),
               ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final branding = find.text(l10n.brandingSectionTitle);
-      final storefront = find.byKey(const Key('storefront-section'));
-      expect(storefront, findsOneWidget);
-      expect(find.text(l10n.storefrontUnavailableNote), findsNothing);
-      expect(
-        tester.getTopLeft(storefront).dy,
-        greaterThan(tester.getTopLeft(branding).dy),
-      );
-    });
+        );
+        await tester.pumpAndSettle();
+        final storefront = find.byKey(const Key('storefront-section'));
+        expect(storefront, findsNothing);
+        await _tapInSettings(
+          tester,
+          find.byKey(const Key('settings-quick-logo')),
+        );
+        expect(branding(l10n), findsOneWidget);
+        expect(storefront, findsNothing);
+        await _tapInSettings(
+          tester,
+          find.byKey(const Key('settings-group-site')),
+        );
+        await _tapInSettings(
+          tester,
+          find.byKey(const Key('settings-topic-identity')),
+        );
+        expect(storefront, findsOneWidget);
+        expect(
+          find.byKey(const Key('storefront-display-name')),
+          findsOneWidget,
+        );
+        expect(branding(l10n), findsNothing);
+        expect(find.text(l10n.storefrontUnavailableNote), findsNothing);
+      },
+    );
 
     testWidgets('RealSettingsView shows NO Storefront card without seams '
         '(STOREFRONT-PRODUCTION-ENABLE-001)', (tester) async {
@@ -3738,8 +3789,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // Branding still renders where the Storefront card would follow it.
-      expect(find.text(l10n.brandingSectionTitle), findsOneWidget);
+      expect(find.byKey(const Key('settings-group-site')), findsNothing);
+      expect(find.byKey(const Key('settings-quick-hours')), findsNothing);
+      await _tapInSettings(
+        tester,
+        find.byKey(const Key('settings-quick-logo')),
+      );
+      expect(branding(l10n), findsOneWidget);
       expect(find.byKey(const Key('storefront-section')), findsNothing);
       expect(find.byKey(const Key('storefront-unavailable')), findsNothing);
       expect(find.text(l10n.storefrontUnavailableNote), findsNothing);

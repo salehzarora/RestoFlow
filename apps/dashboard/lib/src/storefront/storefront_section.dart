@@ -7,6 +7,7 @@ import 'package:restoflow_feature_admin/restoflow_feature_admin.dart'
     show AdminSectionCard;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../admin/settings_topic.dart';
 import 'opening_hours_editor.dart';
 import 'storefront_background_upload.dart';
 import 'storefront_background_publisher.dart';
@@ -26,8 +27,11 @@ import 'storefront_models.dart';
 import 'storefront_profile_repository.dart';
 import 'storefront_sources.dart';
 import 'storefront_settings_group.dart';
+import 'storefront_settings_guard.dart';
 import 'storefront_share_link.dart';
 import 'storefront_settings_copy.dart';
+
+export 'storefront_settings_guard.dart' show StorefrontSettingsGuard;
 
 /// STOREFRONT-PUBLISH-001 — everything the Settings "Storefront" card talks
 /// to, built per membership in the dashboard shell (null = not wired: demo
@@ -227,6 +231,8 @@ class _Banner {
 class StorefrontSection extends StatelessWidget {
   const StorefrontSection({
     required this.seams,
+    this.topic,
+    this.guard,
     this.isDemo = false,
     this.embedded = false,
     this.defaultDisplayName,
@@ -238,6 +244,8 @@ class StorefrontSection extends StatelessWidget {
   });
 
   final StorefrontEditorSeams? seams;
+  final SettingsTopic? topic;
+  final StorefrontSettingsGuard? guard;
   final bool isDemo;
   final bool embedded;
 
@@ -253,23 +261,28 @@ class StorefrontSection extends StatelessWidget {
   final int Function()? nonce;
 
   @override
-  Widget build(BuildContext context) => _StorefrontEditor(
-    // A different identity = a different editor (fresh State, fresh read).
-    key: ValueKey<String>('storefront-editor|${seams?.scopeIdentity ?? '-'}'),
-    seams: seams,
-    isDemo: isDemo,
-    embedded: embedded,
-    defaultDisplayName: defaultDisplayName,
-    pickPauseUntil: pickPauseUntil,
-    pickTime: pickTime,
-    pickDate: pickDate,
-    nonce: nonce,
-  );
+  Widget build(BuildContext context) {
+    final editor = _StorefrontEditor(
+      // A different identity = a different editor (fresh State, fresh read).
+      key: ValueKey<String>('storefront-editor|${seams?.scopeIdentity ?? '-'}'),
+      seams: seams,
+      topic: topic,
+      isDemo: isDemo,
+      embedded: embedded,
+      defaultDisplayName: defaultDisplayName,
+      pickPauseUntil: pickPauseUntil,
+      pickTime: pickTime,
+      pickDate: pickDate,
+      nonce: nonce,
+    );
+    return guard?.wrap(editor) ?? editor;
+  }
 }
 
 class _StorefrontEditor extends StatefulWidget {
   const _StorefrontEditor({
     required this.seams,
+    required this.topic,
     required this.isDemo,
     required this.embedded,
     required this.defaultDisplayName,
@@ -281,6 +294,7 @@ class _StorefrontEditor extends StatefulWidget {
   });
 
   final StorefrontEditorSeams? seams;
+  final SettingsTopic? topic;
   final bool isDemo;
   final bool embedded;
   final String? defaultDisplayName;
@@ -294,7 +308,9 @@ class _StorefrontEditor extends StatefulWidget {
 }
 
 class _StorefrontEditorState extends State<_StorefrontEditor>
-    with AutomaticKeepAliveClientMixin<_StorefrontEditor> {
+    with
+        AutomaticKeepAliveClientMixin<_StorefrontEditor>,
+        StorefrontDraft<_StorefrontEditor> {
   /// DASH-1: the Settings ListView builds its children lazily and disposes
   /// the ones scrolled far out of view. The draft, the pending same-request
   /// "Try again" and the media slots' in-flight handles live in this State,
@@ -387,6 +403,25 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
 
   bool _contentDirty = false;
   bool _contentBusy = false;
+  bool _createEdited = false;
+  @override
+  bool get writing => _saving || _mediaBusy;
+  @override
+  bool get hasDraft =>
+      (_profile == null ? _createEdited : _patch().isNotEmpty) ||
+      _homeDirty ||
+      _featuredDirty ||
+      _contentDirty;
+  @override
+  bool get uncertain =>
+      _banner?.retry != null ||
+      _legacyBindingHold ||
+      _homePending != null ||
+      _featuredPending != null;
+
+  bool _shows(SettingsTopic topic) =>
+      widget.topic == null || widget.topic == topic;
+
   bool _legacyBindingHold = false;
   ({StorefrontProfileRepository repository, _PendingSave attempt})?
   _legacyOperation;
@@ -398,6 +433,9 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
   @override
   void didUpdateWidget(covariant _StorefrontEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.topic != widget.topic && !hasDraft && !uncertain && !_stale) {
+      _banner = null;
+    }
     final old = oldWidget.seams, current = widget.seams;
     if (!identical(old?.profileRepository, current?.profileRepository) ||
         !identical(old?.mediaRepository, current?.mediaRepository) ||
@@ -733,6 +771,7 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     _pausedUntil = p?.pausedUntil;
     _pausePickRefused = false;
     _hours = p?.openingHours ?? OpeningHours.empty;
+    _createEdited = false;
   }
 
   // ---------------------------------------------------------------------------
@@ -829,24 +868,36 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     return !draft.isAfter(DateTime.now());
   }
 
-  bool _hasErrors(AppLocalizations l10n) {
-    if (_profile == null) {
-      return _slugError(l10n) != null || _nameError(l10n) != null;
-    }
+  // The profile is still validated as one unit. In the split view, identify
+  // any other section that needs attention before this write can proceed.
+  List<SettingsTopic> _invalidTopics(AppLocalizations l10n) => [
+    if (_nameError(l10n) != null ||
+        _maxError(l10n, _tagline, 90) != null ||
+        _maxError(l10n, _city, 60) != null ||
+        _maxError(l10n, _address, 80) != null ||
+        _phoneError(l10n) != null)
+      SettingsTopic.identity,
+    if (_colorError(l10n, _primary) != null ||
+        _colorError(l10n, _accent) != null)
+      SettingsTopic.colors,
+    if (_maxError(l10n, _pauseReason, 120) != null || _pauseDraftPast)
+      SettingsTopic.pause,
+    // Q-038: touching windows are refused here (the server accepts them).
+    if (!_hours.isValid || _hours.hasTouchingWindows) SettingsTopic.hours,
+  ];
+
+  bool _hasErrors(AppLocalizations l10n) => _profile == null
+      ? _slugError(l10n) != null || _nameError(l10n) != null
+      : _invalidTopics(l10n).isNotEmpty;
+
+  String _fixFields(AppLocalizations l10n) {
+    if (widget.topic == null) return l10n.storefrontFixFields;
+    final copy = SettingsCopy(context);
     return [
-          _nameError(l10n),
-          _maxError(l10n, _tagline, 90),
-          _maxError(l10n, _city, 60),
-          _maxError(l10n, _address, 80),
-          _phoneError(l10n),
-          _colorError(l10n, _primary),
-          _colorError(l10n, _accent),
-          _maxError(l10n, _pauseReason, 120),
-        ].any((e) => e != null) ||
-        _pauseDraftPast ||
-        !_hours.isValid ||
-        // Q-038: touching windows are refused here (the server accepts them).
-        _hours.hasTouchingWindows;
+      l10n.storefrontFixFields,
+      for (final topic in _invalidTopics(l10n))
+        if (widget.topic != topic) copy.label(topic.title),
+    ].join(' · ');
   }
 
   bool _canCreate(AppLocalizations l10n) =>
@@ -1292,6 +1343,31 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     final generation = _bindingGeneration;
     final repository = widget.seams!.profileRepository;
     final l10n = AppLocalizations.of(context);
+    final target = patch['storefront_branch_id'];
+    final current = _profile;
+    if (widget.topic != null &&
+        requestId == null &&
+        current != null &&
+        target is String &&
+        !_sameId(current.storefrontBranchId, target)) {
+      String branchName(String id) =>
+          _branches?.where((b) => _sameId(b.id, id)).firstOrNull?.name ??
+          l10n.storefrontBranchUnlisted;
+      final approved = await _confirm(
+        key: const Key('storefront-change-branch-confirm'),
+        title: storefrontSettingsCopy(l10n, 'changeBranch'),
+        body: storefrontSettingsCopy(l10n, 'changeBranchWarning')
+            .replaceAll('{old}', branchName(current.storefrontBranchId))
+            .replaceAll('{new}', branchName(target)),
+        action: l10n.storefrontSaveAction,
+      );
+      if (!approved ||
+          !_currentBinding(generation) ||
+          _busy ||
+          _profile?.version != expectedVersion ||
+          !_sameId(_branchId, target))
+        return;
+    }
     _legacyOperation = (
       repository: repository,
       attempt: _PendingSave(
@@ -1460,8 +1536,13 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     final content = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.storefrontSectionSubtitle, style: theme.textTheme.bodySmall),
-        const SizedBox(height: RestoflowSpacing.md),
+        if (widget.topic == null) ...[
+          Text(
+            l10n.storefrontSectionSubtitle,
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: RestoflowSpacing.md),
+        ],
         ..._body(l10n, theme),
       ],
     );
@@ -1581,6 +1662,7 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
   }) => TextField(
     key: key,
     controller: controller,
+    onChanged: _profile == null ? (_) => _createEdited = true : null,
     enabled: !_busy,
     textDirection: ltr ? TextDirection.ltr : null,
     decoration: _decoration(
@@ -1666,7 +1748,10 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
         if (current != null && !listed)
           (current, l10n.storefrontBranchUnlisted),
       ],
-      onChanged: (id) => _branchId = id,
+      onChanged: (id) {
+        if (_profile == null) _createEdited = true;
+        _branchId = id;
+      },
     );
     final chosenSuspended = branches.any(
       (b) => b.isSuspended && _sameId(b.id, current),
@@ -1759,6 +1844,7 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
   }) => StorefrontSettingsGroup(
     key: ValueKey('storefront-group-$id'),
     title: title,
+    focused: widget.topic != null && (id != 'legacy-text' || open),
     initiallyExpanded: open,
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1787,402 +1873,227 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
     final primaryVerdict = _colorShape.hasMatch(primaryHex)
         ? inspectStorefrontPrimary(primaryHex)
         : null;
+    final topic = widget.topic;
+    final content = widget.seams?.contentRepository;
+    final assignments = _shows(SettingsTopic.media)
+        ? _settingsGroup('media', l10n.storefrontMediaTitle, [
+            if (topic != null) Text(storefrontSettingsCopy(l10n, 'logoSource')),
+            ..._mediaArea(
+              l10n,
+              theme,
+              profile,
+              dirty || _homeDirty || _featuredDirty,
+            ),
+          ])
+        : null;
+    final availability =
+        _shows(SettingsTopic.hours) ||
+        _shows(SettingsTopic.pause) ||
+        _shows(SettingsTopic.pickup);
+    final showProfile =
+        availability ||
+        _shows(SettingsTopic.identity) ||
+        _shows(SettingsTopic.link) ||
+        _shows(SettingsTopic.colors);
+    final contentEditor =
+        content != null &&
+            (topic == null ||
+                const {
+                  SettingsTopic.welcome,
+                  SettingsTopic.colors,
+                  SettingsTopic.banner,
+                  SettingsTopic.content,
+                  SettingsTopic.featured,
+                  SettingsTopic.media,
+                }.contains(topic))
+        ? StorefrontContentSection(
+            topic: topic,
+            profileMediaEditor: topic == SettingsTopic.media
+                ? assignments
+                : null,
+            key: ValueKey('storefront-content|${widget.seams!.scopeIdentity}'),
+            repository: content,
+            catalog: widget.seams!.contentCatalog,
+            profileVersion: profile.version,
+            savedBranchId: profile.storefrontBranchId,
+            colorSample: StorefrontColorSample(
+              background: _primary.text,
+              accent: _accent.text,
+            ),
+            enabled:
+                !_saving &&
+                !_mediaBusy &&
+                !_stale &&
+                !_dirty &&
+                !_homeDirty &&
+                !_featuredDirty &&
+                _homePending == null &&
+                _featuredPending == null,
+            publisher: widget.seams!.publisher,
+            backgroundUpload: widget.seams!.backgroundUpload,
+            backgroundPublisher: widget.seams!.backgroundPublisher,
+            sources: _sources,
+            reloadSources: _reloadSources,
+            publicUrlFor: widget.seams!.publicUrlFor,
+            welcomeImageEditor:
+                ({
+                  required enabled,
+                  required contentDirty,
+                  required prepareSave,
+                }) => _welcomeImageEditor(
+                  l10n,
+                  theme,
+                  profile,
+                  dirty,
+                  enabled: enabled,
+                  contentDirty: contentDirty,
+                  prepareSave: prepareSave,
+                ),
+            bannerPreviewProfile: profile,
+            bannerPreviewLogoUrl: widget.seams!.publicUrlFor == null
+                ? null
+                : _media?.media
+                      .where(
+                        (row) => row.isLive && row.id == profile.logoMediaId,
+                      )
+                      .map((row) => widget.seams!.publicUrlFor!(row.objectKey))
+                      .firstOrNull,
+            loadBannerPreview:
+                widget.seams!.profileRepository is StorefrontBannerPreviewReader
+                ? () =>
+                      (widget.seams!.profileRepository
+                              as StorefrontBannerPreviewReader)
+                          .readPublishedBannerPreview(profile.slug)
+                : null,
+            onRefresh: () async => _currentBinding(contentBinding)
+                ? _refreshAllState()
+                : const StorefrontContentRefresh.unavailable(),
+            onDraftChanged: (dirty) {
+              if (_currentBinding(contentBinding))
+                setState(() => _contentDirty = dirty);
+            },
+            onBusyChanged: (busy) {
+              if (_currentBinding(contentBinding))
+                setState(() => _contentBusy = busy);
+            },
+          )
+        : null;
     return [
-      _settingsGroup('details', storefrontSettingsCopy(l10n, 'details'), [
-        // The saved slug and serving branch identify the public menu.
-        Text(l10n.storefrontSlugLabel, style: theme.textTheme.labelMedium),
-        Text(
-          profile.slug,
-          key: const Key('storefront-slug-readonly'),
-          textDirection: TextDirection.ltr,
-          style: theme.textTheme.bodyLarge,
+      if (topic != null && topic != SettingsTopic.link)
+        Padding(
+          padding: const EdgeInsets.only(bottom: RestoflowSpacing.sm),
+          child: Text(
+            '${storefrontSettingsCopy(l10n, 'branchScope')} · ${servingBranch?.name ?? l10n.storefrontBranchUnlisted}',
+            style: theme.textTheme.labelMedium,
+          ),
         ),
-        Text(
-          l10n.storefrontSlugPermanentNote,
-          key: const Key('storefront-slug-permanent-note'),
-          style: theme.textTheme.bodySmall,
+      if (_shows(SettingsTopic.link) || _shows(SettingsTopic.identity))
+        _settingsGroup('details', storefrontSettingsCopy(l10n, 'details'), [
+          if (_shows(SettingsTopic.link)) ...[
+            // The saved slug and serving branch identify the public menu.
+            Text(l10n.storefrontSlugLabel, style: theme.textTheme.labelMedium),
+            Text(
+              profile.slug,
+              key: const Key('storefront-slug-readonly'),
+              textDirection: TextDirection.ltr,
+              style: theme.textTheme.bodyLarge,
+            ),
+            Text(
+              l10n.storefrontSlugPermanentNote,
+              key: const Key('storefront-slug-permanent-note'),
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: RestoflowSpacing.sm),
+            StorefrontShareLink(
+              key: ValueKey(profile.restaurantId),
+              profile: profile,
+              branchName: servingBranch?.name,
+              pageHidden:
+                  storefrontPublishedPageOf(derived.publishBlockers) ==
+                  StorefrontPublishedPage.offline,
+            ),
+            const SizedBox(height: RestoflowSpacing.md),
+          ],
+          _grid([
+            if (_shows(SettingsTopic.link)) _branchPicker(l10n, theme),
+            if (_shows(SettingsTopic.identity)) ...[
+              _textField(
+                key: const Key('storefront-display-name'),
+                controller: _displayName,
+                label: l10n.storefrontDisplayNameLabel,
+                error: _nameError(l10n),
+              ),
+              _textField(
+                key: const Key('storefront-tagline'),
+                controller: _tagline,
+                label: l10n.storefrontTaglineLabel,
+                error: _maxError(l10n, _tagline, 90),
+              ),
+              _textField(
+                key: const Key('storefront-city'),
+                controller: _city,
+                label: l10n.storefrontCityLabel,
+                error: _maxError(l10n, _city, 60),
+              ),
+              _textField(
+                key: const Key('storefront-address'),
+                controller: _address,
+                label: l10n.storefrontAddressLabel,
+                error: _maxError(l10n, _address, 80),
+              ),
+              _textField(
+                key: const Key('storefront-phone'),
+                controller: _phone,
+                label: l10n.storefrontPhoneLabel,
+                helper: l10n.storefrontPhoneHelp,
+                error: _phoneError(l10n),
+                ltr: true,
+              ),
+            ],
+          ]),
+        ], open: true),
+      if (_shows(SettingsTopic.welcome) ||
+          (topic == SettingsTopic.content && content == null))
+        _settingsGroup(
+          'legacy-text',
+          storefrontSettingsCopy(l10n, 'legacyText'),
+          [
+            Text(storefrontSettingsCopy(l10n, 'legacyTextHelp')),
+            ..._homeContentEditor(l10n, theme, profile),
+          ],
+          open: widget.seams?.contentRepository == null,
         ),
-        const SizedBox(height: RestoflowSpacing.sm),
-        StorefrontShareLink(
-          key: ValueKey(profile.restaurantId),
-          profile: profile,
-          branchName: servingBranch?.name,
-          pageHidden:
-              storefrontPublishedPageOf(derived.publishBlockers) ==
-              StorefrontPublishedPage.offline,
-        ),
-        const SizedBox(height: RestoflowSpacing.md),
-        _grid([
-          _branchPicker(l10n, theme),
-          _textField(
-            key: const Key('storefront-display-name'),
-            controller: _displayName,
-            label: l10n.storefrontDisplayNameLabel,
-            error: _nameError(l10n),
-          ),
-          _textField(
-            key: const Key('storefront-tagline'),
-            controller: _tagline,
-            label: l10n.storefrontTaglineLabel,
-            error: _maxError(l10n, _tagline, 90),
-          ),
-          _textField(
-            key: const Key('storefront-city'),
-            controller: _city,
-            label: l10n.storefrontCityLabel,
-            error: _maxError(l10n, _city, 60),
-          ),
-          _textField(
-            key: const Key('storefront-address'),
-            controller: _address,
-            label: l10n.storefrontAddressLabel,
-            error: _maxError(l10n, _address, 80),
-          ),
-          _textField(
-            key: const Key('storefront-phone'),
-            controller: _phone,
-            label: l10n.storefrontPhoneLabel,
-            helper: l10n.storefrontPhoneHelp,
-            error: _phoneError(l10n),
-            ltr: true,
+      if (topic == null && contentEditor != null) contentEditor,
+      if (_shows(SettingsTopic.featured))
+        _settingsGroup('featured', l10n.storefrontFeaturedItemsTitle, [
+          ..._featuredEditor(l10n, theme, profile),
+        ]),
+      if (_shows(SettingsTopic.colors))
+        _settingsGroup('appearance', l10n.storefrontLookTitle, [
+          if (topic != null && content != null)
+            Text(storefrontSettingsCopy(l10n, 'colorHelp')),
+          const SizedBox(height: RestoflowSpacing.sm),
+          ..._appearance(
+            l10n,
+            theme,
+            primaryVerdict != null && !primaryVerdict.supported,
           ),
         ]),
-      ], open: true),
-      _settingsGroup(
-        'legacy-text',
-        storefrontSettingsCopy(l10n, 'legacyText'),
-        [
-          Text(storefrontSettingsCopy(l10n, 'legacyTextHelp')),
-          ..._homeContentEditor(l10n, theme, profile),
-        ],
-        open: widget.seams?.contentRepository == null,
-      ),
-      if (widget.seams?.contentRepository
-          case final StorefrontContentRepository repository)
-        StorefrontContentSection(
-          key: ValueKey('storefront-content|${widget.seams!.scopeIdentity}'),
-          repository: repository,
-          catalog: widget.seams!.contentCatalog,
-          profileVersion: profile.version,
-          savedBranchId: profile.storefrontBranchId,
-          colorSample: StorefrontColorSample(
-            background: _primary.text,
-            accent: _accent.text,
-          ),
-          enabled:
-              !_saving &&
-              !_mediaBusy &&
-              !_stale &&
-              !_dirty &&
-              !_homeDirty &&
-              !_featuredDirty &&
-              _homePending == null &&
-              _featuredPending == null,
-          publisher: widget.seams!.publisher,
-          backgroundUpload: widget.seams!.backgroundUpload,
-          backgroundPublisher: widget.seams!.backgroundPublisher,
-          sources: _sources,
-          reloadSources: _reloadSources,
-          publicUrlFor: widget.seams!.publicUrlFor,
-          welcomeImageEditor:
-              ({
-                required enabled,
-                required contentDirty,
-                required prepareSave,
-              }) => _welcomeImageEditor(
-                l10n,
-                theme,
-                profile,
-                dirty,
-                enabled: enabled,
-                contentDirty: contentDirty,
-                prepareSave: prepareSave,
-              ),
-          bannerPreviewProfile: profile,
-          bannerPreviewLogoUrl: widget.seams!.publicUrlFor == null
-              ? null
-              : _media?.media
-                    .where((row) => row.isLive && row.id == profile.logoMediaId)
-                    .map((row) => widget.seams!.publicUrlFor!(row.objectKey))
-                    .firstOrNull,
-          loadBannerPreview:
-              widget.seams!.profileRepository is StorefrontBannerPreviewReader
-              ? () =>
-                    (widget.seams!.profileRepository
-                            as StorefrontBannerPreviewReader)
-                        .readPublishedBannerPreview(profile.slug)
-              : null,
-          onRefresh: () async => _currentBinding(contentBinding)
-              ? _refreshAllState()
-              : const StorefrontContentRefresh.unavailable(),
-          onDraftChanged: (dirty) {
-            if (_currentBinding(contentBinding))
-              setState(() => _contentDirty = dirty);
-          },
-          onBusyChanged: (busy) {
-            if (_currentBinding(contentBinding))
-              setState(() => _contentBusy = busy);
-          },
-        ),
-      _settingsGroup('featured', l10n.storefrontFeaturedItemsTitle, [
-        ..._featuredEditor(l10n, theme, profile),
-      ]),
-      _settingsGroup('appearance', l10n.storefrontLookTitle, [
-        const SizedBox(height: RestoflowSpacing.sm),
-        // Dirty notices are inserted before and after this grid. Preserve its
-        // input state/focus while those unkeyed sibling positions change.
-        _grid([
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _colorControl(
-                l10n,
-                'primary',
-                _primary,
-                StorefrontColorRole.background,
-                kStorefrontNeutralPrimary,
-              ),
-              if (primaryVerdict != null && !primaryVerdict.supported)
-                Padding(
-                  padding: const EdgeInsets.only(top: RestoflowSpacing.xs),
-                  child: Text(
-                    storefrontContentCopy(l10n, 'colorContrastHelp'),
-                    key: const Key('storefront-primary-contrast-warning'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: RestoflowTone.warning.styleOf(theme).accent,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          _colorControl(
+      if (availability)
+        _settingsGroup(
+          'availability',
+          storefrontSettingsCopy(l10n, 'availability'),
+          _availability(
             l10n,
-            'accent',
-            _accent,
-            StorefrontColorRole.accent,
-            '#e07b2c',
+            theme,
+            profile,
+            derived,
+            pausedUntil,
+            zone,
+            pauseEnded,
           ),
-          _dropdown<StorefrontVisualPreset>(
-            key: const Key('storefront-visual-preset'),
-            label: l10n.storefrontVisualPresetLabel,
-            value: _preset,
-            items: [
-              (StorefrontVisualPreset.dark, l10n.storefrontVisualPresetDark),
-              (StorefrontVisualPreset.light, l10n.storefrontVisualPresetLight),
-            ],
-            onChanged: (v) => _preset = v,
-          ),
-          _dropdown<StorefrontCardMode>(
-            key: const Key('storefront-card-mode'),
-            label: l10n.storefrontCardModeLabel,
-            value: _cardMode,
-            items: [
-              (StorefrontCardMode.list, l10n.storefrontCardModeList),
-              (StorefrontCardMode.grid, l10n.storefrontCardModeGrid),
-            ],
-            onChanged: (v) => _cardMode = v,
-          ),
-          _dropdown<StorefrontMotion>(
-            key: const Key('storefront-motion'),
-            label: l10n.storefrontMotionLabel,
-            value: _motion,
-            items: [
-              (StorefrontMotion.calm, l10n.storefrontMotionCalm),
-              (StorefrontMotion.full, l10n.storefrontMotionFull),
-              (StorefrontMotion.lively, l10n.storefrontMotionLively),
-            ],
-            onChanged: (v) => _motion = v,
-          ),
-        ], key: const Key('storefront-appearance-grid')),
-        Text(storefrontSettingsCopy(l10n, 'appearanceHelp')),
-      ]),
-      _settingsGroup(
-        'availability',
-        storefrontSettingsCopy(l10n, 'availability'),
-        [
-          const SizedBox(height: RestoflowSpacing.sm),
-          SwitchListTile(
-            key: const Key('storefront-pickup'),
-            contentPadding: EdgeInsets.zero,
-            value: _pickup,
-            onChanged: _busy ? null : (v) => setState(() => _pickup = v),
-            title: Text(l10n.storefrontPickupLabel),
-            subtitle: Text(
-              l10n.storefrontPickupHelp,
-              key: const Key('storefront-pickup-help'),
-            ),
-          ),
-          const Divider(height: RestoflowSpacing.xl),
-          Text(l10n.storefrontPauseTitle, style: theme.textTheme.titleSmall),
-          const SizedBox(height: RestoflowSpacing.xs),
-          Wrap(
-            spacing: RestoflowSpacing.sm,
-            runSpacing: RestoflowSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                pauseEnded
-                    ? l10n.storefrontPauseEndedLabel
-                    : l10n.storefrontPausedUntilLabel,
-                key: const Key('storefront-paused-until-label'),
-                style: theme.textTheme.labelMedium,
-              ),
-              Text(
-                pausedUntil == null
-                    ? l10n.storefrontNotPaused
-                    : _formatLocal(pausedUntil),
-                key: const Key('storefront-paused-until-value'),
-                textDirection: pausedUntil == null ? null : TextDirection.ltr,
-                style: theme.textTheme.bodyMedium,
-              ),
-              OutlinedButton.icon(
-                key: const Key('storefront-pause-set'),
-                onPressed: _busy ? null : _onPickPause,
-                icon: const Icon(Icons.pause_circle_outline),
-                label: Text(l10n.storefrontPauseSetAction),
-              ),
-              if (pausedUntil != null)
-                TextButton(
-                  key: const Key('storefront-pause-clear'),
-                  onPressed: _busy
-                      ? null
-                      : () => setState(() {
-                          _pausedUntil = null;
-                          _pausePickRefused = false;
-                        }),
-                  child: Text(l10n.storefrontPauseClearAction),
-                ),
-            ],
-          ),
-          if (_pausePickRefused || _pauseDraftPast)
-            Padding(
-              padding: const EdgeInsets.only(top: RestoflowSpacing.xs),
-              child: Text(
-                l10n.storefrontPausePast,
-                key: const Key('storefront-pause-past'),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.error,
-                ),
-              ),
-            ),
-          Text(
-            l10n.storefrontPauseDeviceZone(_offsetText(zone)),
-            key: const Key('storefront-pause-zone'),
-            style: theme.textTheme.bodySmall,
-          ),
-          const SizedBox(height: RestoflowSpacing.sm),
-          _textField(
-            key: const Key('storefront-pause-reason'),
-            controller: _pauseReason,
-            label: l10n.storefrontPauseReasonLabel,
-            error: _maxError(l10n, _pauseReason, 120),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: RestoflowSpacing.xs),
-            child: Text(
-              l10n.storefrontPauseHelp,
-              key: const Key('storefront-pause-help'),
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          const Divider(height: RestoflowSpacing.xl),
-          Text(l10n.storefrontHoursTitle, style: theme.textTheme.titleSmall),
-          const SizedBox(height: RestoflowSpacing.xs),
-          if (profile.openingHours.hasUnreadableEntries) ...[
-            // C10 (OQ-1): the AUTHORITATIVE saved hours hold entries this editor
-            // cannot read. An explicit error; the stored value is kept verbatim
-            // (the editor below is locked, so no other edit can silently replace
-            // it with the readable subset or with defaults) and Publish is
-            // disabled, until the manager explicitly repairs AND saves.
-            Text(
-              l10n.storefrontHoursUnreadable,
-              key: const Key('storefront-hours-unreadable'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-            if (_hours.hasUnreadableEntries)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton(
-                  key: const Key('storefront-hours-repair'),
-                  // The same entries, unflagged: the draft is now dirty, the
-                  // editor unlocks, and the next save writes exactly what is
-                  // shown.
-                  onPressed: _busy
-                      ? null
-                      : () => setState(
-                          () => _hours = OpeningHours(
-                            weekly: _hours.weekly,
-                            exceptions: _hours.exceptions,
-                          ),
-                        ),
-                  child: Text(l10n.storefrontHoursRepairAction),
-                ),
-              )
-            else
-              Text(
-                l10n.storefrontHoursRepairPending,
-                key: const Key('storefront-hours-repair-pending'),
-                style: theme.textTheme.bodySmall,
-              ),
-            const SizedBox(height: RestoflowSpacing.xs),
-          ],
-          OpeningHoursEditor(
-            key: const Key('storefront-hours'),
-            value: _hours,
-            timezone: _hoursTimezone(profile, derived),
-            // Locked while the draft still IS the unreadable stored value: only
-            // the explicit repair above may replace it.
-            enabled: !_busy && !_hours.hasUnreadableEntries,
-            pickTime: widget.pickTime,
-            pickDate: widget.pickDate,
-            onChanged: (h) => setState(() => _hours = h),
-          ),
-          if (!_hours.isValid)
-            Text(
-              l10n.storefrontHoursInvalid,
-              key: const Key('storefront-hours-invalid'),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-        ],
-      ),
-      const Divider(height: RestoflowSpacing.xl),
-      // Save row.
-      Wrap(
-        spacing: RestoflowSpacing.sm,
-        runSpacing: RestoflowSpacing.xs,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          FilledButton.icon(
-            key: const Key('storefront-save'),
-            onPressed: _canSave(l10n) ? _onSave : null,
-            icon: const Icon(Icons.save_outlined),
-            label: Text(l10n.storefrontSaveAction),
-          ),
-          if (dirty)
-            TextButton(
-              key: const Key('storefront-discard'),
-              onPressed: _busy ? null : _onDiscard,
-              child: Text(l10n.storefrontDiscardAction),
-            ),
-          if (dirty)
-            Text(
-              l10n.storefrontUnsavedNote,
-              key: const Key('storefront-unsaved'),
-              style: theme.textTheme.bodySmall,
-            ),
-          if (dirty && _hasErrors(l10n))
-            Text(
-              l10n.storefrontFixFields,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.error,
-              ),
-            ),
-        ],
-      ),
+        ),
+      if (showProfile) ..._profileActions(l10n, theme, dirty),
       if (_saving)
         const Padding(
           padding: EdgeInsets.only(top: RestoflowSpacing.sm),
@@ -2190,24 +2101,307 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
         ),
       if (_banner != null) ..._bannerView(l10n, theme),
       if (_stale) ..._staleView(l10n, theme),
-      const Divider(height: RestoflowSpacing.xl),
-      ..._publishArea(
-        l10n,
-        theme,
-        profile,
-        derived,
-        dirty || _homeDirty || _featuredDirty,
-      ),
-      _settingsGroup('media', l10n.storefrontMediaTitle, [
-        ..._mediaArea(
+      if (_shows(SettingsTopic.link)) ...[
+        const Divider(height: RestoflowSpacing.xl),
+        ..._publishArea(
           l10n,
           theme,
           profile,
+          derived,
           dirty || _homeDirty || _featuredDirty,
         ),
-      ]),
+      ],
+      if (topic != null && contentEditor != null) contentEditor,
+      if (topic == SettingsTopic.banner && content == null)
+        Text(l10n.storefrontMediaUnavailable),
+      if (assignments != null && (topic == null || content == null))
+        assignments,
     ];
   }
+
+  List<Widget> _appearance(
+    AppLocalizations l10n,
+    ThemeData theme,
+    bool warnContrast,
+  ) => [
+    // Dirty notices are inserted before and after this grid. Preserve its
+    // input state/focus while those unkeyed sibling positions change.
+    _grid([
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _colorControl(
+            l10n,
+            'primary',
+            _primary,
+            StorefrontColorRole.background,
+            kStorefrontNeutralPrimary,
+          ),
+          if (warnContrast)
+            Padding(
+              padding: const EdgeInsets.only(top: RestoflowSpacing.xs),
+              child: Text(
+                storefrontContentCopy(l10n, 'colorContrastHelp'),
+                key: const Key('storefront-primary-contrast-warning'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: RestoflowTone.warning.styleOf(theme).accent,
+                ),
+              ),
+            ),
+        ],
+      ),
+      _colorControl(
+        l10n,
+        'accent',
+        _accent,
+        StorefrontColorRole.accent,
+        '#e07b2c',
+      ),
+      _dropdown<StorefrontVisualPreset>(
+        key: const Key('storefront-visual-preset'),
+        label: widget.topic == null
+            ? l10n.storefrontVisualPresetLabel
+            : storefrontSettingsCopy(l10n, 'legacyAppearance'),
+        value: _preset,
+        items: [
+          (StorefrontVisualPreset.dark, l10n.storefrontVisualPresetDark),
+          (StorefrontVisualPreset.light, l10n.storefrontVisualPresetLight),
+        ],
+        onChanged: (v) => _preset = v,
+      ),
+      _dropdown<StorefrontCardMode>(
+        key: const Key('storefront-card-mode'),
+        label: widget.topic == null
+            ? l10n.storefrontCardModeLabel
+            : storefrontSettingsCopy(l10n, 'searchResults'),
+        value: _cardMode,
+        items: [
+          (StorefrontCardMode.list, l10n.storefrontCardModeList),
+          (StorefrontCardMode.grid, l10n.storefrontCardModeGrid),
+        ],
+        onChanged: (v) => _cardMode = v,
+      ),
+      _dropdown<StorefrontMotion>(
+        key: const Key('storefront-motion'),
+        label: l10n.storefrontMotionLabel,
+        value: _motion,
+        items: [
+          (StorefrontMotion.calm, l10n.storefrontMotionCalm),
+          (StorefrontMotion.full, l10n.storefrontMotionFull),
+          (StorefrontMotion.lively, l10n.storefrontMotionLively),
+        ],
+        onChanged: (v) => _motion = v,
+      ),
+    ], key: const Key('storefront-appearance-grid')),
+    Text(storefrontSettingsCopy(l10n, 'appearanceHelp')),
+  ];
+
+  List<Widget> _availability(
+    AppLocalizations l10n,
+    ThemeData theme,
+    StorefrontProfile profile,
+    StorefrontDerived derived,
+    DateTime? pausedUntil,
+    Duration zone,
+    bool pauseEnded,
+  ) => [
+    if (_shows(SettingsTopic.pickup)) ...[
+      const SizedBox(height: RestoflowSpacing.sm),
+      SwitchListTile(
+        key: const Key('storefront-pickup'),
+        contentPadding: EdgeInsets.zero,
+        value: _pickup,
+        onChanged: _busy ? null : (v) => setState(() => _pickup = v),
+        title: Text(l10n.storefrontPickupLabel),
+        subtitle: Text(
+          l10n.storefrontPickupHelp,
+          key: const Key('storefront-pickup-help'),
+        ),
+      ),
+    ],
+    if (_shows(SettingsTopic.pause)) ...[
+      if (widget.topic == null) const Divider(height: RestoflowSpacing.xl),
+      Text(l10n.storefrontPauseTitle, style: theme.textTheme.titleSmall),
+      const SizedBox(height: RestoflowSpacing.xs),
+      Wrap(
+        spacing: RestoflowSpacing.sm,
+        runSpacing: RestoflowSpacing.xs,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            pauseEnded
+                ? l10n.storefrontPauseEndedLabel
+                : l10n.storefrontPausedUntilLabel,
+            key: const Key('storefront-paused-until-label'),
+            style: theme.textTheme.labelMedium,
+          ),
+          Text(
+            pausedUntil == null
+                ? l10n.storefrontNotPaused
+                : _formatLocal(pausedUntil),
+            key: const Key('storefront-paused-until-value'),
+            textDirection: pausedUntil == null ? null : TextDirection.ltr,
+            style: theme.textTheme.bodyMedium,
+          ),
+          OutlinedButton.icon(
+            key: const Key('storefront-pause-set'),
+            onPressed: _busy ? null : _onPickPause,
+            icon: const Icon(Icons.pause_circle_outline),
+            label: Text(l10n.storefrontPauseSetAction),
+          ),
+          if (pausedUntil != null)
+            TextButton(
+              key: const Key('storefront-pause-clear'),
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                      _pausedUntil = null;
+                      _pausePickRefused = false;
+                    }),
+              child: Text(l10n.storefrontPauseClearAction),
+            ),
+        ],
+      ),
+      if (_pausePickRefused || _pauseDraftPast)
+        Padding(
+          padding: const EdgeInsets.only(top: RestoflowSpacing.xs),
+          child: Text(
+            l10n.storefrontPausePast,
+            key: const Key('storefront-pause-past'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          ),
+        ),
+      Text(
+        l10n.storefrontPauseDeviceZone(_offsetText(zone)),
+        key: const Key('storefront-pause-zone'),
+        style: theme.textTheme.bodySmall,
+      ),
+      const SizedBox(height: RestoflowSpacing.sm),
+      _textField(
+        key: const Key('storefront-pause-reason'),
+        controller: _pauseReason,
+        label: l10n.storefrontPauseReasonLabel,
+        error: _maxError(l10n, _pauseReason, 120),
+      ),
+      Padding(
+        padding: const EdgeInsets.only(top: RestoflowSpacing.xs),
+        child: Text(
+          l10n.storefrontPauseHelp,
+          key: const Key('storefront-pause-help'),
+          style: theme.textTheme.bodySmall,
+        ),
+      ),
+    ],
+    if (_shows(SettingsTopic.hours)) ...[
+      if (widget.topic == null) ...[
+        const Divider(height: RestoflowSpacing.xl),
+        Text(l10n.storefrontHoursTitle, style: theme.textTheme.titleSmall),
+      ],
+      const SizedBox(height: RestoflowSpacing.xs),
+      if (profile.openingHours.hasUnreadableEntries) ...[
+        // C10 (OQ-1): the AUTHORITATIVE saved hours hold entries this editor
+        // cannot read. An explicit error; the stored value is kept verbatim
+        // (the editor below is locked, so no other edit can silently replace
+        // it with the readable subset or with defaults) and Publish is
+        // disabled, until the manager explicitly repairs AND saves.
+        Text(
+          l10n.storefrontHoursUnreadable,
+          key: const Key('storefront-hours-unreadable'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.error,
+          ),
+        ),
+        if (_hours.hasUnreadableEntries)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const Key('storefront-hours-repair'),
+              // The same entries, unflagged: the draft is now dirty, the
+              // editor unlocks, and the next save writes exactly what is
+              // shown.
+              onPressed: _busy
+                  ? null
+                  : () => setState(
+                      () => _hours = OpeningHours(
+                        weekly: _hours.weekly,
+                        exceptions: _hours.exceptions,
+                      ),
+                    ),
+              child: Text(l10n.storefrontHoursRepairAction),
+            ),
+          )
+        else
+          Text(
+            l10n.storefrontHoursRepairPending,
+            key: const Key('storefront-hours-repair-pending'),
+            style: theme.textTheme.bodySmall,
+          ),
+        const SizedBox(height: RestoflowSpacing.xs),
+      ],
+      OpeningHoursEditor(
+        key: const Key('storefront-hours'),
+        value: _hours,
+        timezone: _hoursTimezone(profile, derived),
+        // Locked while the draft still IS the unreadable stored value: only
+        // the explicit repair above may replace it.
+        enabled: !_busy && !_hours.hasUnreadableEntries,
+        pickTime: widget.pickTime,
+        pickDate: widget.pickDate,
+        onChanged: (h) => setState(() => _hours = h),
+      ),
+      if (!_hours.isValid)
+        Text(
+          l10n.storefrontHoursInvalid,
+          key: const Key('storefront-hours-invalid'),
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.error,
+          ),
+        ),
+    ],
+  ];
+
+  List<Widget> _profileActions(
+    AppLocalizations l10n,
+    ThemeData theme,
+    bool dirty,
+  ) => [
+    const Divider(height: RestoflowSpacing.xl),
+    // Save row.
+    Wrap(
+      spacing: RestoflowSpacing.sm,
+      runSpacing: RestoflowSpacing.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        FilledButton.icon(
+          key: const Key('storefront-save'),
+          onPressed: _canSave(l10n) ? _onSave : null,
+          icon: const Icon(Icons.save_outlined),
+          label: Text(l10n.storefrontSaveAction),
+        ),
+        if (dirty)
+          TextButton(
+            key: const Key('storefront-discard'),
+            onPressed: _busy ? null : _onDiscard,
+            child: Text(l10n.storefrontDiscardAction),
+          ),
+        if (dirty)
+          Text(
+            l10n.storefrontUnsavedNote,
+            key: const Key('storefront-unsaved'),
+            style: theme.textTheme.bodySmall,
+          ),
+        if (dirty && _hasErrors(l10n))
+          Text(
+            _fixFields(l10n),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.error,
+            ),
+          ),
+      ],
+    ),
+  ];
 
   List<Widget> _featuredEditor(
     AppLocalizations l10n,
@@ -2230,7 +2424,9 @@ class _StorefrontEditorState extends State<_StorefrontEditor>
         )
       else ...[
         Text(
-          l10n.storefrontFeaturedItemsHelp,
+          widget.topic == null
+              ? l10n.storefrontFeaturedItemsHelp
+              : storefrontSettingsCopy(l10n, 'featuredHelp'),
           style: theme.textTheme.bodySmall,
         ),
         Text(

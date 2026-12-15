@@ -15,6 +15,8 @@ Future<void> setContentGroup(
   if (ExpansibleController.of(tester.element(header)).isExpanded == expanded)
     return;
   await tester.ensureVisible(header);
+  // Paint the new scroll position before hitting the header in a ListView.
+  await tester.pump();
   await tester.tap(header);
   await tester.pumpAndSettle();
 }

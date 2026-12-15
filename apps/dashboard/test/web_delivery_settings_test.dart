@@ -100,7 +100,13 @@ void main() {
     await t.pumpAndSettle();
   }
 
-  Future<void> open(WidgetTester t, _Transport db, String lang) async {
+  Future<void> open(
+    WidgetTester t,
+    _Transport db,
+    String lang, {
+    GlobalKey? key,
+    bool initiallyExpanded = false,
+  }) async {
     await t.binding.setSurfaceSize(const Size(375, 830));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(
@@ -111,6 +117,8 @@ void main() {
         home: Scaffold(
           body: SingleChildScrollView(
             child: WebDeliverySettings(
+              key: key,
+              initiallyExpanded: initiallyExpanded,
               repository: db.repo,
               branch: 'Synthetic',
             ),
@@ -119,15 +127,30 @@ void main() {
       ),
     );
     await t.pumpAndSettle();
-    expect(db.calls, isEmpty);
-    await t.tap(find.text('Synthetic'));
-    await t.pumpAndSettle();
+    if (!initiallyExpanded) {
+      expect(db.calls, isEmpty);
+      await t.tap(find.text('Synthetic'));
+      await t.pumpAndSettle();
+    }
     expect(db.calls.single.$2, {
       'p_org': 'o',
       'p_restaurant': 'r',
       'p_branch': 'b',
     });
   }
+
+  testWidgets('delivery detail opens directly without mutating the branch', (
+    t,
+  ) async {
+    final db = _Transport(), key = GlobalKey();
+    await open(t, db, 'ar', key: key, initiallyExpanded: true);
+    expect(db.calls.single.$1, 'get_web_delivery_settings');
+    expect(WebDeliverySettings.hasPendingChanges(key), isFalse);
+    expect(WebDeliverySettings.isBusy(key), isFalse);
+    await tap(t, 'delivery-enabled');
+    expect(WebDeliverySettings.hasPendingChanges(key), isTrue);
+    expect(db.calls, hasLength(1));
+  });
 
   testWidgets('legacy server cannot enable delivery or affect pickup', (
     t,

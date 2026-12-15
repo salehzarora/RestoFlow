@@ -38,6 +38,16 @@ class _Repo implements OnlineOrderSettingsRepository {
       throw StateError('no receipt query in integration render');
 }
 
+class _LostResponse extends _Repo {
+  final writes = <OnlineOrderMutation>[];
+
+  @override
+  Future<OnlineOrderResult> save(OnlineOrderMutation intent) async {
+    writes.add(intent);
+    return const OnlineOrderResult(OnlineOrderOutcome.unavailable);
+  }
+}
+
 class _RingAuth implements RingOwnerAuthentication {
   @override
   String? subject = 'synthetic-owner';
@@ -50,6 +60,17 @@ class _RingRpc implements SyncRpcTransport {
   @override
   Future<Object?> invoke(String function, Map<String, dynamic> params) async {
     calls.add((function, params));
+    if (function == 'get_pos_contact_settings') {
+      return {
+        'branch_id': params['p_branch'],
+        'revision': null,
+        'enabled': true,
+        'language': 'en',
+        'contact_template': '',
+        'ready_template': '',
+        'dispatched_template': '',
+      };
+    }
     final branch = params['p_branch_id'] as String;
     final state = states.putIfAbsent(
       branch,
@@ -83,6 +104,14 @@ class _RingRpc implements SyncRpcTransport {
     }
     return Map.of(state);
   }
+}
+
+Future<void> _open(WidgetTester tester, String key) async {
+  final finder = find.byKey(Key('settings-$key'));
+  await tester.ensureVisible(finder);
+  await tester.pumpAndSettle();
+  await tester.tap(finder);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _pump(
@@ -127,9 +156,87 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  if (repository != null && branch != null) {
+    await _open(tester, 'topic-orders');
+  } else if (ringRepository != null || contactRepository != null) {
+    final topic = ringRepository != null ? 'ring' : 'whatsapp';
+    if (find.byKey(const Key('settings-group-alerts')).evaluate().isNotEmpty) {
+      await _open(tester, 'group-alerts');
+    }
+    if (find.byKey(Key('settings-topic-$topic')).evaluate().isNotEmpty) {
+      await _open(tester, 'topic-$topic');
+    }
+  }
 }
 
 void main() {
+  testWidgets(
+    'the three branch permissions open separately and guard a draft',
+    (tester) async {
+      final repository = _Repo();
+      await _pump(tester, repository: repository);
+      final ordering = find.byKey(const Key('online-order-ordering-toggle'));
+      final alerts = find.byKey(const Key('online-order-alerts-toggle'));
+      final printing = find.byKey(const Key('online-order-printing-toggle'));
+      expect(alerts, findsNothing);
+      expect(printing, findsNothing);
+      await tester.tap(ordering);
+      await tester.pumpAndSettle();
+      await _open(tester, 'back');
+      await tester.tap(find.text('Keep editing'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(ordering).value, isFalse);
+      await _open(tester, 'back');
+      await tester.tap(find.text('Discard changes'));
+      await tester.pumpAndSettle();
+      await _open(tester, 'group-alerts');
+      await _open(tester, 'topic-alerts');
+      expect(alerts, findsOneWidget);
+      expect(ordering, findsNothing);
+      expect(printing, findsNothing);
+      await _open(tester, 'group-printing');
+      await _open(tester, 'topic-printing');
+      expect(printing, findsOneWidget);
+      expect(ordering, findsNothing);
+      expect(alerts, findsNothing);
+      expect(find.byKey(const Key('online-order-unsaved')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'a lost response is not retried when searching or leaving the topic',
+    (tester) async {
+      final repo = _LostResponse();
+      await _pump(tester, repository: repo);
+      await tester.tap(find.byKey(const Key('online-order-ordering-toggle')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('online-order-save')));
+      await tester.pumpAndSettle();
+      final check = find.byKey(const Key('online-order-check-save'));
+      expect(check, findsOneWidget);
+      final search = find.byKey(const Key('settings-search'));
+      for (final choice in ['Keep editing', 'Discard changes']) {
+        await tester.enterText(search, 'POS notifications');
+        await tester.pumpAndSettle();
+        await _open(tester, 'topic-alerts');
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+        if (choice == 'Keep editing') {
+          expect(check, findsOneWidget);
+          expect(repo.reads, 1);
+        }
+      }
+      expect(repo.writes.single.values.ordering, isFalse);
+      expect(repo.reads, 2);
+      expect(check, findsNothing);
+      expect(
+        find.byKey(const Key('online-order-alerts-toggle')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('online-order-unsaved')), findsNothing);
+    },
+  );
+
   testWidgets(
     'real Dashboard rail reads only the selected branch and hides delegation in support mode',
     (tester) async {
@@ -187,11 +294,21 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
+        if (support) {
+          expect(find.byKey(const Key('settings-group-alerts')), findsNothing);
+          return;
+        }
+        await _open(tester, 'group-alerts');
+        expect(
+          find.byKey(const Key('settings-topic-whatsapp')),
+          findsOneWidget,
+        );
+        await _open(tester, 'topic-ring');
       }
 
       await open('branch-a', false);
       await open('branch-b', false);
-      expect(find.byKey(const Key('pos-contact-settings')), findsOneWidget);
+      expect(find.byKey(const Key('pos-contact-settings')), findsNothing);
       expect(
         rpc.calls.where((call) => call.$1 == 'get_pos_contact_settings'),
         isEmpty,
@@ -385,6 +502,13 @@ void main() {
         contactRepository: contact,
       );
       expect(panel, findsOneWidget);
+      expect(rpc.calls.single.$1, 'get_pos_contact_settings');
+      expect(rpc.calls.single.$2, {
+        'p_org': 'synthetic-org',
+        'p_restaurant': 'synthetic-restaurant',
+        'p_branch': 'synthetic-branch',
+      });
+      expect(find.byKey(const Key('pos-contact-enabled')), findsOneWidget);
       auth.subject = null;
       await _pump(
         tester,
@@ -392,7 +516,7 @@ void main() {
         contactRepository: contact,
       );
       expect(panel, findsNothing);
-      expect(rpc.calls, isEmpty);
+      expect(rpc.calls, hasLength(1));
     },
   );
 

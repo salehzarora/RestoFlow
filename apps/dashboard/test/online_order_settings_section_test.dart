@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:restoflow_dashboard/src/admin/settings_topic.dart';
 import 'package:restoflow_dashboard/src/online_orders/online_order_settings_copy.dart';
 import 'package:restoflow_dashboard/src/online_orders/online_order_settings_repository.dart';
 import 'package:restoflow_dashboard/src/online_orders/online_order_settings_section.dart';
@@ -130,6 +131,8 @@ Future<void> _pump(
   double width = 1200,
   double textScale = 1,
   bool settle = true,
+  GlobalKey? key,
+  SettingsTopic? topic,
 }) async {
   final theme = restoflowLightBrandTheme();
   tester.view.physicalSize = Size(width, 1500);
@@ -157,6 +160,8 @@ Future<void> _pump(
             child: RepaintBoundary(
               key: const Key('capture'),
               child: OnlineOrderSettingsSection(
+                key: key,
+                topic: topic,
                 repository: repo,
                 canManage: canManage,
                 branchName: 'QA — Synthetic branch',
@@ -213,6 +218,67 @@ void main() {
   });
 
   TestWidgetsFlutterBinding.ensureInitialized();
+  const topics = {
+    SettingsTopic.orders: 'ordering',
+    SettingsTopic.alerts: 'alerts',
+    SettingsTopic.printing: 'printing',
+  };
+  for (final entry in topics.entries) {
+    testWidgets(
+      'focus ${entry.value} while retaining the two other CAS values',
+      (tester) async {
+        final repo = _Repo(), key = GlobalKey();
+        await _pump(
+          tester,
+          repo,
+          key: key,
+          topic: entry.key,
+          width: 360,
+          language: 'ar',
+        );
+        expect(find.byType(SwitchListTile), findsOneWidget);
+        expect(OnlineOrderSettingsSection.hasPendingChanges(key), isFalse);
+        await _tap(tester, 'online-order-${entry.value}-toggle');
+        expect(OnlineOrderSettingsSection.hasPendingChanges(key), isTrue);
+        repo.saveGate = Completer<void>();
+        await _tap(tester, 'online-order-save', settle: false);
+        expect(OnlineOrderSettingsSection.isBusy(key), isTrue);
+        expect(OnlineOrderSettingsSection.isSaving(key), isTrue);
+        final write = repo.writes.single;
+        expect(write.expectedRevision, '40');
+        expect(
+          write.values,
+          OnlineOrderValues(
+            ordering: entry.key != SettingsTopic.orders,
+            alerts: entry.key != SettingsTopic.alerts,
+            printing: entry.key == SettingsTopic.printing,
+          ),
+        );
+        repo.saveGate!.complete();
+        await tester.pumpAndSettle();
+        expect(repo.reads, 2);
+        expect(OnlineOrderSettingsSection.hasPendingChanges(key), isFalse);
+        expect(OnlineOrderSettingsSection.isBusy(key), isFalse);
+      },
+    );
+  }
+
+  testWidgets('discarded changes cannot leak into the next focused save', (
+    tester,
+  ) async {
+    final repo = _Repo(), key = GlobalKey();
+    await _pump(tester, repo, key: key, topic: SettingsTopic.orders);
+    await _tap(tester, 'online-order-ordering-toggle');
+    await _pump(tester, repo, key: key, topic: SettingsTopic.printing);
+    expect(OnlineOrderSettingsSection.hasPendingChanges(key), isFalse);
+    await _tap(tester, 'online-order-printing-toggle');
+    repo.saveOutcome = OnlineOrderOutcome.unavailable;
+    await _tap(tester, 'online-order-save');
+    expect(repo.writes.single.values.ordering, isTrue);
+    expect(find.byKey(const Key('online-order-check-save')), findsOneWidget);
+    expect(OnlineOrderSettingsSection.isSaving(key), isFalse);
+    expect(OnlineOrderSettingsSection.isBusy(key), isTrue);
+  });
   setUpAll(() async {
     // Real glyphs for opt-in local captures; ordinary tests keep Flutter's
     // deterministic test font and need no OS fonts or filesystem access.

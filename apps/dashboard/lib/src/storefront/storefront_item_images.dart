@@ -3,6 +3,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'storefront_media_publisher.dart';
 import 'storefront_models.dart';
+import 'storefront_settings_guard.dart';
 import 'storefront_sources.dart';
 
 /// Publishes existing originals sequentially, without uploading them again or
@@ -31,7 +32,13 @@ class StorefrontItemImages extends StatefulWidget {
   State<StorefrontItemImages> createState() => _StorefrontItemImagesState();
 }
 
-class _StorefrontItemImagesState extends State<StorefrontItemImages> {
+class _StorefrontItemImagesState extends State<StorefrontItemImages>
+    with StorefrontDraft<StorefrontItemImages> {
+  @override
+  bool get writing => _busy;
+  @override
+  bool get uncertain => _pending.isNotEmpty;
+
   final _results = <String, StorefrontPublishResult>{};
   // An uncertain result retains the SAME logical request for a manual retry.
   final _pending = <String, String>{};

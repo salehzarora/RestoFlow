@@ -81,6 +81,8 @@ Future<void> _pump(
   PosContactSettingsRepository repo, {
   String locale = 'en',
   double width = 1100,
+  GlobalKey? key,
+  bool initiallyExpanded = false,
 }) async {
   tester.view.physicalSize = Size(width, 1400);
   tester.view.devicePixelRatio = 1;
@@ -96,6 +98,8 @@ Future<void> _pump(
         body: ListView(
           children: [
             PosContactSettingsPanel(
+              key: key,
+              initiallyExpanded: initiallyExpanded,
               repository: repo,
               branchName: 'Example branch',
               restaurantName: 'Example Restaurant',
@@ -114,6 +118,27 @@ bool _canSave(WidgetTester tester) =>
     tester.widget<FilledButton>(_find('save')).onPressed != null;
 
 void main() {
+  testWidgets('WhatsApp detail opens once and tracks unsaved text', (
+    tester,
+  ) async {
+    final rpc = _Rpc(), key = GlobalKey();
+    await _pump(
+      tester,
+      rpc.repo(),
+      key: key,
+      initiallyExpanded: true,
+      locale: 'he',
+    );
+    await tester.pumpAndSettle();
+    expect(rpc.calls.single.$1, _read);
+    expect(PosContactSettingsPanel.hasPendingChanges(key), isFalse);
+    expect(PosContactSettingsPanel.isBusy(key), isFalse);
+    await tester.enterText(_find('field-contact'), 'Draft {order}');
+    await tester.pump();
+    expect(PosContactSettingsPanel.hasPendingChanges(key), isTrue);
+    expect(rpc.calls, hasLength(1));
+  });
+
   test(
     'owner and branch are pinned before access and across a delayed result',
     () async {

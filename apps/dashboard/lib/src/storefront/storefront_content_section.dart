@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../admin/settings_topic.dart';
 import 'storefront_background_upload.dart';
 import 'storefront_background_publisher.dart';
 import 'storefront_content_models.dart';
@@ -15,6 +16,7 @@ import 'storefront_models.dart';
 import 'storefront_sources.dart';
 import 'storefront_scene_preset_dialog.dart';
 import 'storefront_settings_group.dart';
+import 'storefront_settings_guard.dart';
 import 'storefront_site_theme_preview.dart';
 import 'storefront_menu_banner_editor.dart';
 import 'storefront_banner_preview_data.dart';
@@ -63,6 +65,8 @@ class StorefrontContentSection extends StatefulWidget {
     required this.onRefresh,
     required this.onDraftChanged,
     required this.onBusyChanged,
+    this.topic,
+    this.profileMediaEditor,
     this.enabled = true,
     this.colorSample = const StorefrontColorSample(),
     this.publisher,
@@ -78,6 +82,8 @@ class StorefrontContentSection extends StatefulWidget {
     super.key,
   });
   final StorefrontContentRepository repository;
+  final SettingsTopic? topic;
+  final Widget? profileMediaEditor;
   final StorefrontContentCatalog? catalog;
   final int profileVersion;
   final String savedBranchId;
@@ -104,7 +110,45 @@ class StorefrontContentSection extends StatefulWidget {
   State<StorefrontContentSection> createState() => _ContentState();
 }
 
-class _ContentState extends State<StorefrontContentSection> {
+class _ContentState extends State<StorefrontContentSection>
+    with StorefrontDraft<StorefrontContentSection> {
+  // The parent's CAS writer lock can intentionally outlive a request. An
+  // uncertain response still needs a warning, but must not trap navigation.
+  @override
+  bool get writing => (_busy && _read != null) || _welcomeVideoBusy;
+  @override
+  bool get hasDraft => _dirty;
+  @override
+  bool get uncertain =>
+      _bindingHold ||
+      _pending != null ||
+      _pendingPublish != null ||
+      _confirmedSave != null ||
+      _confirmedPublish != null;
+
+  Map<String, IconData> get _mediaTabs => {
+    'welcomePageTitle': Icons.image_outlined,
+    'menuBannerTitle': Icons.panorama_outlined,
+    'backgroundAndScene': Icons.wallpaper_outlined,
+    'publishedImages': Icons.photo_library_outlined,
+    if (widget.profileMediaEditor != null)
+      'websiteLogo': Icons.storefront_outlined,
+  };
+  String _activeTab = 'welcomePageTitle';
+  bool get _mediaPage => widget.topic == SettingsTopic.media;
+
+  // A tab switch never disposes upload handles or starts a second save path.
+  Widget _mediaTab(String id, Widget child) => !_mediaPage
+      ? child
+      : Visibility(
+          key: ValueKey('content-pane-$id'),
+          visible: id == _activeTab,
+          maintainState: true,
+          child: child,
+        );
+
+  bool _shows(SettingsTopic topic) =>
+      widget.topic == null || widget.topic == topic;
   StorefrontContentRead? _read;
   StorefrontContentCatalogData? _catalog;
   StorefrontContentMediaList? _media;
@@ -186,6 +230,10 @@ class _ContentState extends State<StorefrontContentSection> {
   @override
   void didUpdateWidget(covariant StorefrontContentSection old) {
     super.didUpdateWidget(old);
+    if (widget.topic != old.topic) {
+      _activeTab = 'welcomePageTitle';
+      if (!_stale && !_dirty && _message == 'saved') _message = null;
+    }
     if (!identical(old.repository, widget.repository) ||
         !identical(old.catalog, widget.catalog) ||
         !identical(old.publisher, widget.publisher) ||
@@ -1970,13 +2018,18 @@ class _ContentState extends State<StorefrontContentSection> {
       );
     if (_read == null) return const LinearProgressIndicator();
     final status = _read!.status;
+    final scoped = widget.topic != null;
     return Column(
       key: const Key('storefront-content-editor'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Divider(height: 32),
-        _title('title'),
-        Text(c('help')),
+        if (!scoped) ...[
+          const Divider(height: 32),
+          _title('title'),
+          Text(c('help')),
+        ] else if (widget.topic == SettingsTopic.colors ||
+            widget.topic == SettingsTopic.featured)
+          const Divider(height: 32),
         if (_message != null)
           Semantics(
             liveRegion: true,
@@ -1993,6 +2046,7 @@ class _ContentState extends State<StorefrontContentSection> {
             }),
           ),
           TextButton(onPressed: _busy ? null : _load, child: Text(c('reload'))),
+          if (widget.profileMediaEditor case final editor?) editor,
         ] else ...[
           for (final warning in _read!.snapshot!.warnings)
             Text(_warningText(warning)),
@@ -2000,217 +2054,280 @@ class _ContentState extends State<StorefrontContentSection> {
           // does not shift that editor while its picker is closing.
           Visibility(
             visible: !widget.enabled,
-            maintainSize: true,
-            maintainAnimation: true,
-            maintainState: true,
+            maintainSize: !scoped,
+            maintainAnimation: !scoped,
+            maintainState: !scoped,
             child: Text(c('otherEdits')),
           ),
-          StorefrontSettingsGroup(
-            key: const Key('content-group-welcome'),
-            title: c('welcomePageTitle'),
-            initiallyExpanded: true,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(c('welcomePageHelp')),
-                Text(c('welcomeCopyHelp')),
-                TextField(
-                  key: const Key('content-hero-headline'),
-                  controller: _headline,
-                  enabled: _editable,
-                  decoration: InputDecoration(labelText: c('headline')),
-                  onChanged: (value) {
-                    if (!mounted || !_editable) return;
-                    _change('hero_headline', value);
-                    _put('hero.format', null);
-                    _selection.clear();
-                  },
-                ),
-                _text('hero_subline', 'subline', lines: 2),
-                StorefrontSettingsGroup(
-                  key: const Key('content-group-welcome-options'),
-                  title: c('welcomeMore'),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _text('hero.eyebrow', 'eyebrow'),
-                      _text('hero.stamp', 'stamp'),
-                      _text('hero.footnote', 'footnote'),
-                      _formatEditor(),
-                      Text(c('welcomeSharedTextHelp')),
-                    ],
-                  ),
-                ),
-                const Divider(height: 24),
-                _welcomeVideoEditor(),
-                if (widget.welcomeImageEditor case final buildImage?) ...[
-                  const Divider(height: 24),
-                  Text(
-                    c('welcomeImageTitle'),
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  buildImage(
-                    enabled: _editable,
-                    contentDirty: _dirty,
-                    prepareSave: _prepareWelcomeImageSave,
-                  ),
-                  if (widget.bannerPreviewProfile?.mediaIdFor(
-                            StorefrontSlot.hero,
-                          ) !=
-                          null &&
-                      (_draft?['appearance'] as Map?)?['welcome_media_type'] !=
-                          'image')
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: OutlinedButton.icon(
-                        key: const Key('content-welcome-use-image'),
-                        onPressed: _editable
-                            ? () => _changeAppearance(
-                                'welcome_media_type',
-                                'image',
-                              )
-                            : null,
-                        icon: const Icon(Icons.image_outlined),
-                        label: Text(c('welcomeUseImage')),
+          if (_mediaPage)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: [
+                  for (final tab in _mediaTabs.entries)
+                    ChoiceChip(
+                      key: ValueKey('content-tab-${tab.key}'),
+                      avatar: Icon(tab.value, size: 18),
+                      label: Text(
+                        c(
+                          tab.key == 'welcomePageTitle'
+                              ? 'welcomeMedia'
+                              : tab.key,
+                        ),
                       ),
+                      selected: tab.key == _activeTab,
+                      onSelected: writing || _dirty
+                          ? null
+                          : (_) => setState(() => _activeTab = tab.key),
                     ),
                 ],
-                const SizedBox(height: 16),
-                if (_dirty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      c('welcomeUnsaved'),
-                      key: const Key('content-welcome-unsaved'),
-                    ),
-                  )
-                else if (_message == 'saved')
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      c('welcomeSaved'),
-                      key: const Key('welcome-save-status'),
-                    ),
-                  ),
-                FilledButton.icon(
-                  key: const Key('content-welcome-save'),
-                  onPressed: _editable && _dirty ? () => _save() : null,
-                  icon: const Icon(Icons.save_outlined),
-                  label: Text(c('welcomeSave')),
-                ),
-              ],
+              ),
             ),
-          ),
-          StorefrontSettingsGroup(
-            key: const Key('content-group-appearance'),
-            title: c('appearance'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _siteTheme(),
-                Text(c('appearanceHelp')),
-                _appearanceColor('text_color', 'appearanceTextColor'),
-                _appearanceColor(
-                  'button_text_color',
-                  'appearanceButtonTextColor',
-                ),
-                _appearanceFont(),
-              ],
-            ),
-          ),
-          StorefrontSettingsGroup(
-            key: const Key('content-group-menu-banner'),
-            title: c('menuBannerTitle'),
-            child: StorefrontMenuBannerEditor(
-              appearance: _draft?['appearance'] as Map?,
-              media: _media?.rows ?? const [],
-              editable: _editable,
-              onChanged: _changeAppearance,
-              publicUrlFor: widget.publicUrlFor,
-              previewIdentity:
-                  '${widget.savedBranchId}|${widget.profileVersion}|${widget.bannerPreviewProfile?.slug}',
-              loadPreview: widget.loadBannerPreview,
-              previewDataFor: widget.bannerPreviewProfile == null
-                  ? null
-                  : (published) => storefrontBannerPreviewData(
-                      profile: widget.bannerPreviewProfile!,
-                      document: _draft ?? const {},
-                      publishedMenu: published,
-                      logoUrl: widget.bannerPreviewLogoUrl,
-                      colorSample: widget.colorSample,
-                      locale: AppLocalizations.of(context).localeName,
-                    ),
-              onUpload:
-                  _editable &&
-                      !_dirty &&
-                      widget.backgroundUpload?.supported == true &&
-                      widget.publisher != null
-                  ? () => _uploadMenuBackground(banner: true)
-                  : null,
-              desktopQualityMessage:
-                  _backgroundQuality != null &&
-                      _backgroundQuality!.mediaId ==
+          if (_shows(SettingsTopic.welcome) || _mediaPage)
+            _mediaTab(
+              'welcomePageTitle',
+              StorefrontSettingsGroup(
+                key: const Key('content-group-welcome'),
+                title: c('welcomePageTitle'),
+                initiallyExpanded: true,
+                focused: scoped,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!_mediaPage) ...[
+                      Text(c('welcomePageHelp')),
+                      Text(c('welcomeCopyHelp')),
+                      TextField(
+                        key: const Key('content-hero-headline'),
+                        controller: _headline,
+                        enabled: _editable,
+                        decoration: InputDecoration(labelText: c('headline')),
+                        onChanged: (value) {
+                          if (!mounted || !_editable) return;
+                          _change('hero_headline', value);
+                          _put('hero.format', null);
+                          _selection.clear();
+                        },
+                      ),
+                      _text('hero_subline', 'subline', lines: 2),
+                      StorefrontSettingsGroup(
+                        key: const Key('content-group-welcome-options'),
+                        title: c('welcomeMore'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _text('hero.eyebrow', 'eyebrow'),
+                            _text('hero.stamp', 'stamp'),
+                            _text('hero.footnote', 'footnote'),
+                            _formatEditor(),
+                            Text(c('welcomeSharedTextHelp')),
+                          ],
+                        ),
+                      ),
+                      const Divider(height: 24),
+                    ],
+                    _welcomeVideoEditor(),
+                    if (widget.welcomeImageEditor case final buildImage?) ...[
+                      const Divider(height: 24),
+                      Text(
+                        c('welcomeImageTitle'),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      buildImage(
+                        enabled: _editable,
+                        contentDirty: _dirty,
+                        prepareSave: _prepareWelcomeImageSave,
+                      ),
+                      if (widget.bannerPreviewProfile?.mediaIdFor(
+                                StorefrontSlot.hero,
+                              ) !=
+                              null &&
                           (_draft?['appearance']
-                              as Map?)?['menu_banner_desktop_media_id']
-                  ? _backgroundQualityText()
-                  : null,
-              onDesktopUpload:
-                  _editable &&
-                      !_dirty &&
-                      widget.backgroundUpload?.supported == true &&
-                      widget.publisher != null
-                  ? () => _uploadMenuBackground(banner: true, desktop: true)
-                  : null,
-            ),
-          ),
-          StorefrontSettingsGroup(
-            key: const Key('content-group-background'),
-            title: c('backgroundAndScene'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [_menuBackground(), _scenePreset()],
-            ),
-          ),
-          StorefrontSettingsGroup(
-            key: const Key('content-group-editorial'),
-            title: c('editorialSettings'),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _text('announcement_text', 'announcement', lines: 2),
-                _title('hero'),
-                _select(
-                  'hero.mode',
-                  'hero',
-                  _enum(['editorial', 'item']),
-                  nullable: false,
+                                  as Map?)?['welcome_media_type'] !=
+                              'image')
+                        Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: OutlinedButton.icon(
+                            key: const Key('content-welcome-use-image'),
+                            onPressed: _editable
+                                ? () => _changeAppearance(
+                                    'welcome_media_type',
+                                    'image',
+                                  )
+                                : null,
+                            icon: const Icon(Icons.image_outlined),
+                            label: Text(c('welcomeUseImage')),
+                          ),
+                        ),
+                    ],
+                    if (!_mediaPage) ...[
+                      const SizedBox(height: 16),
+                      if (_dirty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            c('welcomeUnsaved'),
+                            key: const Key('content-welcome-unsaved'),
+                          ),
+                        )
+                      else if (_message == 'saved')
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            c('welcomeSaved'),
+                            key: const Key('welcome-save-status'),
+                          ),
+                        ),
+                      FilledButton.icon(
+                        key: const Key('content-welcome-save'),
+                        onPressed: _editable && _dirty ? () => _save() : null,
+                        icon: const Icon(Icons.save_outlined),
+                        label: Text(c('welcomeSave')),
+                      ),
+                    ],
+                  ],
                 ),
-                _select(
-                  'hero.item_id',
-                  'item',
-                  _options(_catalog?.items ?? []),
-                ),
-                _stringList('announcement_segments', 'segments', 6),
-                _module('promo'),
-                _module('story'),
-                _presentations(true),
-                _presentations(false),
-              ],
+              ),
             ),
-          ),
-          StorefrontSettingsGroup(
-            key: const Key('content-group-media'),
-            title: c('publishedImages'),
-            child: _publication(),
-          ),
+          if (_shows(SettingsTopic.colors))
+            StorefrontSettingsGroup(
+              key: const Key('content-group-appearance'),
+              focused: scoped,
+              title: c('appearance'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _siteTheme(),
+                  Text(c('appearanceHelp')),
+                  _appearanceColor('text_color', 'appearanceTextColor'),
+                  _appearanceColor(
+                    'button_text_color',
+                    'appearanceButtonTextColor',
+                  ),
+                  _appearanceFont(),
+                ],
+              ),
+            ),
+          if (_shows(SettingsTopic.banner) || _mediaPage)
+            _mediaTab(
+              'menuBannerTitle',
+              StorefrontSettingsGroup(
+                key: const Key('content-group-menu-banner'),
+                focused: scoped,
+                title: c('menuBannerTitle'),
+                child: StorefrontMenuBannerEditor(
+                  appearance: _draft?['appearance'] as Map?,
+                  media: _media?.rows ?? const [],
+                  editable: _editable,
+                  onChanged: _changeAppearance,
+                  publicUrlFor: widget.publicUrlFor,
+                  previewIdentity:
+                      '${widget.savedBranchId}|${widget.profileVersion}|${widget.bannerPreviewProfile?.slug}',
+                  loadPreview: widget.loadBannerPreview,
+                  previewDataFor: widget.bannerPreviewProfile == null
+                      ? null
+                      : (published) => storefrontBannerPreviewData(
+                          profile: widget.bannerPreviewProfile!,
+                          document: _draft ?? const {},
+                          publishedMenu: published,
+                          logoUrl: widget.bannerPreviewLogoUrl,
+                          colorSample: widget.colorSample,
+                          locale: AppLocalizations.of(context).localeName,
+                        ),
+                  onUpload:
+                      _editable &&
+                          !_dirty &&
+                          widget.backgroundUpload?.supported == true &&
+                          widget.publisher != null
+                      ? () => _uploadMenuBackground(banner: true)
+                      : null,
+                  desktopQualityMessage:
+                      _backgroundQuality != null &&
+                          _backgroundQuality!.mediaId ==
+                              (_draft?['appearance']
+                                  as Map?)?['menu_banner_desktop_media_id']
+                      ? _backgroundQualityText()
+                      : null,
+                  onDesktopUpload:
+                      _editable &&
+                          !_dirty &&
+                          widget.backgroundUpload?.supported == true &&
+                          widget.publisher != null
+                      ? () => _uploadMenuBackground(banner: true, desktop: true)
+                      : null,
+                ),
+              ),
+            ),
+          if (_shows(SettingsTopic.banner) || _mediaPage)
+            _mediaTab(
+              'backgroundAndScene',
+              StorefrontSettingsGroup(
+                key: const Key('content-group-background'),
+                focused: _mediaPage,
+                title: c('backgroundAndScene'),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [_menuBackground(), _scenePreset()],
+                ),
+              ),
+            ),
+          if (_shows(SettingsTopic.content) || _shows(SettingsTopic.featured))
+            StorefrontSettingsGroup(
+              key: const Key('content-group-editorial'),
+              focused: scoped,
+              title: c('editorialSettings'),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_shows(SettingsTopic.content)) ...[
+                    _text('announcement_text', 'announcement', lines: 2),
+                    _title('hero'),
+                    _select(
+                      'hero.mode',
+                      'hero',
+                      _enum(['editorial', 'item']),
+                      nullable: false,
+                    ),
+                    _select(
+                      'hero.item_id',
+                      'item',
+                      _options(_catalog?.items ?? []),
+                    ),
+                    _stringList('announcement_segments', 'segments', 6),
+                    _module('promo'),
+                    _module('story'),
+                  ],
+                  if (_shows(SettingsTopic.featured)) ...[
+                    _presentations(true),
+                    _presentations(false),
+                  ],
+                ],
+              ),
+            ),
+          if (_shows(SettingsTopic.media))
+            _mediaTab(
+              'publishedImages',
+              StorefrontSettingsGroup(
+                key: const Key('content-group-media'),
+                focused: scoped,
+                title: c('publishedImages'),
+                child: _publication(),
+              ),
+            ),
+          if (widget.profileMediaEditor case final editor?)
+            _mediaTab('websiteLogo', editor),
           Wrap(
             spacing: 8,
             children: [
-              FilledButton(
-                key: const Key('content-save'),
-                onPressed: _editable && _dirty ? () => _save() : null,
-                child: Text(c('save')),
-              ),
+              if (widget.topic != SettingsTopic.welcome &&
+                  (_activeTab != 'websiteLogo' || _dirty))
+                FilledButton(
+                  key: const Key('content-save'),
+                  onPressed: _editable && _dirty ? () => _save() : null,
+                  child: Text(c('save')),
+                ),
               if (_pending != null)
                 OutlinedButton(
                   key: const Key('content-retry-save'),

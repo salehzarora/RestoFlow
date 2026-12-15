@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_media_publisher.dart';
+import 'package:restoflow_dashboard/src/storefront/storefront_settings_guard.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_welcome_video_editor.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_welcome_video_file.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_welcome_video_models.dart';
@@ -122,6 +123,7 @@ Future<GlobalKey<_HarnessState>> mount(
   WidgetTester tester,
   VideoInvoker invoker,
   VideoStorage storage, {
+  StorefrontSettingsGuard? guard,
   Future<PickedWelcomeVideo?> Function()? picker,
   String? mode,
   String? selected,
@@ -136,6 +138,7 @@ Future<GlobalKey<_HarnessState>> mount(
   await tester.pumpWidget(
     MaterialApp(
       locale: locale,
+      builder: (_, child) => guard?.wrap(child!) ?? child!,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: Scaffold(
@@ -428,8 +431,12 @@ void main() {
             StorefrontFunctionReply.fromHttp(200, publishedVideo()),
           ]),
           storage = VideoStorage();
-      final key = await mount(tester, invoker, storage);
+      final guard = StorefrontSettingsGuard();
+      final key = await mount(tester, invoker, storage, guard: guard);
       await press(tester, 'welcome-video-upload');
+      expect(guard.busy, isFalse);
+      expect(guard.hasUncertainResult, isTrue);
+      expect(guard.hasPendingChanges, isTrue);
       expect(invoker.bodies, hasLength(1));
       expect(find.byKey(const Key('welcome-video-retry')), findsOneWidget);
       expect(find.byKey(const Key('welcome-video-use')), findsNothing);
@@ -442,6 +449,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(invoker.bodies, hasLength(1));
       await press(tester, 'welcome-video-retry');
+      expect(guard.hasPendingChanges, isFalse);
+      expect(guard.hasUncertainResult, isFalse);
       expect(invoker.bodies, hasLength(2));
       expect(invoker.bodies.first, invoker.bodies.last);
       expect(storage.writes, hasLength(1));

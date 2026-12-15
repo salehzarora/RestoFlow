@@ -144,7 +144,6 @@ class _FakeSettingsRepo implements SettingsRepository {
   SettingsWrite currencyResult = SettingsWrite.ok;
   String? lastBranchName;
   String? lastReceiptPrefix;
-  String? lastBranchStatus;
   String? lastBranchTimezone;
   String? lastRestaurantName;
 
@@ -156,15 +155,13 @@ class _FakeSettingsRepo implements SettingsRepository {
 
   @override
   Future<SettingsWrite> saveBranch({
-    required String name,
+    required String? name,
     String? receiptPrefix,
-    required String status,
     String? timezone,
   }) async {
     branchSaves++;
     lastBranchName = name;
     lastReceiptPrefix = receiptPrefix;
-    lastBranchStatus = status;
     lastBranchTimezone = timezone;
     return branchResult;
   }
@@ -179,10 +176,7 @@ class _FakeSettingsRepo implements SettingsRepository {
   }
 
   @override
-  Future<SettingsWrite> saveRestaurant({
-    required String name,
-    required String status,
-  }) async {
+  Future<SettingsWrite> saveRestaurant({required String name}) async {
     restaurantSaves++;
     lastRestaurantName = name;
     return restaurantResult;
@@ -215,6 +209,12 @@ Future<void> _pumpSettings(
     ),
   );
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-group-business')));
+  await tester.pumpAndSettle();
+  if (find.byKey(const Key('settings-topic-branch')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const Key('settings-topic-branch')));
+    await tester.pumpAndSettle();
+  }
 }
 
 void main() {
@@ -474,6 +474,10 @@ void main() {
 
       expect(find.text(l10n.dashboardSettingsEditableTitle), findsOneWidget);
       expect(find.byKey(const Key('settings-branch-name')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings-back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-topic-currency')));
+      await tester.pumpAndSettle();
       // OPS-043 D1: the currency is no longer a locked note — it is a real
       // restaurant-level selector. (Its behaviour is covered in
       // dashboard_operating_currency_043_test.dart.)
@@ -483,29 +487,36 @@ void main() {
         findsOneWidget,
       );
 
+      await tester.tap(find.byKey(const Key('settings-back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-topic-branch')));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('settings-branch-name')),
         'Riverside',
       );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('settings-save-branch')));
       await tester.pumpAndSettle();
 
       expect(repo.branchSaves, 1);
       expect(repo.lastBranchName, 'Riverside');
-      expect(
-        repo.lastBranchStatus,
-        'active',
-      ); // preserved, never silently flipped
+      expect(repo.lastReceiptPrefix, isNull);
       expect(
         find.text(l10n.dashboardShiftCloseSaved),
         findsOneWidget,
       ); // snackbar
 
+      await tester.tap(find.byKey(const Key('settings-back')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('settings-topic-restaurant')));
+      await tester.pumpAndSettle();
       // The restaurant name (concrete restaurant in scope) has its own Save.
       await tester.enterText(
         find.byKey(const Key('settings-restaurant-name')),
         'Olive South',
       );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('settings-save-restaurant')));
       await tester.pumpAndSettle();
       expect(repo.restaurantSaves, 1);
@@ -525,10 +536,17 @@ void main() {
       );
       await _pumpSettings(tester, role: MembershipRole.orgOwner, repo: repo);
 
+      await tester.enterText(
+        find.byKey(const Key('settings-receipt-prefix')),
+        'T',
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('settings-save-branch')));
       await tester.pumpAndSettle();
 
       expect(repo.branchSaves, 1);
+      expect(repo.lastBranchName, isNull);
+      expect(repo.lastReceiptPrefix, 'T');
       expect(find.text(l10n.dashboardShiftCloseDenied), findsOneWidget);
     });
 

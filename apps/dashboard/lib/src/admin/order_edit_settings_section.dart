@@ -23,6 +23,11 @@ import 'branch_order_edit_settings_repository.dart';
 ///    ready). The stored value is kept and stays editable (Q-046); the note
 ///    says so.
 class OrderEditSettingsSection extends StatefulWidget {
+  static bool isBusy(GlobalKey key) {
+    final state = key.currentState;
+    return state is _OrderEditSettingsSectionState && state._saving;
+  }
+
   const OrderEditSettingsSection({
     required this.repository,
     required this.canEdit,

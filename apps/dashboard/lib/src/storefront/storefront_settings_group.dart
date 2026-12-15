@@ -7,12 +7,16 @@ class StorefrontSettingsGroup extends StatefulWidget {
     required this.title,
     required this.child,
     this.initiallyExpanded = false,
+    this.focused = false,
     super.key,
   });
 
   final String title;
   final Widget child;
   final bool initiallyExpanded;
+
+  /// A dedicated page has already supplied the heading and navigation.
+  final bool focused;
 
   @override
   State<StorefrontSettingsGroup> createState() =>
@@ -30,25 +34,36 @@ class _StorefrontSettingsGroupState extends State<StorefrontSettingsGroup> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: ExpansionTile(
-      controller: _controller,
-      title: Text(widget.title, style: Theme.of(context).textTheme.titleSmall),
-      initiallyExpanded: widget.initiallyExpanded,
-      onExpansionChanged: (value) => setState(() => _expanded = value),
-      maintainState: true,
-      tilePadding: const EdgeInsets.symmetric(horizontal: 12),
-      childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-      shape: RoundedRectangleBorder(
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      collapsedShape: RoundedRectangleBorder(
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      children: [ExcludeFocus(excluding: !_expanded, child: widget.child)],
-    ),
-  );
+  Widget build(BuildContext context) => widget.focused
+      ? widget.child
+      : Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: ExpansionTile(
+            controller: _controller,
+            title: Text(
+              widget.title,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+            initiallyExpanded: widget.initiallyExpanded,
+            onExpansionChanged: (value) => setState(() => _expanded = value),
+            maintainState: true,
+            tilePadding: const EdgeInsets.symmetric(horizontal: 12),
+            childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+            shape: RoundedRectangleBorder(
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            collapsedShape: RoundedRectangleBorder(
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            children: [
+              ExcludeFocus(excluding: !_expanded, child: widget.child),
+            ],
+          ),
+        );
 }

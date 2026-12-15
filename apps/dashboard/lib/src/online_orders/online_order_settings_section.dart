@@ -3,6 +3,7 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_feature_admin/restoflow_feature_admin.dart'
     show AdminSectionCard;
 
+import '../admin/settings_topic.dart';
 import 'online_order_settings_copy.dart';
 import 'online_order_settings_repository.dart';
 
@@ -12,8 +13,14 @@ class OnlineOrderSettingsSection extends StatefulWidget {
     required this.canManage,
     this.branchName,
     this.mutationId,
+    this.topic,
     super.key,
-  });
+  }) : assert(
+         topic == null ||
+             topic == SettingsTopic.orders ||
+             topic == SettingsTopic.alerts ||
+             topic == SettingsTopic.printing,
+       );
 
   final OnlineOrderSettingsRepository repository;
 
@@ -21,6 +28,27 @@ class OnlineOrderSettingsSection extends StatefulWidget {
   final bool canManage;
   final String? branchName;
   final String Function()? mutationId;
+
+  /// The three switches share one branch revision. Focused views change only
+  /// the selected field, keeping the other two from the same confirmed read.
+  final SettingsTopic? topic;
+
+  static bool hasPendingChanges(GlobalKey key) {
+    final state = key.currentState;
+    return state is _OnlineOrderSettingsSectionState && state._dirty;
+  }
+
+  static bool isSaving(GlobalKey key) {
+    final state = key.currentState;
+    return state is _OnlineOrderSettingsSectionState && state._busy;
+  }
+
+  /// An unknown outcome still needs a receipt check, even between requests.
+  static bool isBusy(GlobalKey key) {
+    final state = key.currentState;
+    return state is _OnlineOrderSettingsSectionState &&
+        (state._busy || state._uncertain);
+  }
 
   @override
   State<OnlineOrderSettingsSection> createState() =>
@@ -50,7 +78,10 @@ class _OnlineOrderSettingsSectionState
   void didUpdateWidget(OnlineOrderSettingsSection oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.repository, widget.repository) ||
-        oldWidget.canManage != widget.canManage) {
+        oldWidget.canManage != widget.canManage ||
+        // Navigation has confirmed any discard. Do not carry a hidden
+        // unsaved toggle into a different topic with the same repository.
+        (oldWidget.topic != widget.topic && !_busy && !_uncertain)) {
       _epoch++;
       _confirmed = null;
       _draft = null;
@@ -184,10 +215,13 @@ class _OnlineOrderSettingsSectionState
   @override
   Widget build(BuildContext context) {
     final copy = OnlineOrderSettingsCopy.of(context);
+    final topic = widget.topic;
     return AdminSectionCard(
       key: const Key('online-order-settings-section'),
-      title: copy.title,
-      icon: Icons.shopping_bag_outlined,
+      title: topic == null
+          ? copy.title
+          : SettingsCopy(context).label(topic.title),
+      icon: topic?.icon ?? Icons.shopping_bag_outlined,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -196,7 +230,8 @@ class _OnlineOrderSettingsSectionState
               padding: const EdgeInsets.only(bottom: RestoflowSpacing.xs),
               child: Text(name, style: Theme.of(context).textTheme.titleSmall),
             ),
-          Text(copy.scope),
+          if (widget.topic == null || widget.topic == SettingsTopic.orders)
+            Text(copy.scope),
           const SizedBox(height: RestoflowSpacing.md),
           if (_loading)
             Center(
@@ -232,34 +267,39 @@ class _OnlineOrderSettingsSectionState
           };
     return [
       if (draft != null) ...[
-        SwitchListTile(
-          key: const Key('online-order-ordering-toggle'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(copy.ordering),
-          subtitle: Text(copy.orderingHelp),
-          value: draft.ordering,
-          onChanged: editable
-              ? (v) => _edit(draft.copyWith(ordering: v))
-              : null,
-        ),
-        SwitchListTile(
-          key: const Key('online-order-alerts-toggle'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(copy.alerts),
-          subtitle: Text(copy.alertsHelp),
-          value: draft.alerts,
-          onChanged: editable ? (v) => _edit(draft.copyWith(alerts: v)) : null,
-        ),
-        SwitchListTile(
-          key: const Key('online-order-printing-toggle'),
-          contentPadding: EdgeInsets.zero,
-          title: Text(copy.printing),
-          subtitle: Text(copy.printingHelp),
-          value: draft.printing,
-          onChanged: editable
-              ? (v) => _edit(draft.copyWith(printing: v))
-              : null,
-        ),
+        if (widget.topic == null || widget.topic == SettingsTopic.orders)
+          SwitchListTile(
+            key: const Key('online-order-ordering-toggle'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(copy.ordering),
+            subtitle: Text(copy.orderingHelp),
+            value: draft.ordering,
+            onChanged: editable
+                ? (v) => _edit(draft.copyWith(ordering: v))
+                : null,
+          ),
+        if (widget.topic == null || widget.topic == SettingsTopic.alerts)
+          SwitchListTile(
+            key: const Key('online-order-alerts-toggle'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(copy.alerts),
+            subtitle: Text(copy.alertsHelp),
+            value: draft.alerts,
+            onChanged: editable
+                ? (v) => _edit(draft.copyWith(alerts: v))
+                : null,
+          ),
+        if (widget.topic == null || widget.topic == SettingsTopic.printing)
+          SwitchListTile(
+            key: const Key('online-order-printing-toggle'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(copy.printing),
+            subtitle: Text(copy.printingHelp),
+            value: draft.printing,
+            onChanged: editable
+                ? (v) => _edit(draft.copyWith(printing: v))
+                : null,
+          ),
       ],
       if (_dirty && !_uncertain)
         Text(copy.dirty, key: const Key('online-order-unsaved')),

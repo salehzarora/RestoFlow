@@ -22,6 +22,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_dashboard/src/admin/real_admin_views.dart';
+import 'package:restoflow_dashboard/src/branding/restaurant_logo_section.dart';
 import 'package:restoflow_dashboard/src/dashboard_shell.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_dark_gate.dart';
 import 'package:restoflow_dashboard/src/storefront/storefront_media_publisher.dart';
@@ -204,34 +205,53 @@ Future<void> _openSettings(WidgetTester tester, AppLocalizations l10n) async {
   expect(find.byType(RealSettingsView), findsOneWidget);
 }
 
-/// Scrolls the lazy Settings list until the Storefront card is built.
+/// The storefront is mounted only after entering one of its topics.
 Future<void> _revealStorefront(WidgetTester tester) async {
-  await tester.scrollUntilVisible(
-    find.byKey(const Key('storefront-section')),
-    300,
-    scrollable: find
-        .descendant(
-          of: find.byType(RealSettingsView),
-          matching: find.byType(Scrollable),
-        )
-        .first,
-  );
+  await tester.tap(find.byKey(const Key('settings-group-site')));
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-topic-identity')));
+  await tester.pumpAndSettle();
+  expect(find.byKey(const Key('storefront-section')), findsOneWidget);
 }
 
-/// The Storefront card's place in Settings is between the receipt-branding
-/// card and the kitchen-workflow card. With BOTH neighbours built (including
-/// offstage), the lazy list has built that place too, so an absent card is a
-/// real absence and not an unbuilt part of the list.
-void _expectNoStorefrontCardWithNeighboursBuilt(AppLocalizations l10n) {
+/// Check every entry point, not just the absence of a lazily mounted form.
+Future<void> _expectNoStorefront(
+  WidgetTester tester,
+  AppLocalizations l10n,
+) async {
+  for (final pin in ['hours', 'colors', 'media']) {
+    expect(
+      find.byKey(Key('settings-quick-$pin'), skipOffstage: false),
+      findsNothing,
+    );
+  }
+  expect(find.byKey(const Key('settings-group-site')), findsNothing);
+  // The ordinary settings that surrounded the old storefront card still work.
+  await tester.tap(find.byKey(const Key('settings-quick-logo')));
+  await tester.pumpAndSettle();
   expect(
-    find.text(l10n.brandingSectionTitle, skipOffstage: false),
+    find.descendant(
+      of: find.byType(RestaurantLogoSection),
+      matching: find.text(l10n.brandingSectionTitle),
+    ),
     findsOneWidget,
   );
-  expect(
-    find.text(l10n.dashboardKitchenWorkflowSectionTitle, skipOffstage: false),
-    findsOneWidget,
-  );
+  await tester.tap(find.byKey(const Key('settings-group-pos')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const Key('settings-topic-workflow')));
+  await tester.pumpAndSettle();
+  expect(find.text(l10n.dashboardKitchenWorkflowSectionTitle), findsOneWidget);
+  final search = find.byKey(const Key('settings-search'));
+  for (final query in ['website', 'opening hours']) {
+    await tester.enterText(search, query);
+    await tester.pumpAndSettle();
+    for (final topic in ['identity', 'link', 'hours', 'media', 'colors']) {
+      expect(
+        find.byKey(Key('settings-topic-$topic'), skipOffstage: false),
+        findsNothing,
+      );
+    }
+  }
   expect(find.byType(StorefrontSection, skipOffstage: false), findsNothing);
   expect(
     find.byKey(const Key('storefront-section'), skipOffstage: false),
@@ -271,7 +291,7 @@ void main() {
     final transport = _OfflineTransport();
     final invoker = _CountingInvoker();
 
-    // A tall view: the whole Settings list is built without scrolling.
+    // A tall view keeps the entire settings directory visible.
     await _pumpShell(
       tester,
       _app(transport, invoker),
@@ -285,7 +305,7 @@ void main() {
       isNull,
     );
 
-    _expectNoStorefrontCardWithNeighboursBuilt(l10n);
+    await _expectNoStorefront(tester, l10n);
     expect(transport.calls.where(_storefrontRpcs.contains), isEmpty);
     expect(invoker.calls, 0);
     expect(tester.takeException(), isNull);
@@ -343,9 +363,7 @@ void main() {
       _app(transport, invoker, enabled: true, supportMode: true),
       size: const Size(1400, 4000),
     );
-    // Settings is a support-readable destination; the editor exists only as
-    // its Storefront card (there is no separate editor route), so the card is
-    // the one way in - and it is not built.
+    // Support has read access to Settings but no storefront editor.
     await _openSettings(tester, l10n);
     expect(
       tester
@@ -354,7 +372,7 @@ void main() {
       isNull,
     );
 
-    _expectNoStorefrontCardWithNeighboursBuilt(l10n);
+    await _expectNoStorefront(tester, l10n);
     expect(transport.calls.where(_storefrontRpcs.contains), isEmpty);
     expect(invoker.calls, 0);
     expect(tester.takeException(), isNull);

@@ -105,6 +105,34 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
   /// A transient note after a refused exception date (duplicate).
   bool _duplicateDate = false;
 
+  int? _copyFrom;
+  final _targets = <int>{};
+
+  // A switch toggled off and back on in this draft restores all its periods.
+  // Never carry this cache through a save, reload or a new editing context.
+  final _pausedDays = <int, List<WeeklyWindow>>{};
+  OpeningHours? _lastEdit;
+
+  @override
+  void didUpdateWidget(OpeningHoursEditor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final replaced = !identical(oldWidget.value, _v);
+    if (oldWidget.timezone != widget.timezone ||
+        !widget.enabled ||
+        (replaced && !identical(_lastEdit, _v))) {
+      _pausedDays.clear();
+      _lastEdit = null;
+      _resetCopy();
+    } else if (replaced) {
+      _resetCopy();
+    }
+  }
+
+  void _resetCopy() {
+    _copyFrom = null;
+    _targets.clear();
+  }
+
   StorefrontTimePicker get _pickTime =>
       widget.pickTime ?? showStorefrontTimePicker;
   StorefrontDatePicker get _pickDate =>
@@ -112,22 +140,33 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
 
   OpeningHours get _v => widget.value;
 
-  /// Rebuilds the weekly list grouped by weekday (0..6), each day's windows in
-  /// their current order, with [dayWindows] replacing day [dow].
-  void _emitDay(int dow, List<WeeklyWindow> dayWindows) {
-    final weekly = <WeeklyWindow>[
-      for (var d = 0; d < 7; d++) ...(d == dow ? dayWindows : _v.windowsFor(d)),
-    ];
-    widget.onChanged(
+  void _emit(OpeningHours next) {
+    _lastEdit = next;
+    widget.onChanged(next);
+  }
+
+  /// Emit a single draft edit for one or many days. Rebuild the weekday of
+  /// copied windows without touching exceptions or the order within each day.
+  OpeningHours _replaceDays(Set<int> days, List<WeeklyWindow> periods) =>
       OpeningHours(
-        weekly: List.unmodifiable(weekly),
+        weekly: List.unmodifiable([
+          for (var day = 0; day < 7; day++)
+            if (days.contains(day))
+              for (final w in periods)
+                WeeklyWindow(dow: day, open: w.open, close: w.close)
+            else
+              ..._v.windowsFor(day),
+        ]),
         exceptions: _v.exceptions,
-      ),
-    );
+      );
+
+  void _emitDay(int dow, List<WeeklyWindow> dayWindows) {
+    if (dayWindows.isNotEmpty) _pausedDays.remove(dow);
+    _emit(_replaceDays({dow}, dayWindows));
   }
 
   void _emitExceptions(List<HoursException> exceptions) {
-    widget.onChanged(
+    _emit(
       OpeningHours(
         weekly: _v.weekly,
         exceptions: List.unmodifiable(exceptions),
@@ -139,6 +178,13 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
     final day = _v.windowsFor(dow);
     if (day.length >= OpeningHours.maxWindowsPerDay ||
         _v.weekly.length >= OpeningHours.maxWeekly) {
+      return;
+    }
+    final paused = _pausedDays[dow];
+    if (day.isEmpty && paused != null) {
+      if (paused.length + _v.weekly.length <= OpeningHours.maxWeekly) {
+        _emitDay(dow, paused);
+      }
       return;
     }
     // DASH-2: never an identical copy of a window the day already has — the
@@ -218,11 +264,170 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
     _ => l10n.storefrontHoursSaturday,
   };
 
+  Widget _weekHeader(AppLocalizations l10n, ThemeData theme) {
+    final language = l10n.localeName.split(RegExp('[-_]')).first;
+    final copy = switch (language) {
+      'ar' => (
+        title: 'نسخ ساعات لأيام أخرى',
+        from: 'نسخ ساعات يوم',
+        replace:
+            'اختر الأيام التي تريد استبدال ساعاتها. تبقى التواريخ الخاصة كما هي.',
+        apply: 'تطبيق على الأيام المحددة',
+      ),
+      'he' => (
+        title: 'העתקת שעות לימים אחרים',
+        from: 'העתקת שעות מיום',
+        replace: 'בחרו באילו ימים להחליף את השעות. תאריכים מיוחדים לא ישתנו.',
+        apply: 'החלה על הימים שנבחרו',
+      ),
+      _ => (
+        title: 'Copy hours to other days',
+        from: 'Copy hours from',
+        replace: 'Choose which days to replace. Special dates stay unchanged.',
+        apply: 'Apply to selected days',
+      ),
+    };
+    final sourceDays = [
+      for (var day = 0; day < 7; day++)
+        if (_v.windowsFor(day) case final periods
+            when periods.isNotEmpty &&
+                periods.length <= OpeningHours.maxWindowsPerDay &&
+                periods.every((p) => p.open != p.close))
+          day,
+    ];
+    final from = _copyFrom;
+    final timezone = widget.timezone;
+    final source = from == null ? <WeeklyWindow>[] : _v.windowsFor(from);
+    final next = _replaceDays(_targets, source);
+    final overLimit = next.weekly.length > OpeningHours.maxWeekly;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: RestoflowSpacing.sm,
+          children: [
+            Text(
+              timezone == null
+                  ? l10n.storefrontHoursNoTimezone
+                  : l10n.storefrontHoursTimezone(timezone),
+              key: const Key('storefront-hours-timezone'),
+              style: theme.textTheme.bodySmall,
+            ),
+            if (from == null)
+              OutlinedButton.icon(
+                key: const Key('storefront-hours-copy'),
+                onPressed:
+                    widget.enabled &&
+                        !_v.hasUnreadableEntries &&
+                        sourceDays.isNotEmpty
+                    ? () => setState(() => _copyFrom = sourceDays.first)
+                    : null,
+                icon: const Icon(Icons.copy_outlined, size: 18),
+                label: Text(copy.title),
+              ),
+          ],
+        ),
+        if (from != null)
+          Container(
+            margin: const EdgeInsets.only(top: RestoflowSpacing.sm),
+            padding: const EdgeInsets.all(RestoflowSpacing.md),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: RestoflowSpacing.sm,
+              children: [
+                Wrap(
+                  spacing: RestoflowSpacing.sm,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(copy.from, style: theme.textTheme.labelLarge),
+                    DropdownButton<int>(
+                      key: const Key('storefront-hours-copy-source'),
+                      value: from,
+                      items: [
+                        for (final day in sourceDays)
+                          DropdownMenuItem(
+                            value: day,
+                            child: Text(_dayName(l10n, day)),
+                          ),
+                      ],
+                      onChanged: (day) => setState(() {
+                        _copyFrom = day;
+                        _targets.clear();
+                      }),
+                    ),
+                    for (final w in source)
+                      Text(
+                        '${w.open} – ${w.close}',
+                        textDirection: TextDirection.ltr,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                  ],
+                ),
+                Text(copy.replace, style: theme.textTheme.bodyMedium),
+                Wrap(
+                  spacing: RestoflowSpacing.sm,
+                  children: [
+                    for (var day = 0; day < 7; day++)
+                      if (day != from)
+                        FilterChip(
+                          key: Key('storefront-hours-copy-target-$day'),
+                          label: Text(_dayName(l10n, day)),
+                          selected: _targets.contains(day),
+                          onSelected: (selected) => setState(() {
+                            if (selected) {
+                              _targets.add(day);
+                            } else {
+                              _targets.remove(day);
+                            }
+                          }),
+                        ),
+                  ],
+                ),
+                if (overLimit)
+                  Text(
+                    l10n.storefrontHoursInvalid,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                Wrap(
+                  spacing: RestoflowSpacing.sm,
+                  children: [
+                    FilledButton(
+                      key: const Key('storefront-hours-copy-apply'),
+                      onPressed: _targets.isEmpty || overLimit
+                          ? null
+                          : () {
+                              for (final day in _targets) {
+                                _pausedDays.remove(day);
+                              }
+                              setState(_resetCopy);
+                              _emit(next);
+                            },
+                      child: Text(copy.apply),
+                    ),
+                    TextButton(
+                      key: const Key('storefront-hours-copy-cancel'),
+                      onPressed: () => setState(_resetCopy),
+                      child: Text(l10n.adminCancel),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final timezone = widget.timezone;
     // DASH-2 / OQ-2: ADVISORY only — the server accepts overlapping windows
     // and Save stays enabled; the warnings say why they mislead visitors.
     final overlaps = _v.overlaps();
@@ -232,16 +437,12 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          timezone == null
-              ? l10n.storefrontHoursNoTimezone
-              : l10n.storefrontHoursTimezone(timezone),
-          key: const Key('storefront-hours-timezone'),
-          style: theme.textTheme.bodySmall,
-        ),
+        _weekHeader(l10n, theme),
         const SizedBox(height: RestoflowSpacing.sm),
-        for (var dow = 0; dow < 7; dow++)
+        for (var dow = 0; dow < 7; dow++) ...[
+          const Divider(height: 1),
           _day(l10n, theme, dow, overlaps, touching),
+        ],
         const Divider(height: RestoflowSpacing.xl),
         Text(
           l10n.storefrontHoursExceptionsTitle,
@@ -299,9 +500,10 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
     List<OpeningHoursOverlap> touching,
   ) {
     final windows = _v.windowsFor(dow);
+    final restoreCount = _pausedDays[dow]?.length ?? 1;
     final full =
         windows.length >= OpeningHours.maxWindowsPerDay ||
-        _v.weekly.length >= OpeningHours.maxWeekly;
+        _v.weekly.length + restoreCount > OpeningHours.maxWeekly;
     final here = [
       for (final o in overlaps)
         if (o.dow == dow) o.kind,
@@ -309,49 +511,97 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
     final warning = theme.textTheme.bodySmall?.copyWith(
       color: RestoflowTone.warning.styleOf(theme).accent,
     );
+    final heading = MergeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Switch(
+            key: Key('storefront-hours-switch-$dow'),
+            value: windows.isNotEmpty,
+            onChanged: !widget.enabled || (windows.isEmpty && full)
+                ? null
+                : (open) {
+                    if (open) {
+                      _addWindow(dow);
+                    } else {
+                      _pausedDays[dow] = windows;
+                      _emitDay(dow, const []);
+                    }
+                  },
+          ),
+          const SizedBox(width: RestoflowSpacing.xs),
+          Flexible(
+            child: Text(_dayName(l10n, dow), style: theme.textTheme.labelLarge),
+          ),
+        ],
+      ),
+    );
+    final periods = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (windows.isEmpty)
+          Text(
+            l10n.storefrontHoursClosed,
+            key: Key('storefront-hours-closed-$dow'),
+            style: theme.textTheme.bodySmall,
+          ),
+        for (var i = 0; i < windows.length; i++)
+          _windowRow(
+            l10n,
+            theme,
+            id: '$dow-$i',
+            open: windows[i].open,
+            close: windows[i].close,
+            crossesMidnight: windows[i].crossesMidnight,
+            onOpen: () => _editWindow(dow, i, open: true),
+            onClose: () => _editWindow(dow, i, open: false),
+            onRemove: () => _removeWindow(dow, i),
+          ),
+      ],
+    );
+    final add = TextButton.icon(
+      key: Key('storefront-hours-add-$dow'),
+      onPressed: widget.enabled && !full ? () => _addWindow(dow) : null,
+      icon: const Icon(Icons.add, size: 18),
+      label: Text(l10n.storefrontHoursAddWindow),
+    );
     return Padding(
       key: Key('storefront-hours-day-$dow'),
       padding: const EdgeInsets.symmetric(vertical: RestoflowSpacing.xs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: RestoflowSpacing.sm,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(_dayName(l10n, dow), style: theme.textTheme.labelLarge),
-              if (windows.isEmpty)
-                Text(
-                  l10n.storefrontHoursClosed,
-                  key: Key('storefront-hours-closed-$dow'),
-                  style: theme.textTheme.bodySmall,
-                ),
-              TextButton.icon(
-                key: Key('storefront-hours-add-$dow'),
-                onPressed: widget.enabled && !full
-                    ? () => _addWindow(dow)
-                    : null,
-                icon: const Icon(Icons.add, size: 18),
-                label: Text(l10n.storefrontHoursAddWindow),
-              ),
-              if (windows.length >= OpeningHours.maxWindowsPerDay)
-                Text(
-                  l10n.storefrontHoursDayCap(OpeningHours.maxWindowsPerDay),
-                  style: theme.textTheme.bodySmall,
-                ),
-            ],
+          LayoutBuilder(
+            builder: (context, bounds) {
+              if (bounds.maxWidth >= 590 &&
+                  MediaQuery.textScalerOf(context).scale(14) <= 16) {
+                return Row(
+                  children: [
+                    SizedBox(width: 144, child: heading),
+                    Expanded(child: periods),
+                    add,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: RestoflowSpacing.sm,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [heading, add],
+                  ),
+                  periods,
+                ],
+              );
+            },
           ),
-          for (var i = 0; i < windows.length; i++)
-            _windowRow(
-              l10n,
-              theme,
-              id: '$dow-$i',
-              open: windows[i].open,
-              close: windows[i].close,
-              crossesMidnight: windows[i].crossesMidnight,
-              onOpen: () => _editWindow(dow, i, open: true),
-              onClose: () => _editWindow(dow, i, open: false),
-              onRemove: () => _removeWindow(dow, i),
+          if (windows.length >= OpeningHours.maxWindowsPerDay)
+            Text(
+              l10n.storefrontHoursDayCap(OpeningHours.maxWindowsPerDay),
+              style: theme.textTheme.bodySmall,
             ),
           if (here.contains(OpeningHoursOverlapKind.duplicate))
             _advisory(
@@ -472,20 +722,23 @@ class _OpeningHoursEditorState extends State<OpeningHoursEditor> {
         OutlinedButton(
           key: Key('storefront-hours-$keyName-$id'),
           onPressed: widget.enabled ? cb : null,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(
+              horizontal: RestoflowSpacing.sm,
+            ),
+          ),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.center,
+            spacing: RestoflowSpacing.xs,
             children: [
               Text(label),
-              const SizedBox(width: RestoflowSpacing.xs),
               Text(value, textDirection: TextDirection.ltr),
             ],
           ),
         );
     return Padding(
-      padding: const EdgeInsetsDirectional.only(
-        start: RestoflowSpacing.md,
-        top: RestoflowSpacing.xxs,
-      ),
+      padding: const EdgeInsets.only(top: RestoflowSpacing.xxs),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

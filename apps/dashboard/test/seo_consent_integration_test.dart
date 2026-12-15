@@ -175,6 +175,40 @@ Future<void> _pumpShell(
     ),
   );
   await tester.pumpAndSettle();
+  await _privacy(
+    tester,
+    available: enabled && !support && status == 'active' && restaurant != null,
+  );
+}
+
+Future<void> _privacy(WidgetTester tester, {required bool available}) async {
+  final topic = find.byKey(const Key('settings-topic-privacy'));
+  if (!available) {
+    // A missing repository must also remove the directory and search result.
+    final search = find.byKey(const Key('settings-search'));
+    await tester.enterText(search, 'seo');
+    await tester.pumpAndSettle();
+    expect(topic, findsNothing);
+    expect(
+      find.byKey(
+        const Key('seo-consent-settings-section'),
+        skipOffstage: false,
+      ),
+      findsNothing,
+    );
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    return;
+  }
+  if (find
+      .byKey(const Key('seo-consent-settings-section'))
+      .evaluate()
+      .isNotEmpty)
+    return;
+  await tester.tap(find.byKey(const Key('settings-group-site')));
+  await tester.pumpAndSettle();
+  await tester.tap(topic);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _pump(
@@ -216,6 +250,7 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  await _privacy(tester, available: repository != null);
 }
 
 void main() {
@@ -365,6 +400,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Leaving the editor requires an explicit decision. Dismissing the
+      // draft must not erase the journal for the already submitted write.
+      expect(find.byKey(const Key('settings-unsaved')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('settings-discard')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('seo-consent-toggle')), findsNothing);
       await tester.tap(
         find.descendant(
@@ -373,6 +413,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await _privacy(tester, available: true);
       final toggle = tester.widget<SwitchListTile>(
         find.byKey(const Key('seo-consent-toggle')),
       );

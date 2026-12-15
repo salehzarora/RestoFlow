@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'storefront_settings_group.dart';
+import 'storefront_settings_guard.dart';
 import 'storefront_welcome_video_copy.dart';
 import 'storefront_welcome_video_models.dart';
 import 'storefront_welcome_video_picker.dart';
@@ -46,7 +47,13 @@ class StorefrontWelcomeVideoEditor extends StatefulWidget {
   State<StorefrontWelcomeVideoEditor> createState() => _EditorState();
 }
 
-class _EditorState extends State<StorefrontWelcomeVideoEditor> {
+class _EditorState extends State<StorefrontWelcomeVideoEditor>
+    with StorefrontDraft<StorefrontWelcomeVideoEditor> {
+  @override
+  bool get writing => _busy;
+  @override
+  bool get uncertain => _pending != null;
+
   bool _busy = false;
   int _generation = 0;
   String? _message;

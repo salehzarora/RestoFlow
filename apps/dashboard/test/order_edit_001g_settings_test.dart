@@ -164,6 +164,10 @@ Future<void> _pump(
     ),
   );
   await tester.pumpAndSettle();
+  if (find.byKey(const Key('settings-topic-editing')).evaluate().isNotEmpty) {
+    await tester.tap(find.byKey(const Key('settings-topic-editing')));
+    await tester.pumpAndSettle();
+  }
 }
 
 SwitchListTile _switch(WidgetTester tester, String key) =>
@@ -386,8 +390,12 @@ void main() {
         find.byKey(const Key('order-edit-printer-only-note')),
         findsNothing,
       );
+      await _tap(tester, 'settings-back');
+      await _tap(tester, 'settings-topic-workflow');
       await _tap(tester, 'kitchen-workflow-printer-only');
       await _tap(tester, 'kitchen-workflow-confirm');
+      await _tap(tester, 'settings-back');
+      await _tap(tester, 'settings-topic-editing');
       expect(
         find.byKey(const Key('order-edit-printer-only-note')),
         findsOneWidget,
