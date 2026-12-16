@@ -13,6 +13,8 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'fake_admin_auth_service.dart';
+import 'package:restoflow_admin/src/state/platform_admin_providers.dart';
+import 'package:restoflow_admin/src/data/console_models.dart';
 
 MembershipContext mem(MembershipRole role) => MembershipContext(
   id: 'a',
@@ -83,6 +85,27 @@ Future<FakeAdminAuthService> _pumpApp(
 }
 
 void main() {
+  testWidgets(
+    'session loss closes the restaurant profile and clears tenant filters',
+    (tester) async {
+      final auth = FakeAdminAuthService(signedIn: true)..serverAal2 = true;
+      await _pumpApp(tester, auth: auth);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AdminApp)),
+        listen: false,
+      );
+      container.read(subscriberQueryProvider.notifier).state =
+          const SubscriberQuery(search: 'confidential');
+      await tester.tap(find.text('Orders waiting 10+ minutes'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('restaurant-profile')), findsOneWidget);
+      await auth.signOut();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('restaurant-profile')), findsNothing);
+      expect(find.byType(AdminSignInScreen), findsOneWidget);
+      expect(container.read(subscriberQueryProvider).search, isNull);
+    },
+  );
   testWidgets('demo mode renders the platform overview (no session)', (
     tester,
   ) async {

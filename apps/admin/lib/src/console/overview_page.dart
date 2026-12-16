@@ -1,16 +1,4 @@
-/// The Platform Console OVERVIEW page (ADMIN-125C.2).
-///
-/// Consumes `public.platform_admin_console_overview` and shows ONLY metrics the
-/// platform can actually measure: tenants, their statuses, restaurants,
-/// branches, active memberships, and the four subscription states.
-///
-/// What is deliberately ABSENT is the point of this page. The pre-125C.2 console
-/// carried device, orders-today, active-branch and "open alerts" cards. The read
-/// panel never provided any of them, so in real mode they were either hidden or
-/// shown as a fabricated `0` — and the "Open alerts" card was the SUSPENDED
-/// ORGANIZATION count wearing an alarm label, which invites an operator to go
-/// hunting for an incident that does not exist. Those cards are gone; the
-/// suspended count is now named for what it is.
+/// Reporting and branch signals load independently from the tenant counts.
 library;
 
 import 'package:flutter/material.dart';
@@ -21,10 +9,14 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import '../data/console_models.dart';
 import '../state/platform_admin_providers.dart';
 import 'console_widgets.dart';
+import 'hub_widgets.dart';
+import 'operations_page.dart';
+import 'pulse.dart';
 import 'restaurants_page.dart' show CurrencyTotalsStrip;
 
 class ConsoleOverviewPage extends ConsumerWidget {
-  const ConsoleOverviewPage({super.key});
+  const ConsoleOverviewPage({required this.navigate, super.key});
+  final Navigate navigate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -35,13 +27,19 @@ class ConsoleOverviewPage extends ConsumerWidget {
     return async.when(
       loading: ConsoleLoading.new,
       error: (error, _) => ConsoleErrorView(error: error, onRetry: refresh),
-      data: (overview) => _Content(overview: overview, l10n: l10n),
+      data: (overview) =>
+          _Content(overview: overview, l10n: l10n, navigate: navigate),
     );
   }
 }
 
 class _Content extends StatelessWidget {
-  const _Content({required this.overview, required this.l10n});
+  const _Content({
+    required this.overview,
+    required this.l10n,
+    required this.navigate,
+  });
+  final Navigate navigate;
 
   final ConsoleOverview overview;
   final AppLocalizations l10n;
@@ -62,18 +60,28 @@ class _Content extends StatelessWidget {
       );
     }
 
+    VoidCallback subscribers({String? status, String? org}) =>
+        () => navigate(
+          ConsoleSection.subscribers,
+          subscribers: SubscriberQuery(
+            subscriptionStatus: status,
+            organizationStatus: org,
+          ),
+        );
     final platformCards = <Widget>[
       RestoflowMetricCard(
         key: const Key('kpi-organizations'),
-        label: l10n.adminKpiSubscribers,
-        value: overview.organizationsTotal.toString(),
+        label: context.tr('المؤسسات', 'ארגונים', 'Organizations'),
+        onTap: subscribers(),
+        value: grouped(overview.organizationsTotal),
         caption: '${l10n.adminActiveLabel}: ${overview.organizationsActive}',
         icon: Icons.domain_outlined,
       ),
       RestoflowMetricCard(
         key: const Key('kpi-suspended-organizations'),
         label: l10n.adminKpiSuspendedOrganizations,
-        value: overview.organizationsSuspended.toString(),
+        onTap: subscribers(org: 'suspended'),
+        value: grouped(overview.organizationsSuspended),
         icon: Icons.pause_circle_outline,
         // Toned only when there is actually something suspended: a permanently
         // red zero trains the operator to ignore the card.
@@ -84,19 +92,23 @@ class _Content extends StatelessWidget {
       RestoflowMetricCard(
         key: const Key('kpi-restaurants'),
         label: l10n.adminKpiRestaurants,
-        value: overview.restaurantsTotal.toString(),
+        onTap: () => navigate(ConsoleSection.restaurants),
+        value: grouped(overview.restaurantsTotal),
         icon: Icons.restaurant_outlined,
       ),
       RestoflowMetricCard(
         key: const Key('kpi-branches'),
         label: l10n.adminKpiBranches,
-        value: overview.branchesTotal.toString(),
+        onTap: () =>
+            navigate(ConsoleSection.restaurants, filter: HubFilter.branches),
+        value: grouped(overview.branchesTotal),
         icon: Icons.store_mall_directory_outlined,
       ),
       RestoflowMetricCard(
         key: const Key('kpi-active-memberships'),
         label: l10n.adminKpiActiveMemberships,
-        value: overview.activeMembershipsTotal.toString(),
+        onTap: subscribers(),
+        value: grouped(overview.activeMembershipsTotal),
         icon: Icons.badge_outlined,
       ),
     ];
@@ -105,19 +117,22 @@ class _Content extends StatelessWidget {
       RestoflowMetricCard(
         key: const Key('kpi-subscriptions-trialing'),
         label: l10n.adminSubStatusTrialing,
-        value: overview.subscriptionsTrialing.toString(),
+        onTap: subscribers(status: 'trialing'),
+        value: grouped(overview.subscriptionsTrialing),
         icon: Icons.hourglass_bottom_outlined,
       ),
       RestoflowMetricCard(
         key: const Key('kpi-subscriptions-active'),
         label: l10n.adminSubStatusActive,
-        value: overview.subscriptionsActive.toString(),
+        onTap: subscribers(status: 'active'),
+        value: grouped(overview.subscriptionsActive),
         icon: Icons.verified_outlined,
       ),
       RestoflowMetricCard(
         key: const Key('kpi-subscriptions-past-due'),
         label: l10n.adminSubStatusPastDue,
-        value: overview.subscriptionsPastDue.toString(),
+        onTap: subscribers(status: 'past_due'),
+        value: grouped(overview.subscriptionsPastDue),
         icon: Icons.schedule_outlined,
         tone: overview.subscriptionsPastDue > 0
             ? RestoflowTone.warning
@@ -126,7 +141,8 @@ class _Content extends StatelessWidget {
       RestoflowMetricCard(
         key: const Key('kpi-subscriptions-canceled'),
         label: l10n.adminSubStatusCanceled,
-        value: overview.subscriptionsCanceled.toString(),
+        onTap: subscribers(status: 'canceled'),
+        value: grouped(overview.subscriptionsCanceled),
         icon: Icons.cancel_outlined,
       ),
     ];
@@ -137,6 +153,18 @@ class _Content extends StatelessWidget {
       icon: Icons.insights_outlined,
       headerKey: const Key('platform-overview-title'),
       children: [
+        HubSnapshot((data) => Pulse(data, navigate)),
+        gap,
+        // The original owner/contact summary rejects >200 matches. The
+        // period chart above already groups the full paged set by currency.
+        if (overview.restaurantsTotal <= 200)
+          HubPanel(child: const _SalesTodayByCurrency()),
+        gap,
+        HubHeading(
+          context.tr('حسابات المنصة', 'חשבונות בפלטפורמה', 'Platform accounts'),
+          icon: Icons.domain_outlined,
+        ),
+        smallGap,
         ConsoleMetricGrid(cards: platformCards),
         const SizedBox(height: RestoflowSpacing.xl),
         Align(
@@ -162,7 +190,6 @@ class _Content extends StatelessWidget {
         ],
         ConsoleMetricGrid(cards: subscriptionCards),
         const SizedBox(height: RestoflowSpacing.xl),
-        const _SalesTodayByCurrency(),
       ],
     );
   }
@@ -188,7 +215,24 @@ class _SalesTodayByCurrency extends ConsumerWidget {
     final async = ref.watch(restaurantOperationsPageProvider(query));
     return async.when(
       loading: () => const SizedBox.shrink(),
-      error: (_, _) => const SizedBox.shrink(),
+      error: (e, stack) => Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            context.tr(
+              'تعذّر تحميل مبيعات اليوم.',
+              'לא ניתן לטעון את מכירות היום.',
+              'Today’s sales are unavailable.',
+            ),
+          ),
+          TextButton(
+            onPressed: () =>
+                ref.invalidate(restaurantOperationsPageProvider(query)),
+            child: Text(AppLocalizations.of(context).adminRetry),
+          ),
+        ],
+      ),
       data: (page) => CurrencyTotalsStrip(
         totals: page.totalsByCurrency,
         keyPrefix: 'overview',

@@ -1,6 +1,6 @@
 /// ADMIN-125C.2 — the platform console SHELL.
 ///
-/// Proves the four top-level destinations exist and switch, that Subscriber
+/// Proves the six top-level destinations exist and switch, that Subscriber
 /// detail is reached from Subscribers and returns there, that navigation adapts
 /// to width (rail vs drawer), that refresh refreshes only the CURRENT page, and
 /// that the console offers no control that writes anything.
@@ -14,9 +14,7 @@ import 'package:restoflow_admin/src/platform_admin_screen.dart';
 import 'console_test_harness.dart';
 
 void main() {
-  testWidgets('exposes exactly the four top-level destinations', (
-    tester,
-  ) async {
+  testWidgets('exposes exactly the six top-level destinations', (tester) async {
     useSize(tester, kDesktop);
     final l10n = await englishStrings();
     await tester.pumpWidget(consoleApp());
@@ -25,11 +23,13 @@ void main() {
     final rail = tester.widget<NavigationRail>(
       find.byKey(const Key('console-rail')),
     );
-    expect(rail.destinations, hasLength(4));
+    expect(rail.destinations, hasLength(6));
     for (final label in [
       l10n.adminNavOverview,
       l10n.adminNavSubscribers,
       l10n.adminNavRestaurants,
+      'Devices',
+      'Alert center',
       l10n.adminNavAuditLog,
     ]) {
       expect(find.text(label), findsWidgets, reason: 'missing destination');

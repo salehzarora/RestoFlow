@@ -23,6 +23,7 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 import '../data/console_models.dart';
 import '../state/platform_admin_providers.dart';
 import 'console_widgets.dart';
+import 'hub_widgets.dart';
 
 /// The plan codes offered in the plan filter. `plans` is a tiny, stable seed
 /// table (`free`, `basic`); the console does not read it separately just to
@@ -86,7 +87,7 @@ class ConsoleSubscribersPage extends ConsumerWidget {
           label: l10n.adminFilterSubscriptionStatus,
           value: query.subscriptionStatus,
           options: kSubscriptionStatuses,
-          labelOf: (status) => localizedStatus(l10n, status),
+          labelOf: (status) => subscriptionStatusLabel(l10n, status),
           onChanged: (value) => setQuery(
             query.copyWith(subscriptionStatus: value).resetToFirstPage(),
           ),
@@ -94,8 +95,10 @@ class ConsoleSubscribersPage extends ConsumerWidget {
         ConsoleFilterDropdown<SubscriberSort>(
           key: const Key('subscribers-sort'),
           label: l10n.adminSortLabel,
-          value: query.sort,
-          options: SubscriberSort.values,
+          value: query.sort == SubscriberSort.nameAsc ? null : query.sort,
+          options: SubscriberSort.values
+              .where((sort) => sort != SubscriberSort.nameAsc)
+              .toList(growable: false),
           allLabel: l10n.adminSortNameAsc,
           labelOf: (sort) => _sortLabel(l10n, sort),
           onChanged: (value) => setQuery(
@@ -109,10 +112,14 @@ class ConsoleSubscribersPage extends ConsumerWidget {
 
     return ConsolePage(
       title: l10n.adminNavSubscribers,
-      subtitle: l10n.adminConsoleReadOnly,
+      subtitle: context.tr(
+        'كل المؤسسات المسجّلة، بما فيها المؤسسات التي لم تختر باقة بعد. افتح المؤسسة للاطّلاع على مطاعمها وبيانات المالك.',
+        'כל הארגונים, כולל ארגונים ללא תוכנית. יש לבחור ארגון לצפייה במסעדות ובפרטי הבעלים.',
+        'All organizations, including those without a plan. Open an organization to see its restaurants and owner contacts.',
+      ),
       icon: Icons.domain_outlined,
       children: [
-        filters,
+        HubPanel(child: filters),
         const SizedBox(height: RestoflowSpacing.lg),
         async.when(
           loading: () => const Padding(
@@ -137,16 +144,27 @@ class ConsoleSubscribersPage extends ConsumerWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    RestoflowSectionCard(
+                    HubPanel(
                       key: const Key('subscribers-card'),
-                      children: [
-                        for (final row in page.rows)
-                          _SubscriberTile(
-                            row: row,
-                            l10n: l10n,
-                            onTap: () => onOpenSubscriber(row.organizationId),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          HubHeading(
+                            context.tr('المؤسسات', 'ארגונים', 'Organizations'),
+                            icon: Icons.domain_outlined,
+                            trailing: SignalPill(grouped(page.totalCount)),
                           ),
-                      ],
+                          smallGap,
+                          for (final row in page.rows) ...[
+                            const Divider(color: divider, height: 1),
+                            _SubscriberTile(
+                              row: row,
+                              l10n: l10n,
+                              onTap: () => onOpenSubscriber(row.organizationId),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
                     ConsolePaginationBar(
                       firstRowNumber: page.firstRowNumber,
@@ -192,40 +210,113 @@ class _SubscriberTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = <String>[
-      '${l10n.adminKpiRestaurants}: ${row.restaurantsCount}',
-      '${l10n.adminBranchesLabel}: ${row.branchesCount}',
-      '${l10n.adminMembersLabel}: ${row.activeMembershipsCount}',
+      '${l10n.adminKpiRestaurants}: ${grouped(row.restaurantsCount)}',
+      '${l10n.adminBranchesLabel}: ${grouped(row.branchesCount)}',
+      '${l10n.adminMembersLabel}: ${grouped(row.activeMembershipsCount)}',
       '${l10n.adminCreatedLabel} ${row.createdAtLabel}',
       '${l10n.adminDefaultCurrency}: ${row.defaultCurrency}',
       if (row.currentPeriodEndLabel case final end?)
         '${l10n.adminPeriodEnd}: $end',
     ];
-    return ConsoleListRow(
+    final facts = <Widget>[
+      _LabeledValue(
+        label: l10n.adminOrganizationHeading,
+        child: ConsoleStatusPill(status: row.organizationStatus),
+      ),
+      if (row.hasSubscription)
+        _LabeledValue(
+          label: l10n.adminPlanLabel,
+          child: Text(
+            row.planDisplayName ?? row.planCode ?? context.unknown,
+            style: const TextStyle(fontWeight: FontWeight.w700, color: ink),
+          ),
+        ),
+      _LabeledValue(
+        label: l10n.adminSubscriptionHeading,
+        child: row.subscriptionStatus == null
+            ? RestoflowStatusPill(
+                key: Key('subscriber-no-subscription-${row.organizationId}'),
+                label: l10n.adminNoSubscription,
+              )
+            : RestoflowStatusPill(
+                label: subscriptionStatusLabel(l10n, row.subscriptionStatus!),
+                tone: statusTone(row.subscriptionStatus!),
+              ),
+      ),
+    ];
+    return LayoutBuilder(
       key: Key('subscriber-row-${row.organizationId}'),
-      title: row.organizationName,
-      meta: meta,
-      onTap: onTap,
-      trailing: [
-        // A tenant with no plan gets a plain, honest label — NOT an em dash, and
-        // not a blank cell that reads like the console failed to load it.
-        if (row.hasSubscription) ...[
-          Text(
-            row.planDisplayName ?? row.planCode ?? '',
-            style: Theme.of(
-              context,
-            ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= 740 &&
+            MediaQuery.textScalerOf(context).scale(12) <= 16) {
+          return ConsoleListRow(
+            title: row.organizationName,
+            meta: meta,
+            onTap: onTap,
+            // Cap each fact separately so long plan names can wrap without
+            // taking half the available width from the organization title.
+            trailing: [
+              for (final fact in facts)
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 120),
+                  child: fact,
+                ),
+            ],
+          );
+        }
+        // The statuses get a full-width second line on compact screens.
+        return InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConsoleListRow(
+                  title: row.organizationName,
+                  meta: meta,
+                  trailing: const [Icon(Icons.chevron_right, color: pine)],
+                ),
+                Wrap(spacing: 12, runSpacing: 8, children: facts),
+              ],
+            ),
           ),
-          ConsoleStatusPill(status: row.subscriptionStatus!),
-        ] else
-          RestoflowStatusPill(
-            key: Key('subscriber-no-subscription-${row.organizationId}'),
-            label: l10n.adminNoSubscription,
-          ),
-        ConsoleStatusPill(status: row.organizationStatus),
-      ],
+        );
+      },
     );
   }
 }
+
+class _LabeledValue extends StatelessWidget {
+  const _LabeledValue({required this.label, required this.child});
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 6),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: steel),
+        ),
+        const SizedBox(height: 4),
+        child,
+      ],
+    ),
+  );
+}
+
+/// Arabic uses a different form of "active" for subscriptions and organizations.
+String subscriptionStatusLabel(AppLocalizations l10n, String status) =>
+    status == 'active'
+    ? l10n.adminSubStatusActive
+    : localizedStatus(l10n, status);
 
 String _sortLabel(AppLocalizations l10n, SubscriberSort sort) => switch (sort) {
   SubscriberSort.nameAsc => l10n.adminSortNameAsc,

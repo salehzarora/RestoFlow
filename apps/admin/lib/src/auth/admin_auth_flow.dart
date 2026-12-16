@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../state/platform_admin_providers.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_core/restoflow_core.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
@@ -31,7 +34,7 @@ import 'admin_sign_in_screen.dart';
 /// this client's own state. Sign-in/out are detected via the auth session stream.
 /// The gate weakens NOTHING: every platform read is still grant + aal2 + reason
 /// gated server-side; the client assurance is UX only.
-class AdminAuthFlow extends StatefulWidget {
+class AdminAuthFlow extends ConsumerStatefulWidget {
   const AdminAuthFlow({
     required this.authService,
     required this.fetchContext,
@@ -42,10 +45,10 @@ class AdminAuthFlow extends StatefulWidget {
   final AuthContextFetcher fetchContext;
 
   @override
-  State<AdminAuthFlow> createState() => _AdminAuthFlowState();
+  ConsumerState<AdminAuthFlow> createState() => _AdminAuthFlowState();
 }
 
-class _AdminAuthFlowState extends State<AdminAuthFlow> {
+class _AdminAuthFlowState extends ConsumerState<AdminAuthFlow> {
   late bool _hasSession = widget.authService.hasSession;
   StreamSubscription<bool>? _sub;
   Future<Result<MyContext, AuthFailure>>? _contextFuture;
@@ -63,6 +66,26 @@ class _AdminAuthFlowState extends State<AdminAuthFlow> {
     // session; re-fetching context on each would needlessly reload — and could
     // bounce a working operator to the explainer/error on a transient failure.
     if (!mounted || hasSession == _hasSession) return;
+    // A profile/support dialog sits above the gate. A sign-out in another
+    // tab must close those routes as well as replacing the home screen.
+    if (!hasSession) {
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      // The app's ProviderScope survives sign-out. Neither a cached page
+      // nor a typed tenant search may carry over to another operator.
+      ref.invalidate(hubProvider);
+      ref.invalidate(hubDaysProvider);
+      ref.invalidate(consoleOverviewProvider);
+      ref.invalidate(subscriberQueryProvider);
+      ref.invalidate(subscriberPageProvider);
+      ref.invalidate(subscriberDetailProvider);
+      ref.invalidate(restaurantQueryProvider);
+      ref.invalidate(restaurantPageProvider);
+      ref.invalidate(restaurantOperationsQueryProvider);
+      ref.invalidate(restaurantOperationsPageProvider);
+      ref.invalidate(auditFilterProvider);
+      ref.invalidate(auditFeedProvider);
+      ref.invalidate(auditPageProvider);
+    }
     setState(() {
       _hasSession = hasSession;
       // A new session -> resolve its context; a sign-out -> back to sign-in.

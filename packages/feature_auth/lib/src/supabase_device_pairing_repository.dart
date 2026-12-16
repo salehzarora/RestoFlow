@@ -19,10 +19,14 @@ class SupabaseDevicePairingRepository
   SupabaseDevicePairingRepository({
     required SyncRpcTransport transport,
     required DeviceSessionSecretStore secretStore,
+    int buildNumber = const int.fromEnvironment('BIZBOT_DEVICE_BUILD'),
   }) : _transport = transport,
+       _buildNumber = buildNumber,
        _store = secretStore;
 
   final SyncRpcTransport _transport;
+  final int _buildNumber;
+  _DeviceBuildReport? _buildReport;
   final DeviceSessionSecretStore _store;
   final _changes = StreamController<DeviceSessionChange>.broadcast();
   DeviceContext? _activeDevice;
@@ -55,6 +59,7 @@ class SupabaseDevicePairingRepository
     bool unavailable = false,
   }) {
     _activeDevice = context;
+    if (context == null) _buildReport = null;
     _changes.add(
       DeviceSessionChange(
         context,
@@ -328,6 +333,14 @@ class SupabaseDevicePairingRepository
       return DeviceHeartbeatResult.unavailable;
     }
     _allow();
+    // Reporting is optional and never participates in the session verdict.
+    final session = returned.deviceSessionId;
+    if (_buildNumber > 0 && _buildNumber <= 2100000000 && session != null) {
+      if (_buildReport?.sessionId != session) {
+        _buildReport = _DeviceBuildReport(session);
+      }
+      unawaited(_buildReport!.send(_transport, cred, _buildNumber));
+    }
     return DeviceHeartbeatResult.active;
   }
 
@@ -515,4 +528,36 @@ class SupabaseDevicePairingRepository
         SyncTransportErrorKind.server ||
         SyncTransportErrorKind.unknown => PairingFailureKind.unknown,
       };
+}
+
+/// Keep only an in-memory handle and retry budget per validated session.
+/// A late response from an old pairing cannot affect the new report.
+class _DeviceBuildReport {
+  _DeviceBuildReport(this.sessionId);
+
+  final String sessionId;
+  int _attempts = 0;
+  bool _pendingOrReported = false;
+
+  Future<void> send(
+    SyncRpcTransport transport,
+    DeviceSessionCredential credential,
+    int build,
+  ) async {
+    if (_pendingOrReported || _attempts >= 3) return;
+    _pendingOrReported = true;
+    _attempts++;
+    try {
+      final result = await transport.invoke('report_device_build', {
+        'p_device_id': credential.deviceId,
+        'p_device_session_id': sessionId,
+        'p_session_token': credential.sessionToken,
+        'p_build_number': build,
+      });
+      _pendingOrReported = result == true;
+    } catch (_) {
+      // An older server or network failure only postpones this diagnostic.
+      _pendingOrReported = false;
+    }
+  }
 }
