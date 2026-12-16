@@ -2,19 +2,37 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// ADMIN-126B2 — the support handoff opens a CROSS-ORIGIN Dashboard tab, so its
-/// web opener MUST sever `window.opener` (reverse-tabnabbing) and suppress the
-/// Referer. `dart:html` cannot be imported under the VM test runner, so this is
-/// a SOURCE-CONTRACT guard on the one web seam every support launch funnels
-/// through (`supportUrlOpenerProvider` -> `openExternalUrl`). It fails the day
-/// someone reintroduces a bare `window.open(url, '_blank')`.
+/// Only public links use the external opener. A handoff never leaves the tab.
 File _repoFile(String fromAdmin, String fromRoot) {
   final local = File(fromAdmin);
   return local.existsSync() ? local : File(fromRoot);
 }
 
 void main() {
-  group('support handoff opener is protected', () {
+  group('support stays local and the public web opener is protected', () {
+    test('support never hands off into browser navigation or storage', () {
+      for (final path in [
+        'console/support_action.dart',
+        'console/support_visit_page.dart',
+        'data/support_access.dart',
+      ]) {
+        final src = _repoFile(
+          'lib/src/$path',
+          'apps/admin/lib/src/$path',
+        ).readAsStringSync();
+        for (final forbidden in [
+          '#support=',
+          'window.open',
+          'openExternalUrl',
+          'supportUrlOpenerProvider',
+          'localStorage',
+          'sessionStorage',
+          'SharedPreferences',
+        ]) {
+          expect(src, isNot(contains(forbidden)), reason: path);
+        }
+      }
+    });
     final web = _repoFile(
       'lib/src/util/external_link_web.dart',
       'apps/admin/lib/src/util/external_link_web.dart',
@@ -34,7 +52,7 @@ void main() {
       expect(
         src.contains("html.window.open(url, '_blank', 'noopener,noreferrer')"),
         isTrue,
-        reason: 'the support tab must be opened with noopener,noreferrer',
+        reason: 'external tabs must be opened with noopener,noreferrer',
       );
       expect(
         RegExp(r"window\.open\(\s*url\s*,\s*'_blank'\s*\)").hasMatch(src),
@@ -45,8 +63,6 @@ void main() {
 
     test('the opener seam never persists or query-strings the token', () {
       final src = web.readAsStringSync();
-      // The token belongs only in the URL fragment the caller built; this seam
-      // must not stash it or add a query param.
       expect(src.contains('localStorage'), isFalse);
       expect(src.contains('sessionStorage'), isFalse);
       expect(src.contains('?token'), isFalse);

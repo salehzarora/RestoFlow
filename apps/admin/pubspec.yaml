@@ -16,6 +16,9 @@ dependencies:
   shared_preferences: '>=2.0.0 <3.0.0'
   restoflow_l10n:
     path: ../../packages/l10n
+  # Embed the read-only restaurant view under the existing admin sign-in.
+  restoflow_dashboard:
+    path: ../dashboard
   restoflow_design_system:
     path: ../../packages/design_system
   # RF-108 Stage 4: the auth gate (demo-mode fallback / platform-admin entry).

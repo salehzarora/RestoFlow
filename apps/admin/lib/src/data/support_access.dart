@@ -13,8 +13,7 @@
 ///     platform account for every subsequent read and every audit row.
 ///
 /// The token returned here is the ONLY copy: the server stores a SHA-256 hash
-/// and nothing else. It is handed straight to the Dashboard in a URL fragment,
-/// spent within ~60 seconds, and never persisted, logged, or shown.
+/// and nothing else. The same authenticated transport spends it in memory.
 library;
 
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
@@ -37,24 +36,11 @@ class SupportHandoff {
 
   final String supportSessionId;
 
-  /// The one-time plaintext token. Held only long enough to build the launch
-  /// URL — never stored, never rendered, never logged.
+  /// The one-time plaintext token. Never placed in a URL or persisted.
   final String handoffToken;
 
   final String organizationName;
   final String? restaurantName;
-
-  /// The Dashboard launch URL for this handoff.
-  ///
-  /// The token goes in the FRAGMENT, not the query string: a fragment is never
-  /// sent to the server, so it cannot land in an access log, a proxy trace, or
-  /// a `Referer` header on the way out.
-  String launchUrl(String dashboardUrl) {
-    final base = dashboardUrl.endsWith('/')
-        ? dashboardUrl.substring(0, dashboardUrl.length - 1)
-        : dashboardUrl;
-    return '$base/#support=${Uri.encodeComponent(handoffToken)}';
-  }
 }
 
 /// Opens support sessions. One implementation talks to the server; the demo one
@@ -129,7 +115,11 @@ class RealPlatformSupportLauncher implements PlatformSupportLauncher {
       );
     }
     final token = raw['handoff_token'];
-    if (token is! String || token.isEmpty) {
+    final id = raw['support_session_id'];
+    if (id is! String ||
+        id.trim().isEmpty ||
+        token is! String ||
+        token.isEmpty) {
       throw const PlatformAdminException(
         'platform support: the server returned no handoff.',
       );
@@ -137,7 +127,7 @@ class RealPlatformSupportLauncher implements PlatformSupportLauncher {
     final org = raw['organization'];
     final rest = raw['restaurant'];
     return SupportHandoff(
-      supportSessionId: '${raw['support_session_id']}',
+      supportSessionId: id,
       handoffToken: token,
       organizationName: org is Map ? '${org['name']}' : '',
       restaurantName: rest is Map ? '${rest['name']}' : null,

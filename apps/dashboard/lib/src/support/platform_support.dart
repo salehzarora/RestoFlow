@@ -54,7 +54,9 @@ class PlatformSupportSession {
   /// What the banner calls the tenant: the restaurant when the session was
   /// scoped to one, otherwise the organization.
   String get targetLabel =>
-      (restaurantName != null && restaurantName!.isNotEmpty)
+      (restaurantName != null &&
+          restaurantName!.isNotEmpty &&
+          restaurantName != organizationName)
       ? '$organizationName · $restaurantName'
       : organizationName;
 
