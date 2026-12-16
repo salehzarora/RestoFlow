@@ -69,7 +69,7 @@ void main() {
   testWidgets('negative min_select shows a validation error and does not save', (
     tester,
   ) async {
-    final f = await pumpModifierForm(tester);
+    final f = await pumpModifierForm(tester, initialSelectionType: 'multiple');
     await tester.enterText(
       find.byKey(const ValueKey('menu-modifier-name')),
       'Extras',
@@ -93,7 +93,7 @@ void main() {
   testWidgets('non-integer min_select shows an error and does not save', (
     tester,
   ) async {
-    final f = await pumpModifierForm(tester);
+    final f = await pumpModifierForm(tester, initialSelectionType: 'multiple');
     await tester.enterText(
       find.byKey(const ValueKey('menu-modifier-name')),
       'Extras',
@@ -110,7 +110,7 @@ void main() {
   });
 
   testWidgets('valid min_select saves (calls the write)', (tester) async {
-    final f = await pumpModifierForm(tester);
+    final f = await pumpModifierForm(tester, initialSelectionType: 'multiple');
     await tester.enterText(
       find.byKey(const ValueKey('menu-modifier-name')),
       'Extras',
@@ -132,7 +132,10 @@ void main() {
   testWidgets(
     'max_select below min_select shows a validation error and does not save',
     (tester) async {
-      final f = await pumpModifierForm(tester);
+      final f = await pumpModifierForm(
+        tester,
+        initialSelectionType: 'multiple',
+      );
       await tester.enterText(
         find.byKey(const ValueKey('menu-modifier-name')),
         'Extras',
@@ -158,13 +161,12 @@ void main() {
   // single option (blank = no cap). ---
 
   /// Flips the selection-type dropdown from 'single' to 'multiple'.
-  Future<void> selectMultiple(
-    WidgetTester tester,
-    AppLocalizations l10n,
-  ) async {
-    await tester.tap(find.text(l10n.menuSelectionSingle));
+  Future<void> selectMultiple(WidgetTester tester) async {
+    await tester.tap(find.byKey(const Key('menu-modifier-selection')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.menuSelectionMultiple).last);
+    await tester.tap(
+      find.byKey(const Key('menu-modifier-choice-multiple')).last,
+    );
     await tester.pumpAndSettle();
   }
 
@@ -207,13 +209,14 @@ void main() {
   testWidgets('the toggle appears for multi-select and turning it ON reveals '
       'the max-per-option field pre-filled with 5', (tester) async {
     final f = await pumpModifierForm(tester);
-    await selectMultiple(tester, f.l10n);
+    await selectMultiple(tester);
 
     expect(
       find.byKey(const ValueKey('menu-modifier-allow-quantity')),
       findsOneWidget,
     );
-    expect(find.text(f.l10n.menuAllowQuantityHelp), findsOneWidget);
+    expect(find.textContaining('Double cheese'), findsOneWidget);
+    expect(f.writer.lastOperation, isNull);
     // The cap field stays hidden until the toggle is ON.
     expect(
       find.byKey(const ValueKey('menu-modifier-max-quantity')),
@@ -234,7 +237,7 @@ void main() {
       find.byKey(const ValueKey('menu-modifier-name')),
       'Extras',
     );
-    await selectMultiple(tester, f.l10n);
+    await selectMultiple(tester);
     await enableQuantity(tester);
     await tester.tap(find.text(f.l10n.menuSaveAction));
     await tester.pumpAndSettle();
@@ -254,7 +257,7 @@ void main() {
       find.byKey(const ValueKey('menu-modifier-name')),
       'Extras',
     );
-    await selectMultiple(tester, f.l10n);
+    await selectMultiple(tester);
     await enableQuantity(tester);
     await tester.ensureVisible(
       find.byKey(const ValueKey('menu-modifier-max-quantity')),
@@ -278,7 +281,7 @@ void main() {
       find.byKey(const ValueKey('menu-modifier-name')),
       'Extras',
     );
-    await selectMultiple(tester, f.l10n);
+    await selectMultiple(tester);
     await enableQuantity(tester);
     await tester.ensureVisible(
       find.byKey(const ValueKey('menu-modifier-max-quantity')),
@@ -334,9 +337,9 @@ void main() {
       initialAllowQuantity: true,
       initialMaxQuantity: 3,
     );
-    await tester.tap(find.text(f.l10n.menuSelectionMultiple));
+    await tester.tap(find.byKey(const Key('menu-modifier-selection')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(f.l10n.menuSelectionSingle).last);
+    await tester.tap(find.byKey(const Key('menu-modifier-choice-one')).last);
     await tester.pumpAndSettle();
 
     expect(

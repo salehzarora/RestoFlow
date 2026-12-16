@@ -12,6 +12,8 @@ class ProductCutoutOriginal {
     required this.sourceGeneration,
     this.selectedDerivativeId,
     this.selectedCutout,
+    this.selectedOriginal = false,
+    this.selectionStale = false,
   });
   final Uint8List bytes;
   final String mimeType;
@@ -19,6 +21,10 @@ class ProductCutoutOriginal {
   final String sourceGeneration;
   final String? selectedDerivativeId;
   final ProductCutoutCandidate? selectedCutout;
+  // A null cutout can also mean an unchecked or inaccessible derivative.
+  // Only source verification can distinguish a selected Original or stale ID.
+  final bool selectedOriginal;
+  final bool selectionStale;
 }
 
 enum ProductCutoutPublishStatus {

@@ -143,6 +143,7 @@ class DashboardShell extends StatefulWidget {
     this.currencyCode,
     this.deviceRepositoryFor,
     this.usersRepositoryFor,
+    this.menuBranches = const {},
     this.menuReadSource,
     this.menuWriter,
     this.menuImageStorage,
@@ -179,6 +180,7 @@ class DashboardShell extends StatefulWidget {
 
   /// The REAL menu read (`public.list_menu`) — with [menuWriter], the Menu tab
   /// manages the real backend menu; null => the labelled demo store.
+  final Map<String, String> menuBranches;
   final MenuReadSource? menuReadSource;
 
   /// The REAL menu writer (`public.menu_upsert_*` / `menu_soft_delete`).
@@ -252,6 +254,20 @@ class DashboardShell extends StatefulWidget {
 
 class _DashboardShellState extends State<DashboardShell> {
   int _index = 0;
+  var _menuPage = GlobalKey<MenuManagementScreenState>();
+  String? _pickedMenuBranch;
+  String? get _menuLabel =>
+      widget.menuBranches[_pickedMenuBranch] ?? widget.membership?.branchName;
+  void _switchMenuBranch(String id) {
+    if (!widget.menuBranches.containsKey(id) ||
+        id == (_pickedMenuBranch ?? _menuScope?.branchId))
+      return;
+    setState(() {
+      _pickedMenuBranch = id;
+      _menuPage = GlobalKey<MenuManagementScreenState>();
+    });
+  }
+
   final _settingsPage = GlobalKey<RealSettingsViewState>();
 
   /// The active menu scope (null when the membership is org-wide / restaurant-less).
@@ -762,6 +778,12 @@ class _DashboardShellState extends State<DashboardShell> {
 
   Future<void> _select(int value, WidgetRef ref) async {
     if (value == _index) return;
+    final menu = _menuPage.currentState;
+    if (menu != null &&
+        (!await menu.confirmLeave() ||
+            !mounted ||
+            menu != _menuPage.currentState))
+      return;
     final current = _settingsPage.currentState;
     if (current != null &&
         (!await current.confirmLeave() ||
@@ -948,7 +970,12 @@ class _DashboardShellState extends State<DashboardShell> {
               member.restaurantName!,
           }.join(' · ');
     final header = _ShellHeaderBar(
-      reportTenant: reportTenant,
+      reportTenant: _index == 1 && _pickedMenuBranch != null && member != null
+          ? [
+              member.organizationName,
+              if (_menuLabel != null) _menuLabel!,
+            ].join(' · ')
+          : reportTenant,
       membership: widget.membership,
       onSignOut: widget.onSignOut,
       showOverviewScope: _index == 0,
@@ -968,7 +995,7 @@ class _DashboardShellState extends State<DashboardShell> {
               children: [
                 _SideNav(
                   destinations: _destinations(l10n),
-                  reportBranch: reportBranch,
+                  reportBranch: _index == 1 ? _menuLabel : reportBranch,
                   selectedIndex: _index,
                   onSelected: (value) => _select(value, ref),
                   membership: widget.membership,
@@ -1294,7 +1321,12 @@ class _DashboardShellState extends State<DashboardShell> {
   );
 
   Widget _menuSurface(BuildContext context, AppLocalizations l10n) {
-    final scope = _menuScope;
+    final canChoose =
+        widget.menuBranches.length > 1 && !SupportModeScope.of(context);
+    final scope =
+        canChoose && widget.menuBranches.containsKey(_pickedMenuBranch)
+        ? _menuScope?.copyWith(branchId: _pickedMenuBranch)
+        : _menuScope;
     final store = _menuStore;
     // REAL menu management (sprint): both real seams injected + a concrete
     // scope => `list_menu` + `menu_upsert_*` against the backend, no demo
@@ -1309,6 +1341,7 @@ class _DashboardShellState extends State<DashboardShell> {
     if (real) {
       final imageStorage = widget.menuImageStorage;
       return ProviderScope(
+        key: ValueKey(scope),
         overrides: menuFeatureOverrides(
           scope: scope,
           readSource: readSource,
@@ -1330,7 +1363,12 @@ class _DashboardShellState extends State<DashboardShell> {
                       : null,
                 ),
         ),
-        child: const MenuManagementScreen(),
+        child: MenuManagementScreen(
+          key: _menuPage,
+          branchName: _menuLabel,
+          branches: canChoose ? widget.menuBranches : const {},
+          onBranchChanged: _switchMenuBranch,
+        ),
       );
     }
     if (scope == null || store == null) return const _MenuUnavailable();
@@ -1362,7 +1400,10 @@ class _DashboardShellState extends State<DashboardShell> {
                 isDemo: true,
               ),
             ),
-            child: const MenuManagementScreen(),
+            child: MenuManagementScreen(
+              key: _menuPage,
+              branchName: widget.membership?.branchName,
+            ),
           ),
         ),
       ],
@@ -1867,7 +1908,7 @@ class _SideNav extends StatelessWidget {
             _RailFooter(
               membership: member,
               compact: compact,
-              branchLabel: selectedIndex == 0
+              branchLabel: selectedIndex == 0 || selectedIndex == 1
                   ? reportBranch
                   : member.branchName ?? member.restaurantName,
             ),

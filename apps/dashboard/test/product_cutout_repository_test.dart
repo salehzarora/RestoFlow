@@ -222,10 +222,29 @@ void main() {
             includeSelectedCutout: true,
           );
           expect(original.selectedCutout, isNull);
+          expect(original.selectedOriginal, wrong == _key);
+          expect(original.selectionStale, isFalse);
           expect(h.events.where((event) => event.startsWith('download:')), [
             'download:$_key',
           ]);
         }
+      },
+    );
+    test(
+      'history alone is not a live website selection after replacement',
+      () async {
+        final h = make()
+          ..responses[rpc] = [
+            {'ok': false, 'error': 'source_stale'},
+          ];
+        final original = await h.repo.loadOriginal(
+          _item,
+          includeSelectedCutout: true,
+        );
+        expect(original.selectedDerivativeId, _derivative);
+        expect(original.selectedOriginal, isFalse);
+        expect(original.selectionStale, isTrue);
+        expect(original.selectedCutout, isNull);
       },
     );
     test(

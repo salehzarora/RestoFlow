@@ -3,6 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../data/menu_catalog.dart';
+import '../models/menu_item.dart';
+import '../widgets/menu_workspace_labels.dart';
+import '../widgets/menu_bulk.dart';
+import '../widgets/menu_library.dart';
 import '../models/menu_entity_type.dart';
 import '../models/menu_scope.dart';
 import '../models/menu_snapshot.dart';
@@ -21,17 +26,43 @@ import 'item_editor_screen.dart';
 /// pushed routes) so the whole tree stays under the feature ProviderScope
 /// overrides. Read/write run against the injected seam (demo store today).
 class MenuManagementScreen extends ConsumerStatefulWidget {
-  const MenuManagementScreen({super.key});
+  const MenuManagementScreen({
+    super.key,
+    this.branchName,
+    this.branches = const {},
+    this.onBranchChanged,
+  });
+  final Map<String, String> branches;
+  final ValueChanged<String>? onBranchChanged;
+  final String? branchName;
 
   static const double _wideBreakpoint = RestoflowBreakpoints.wide;
 
   @override
   ConsumerState<MenuManagementScreen> createState() =>
-      _MenuManagementScreenState();
+      MenuManagementScreenState();
 }
 
-class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
+enum _Page { items, library, review }
+
+class MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
+  final _editor = GlobalKey<ItemEditorViewState>();
   MenuEditorTarget? _editing;
+  MenuItem? _duplicate;
+  _Page _page = _Page.items;
+  MenuCatalog? _catalog;
+  MenuSnapshot? _previous;
+  Future<bool> confirmLeave() async =>
+      await _editor.currentState?.requestLeave() ?? true;
+  void _copy(MenuItem source) => setState(() {
+    _duplicate = source;
+    _editing = MenuEditorTarget(categoryId: source.menuCategoryId);
+  });
+  void _switch(_Page p) => setState(() {
+    _page = p;
+    _query = '';
+    _filter = MenuActiveFilter.all;
+  });
   String? _selectedCategoryId;
   bool _narrowShowItems = false;
   String _query = '';
@@ -40,7 +71,10 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
   void _openEditor(MenuEditorTarget target) =>
       setState(() => _editing = target);
 
-  void _closeEditor() => setState(() => _editing = null);
+  void _closeEditor() => setState(() {
+    _editing = null;
+    _duplicate = null;
+  });
 
   void _selectCategory(String id) => setState(() {
     _selectedCategoryId = id;
@@ -63,6 +97,7 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
     final scope = ref.watch(menuScopeProvider);
 
     return snapshotAsync.when(
+      skipError: _editing != null,
       loading: () => const MenuLoadingView(),
       error: (error, _) => MenuStateView(
         icon: Icons.error_outline,
@@ -78,6 +113,8 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
         final editing = _editing;
         if (editing != null) {
           return ItemEditorView(
+            key: _editor,
+            duplicateSource: _duplicate,
             snapshot: snapshot,
             scope: scope,
             target: editing,
@@ -97,6 +134,10 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
               }
             });
           }
+        }
+        if (!identical(snapshot, _previous) || _catalog?.scope != scope) {
+          _catalog = MenuCatalog(snapshot, scope);
+          _previous = snapshot;
         }
         return _surface(context, l10n, snapshot, scope);
       },
@@ -123,64 +164,184 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
         ),
       ),
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(
-            RestoflowSpacing.lg,
-            RestoflowSpacing.lg,
-            RestoflowSpacing.lg,
-            RestoflowSpacing.md,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              MenuPageHeader(
-                title: l10n.menuManagementTitle,
-                subtitle: l10n.menuManagementSubtitle,
-                trailing: MenuScopeChip(branchId: scope.branchId),
-              ),
-              const SizedBox(height: RestoflowSpacing.lg),
-              MenuToolbar(
-                query: _query,
-                onQueryChanged: (value) => setState(() => _query = value),
-                filter: _filter,
-                onFilterChanged: (value) => setState(() => _filter = value),
-                trailing: FilledButton.icon(
-                  onPressed: categoryReordering ? null : _addCategory,
-                  icon: const Icon(Icons.add),
-                  label: Text(l10n.menuAddCategory),
+    final catalog = _catalog!;
+    final branchName = widget.branchName;
+    final selector =
+        widget.branches.containsKey(scope.branchId) &&
+            widget.branches.length > 1
+        ? DropdownButton<String>(
+            key: const Key('menu-branch'),
+            value: scope.branchId,
+            items: [
+              for (final e in widget.branches.entries)
+                DropdownMenuItem(
+                  value: e.key,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(e.value, overflow: TextOverflow.ellipsis),
+                  ),
                 ),
-              ),
             ],
-          ),
+            onChanged: (id) {
+              if (id != null) widget.onBranchChanged?.call(id);
+            },
+          )
+        : null;
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    final across =
+        _page == _Page.review ||
+        _query.trim().isNotEmpty ||
+        _filter != MenuActiveFilter.all;
+    final category = _resolveSelected(snapshot);
+    final compact = MediaQuery.sizeOf(context).height < 580;
+    final controls = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 4,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 3,
+          children: [
+            for (final entry in {
+              _Page.items: l10n.menuItemsHeading,
+              _Page.library: context.libraryTitle,
+              _Page.review:
+                  '${context.reviewTitle} · ${catalog.findings.length}',
+            }.entries)
+              ChoiceChip(
+                key: Key('menu-tab-${entry.key.name}'),
+                label: Text(entry.value),
+                showCheckmark: false,
+                selected: _page == entry.key,
+                onSelected: (_) => _switch(entry.key),
+              ),
+          ],
         ),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(
-              RestoflowSpacing.lg,
-              0,
-              RestoflowSpacing.lg,
-              RestoflowSpacing.lg,
+        if (catalog.items.isNotEmpty && _page != _Page.library)
+          OutlinedButton.icon(
+            key: const Key('menu-bulk'),
+            onPressed: () =>
+                showMenuBulk(context, ref, catalog, branchName: branchName),
+            icon: const Icon(Icons.checklist, size: 18),
+            label: Text(context.bulkTitle),
+          ),
+      ],
+    );
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight:
+                  MediaQuery.sizeOf(context).height * (compact ? .36 : .47),
             ),
-            child: MenuSurfacePanel(
-              child: _MasterDetail(
-                snapshot: snapshot,
-                scope: scope,
-                query: _query,
-                filter: _filter,
-                selectedCategoryId: _resolveSelected(snapshot),
-                narrowShowItems: _narrowShowItems,
-                onSelectCategory: _selectCategory,
-                onBackToCategories: () =>
-                    setState(() => _narrowShowItems = false),
-                onOpenEditor: _openEditor,
+            child: SingleChildScrollView(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                narrow ? 10 : 20,
+                narrow ? 6 : 14,
+                narrow ? 10 : 20,
+                10,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!compact && !narrow) ...[
+                    MenuPageHeader(
+                      title: l10n.menuManagementTitle,
+                      trailing:
+                          selector ??
+                          (branchName == null
+                              ? MenuScopeChip(branchId: scope.branchId)
+                              : Chip(
+                                  avatar: const Icon(
+                                    Icons.storefront_outlined,
+                                    size: 17,
+                                  ),
+                                  label: Text(branchName),
+                                )),
+                    ),
+                    const SizedBox(height: 6),
+                  ],
+                  if ((compact || narrow) && selector != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: selector,
+                    ),
+                  controls,
+                  if (_page != _Page.library) ...[
+                    const SizedBox(height: 8),
+                    MenuToolbar(
+                      query: _query,
+                      onQueryChanged: (value) => setState(() => _query = value),
+                      filter: _filter,
+                      onFilterChanged: (value) =>
+                          setState(() => _filter = value),
+                      trailing: _page == _Page.review
+                          ? null
+                          : FilledButton.icon(
+                              onPressed: categoryReordering
+                                  ? null
+                                  : _addCategory,
+                              icon: const Icon(Icons.add),
+                              label: Text(l10n.menuAddCategory),
+                            ),
+                    ),
+                  ],
+                ],
               ),
             ),
           ),
-        ),
-      ],
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(
+                RestoflowSpacing.lg,
+                0,
+                RestoflowSpacing.lg,
+                RestoflowSpacing.lg,
+              ),
+              child: MenuSurfacePanel(
+                child: _page == _Page.library
+                    ? MenuLibrary(
+                        catalog: catalog,
+                        onOpen: _openEditor,
+                        branchName: branchName,
+                      )
+                    : across && category != null
+                    ? MenuItemList(
+                        snapshot: snapshot,
+                        categoryId: category,
+                        scope: scope,
+                        onOpenEditor: _openEditor,
+                        query: _query,
+                        filter: _filter,
+                        review: _page == _Page.review,
+                        across: true,
+                        onDuplicate: _copy,
+                        catalog: catalog,
+                      )
+                    : _MasterDetail(
+                        catalog: catalog,
+                        onDuplicate: _copy,
+                        snapshot: snapshot,
+                        scope: scope,
+                        query: _query,
+                        filter: _filter,
+                        selectedCategoryId: _resolveSelected(snapshot),
+                        narrowShowItems: _narrowShowItems,
+                        onSelectCategory: _selectCategory,
+                        onBackToCategories: () =>
+                            setState(() => _narrowShowItems = false),
+                        onOpenEditor: _openEditor,
+                      ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -195,6 +356,8 @@ class _MenuManagementScreenState extends ConsumerState<MenuManagementScreen> {
 
 class _MasterDetail extends StatelessWidget {
   const _MasterDetail({
+    required this.catalog,
+    required this.onDuplicate,
     required this.snapshot,
     required this.scope,
     required this.query,
@@ -206,6 +369,8 @@ class _MasterDetail extends StatelessWidget {
     required this.onOpenEditor,
   });
 
+  final MenuCatalog catalog;
+  final ValueChanged<MenuItem> onDuplicate;
   final MenuSnapshot snapshot;
   final MenuScope scope;
   final String query;
@@ -226,6 +391,8 @@ class _MasterDetail extends StatelessWidget {
       );
     }
     return MenuItemList(
+      catalog: catalog,
+      onDuplicate: onDuplicate,
       snapshot: snapshot,
       categoryId: categoryId,
       scope: scope,

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_domain/restoflow_domain.dart';
@@ -25,6 +27,8 @@ import '../widgets/menu_components.dart';
 import '../widgets/menu_copied_modifiers_draft_editor.dart';
 import '../widgets/menu_copy_source_picker.dart';
 import '../widgets/menu_entity_forms.dart';
+import '../widgets/menu_editor_labels.dart';
+import '../widgets/menu_item_preview.dart';
 import '../widgets/menu_image_panel.dart';
 import '../widgets/menu_item_thumbnail.dart';
 import '../widgets/menu_l10n.dart';
@@ -41,15 +45,14 @@ class MenuEditorTarget {
   bool get isExisting => item != null;
 }
 
+enum _Section { general, price, images, copy, extras, kitchen }
+
 /// The in-place item editor (RF-111 + menu/media sprint). Rendered inside the
 /// menu surface subtree (NOT a pushed route) so it stays under the feature
 /// ProviderScope overrides.
 ///
-/// Sectioned cards, in order: 1 basic info (name/description/category/type/
-/// tags), 2 image (existing items only), 3 copy settings from an existing item,
-/// 4 pricing, 5 kitchen setup, 6 modifiers + options (existing items only —
-/// every modifier row is a server row, so there is nothing to render until the
-/// item exists). Save and Cancel live in the always-visible top bar.
+/// The persistent header jumps to a section without discarding form state.
+/// A preview uses the same draft, never a live order.
 ///
 /// OPS-043 Phase 3 retired Sizes, Types, the two Preparation inputs and the
 /// Advanced panel from this form; their COLUMNS and values are untouched and
@@ -61,6 +64,7 @@ class ItemEditorView extends ConsumerStatefulWidget {
     required this.scope,
     required this.target,
     required this.onClose,
+    this.duplicateSource,
     super.key,
   });
 
@@ -68,12 +72,206 @@ class ItemEditorView extends ConsumerStatefulWidget {
   final MenuScope scope;
   final MenuEditorTarget target;
   final VoidCallback onClose;
+  final MenuItem? duplicateSource;
 
   @override
-  ConsumerState<ItemEditorView> createState() => _ItemEditorViewState();
+  ConsumerState<ItemEditorView> createState() => ItemEditorViewState();
 }
 
-class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
+class ItemEditorViewState extends ConsumerState<ItemEditorView> {
+  MenuItem? _committed;
+  bool _imagePending = false;
+  bool _imageBusy = false;
+  bool _resumeCopy = false;
+  bool _keepOpen = false;
+  bool _initialized = false;
+  bool _leaving = false;
+  bool _showPreview = false;
+  late String _baseline;
+  final _anchors = {
+    for (final section in _Section.values) section: GlobalKey(),
+  };
+  final _scroll = ScrollController();
+  final _formKey = GlobalKey();
+  bool _trackingJump = false;
+  _Section _selected = _Section.general;
+
+  String _formState() => jsonEncode([
+    _name.text,
+    _description.text,
+    _price.text,
+    _categoryId,
+    _itemType,
+    _selectedTags(),
+    _active,
+    for (final r in _prepRows)
+      [
+        r.name.text,
+        r.quantity.text,
+        r.unit.text,
+        r.classifierOptionId,
+        r.copiedClassifierOptionId,
+      ],
+  ]);
+
+  bool get _locked => _submitting || _imageBusy;
+
+  bool get hasPendingChanges =>
+      _locked ||
+      _imagePending ||
+      _copy != null ||
+      (_initialized && _baseline != _formState());
+
+  Future<bool> requestLeave() async {
+    if (_locked || _leaving) return false;
+    if (!hasPendingChanges) return true;
+    final labels = MenuEditorLabels(context);
+    _leaving = true;
+    try {
+      final leave = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text(labels.unsaved),
+          content: Text(_resumeCopy ? labels.partial : labels.leavePrompt),
+          actions: [
+            TextButton(
+              key: const Key('menu-item-stay'),
+              onPressed: () => Navigator.pop(dialog, false),
+              child: Text(labels.stay),
+            ),
+            FilledButton(
+              key: const Key('menu-item-leave'),
+              onPressed: () => Navigator.pop(dialog, true),
+              child: Text(labels.leave),
+            ),
+          ],
+        ),
+      );
+      return mounted && !_locked && leave == true;
+    } finally {
+      _leaving = false;
+    }
+  }
+
+  Future<void> _close() async {
+    if (await requestLeave() && mounted) widget.onClose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initialized) return;
+    _baseline = _formState();
+    _initialized = true;
+    final source = widget.duplicateSource;
+    if (source == null || _item != null) return;
+    // The same in-scope snapshot that backs the picker is authoritative.
+    final original = menuCopySourceCandidates(widget.snapshot)
+        .where(
+          (i) =>
+              i.id == source.id &&
+              i.organizationId == widget.scope.organizationId &&
+              i.restaurantId == widget.scope.restaurantId &&
+              (i.branchId == null || i.branchId == widget.scope.branchId),
+        )
+        .firstOrNull;
+    if (original == null) return;
+    _name.text = MenuEditorLabels(context).copyName(original.name);
+    _description.text = original.description ?? '';
+    _categoryId ??= original.menuCategoryId;
+    _itemType = original.itemType;
+    _tags.addAll(original.tags);
+    _active = false;
+    final copied = buildMenuCopiedConfig(
+      snapshot: widget.snapshot,
+      source: original,
+    );
+    if (copied.isEmpty) {
+      _price.text = formatMinorUnits(copied.basePriceMinor, _currencyCode);
+    } else {
+      _applyCopy(copied);
+    }
+  }
+
+  int? get _basePriceMinor {
+    // Keep pasted values inside the same integer-safe range as option prices.
+    final digits = _price.text
+        .trim()
+        .split('.')
+        .first
+        .replaceFirst(RegExp(r'^[+-]?0*'), '');
+    if (digits.length + currencyExponent(_currencyCode) > 15) return null;
+    return parseMajorToMinor(_price.text, _currencyCode);
+  }
+
+  List<MenuPreviewGroup> get _groups {
+    final copy = _copy;
+    if (copy != null) {
+      return [
+        for (final g in copy.groups)
+          if (g.isActive) MenuPreviewGroup.draft(g),
+      ];
+    }
+    final id = _targetItemId;
+    if (id == null) return const [];
+    return [
+      for (final group in widget.snapshot.modifiersForItem(id))
+        if (group.isActive)
+          MenuPreviewGroup.saved(
+            group,
+            widget.snapshot.optionsForModifier(group.id),
+          ),
+    ];
+  }
+
+  bool _trackSection(ScrollEndNotification note) {
+    if (_trackingJump || note.depth != 0 || note.metrics.axis != Axis.vertical)
+      return false;
+    final viewport = _formKey.currentContext?.findRenderObject() as RenderBox?;
+    if (viewport == null || !viewport.hasSize) return false;
+    final threshold = viewport
+        .localToGlobal(Offset(0, viewport.size.height * .25))
+        .dy;
+    var current = _Section.general;
+    for (final entry in _anchors.entries) {
+      if (entry.key == _Section.copy &&
+          _copyBlockedByExistingModifiers &&
+          _copy == null)
+        continue;
+      final anchor =
+          entry.value.currentContext?.findRenderObject() as RenderBox?;
+      if (anchor != null &&
+          anchor.hasSize &&
+          anchor.localToGlobal(Offset.zero).dy <= threshold) {
+        current = entry.key;
+      }
+    }
+    if (note.metrics.extentAfter == 0 && note.metrics.extentBefore > 0)
+      current = _Section.kitchen;
+    if (current != _selected) setState(() => _selected = current);
+    return false;
+  }
+
+  void _jump(_Section section) {
+    if (!mounted) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _selected = section;
+      _showPreview = false;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final anchor = _anchors[section]?.currentContext;
+      if (anchor != null) {
+        _trackingJump = true;
+        Scrollable.ensureVisible(
+          anchor,
+          duration: const Duration(milliseconds: 220),
+        ).whenComplete(() => _trackingJump = false);
+      }
+    });
+  }
+
   late final MenuItem? _item = widget.target.item;
   late final TextEditingController _name = TextEditingController(
     text: _item?.name ?? '',
@@ -123,7 +321,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
   /// can never carry another product's option id into this list. Empty on a
   /// not-yet-created item (no options exist yet) — the picker is then hidden.
   List<({String id, String name})> get _classifierOptions {
-    final item = _item;
+    final item = _committed ?? _item;
     if (item == null) return const <({String id, String name})>[];
     return <({String id, String name})>[
       for (final modifier in widget.snapshot.modifiersForItem(item.id))
@@ -191,6 +389,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _name.dispose();
     _description.dispose();
     _price.dispose();
@@ -218,7 +417,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
   /// write — e.g. an image upload — and the save below must send the item's
   /// full CURRENT state, or it would silently clear a just-saved image).
   MenuItem? get _freshItem {
-    final item = _item;
+    final item = _committed ?? _item;
     if (item == null) return null;
     for (final row in widget.snapshot.items) {
       if (row.id == item.id) return row;
@@ -310,7 +509,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
         row.nameError = MenuFieldError.blank;
         hasError = true;
       }
-      if (quantity == null || quantity <= 0) {
+      if (quantity == null || !quantity.isFinite || quantity <= 0) {
         row.quantityError = MenuFieldError.notAnInteger;
         hasError = true;
       }
@@ -350,186 +549,217 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
   /// the SKU or the kitchen note would erase what the first one just saved.
   /// Sharing the builder makes that impossible rather than merely unlikely —
   /// the two calls differ in exactly one argument, the prep rows.
+  MenuItem? _written;
+
   Future<MenuWriteOutcome> _upsertItem({
     required String? id,
     required String categoryId,
     required int basePriceMinor,
     required String currencyCode,
     required List<Map<String, Object?>> prepComponents,
-  }) {
-    return ref
+    required bool active,
+    bool initial = false,
+  }) async {
+    final previous = _freshItem;
+    final name = _name.text.trim();
+    final description = _description.text.trim();
+    final tags = _selectedTags();
+    final attributes = _builtAttributes(prepComponents: prepComponents);
+    final result = await ref
         .read(menuWriteControllerProvider)
         .upsertItem(
           id: id,
+          expectedItem: initial ? (_committed ?? _item) : _written,
           menuCategoryId: categoryId,
-          name: _name.text.trim(),
-          description: _description.text.trim().isEmpty
-              ? null
-              : _description.text.trim(),
+          name: name,
+          description: description.isEmpty ? null : description,
           basePriceMinor: basePriceMinor,
           currencyCode: currencyCode,
-          displayOrder:
-              null, // Codex #6: edit sends no order; guard trigger preserves it
-          isActive: _active,
-          // Full-state upsert: null p_image_path CLEARS the image server-side,
-          // so a details save must carry the item's current image through.
-          imagePath: _freshItem?.imagePath,
+          displayOrder: null,
+          isActive: active,
+          imagePath: previous?.imagePath,
           itemType: _itemType,
-          tags: _selectedTags(),
-          // OPS-043 Phase 3 - NO-WIPE CARRY-THROUGH. These three left the UI;
-          // they did NOT leave the row. `menu_upsert_item` is a full-state
-          // upsert, so a field this editor stops sending is CLEARED on the
-          // server - an operator renaming an item would silently erase its SKU,
-          // prep time and kitchen note. They are now read back verbatim from
-          // the freshest snapshot row, exactly as `imagePath` above already is
-          // and as MenuImagePanel does on its own save/remove paths.
-          prepMinutes: _freshItem?.prepMinutes,
-          sku: _freshItem?.sku,
-          kitchenNote: _freshItem?.kitchenNote,
-          attributes: _builtAttributes(prepComponents: prepComponents),
+          tags: tags,
+          prepMinutes: previous?.prepMinutes,
+          sku: previous?.sku,
+          kitchenNote: previous?.kitchenNote,
+          attributes: attributes,
         );
+    if (!mounted) return result;
+
+    // Acknowledge exactly what this form saved, not a later snapshot that
+    // might already contain someone else's edits. Used by the next preflight.
+    result.fold((saved) {
+      _written = MenuItem(
+        id: saved.id,
+        organizationId: widget.scope.organizationId,
+        restaurantId: widget.scope.restaurantId,
+        branchId: previous == null ? widget.scope.branchId : previous.branchId,
+        menuCategoryId: categoryId,
+        name: name,
+        description: description.isEmpty ? null : description,
+        basePriceMinor: basePriceMinor,
+        currencyCode: currencyCode,
+        defaultStationId: previous?.defaultStationId,
+        displayOrder: previous?.displayOrder ?? 0,
+        isActive: active,
+        imagePath: previous?.imagePath,
+        itemType: _itemType,
+        tags: tags,
+        sku: previous?.sku,
+        kitchenNote: previous?.kitchenNote,
+        prepMinutes: previous?.prepMinutes,
+        attributes: attributes,
+      );
+    }, (_) {});
+    return result;
   }
 
-  Future<void> _saveFields() async {
-    // OPS-043 D1: no typed currency any more. The inherited operating currency
-    // is what the price is parsed AS and what p_currency_code is sent AS — the
-    // two can no longer disagree.
-    final currencyText = _currencyCode;
+  void _finishSave() {
+    final created = _item == null && _committed == null;
+    setState(() {
+      _committed = _written;
+      _baseline = _formState();
+      _submitting = false;
+      _resumeCopy = false;
+      _flushProgress = null;
+    });
+    if (created) {
+      if (_keepOpen) {
+        _jump(_Section.images);
+      } else {
+        widget.onClose();
+      }
+    }
+  }
+
+  Future<void> _saveFields({
+    bool keepOpen = false,
+    bool inactive = false,
+  }) async {
+    if (_locked || _imagePending || _leaving) return;
+    FocusScope.of(context).unfocus();
+    final l10n = AppLocalizations.of(context);
+    final labels = MenuEditorLabels(context);
     final nameError = validateName(_name.text);
-    final priceMinor = parseMajorToMinor(_price.text, currencyText);
-    final priceError = validateBasePriceMinor(priceMinor);
-    final currencyError = validateCurrencyCode(currencyText);
-    // KITCHEN-PREP-001: validate + serialize the prep rows (mutates per-row
-    // errors, read back in build via the setState below).
-    //
-    // OPS-043 Phase 4: NO copySource here on purpose. This first write must
-    // carry the Kitchen setup rows WITHOUT their copied classifier links — the
-    // options those links name do not exist yet, and writing a source id, even
-    // for one write, is exactly what this whole feature exists to avoid.
+    final base = _basePriceMinor;
+    final priceError = validateBasePriceMinor(base);
+    final currencyError = validateCurrencyCode(_currencyCode);
     final prep = _collectPrepRows();
-    final categoryId = _categoryId;
+    final categoryId = widget.snapshot
+        .visibleCategories()
+        .where((c) => c.id == _categoryId)
+        .firstOrNull
+        ?.id;
     setState(() {
       _nameError = nameError;
       _priceError = priceError;
       _currencyError = currencyError;
     });
-    if (nameError != null ||
-        priceError != null ||
-        currencyError != null ||
-        prep.hasError ||
-        categoryId == null) {
+    if (nameError != null || categoryId == null) return _jump(_Section.general);
+    if (priceError != null || currencyError != null) {
+      return _jump(_Section.price);
+    }
+    if (prep.hasError) return _jump(_Section.kitchen);
+    if (_active &&
+        !inactive &&
+        !_resumeCopy &&
+        _groups.any((g) => g.impossible)) {
+      _jump(_copy == null ? _Section.extras : _Section.copy);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(labels.invalidGroups)));
       return;
     }
-    final basePriceMinor = priceMinor!;
-
-    setState(() => _submitting = true);
-    final l10n = AppLocalizations.of(context);
-    final outcome = await _upsertItem(
-      id: _targetItemId,
-      categoryId: categoryId,
-      basePriceMinor: basePriceMinor,
-      currencyCode: currencyText,
-      prepComponents: prep.components,
-    );
-    if (!mounted) return;
-
-    final failure = outcome.fold<MenuWriteFailure?>((_) => null, (f) => f);
-    if (failure != null) {
-      setState(() => _submitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.menuWriteFailureText(failure))),
-      );
-      return;
-    }
-    final itemId = outcome.fold<String>((result) => result.id, (_) => '');
-    // The item EXISTS now. Remember its id so that if the copy flush below
-    // stops halfway, pressing Save again UPDATES this item instead of creating
-    // a second one.
-    if (_item == null) _createdItemId = itemId;
-
-    // 017 (Codex MEDIUM #5): the save DROPPED every dangling link from the
-    // payload, so the in-memory row must stop claiming one — otherwise the
-    // editor keeps showing a stale id and a warning for a link that is no
-    // longer persisted. Resource name/quantity/unit and every unrelated
-    // field are untouched; a link that RESOLVED is left exactly as it is.
-    final cleared = _prepRows.where((r) => r.classifierMissing).toList();
-    if (cleared.isNotEmpty) {
-      setState(() {
-        for (final row in cleared) {
-          row.classifierOptionId = '';
-          row.classifierMissing = false;
-        }
-      });
-    }
+    setState(() {
+      _submitting = true;
+      if (!_resumeCopy) {
+        _keepOpen = keepOpen;
+        if (inactive) _active = false;
+      }
+    });
 
     final copy = _copy;
-    if (copy != null) {
-      await _flushCopy(
-        copy: copy,
-        l10n: l10n,
-        itemId: itemId,
+    // A new item or an inactive draft (including one saved in this editor)
+    // must stay offline until its groups and classifier links are complete.
+    final activateLast =
+        (_committed ?? _item)?.isActive != true &&
+        _active &&
+        copy != null &&
+        copy.groups.isNotEmpty;
+    if (!_resumeCopy) {
+      final result = await _upsertItem(
+        id: _targetItemId,
         categoryId: categoryId,
-        basePriceMinor: basePriceMinor,
-        currencyCode: currencyText,
+        basePriceMinor: base!,
+        currencyCode: _currencyCode,
+        prepComponents: prep.components,
+        active: _active && !activateLast,
+        initial: true,
       );
+      if (!mounted) return;
+      final failure = result.fold<MenuWriteFailure?>((_) => null, (f) => f);
+      if (failure != null) {
+        setState(() => _submitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(l10n.menuWriteFailureText(failure))),
+        );
+        return;
+      }
+      if (_item == null) _createdItemId = _written!.id;
+      for (final row in _prepRows.where((r) => r.classifierMissing)) {
+        row.classifierOptionId = '';
+        row.classifierMissing = false;
+      }
+    }
+
+    if (copy == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.menuSavedSnack)));
+      _finishSave();
       return;
     }
 
-    setState(() => _submitting = false);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(l10n.menuSavedSnack)));
-    if (!widget.target.isExisting) widget.onClose();
-  }
-
-  /// OPS-043 Phase 4: turns the copied draft into real rows, AFTER the item
-  /// itself has been saved.
-  ///
-  /// The sequence is not atomic and is not presented as if it were: on a
-  /// failure it says exactly how much was created, leaves it in place, and
-  /// keeps the operator in this editor with the draft intact so pressing Save
-  /// again RESUMES. The editor closes only after the whole copy has landed —
-  /// closing on the item write alone would dispose this State mid-flush and
-  /// abandon the groups it was still creating.
-  Future<void> _flushCopy({
-    required MenuCopiedConfig copy,
-    required AppLocalizations l10n,
-    required String itemId,
-    required String categoryId,
-    required int basePriceMinor,
-    required String currencyCode,
-  }) async {
+    final itemId = _targetItemId!;
+    Future<MenuWriteOutcome> writeLinks(Map<String, String> remap) =>
+        _upsertItem(
+          id: itemId,
+          categoryId: categoryId,
+          basePriceMinor: base!,
+          currencyCode: _currencyCode,
+          active: _active,
+          prepComponents: remapPrepComponents(
+            _collectPrepRows(copySource: copy).components,
+            remap,
+          ),
+        );
     final report = await flushMenuCopiedConfig(
       config: copy,
       sink: _EditorCopySink(
         controller: ref.read(menuWriteControllerProvider),
         menuItemId: itemId,
-        rewritePrep: (remap) => _upsertItem(
-          id: itemId,
-          categoryId: categoryId,
-          basePriceMinor: basePriceMinor,
-          currencyCode: currencyCode,
-          // The rows the operator is looking at NOW (they may have edited,
-          // added or deleted some since applying the copy), with the copied
-          // links swapped from source ids to the new options' ids.
-          prepComponents: remapPrepComponents(
-            _collectPrepRows(copySource: copy).components,
-            remap,
-          ),
-        ),
+        rewritePrep: writeLinks,
       ),
       onProgress: (done, total) {
-        if (mounted) {
+        if (mounted)
           setState(() => _flushProgress = (done: done, total: total));
-        }
       },
     );
     if (!mounted) return;
-    setState(() {
-      _submitting = false;
-      _flushProgress = null;
-    });
-    if (!report.ok) {
+    var failure = report.failure;
+    if (report.ok && activateLast && !_written!.isActive) {
+      // No classified prep rows needed the final write, so activate here.
+      final activation = await writeLinks(copy.remap);
+      if (!mounted) return;
+      failure = activation.fold<MenuWriteFailure?>((_) => null, (f) => f);
+    }
+    if (failure != null) {
+      setState(() {
+        _submitting = false;
+        _resumeCopy = true;
+        _flushProgress = null;
+      });
       final partial = l10n.menuCopyFlushPartial(
         report.groupsCreated,
         report.optionsCreated,
@@ -537,27 +767,20 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${l10n.menuWriteFailureText(report.failure!)}\n'
-            '${dashboardCountsLabel(partial)}',
+            '${l10n.menuWriteFailureText(failure)}\n${dashboardCountsLabel(partial)}',
           ),
         ),
       );
       return;
     }
-    // The copy is real. Re-point the Kitchen setup rows at the options that now
-    // exist, so an ordinary later save keeps those links instead of dropping
-    // ids that only ever meant anything to the draft.
     final remap = copy.remap;
-    setState(() {
-      for (final row in _prepRows) {
-        if (row.copiedClassifierOptionId.isEmpty) continue;
-        row.classifierOptionId = remap[row.copiedClassifierOptionId] ?? '';
-        row.copiedClassifierOptionId = '';
-      }
-      _copy = null;
-      // The copy is persisted; there is no longer a pre-copy form to return to.
-      _preCopyState = null;
-    });
+    for (final row in _prepRows) {
+      if (row.copiedClassifierOptionId.isEmpty) continue;
+      row.classifierOptionId = remap[row.copiedClassifierOptionId] ?? '';
+      row.copiedClassifierOptionId = '';
+    }
+    _copy = null;
+    _preCopyState = null;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
@@ -570,7 +793,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
         ),
       ),
     );
-    if (!widget.target.isExisting) widget.onClose();
+    _finishSave();
   }
 
   /// OPS-043 Phase 4: picks a source and applies it to the LOCAL draft.
@@ -716,81 +939,289 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final labels = MenuEditorLabels(context);
+    final item = _freshItem;
+    final groups = _groups;
     final categories = widget.snapshot.visibleCategories();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Save/Cancel live HERE (always visible — the sectioned form below
-        // scrolls, and a save action must never sit below the fold).
-        _EditorTopBar(
-          title: _item?.name ?? l10n.menuAddItem,
-          onClose: widget.onClose,
-          actions: [
-            TextButton(
-              onPressed: _submitting ? null : widget.onClose,
-              child: Text(l10n.menuCancelAction),
-            ),
-            const SizedBox(width: RestoflowSpacing.sm),
-            FilledButton.icon(
-              key: const ValueKey('menu-item-save'),
-              onPressed: _submitting ? null : _saveFields,
-              icon: const Icon(Icons.check, size: 18),
-              label: Text(l10n.menuSaveAction),
-            ),
-          ],
+    final category = categories.where((c) => c.id == _categoryId).firstOrNull;
+    final canSave = !_locked && !_imagePending;
+    final sections = <_Section, (IconData, String)>{
+      _Section.general: (Icons.notes_outlined, labels.general),
+      _Section.price: (Icons.sell_outlined, labels.price),
+      if (item != null) _Section.images: (Icons.image_outlined, labels.images),
+      if (!_copyBlockedByExistingModifiers || _copy != null)
+        _Section.copy: (Icons.copy_outlined, labels.copy),
+      if (item != null && _copy == null)
+        _Section.extras: (Icons.tune_outlined, labels.extras),
+      _Section.kitchen: (Icons.restaurant_outlined, labels.kitchen),
+    };
+    final frozen = _submitting || _resumeCopy;
+    Widget section(_Section key, Widget child) => Padding(
+      key: _anchors[key],
+      padding: const EdgeInsets.only(bottom: RestoflowSpacing.lg),
+      child: child,
+    );
+    final form = SingleChildScrollView(
+      controller: _scroll,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+      child: ExcludeFocus(
+        excluding: frozen,
+        child: AbsorbPointer(
+          absorbing: frozen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (item != null) ...[
+                _ProductSummaryStrip(item: item),
+                const SizedBox(height: 8),
+              ],
+              Wrap(
+                spacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    item != null
+                        ? labels.liveHelp
+                        : widget.duplicateSource != null
+                        ? labels.copiedItem
+                        : labels.newHelp,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  if (item == null && !_resumeCopy)
+                    TextButton.icon(
+                      key: const Key('menu-item-draft-shortcut'),
+                      onPressed: canSave
+                          ? () => _saveFields(keepOpen: true, inactive: true)
+                          : null,
+                      icon: const Icon(Icons.visibility_off_outlined, size: 18),
+                      label: Text(labels.saveInactive),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              section(
+                _Section.general,
+                _basicInfoCard(context, l10n, categories),
+              ),
+              section(_Section.price, _pricingCard(context, l10n)),
+              if (item != null)
+                section(
+                  _Section.images,
+                  MenuImagePanel(
+                    item: item,
+                    disabled: frozen,
+                    onPendingChanged: (pending) =>
+                        setState(() => _imagePending = pending),
+                    onBusyChanged: (busy) => setState(() => _imageBusy = busy),
+                  ),
+                ),
+              section(_Section.copy, _copySettingsCard(context, l10n)),
+              if (item != null && _copy == null)
+                section(
+                  _Section.extras,
+                  _ModifiersSection(
+                    item: item,
+                    modifiers: widget.snapshot.modifiersForItem(item.id),
+                    snapshot: widget.snapshot,
+                    currencyCode: _currencyCode,
+                  ),
+                ),
+              section(_Section.kitchen, _kitchenSetupCard(context, l10n)),
+            ],
+          ),
         ),
-        const Divider(height: 1),
-        Expanded(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 760),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(RestoflowSpacing.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_item != null) ...[
-                      // Part F: a compact product banner for EXISTING items —
-                      // the PERSISTED state from the freshest snapshot row
-                      // (visual only; never claims unsaved edits).
-                      _ProductSummaryStrip(item: _freshItem ?? _item),
-                      const SizedBox(height: RestoflowSpacing.lg),
-                    ],
-                    // 1. Basic info.
-                    _basicInfoCard(context, l10n, categories),
-                    if (_item != null) ...[
-                      const SizedBox(height: RestoflowSpacing.lg),
-                      // 2. Image — needs the FRESHEST row: imagePath changes
-                      // after uploads/removals reload the snapshot.
-                      MenuImagePanel(item: _freshItem ?? _item),
-                    ],
-                    const SizedBox(height: RestoflowSpacing.lg),
-                    // 3. Copy settings from an existing item — it fills the two
-                    // cards below, so it sits above them.
-                    _copySettingsCard(context, l10n),
-                    const SizedBox(height: RestoflowSpacing.lg),
-                    // 4. Pricing (base price).
-                    _pricingCard(context, l10n),
-                    const SizedBox(height: RestoflowSpacing.lg),
-                    // 5. Kitchen setup (what the chef assembles per unit).
-                    _kitchenSetupCard(context, l10n),
-                    if (_item != null) ...[
-                      const SizedBox(height: RestoflowSpacing.lg),
-                      // 6. Options & modifiers.
-                      _ModifiersSection(
-                        item: _item,
-                        modifiers: widget.snapshot.modifiersForItem(_item.id),
-                        snapshot: widget.snapshot,
-                        currencyCode: _currencyCode,
+      ),
+    );
+    final preview = ListenableBuilder(
+      listenable: Listenable.merge([_name, _description, _price]),
+      builder: (context, _) => MenuItemPreview(
+        item: item,
+        name: _name.text.trim(),
+        description: _description.text.trim(),
+        baseMinor: _basePriceMinor,
+        available:
+            _active &&
+            (category?.isActive ?? false) &&
+            !(item?.isUnavailableInBranch ?? false) &&
+            !_resumeCopy,
+        currencyCode: _currencyCode,
+        groups: groups,
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth;
+        final split = width >= 1000;
+        final compact = width < 630;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _EditorTopBar(
+              title: item?.name ?? l10n.menuAddItem,
+              onClose: _locked ? null : _close,
+              actions: [
+                if (!compact)
+                  TextButton(
+                    onPressed: _locked ? null : _close,
+                    child: Text(l10n.menuCancelAction),
+                  ),
+                if (!split)
+                  IconButton(
+                    tooltip: labels.preview,
+                    key: const Key('menu-item-preview-toggle'),
+                    isSelected: _showPreview,
+                    onPressed: () =>
+                        setState(() => _showPreview = !_showPreview),
+                    icon: const Icon(Icons.visibility_outlined),
+                    selectedIcon: const Icon(Icons.edit_outlined),
+                  ),
+                if (!_resumeCopy && width >= 780 && item == null)
+                  TextButton(
+                    key: const Key('menu-item-continue'),
+                    onPressed: canSave
+                        ? () => _saveFields(keepOpen: true)
+                        : null,
+                    child: Text(labels.saveContinue),
+                  ),
+                if (!_resumeCopy && (item == null || _active))
+                  PopupMenuButton<String>(
+                    key: const Key('menu-item-save-options'),
+                    tooltip: labels.moreSave,
+                    enabled: canSave,
+                    onSelected: (choice) => _saveFields(
+                      keepOpen: true,
+                      inactive: choice == 'inactive',
+                    ),
+                    itemBuilder: (_) => [
+                      if (item == null && width < 780)
+                        PopupMenuItem(
+                          key: const Key('menu-item-continue'),
+                          value: 'continue',
+                          child: Text(labels.saveContinue),
+                        ),
+                      PopupMenuItem(
+                        key: const Key('menu-item-save-inactive'),
+                        value: 'inactive',
+                        child: Text(labels.saveInactive),
                       ),
                     ],
-                  ],
+                  ),
+                const SizedBox(width: 4),
+                FilledButton(
+                  key: const ValueKey('menu-item-save'),
+                  onPressed: canSave ? () => _saveFields() : null,
+                  child: Text(_resumeCopy ? labels.retry : l10n.menuSaveAction),
+                ),
+              ],
+            ),
+            if (_submitting)
+              LinearProgressIndicator(
+                value: _flushProgress == null
+                    ? null
+                    : _flushProgress!.done / _flushProgress!.total,
+              ),
+            if (_resumeCopy || _imagePending)
+              ColoredBox(
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Text(_resumeCopy ? labels.partial : labels.busyImage),
+                ),
+              ),
+            const Divider(height: 1),
+            SizedBox(
+              height: 52,
+              child: Row(
+                children: [
+                  if (compact)
+                    PopupMenuButton<_Section>(
+                      tooltip: labels.sections,
+                      onSelected: _jump,
+                      icon: const Icon(Icons.list_alt_outlined),
+                      itemBuilder: (_) => [
+                        for (final entry in sections.entries)
+                          PopupMenuItem(
+                            value: entry.key,
+                            child: Text(entry.value.$2),
+                          ),
+                      ],
+                    ),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      primary: false,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          for (final entry in sections.entries)
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(end: 8),
+                              child: ChoiceChip(
+                                key: ValueKey('menu-jump-${entry.key.name}'),
+                                avatar: Icon(entry.value.$1, size: 16),
+                                selected:
+                                    (split || !_showPreview) &&
+                                    _selected == entry.key,
+                                showCheckmark: false,
+                                label: Text(entry.value.$2),
+                                onSelected: (_) => _jump(entry.key),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1190),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Offstage(
+                              offstage: !split && _showPreview,
+                              child:
+                                  NotificationListener<ScrollEndNotification>(
+                                    key: _formKey,
+                                    onNotification: _trackSection,
+                                    child: form,
+                                  ),
+                            ),
+                            if (!split)
+                              Offstage(
+                                offstage: !_showPreview,
+                                child: Padding(
+                                  padding: const EdgeInsets.all(12),
+                                  child: preview,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (split)
+                        Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 14, 12, 14),
+                            child: preview,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-      ],
+          ],
+        );
+      },
     );
   }
 
@@ -802,6 +1233,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
     List<MenuCategory> categories,
   ) {
     final theme = Theme.of(context);
+    final validCategory = categories.any((c) => c.id == _categoryId);
     return MenuSectionCard(
       title: l10n.menuBasicInfoSection,
       icon: Icons.info_outline,
@@ -834,9 +1266,12 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
             children: [
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  initialValue: _categoryId,
+                  isExpanded: true,
+                  key: ValueKey('menu-item-category-$validCategory'),
+                  initialValue: validCategory ? _categoryId : null,
                   decoration: InputDecoration(
                     labelText: l10n.menuCategoryFieldLabel,
+                    errorText: validCategory ? null : l10n.menuErrorRequired,
                     border: const OutlineInputBorder(),
                   ),
                   items: [
@@ -853,6 +1288,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
               Expanded(
                 child: DropdownButtonFormField<String?>(
                   key: const ValueKey('menu-item-type'),
+                  isExpanded: true,
                   initialValue: _itemType,
                   decoration: InputDecoration(
                     labelText: l10n.menuItemTypeLabel,
@@ -920,12 +1356,8 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
   /// the restaurant's own items are the real templates, and they already carry
   /// every field the kitchen consumes.
   ///
-  /// The card is the whole draft surface: the copied base price lands in the
-  /// price field and the copied Kitchen setup in the prep card — both ordinary
-  /// editable controls — while the modifier groups are listed READ-ONLY here,
-  /// because every modifier widget in this package renders a server row and
-  /// there is nothing to render until the item exists. They become fully
-  /// editable in the Modifiers section the moment Save creates them.
+  /// Price, preparation and copied choices are editable until the first
+  /// acknowledged write. On partial failure the draft is frozen for retry.
   Widget _copySettingsCard(BuildContext context, AppLocalizations l10n) {
     final theme = Theme.of(context);
     final copy = _copy;
@@ -939,10 +1371,10 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            blocked
+            blocked && copy == null
                 ? l10n.menuCopyBlockedHasModifiers
                 : l10n.menuCopyFromItemHint,
-            key: blocked
+            key: blocked && copy == null
                 ? const ValueKey('menu-copy-blocked')
                 : const ValueKey('menu-copy-hint'),
             style: theme.textTheme.bodySmall?.copyWith(
@@ -980,7 +1412,9 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
               children: [
                 TextButton.icon(
                   key: const ValueKey('menu-copy-choose-source'),
-                  onPressed: blocked || _submitting ? null : _pickCopySource,
+                  onPressed: blocked || _submitting || _resumeCopy
+                      ? null
+                      : _pickCopySource,
                   icon: const Icon(
                     Icons.library_add_outlined,
                     size: RestoflowIconSizes.sm,
@@ -994,7 +1428,7 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
                 if (copy != null)
                   TextButton.icon(
                     key: const ValueKey('menu-copy-discard'),
-                    onPressed: _submitting ? null : _discardCopy,
+                    onPressed: _submitting || _resumeCopy ? null : _discardCopy,
                     icon: const Icon(Icons.close, size: RestoflowIconSizes.sm),
                     label: Text(l10n.menuCopyFromItemRemove),
                   ),
@@ -1049,7 +1483,8 @@ class _ItemEditorViewState extends ConsumerState<ItemEditorView> {
           MenuCopiedModifiersDraftEditor(
             config: copy,
             currencyCode: _currencyCode,
-            enabled: !_submitting,
+            enabled: !_submitting && !_resumeCopy,
+            readBasePriceMinor: () => _basePriceMinor,
             onChanged: () => setState(_reconcileCopiedPrepLinks),
           ),
           const SizedBox(height: RestoflowSpacing.sm),
@@ -1268,7 +1703,7 @@ class _EditorTopBar extends StatelessWidget {
   });
 
   final String title;
-  final VoidCallback onClose;
+  final VoidCallback? onClose;
 
   /// Trailing actions (Cancel/Save) — kept in the bar so the primary save
   /// action stays visible while the sectioned form scrolls.
@@ -1291,7 +1726,14 @@ class _EditorTopBar extends StatelessWidget {
             icon: const BackButtonIcon(),
           ),
           const SizedBox(width: RestoflowSpacing.md),
-          Expanded(child: Text(title, style: theme.textTheme.titleLarge)),
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleLarge,
+            ),
+          ),
           ...actions,
         ],
       ),
@@ -1317,6 +1759,51 @@ class _ProductSummaryStrip extends StatelessWidget {
         ? RestoflowTone.success
         : RestoflowTone.neutral;
     final stateStyle = stateTone.styleOf(theme);
+    final summary = Row(
+      children: [
+        MenuItemThumbnail(item: item, size: 56),
+        const SizedBox(width: RestoflowSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                item.name,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: RestoflowSpacing.xxs),
+              Text(
+                formatMenuPriceLabel(item.basePriceMinor, item.currencyCode),
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final badges = Wrap(
+      alignment: WrapAlignment.end,
+      spacing: RestoflowSpacing.xs,
+      runSpacing: RestoflowSpacing.xs,
+      children: [
+        MenuPill(
+          label: item.isActive ? l10n.menuFilterActive : l10n.menuInactiveBadge,
+          icon: item.isActive
+              ? Icons.check_circle_outline
+              : Icons.visibility_off_outlined,
+          background: stateStyle.container,
+          foreground: stateStyle.onContainer,
+        ),
+        ...buildMenuTagPills(context, item.tags),
+      ],
+    );
     return Container(
       key: const ValueKey('menu-item-summary'),
       padding: const EdgeInsets.all(RestoflowSpacing.md),
@@ -1324,56 +1811,19 @@ class _ProductSummaryStrip extends StatelessWidget {
         color: theme.colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(RestoflowRadii.lg),
       ),
-      child: Row(
-        children: [
-          MenuItemThumbnail(item: item, size: 56),
-          const SizedBox(width: RestoflowSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.name,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: RestoflowSpacing.xxs),
-                Text(
-                  formatMenuPriceLabel(item.basePriceMinor, item.currencyCode),
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: theme.colorScheme.primary,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: RestoflowSpacing.md),
-          // State + tag preview; wraps instead of overflowing when narrow.
-          Flexible(
-            child: Wrap(
-              alignment: WrapAlignment.end,
-              spacing: RestoflowSpacing.xs,
-              runSpacing: RestoflowSpacing.xs,
-              children: [
-                MenuPill(
-                  label: item.isActive
-                      ? l10n.menuFilterActive
-                      : l10n.menuInactiveBadge,
-                  icon: item.isActive
-                      ? Icons.check_circle_outline
-                      : Icons.visibility_off_outlined,
-                  background: stateStyle.container,
-                  foreground: stateStyle.onContainer,
-                ),
-                ...buildMenuTagPills(context, item.tags),
-              ],
-            ),
-          ),
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) => constraints.maxWidth < 420
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [summary, const SizedBox(height: 8), badges],
+              )
+            : Row(
+                children: [
+                  Expanded(child: summary),
+                  const SizedBox(width: RestoflowSpacing.md),
+                  Flexible(child: badges),
+                ],
+              ),
       ),
     );
   }
@@ -1708,19 +2158,20 @@ class _PricedChildRow extends StatelessWidget {
             const SizedBox(width: RestoflowSpacing.sm),
           ],
           Expanded(
-            child: Row(
+            child: Wrap(
+              spacing: RestoflowSpacing.sm,
+              runSpacing: 4,
               children: [
-                Flexible(
-                  child: Text(row.name, style: theme.textTheme.bodyLarge),
-                ),
-                if (!row.isActive) ...[
-                  const SizedBox(width: RestoflowSpacing.sm),
-                  MenuPill(
-                    label: l10n.menuInactiveBadge,
-                    background: theme.colorScheme.surfaceContainerHighest,
-                    foreground: theme.colorScheme.onSurfaceVariant,
+                Text(row.name, style: theme.textTheme.bodyLarge),
+                if (!row.isActive)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: MenuPill(
+                      label: l10n.menuInactiveBadge,
+                      background: theme.colorScheme.surfaceContainerHighest,
+                      foreground: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ],
               ],
             ),
           ),
@@ -1860,6 +2311,7 @@ class _ModifiersSection extends ConsumerWidget {
       );
     }
 
+    final labels = MenuEditorLabels(context);
     return MenuSectionCard(
       title: l10n.menuModifiersHeading,
       icon: Icons.layers_outlined,
@@ -1878,17 +2330,43 @@ class _ModifiersSection extends ConsumerWidget {
         icon: const Icon(Icons.add, size: 18),
         label: Text(l10n.menuAddModifier),
       ),
-      child: modifiers.isEmpty
-          ? Padding(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!modifiers.any(
+            (m) => m.name.trim().toLowerCase() == labels.size.toLowerCase(),
+          ))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('menu-item-add-size-group'),
+                onPressed: reordering
+                    ? null
+                    : () => showModifierFormDialog(
+                        context,
+                        menuItemId: item.id,
+                        initialName: labels.size,
+                        initialRequired: true,
+                        initialMinSelect: 1,
+                        initialMaxSelect: 1,
+                        initialActive: false,
+                      ),
+                icon: const Icon(Icons.straighten_outlined),
+                label: Text(labels.addSize),
+              ),
+            ),
+          if (modifiers.isEmpty)
+            Padding(
               padding: const EdgeInsets.all(RestoflowSpacing.lg),
               child: Text(
-                '—',
+                labels.emptyOptions,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             )
-          : Padding(
+          else
+            Padding(
               padding: const EdgeInsets.all(RestoflowSpacing.md),
               // MENU-ORDER-001: modifier GROUPS are drag-reorderable. Nested in
               // the scrolling editor -> shrinkWrap + non-scrolling physics.
@@ -1936,6 +2414,8 @@ class _ModifiersSection extends ConsumerWidget {
                 ),
               ),
             ),
+        ],
+      ),
     );
   }
 }
@@ -1969,6 +2449,8 @@ class _ModifierCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final labels = MenuEditorLabels(context);
+    final group = MenuPreviewGroup.saved(modifier, options);
     // A soft tinted tile, not another bordered card: the options list inside
     // renders chrome-free (embedded), so the editor stops stacking three
     // nested card borders.
@@ -2002,10 +2484,6 @@ class _ModifierCard extends StatelessWidget {
               const SizedBox(width: RestoflowSpacing.sm),
               Expanded(
                 child: Text(modifier.name, style: theme.textTheme.titleMedium),
-              ),
-              MenuEntityBadges(
-                isActive: modifier.isActive,
-                branchId: modifier.branchId,
               ),
               PopupMenuButton<String>(
                 onSelected: (value) {
@@ -2043,6 +2521,27 @@ class _ModifierCard extends StatelessWidget {
           const SizedBox(height: RestoflowSpacing.sm),
           const Divider(height: 1),
           const SizedBox(height: RestoflowSpacing.sm),
+          Wrap(
+            spacing: 12,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              MenuEntityBadges(
+                isActive: modifier.isActive,
+                branchId: modifier.branchId,
+              ),
+              Text(group.rules(labels), style: theme.textTheme.bodySmall),
+            ],
+          ),
+          if (!modifier.isActive)
+            Text(labels.activateHint, style: theme.textTheme.bodySmall),
+          if (group.impossible)
+            Text(
+              labels.cannotOrder(group.minimum, group.capacity),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
           _PricedChildSection(
             title: l10n.menuOptionsHeading,
             icon: Icons.tonality,
