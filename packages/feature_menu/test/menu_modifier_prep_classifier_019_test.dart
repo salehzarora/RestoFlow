@@ -248,10 +248,14 @@ Future<void> _editOption(
 ) async {
   final row = find.ancestor(
     of: find.text(optionName),
-    matching: find.byType(Row),
+    // The wide workspace adds another Row around the editor and preview.
+    // Scope this action to the option row that actually owns the menu.
+    matching: find.byWidgetPredicate(
+      (w) => w is Row && w.children.any((c) => c is PopupMenuButton<String>),
+    ),
   );
   final menu = find.descendant(
-    of: row.last,
+    of: row.first,
     matching: find.byType(PopupMenuButton<String>),
   );
   await tester.ensureVisible(menu.first);

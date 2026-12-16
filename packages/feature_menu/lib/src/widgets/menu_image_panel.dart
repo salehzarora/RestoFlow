@@ -9,14 +9,22 @@ import '../data/menu_image_path.dart';
 import '../data/menu_image_storage.dart';
 import '../data/picked_menu_image.dart';
 import '../data/signed_url_cache.dart';
+import '../models/menu_entity_type.dart';
 import '../models/menu_item.dart';
 import '../models/menu_write_failure.dart';
+import '../models/menu_write_result.dart';
 import '../state/menu_providers.dart';
 import 'menu_components.dart';
 import 'menu_l10n.dart';
 
 /// A client-side validation / flow problem in the image panel.
-enum _PanelIssue { invalidType, tooLarge, uploadFailed }
+enum _PanelIssue {
+  invalidType,
+  tooLarge,
+  uploadFailed,
+  pickerFailed,
+  uncertain,
+}
 
 /// The REAL item-image panel (menu/media sprint — replaces the RF-111 gated
 /// shell). Pick a file (zero-dependency web picker) -> validate against the
@@ -31,11 +39,20 @@ enum _PanelIssue { invalidType, tooLarge, uploadFailed }
 /// notice; a surface without wired storage shows an explicit "not connected"
 /// state; the demo surface labels itself "not uploaded to a server".
 class MenuImagePanel extends ConsumerStatefulWidget {
-  const MenuImagePanel({required this.item, super.key});
+  const MenuImagePanel({
+    required this.item,
+    this.disabled = false,
+    this.onPendingChanged,
+    this.onBusyChanged,
+    super.key,
+  });
 
   /// The item being edited — callers must pass the FRESHEST snapshot row so
   /// [MenuItem.imagePath] reflects the latest persisted state.
   final MenuItem item;
+  final bool disabled;
+  final ValueChanged<bool>? onPendingChanged;
+  final ValueChanged<bool>? onBusyChanged;
 
   @override
   ConsumerState<MenuImagePanel> createState() => _MenuImagePanelState();
@@ -43,9 +60,71 @@ class MenuImagePanel extends ConsumerStatefulWidget {
 
 class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
   PickedMenuImage? _picked;
+  MenuItem? _pickedFor;
   bool _busy = false;
+  bool get _locked => _busy || widget.disabled;
   _PanelIssue? _issue;
   MenuWriteFailure? _persistFailure;
+
+  @override
+  void didUpdateWidget(MenuImagePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.item, after = widget.item;
+    if (before.id == after.id &&
+        before.organizationId == after.organizationId &&
+        before.restaurantId == after.restaurantId &&
+        before.branchId == after.branchId)
+      return;
+    // Never show privately picked bytes in a different item or scope.
+    _picked = null;
+    _pickedFor = null;
+    _issue = null;
+    _persistFailure = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_busy && _picked == null) {
+        widget.onPendingChanged?.call(false);
+      }
+    });
+  }
+
+  String _t(String en, String ar, String he) =>
+      switch (Localizations.localeOf(context).languageCode) {
+        'ar' => ar,
+        'he' => he,
+        _ => en,
+      };
+
+  void _begin() {
+    setState(() {
+      _busy = true;
+      _issue = null;
+      _persistFailure = null;
+    });
+    widget.onPendingChanged?.call(true);
+    widget.onBusyChanged?.call(true);
+  }
+
+  void _finish() {
+    if (!mounted) return;
+    setState(() => _busy = false);
+    widget.onBusyChanged?.call(false);
+    widget.onPendingChanged?.call(_picked != null);
+  }
+
+  bool _sameTarget(MenuItem before) {
+    if (!mounted) return false;
+    final item = widget.item;
+    final scope = ref.read(menuScopeProvider);
+    return !item.isDeleted &&
+        item.id == before.id &&
+        item.imagePath == before.imagePath &&
+        item.organizationId == before.organizationId &&
+        item.restaurantId == before.restaurantId &&
+        item.branchId == before.branchId &&
+        scope.organizationId == before.organizationId &&
+        scope.restaurantId == before.restaurantId &&
+        scope.branchId == before.branchId;
+  }
 
   // EGRESS-REMEDIATION-001: the editor preview reuses the SAME shared
   // expiry-aware signed-URL cache as the catalog thumbnails (keyed per
@@ -62,21 +141,29 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
       );
 
   Future<void> _pick() async {
-    final picked = await ref.read(menuImageFilePickerProvider)();
-    if (!mounted || picked == null) return;
-    setState(() {
-      _persistFailure = null;
+    if (_locked) return;
+    final item = widget.item;
+    _begin();
+    try {
+      final picked = await ref.read(menuImageFilePickerProvider)();
+      if (!mounted || picked == null) return;
+      if (!_sameTarget(item)) {
+        _persistFailure = const MenuItemChanged();
+        return;
+      }
       if (!isAllowedMenuImageMime(picked.mimeType)) {
         _issue = _PanelIssue.invalidType;
-        _picked = null;
       } else if (!isWithinMenuImageSizeLimit(picked.bytes.length)) {
         _issue = _PanelIssue.tooLarge;
-        _picked = null;
       } else {
-        _issue = null;
+        _pickedFor = item;
         _picked = picked;
       }
-    });
+    } catch (_) {
+      _issue = _PanelIssue.pickerFailed;
+    } finally {
+      _finish();
+    }
   }
 
   static String _extensionFor(String mimeType) =>
@@ -86,129 +173,145 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
         _ => 'jpg',
       };
 
-  /// Uploads the picked bytes, then persists the pointer. Order matters: the
-  /// pointer is only written AFTER the blob exists, and a failed persist
-  /// best-effort-removes the fresh blob — no state ever claims a saved image
-  /// that isn't fully saved.
-  Future<void> _saveImage(MenuImageStorage storage) async {
-    final picked = _picked;
-    final item = widget.item;
-    if (picked == null || _busy) return;
-    setState(() {
-      _busy = true;
-      _issue = null;
-      _persistFailure = null;
-    });
-    final objectKey = buildMenuImageObjectKey(
-      organizationId: item.organizationId,
-      restaurantId: item.restaurantId,
-      branchId: item.branchId,
-      menuItemId: item.id,
-      imageId: RandomImageIdGenerator().newImageId(),
-      extension: _extensionFor(picked.mimeType),
-    );
-    try {
-      await storage.upload(
-        objectKey: objectKey,
-        bytes: picked.bytes,
-        mimeType: picked.mimeType,
-      );
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _issue =
-            _PanelIssue.uploadFailed; // visible danger — never fake success
-      });
-      return;
-    }
-    final outcome = await ref
-        .read(menuWriteControllerProvider)
-        .upsertItem(
-          id: item.id,
-          menuCategoryId: item.menuCategoryId,
-          name: item.name,
-          description: item.description,
-          basePriceMinor: item.basePriceMinor,
-          currencyCode: item.currencyCode,
-          displayOrder: item.displayOrder,
-          isActive: item.isActive,
-          imagePath: objectKey,
-          // Full-state upsert: carry the rich attributes through or an image
-          // save would silently clear them (same rule as imagePath itself).
-          itemType: item.itemType,
-          tags: item.tags,
-          prepMinutes: item.prepMinutes,
-          sku: item.sku,
-          kitchenNote: item.kitchenNote,
-          attributes: item.attributes,
-        );
-    if (!mounted) return;
-    outcome.fold(
-      (_) {
-        // Persisted. Replace = the OLD blob is now unreachable — best-effort
-        // cleanup (an orphaned blob is harmless if this fails).
-        final oldPath = item.imagePath;
-        if (oldPath != null && oldPath != objectKey) {
-          unawaited(_bestEffortRemove(storage, oldPath));
-        }
-        setState(() {
-          _busy = false;
-          _picked = null;
-        });
-      },
-      (failure) {
-        // The pointer was NOT saved — clean up the fresh blob (best-effort)
-        // and show the real failure.
-        unawaited(_bestEffortRemove(storage, objectKey));
-        setState(() {
-          _busy = false;
-          _persistFailure = failure;
-        });
-      },
-    );
-  }
-
   Future<void> _removeImage(MenuImageStorage storage) async {
     final item = widget.item;
-    final oldPath = item.imagePath;
-    if (oldPath == null || _busy) return;
-    setState(() {
-      _busy = true;
-      _issue = null;
-      _persistFailure = null;
-    });
-    final outcome = await ref
-        .read(menuWriteControllerProvider)
-        .upsertItem(
-          id: item.id,
-          menuCategoryId: item.menuCategoryId,
-          name: item.name,
-          description: item.description,
-          basePriceMinor: item.basePriceMinor,
-          currencyCode: item.currencyCode,
-          displayOrder: item.displayOrder,
-          isActive: item.isActive,
-          imagePath: null, // null = clear/unset on the server
-          // Full-state upsert: removing the image must not clear the rest.
-          itemType: item.itemType,
-          tags: item.tags,
-          prepMinutes: item.prepMinutes,
-          sku: item.sku,
-          kitchenNote: item.kitchenNote,
-          attributes: item.attributes,
+    if (item.imagePath == null || _locked) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final l10n = AppLocalizations.of(context);
+        return AlertDialog(
+          title: Text(l10n.menuImageRemoveAction),
+          content: Text(
+            _t(
+              'Remove the original from restaurant devices? The website photo and its cutout may also disappear.',
+              'إزالة الصورة الأصلية من أجهزة المطعم؟ قد تختفي أيضًا صورة الموقع والقص المرتبط بها.',
+              'להסיר את תמונת המקור ממכשירי העסק? גם תמונת האתר והחיתוך שלה עשויים להיעלם.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l10n.menuCancelAction),
+            ),
+            FilledButton(
+              key: const ValueKey('menu-image-remove-confirm'),
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l10n.menuImageRemoveAction),
+            ),
+          ],
         );
-    if (!mounted) return;
-    outcome.fold(
-      (_) {
-        unawaited(_bestEffortRemove(storage, oldPath));
-        setState(() => _busy = false);
       },
-      (failure) => setState(() {
-        _busy = false;
-        _persistFailure = failure;
-      }),
     );
+    if (!mounted || confirmed != true || _locked) return;
+    await _persist(storage, item);
+  }
+
+  Future<void> _persist(
+    MenuImageStorage storage,
+    MenuItem item, {
+    PickedMenuImage? picked,
+  }) async {
+    if (_locked) return;
+    _begin();
+    String? uploaded;
+    var sent = false;
+    try {
+      if (!_sameTarget(item)) {
+        _persistFailure = const MenuItemChanged();
+        return;
+      }
+      if (picked != null) {
+        final key = buildMenuImageObjectKey(
+          organizationId: item.organizationId,
+          restaurantId: item.restaurantId,
+          branchId: item.branchId,
+          menuItemId: item.id,
+          imageId: RandomImageIdGenerator().newImageId(),
+          extension: _extensionFor(picked.mimeType),
+        );
+        final result = await storage.upload(
+          objectKey: key,
+          bytes: picked.bytes,
+          mimeType: picked.mimeType,
+        );
+        if (result.objectKey != key) {
+          _issue = _PanelIssue.uploadFailed;
+          return;
+        }
+        uploaded = key;
+        if (!_sameTarget(item)) {
+          _persistFailure = const MenuItemChanged();
+          return;
+        }
+      }
+      final controller = ref.read(menuWriteControllerProvider);
+      sent = true;
+      final outcome = await controller.updateItemImage(
+        expectedItem: item,
+        imagePath: uploaded,
+      );
+      outcome.fold(
+        (result) {
+          if (result.id != item.id ||
+              result.entity != MenuEntityType.item ||
+              result.action != MenuWriteAction.updated) {
+            _issue = _PanelIssue.uncertain;
+            return;
+          }
+          final oldPath = item.imagePath;
+          if (oldPath != null &&
+              oldPath != uploaded &&
+              _belongsTo(item, oldPath)) {
+            unawaited(_bestEffortRemove(storage, oldPath));
+          }
+          _picked = null;
+          _pickedFor = null;
+        },
+        (failure) {
+          if (failure is MenuPermissionDenied ||
+              failure is MenuValidationRejected ||
+              failure is MenuReorderInProgress) {
+            // A definite refusal cannot have installed this new pointer.
+            sent = false;
+            _persistFailure = failure;
+          } else {
+            // A lost reply can follow a successful commit. Never delete either
+            // object or retry the pointer write automatically in this case.
+            _issue = _PanelIssue.uncertain;
+          }
+        },
+      );
+    } catch (_) {
+      _issue = sent ? _PanelIssue.uncertain : _PanelIssue.uploadFailed;
+    } finally {
+      if (!sent && uploaded != null) {
+        unawaited(_bestEffortRemove(storage, uploaded));
+      }
+      if (mounted && _issue == _PanelIssue.uncertain) {
+        _picked = null;
+        _pickedFor = null;
+        ref.invalidate(menuSnapshotProvider);
+      }
+      _finish();
+    }
+  }
+
+  static bool _belongsTo(MenuItem item, String path) {
+    final filename = path.split('/').last;
+    final match = RegExp(
+      r'^([\da-fA-F-]{36})\.(png|jpg|jpeg|webp)$',
+    ).firstMatch(filename);
+    return match != null &&
+        path ==
+            buildMenuImageObjectKey(
+              organizationId: item.organizationId,
+              restaurantId: item.restaurantId,
+              branchId: item.branchId,
+              menuItemId: item.id,
+              imageId: match.group(1)!,
+              extension: match.group(2)!,
+            );
   }
 
   static Future<void> _bestEffortRemove(
@@ -229,6 +332,16 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
         _PanelIssue.invalidType => l10n.menuImageInvalidType,
         _PanelIssue.tooLarge => l10n.menuImageTooLarge,
         _PanelIssue.uploadFailed => l10n.menuImageUploadFailed,
+        _PanelIssue.pickerFailed => _t(
+          'Could not open the photo. Choose another file.',
+          'تعذّر فتح الصورة. اختر ملفًا آخر.',
+          'לא ניתן לפתוח את התמונה. בחרו קובץ אחר.',
+        ),
+        _PanelIssue.uncertain => _t(
+          'Could not confirm the change. Check the saved photo before trying again.',
+          'تعذّر تأكيد التغيير. افحص الصورة المحفوظة قبل المحاولة مجددًا.',
+          'לא ניתן לאשר את השינוי. בדקו את התמונה השמורה לפני ניסיון נוסף.',
+        ),
       };
     }
     final failure = _persistFailure;
@@ -304,7 +417,16 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
             children: [
               panel,
               const SizedBox(height: RestoflowSpacing.md),
-              extension(context, widget.item),
+              ExcludeFocus(
+                excluding: _locked || _picked != null,
+                child: IgnorePointer(
+                  ignoring: _locked || _picked != null,
+                  child: Opacity(
+                    opacity: _locked || _picked != null ? .55 : 1,
+                    child: extension(context, widget.item),
+                  ),
+                ),
+              ),
             ],
           );
   }
@@ -323,19 +445,25 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
       actions.addAll([
         FilledButton.icon(
           key: const ValueKey('menu-image-save'),
-          onPressed: _busy ? null : () => _saveImage(config.storage),
+          onPressed: _locked
+              ? null
+              : () => _persist(config.storage, _pickedFor!, picked: _picked!),
           icon: const Icon(Icons.cloud_upload_outlined, size: 18),
           label: Text(l10n.menuImageSaveAction),
         ),
         TextButton(
           key: const ValueKey('menu-image-cancel'),
-          onPressed: _busy
+          onPressed: _locked
               ? null
-              : () => setState(() {
-                  _picked = null;
-                  _issue = null;
-                  _persistFailure = null;
-                }),
+              : () {
+                  setState(() {
+                    _picked = null;
+                    _pickedFor = null;
+                    _issue = null;
+                    _persistFailure = null;
+                  });
+                  widget.onPendingChanged?.call(false);
+                },
           child: Text(l10n.menuCancelAction),
         ),
       ]);
@@ -344,7 +472,7 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
         actions.add(
           FilledButton.tonalIcon(
             key: const ValueKey('menu-image-pick'),
-            onPressed: _busy ? null : _pick,
+            onPressed: _locked ? null : _pick,
             icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
             label: Text(
               item.imagePath == null
@@ -358,7 +486,7 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
         actions.add(
           TextButton.icon(
             key: const ValueKey('menu-image-remove'),
-            onPressed: _busy ? null : () => _removeImage(config.storage),
+            onPressed: _locked ? null : () => _removeImage(config.storage),
             icon: const Icon(Icons.delete_outline, size: 18),
             label: Text(l10n.menuImageRemoveAction),
           ),
@@ -369,6 +497,31 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        Text(
+          _t(
+            'Original · POS and kiosk',
+            'الأصل · الكاشير والكيوسك',
+            'מקור · קופה וקיוסק',
+          ),
+          style: theme.textTheme.titleSmall,
+        ),
+        if (_picked != null)
+          Text(
+            item.imagePath == null
+                ? _t(
+                    'Preview only. Save the photo separately.',
+                    'معاينة فقط. احفظ الصورة بشكل منفصل.',
+                    'תצוגה מקדימה בלבד. שמרו את התמונה בנפרד.',
+                  )
+                : _t(
+                    'Replacing the original may hide the current website photo and cutout. Save here, then publish the website photo again.',
+                    'استبدال الأصل قد يخفي صورة الموقع والقص الحالي. احفظ الصورة هنا ثم أعد نشر صورة الموقع.',
+                    'החלפת המקור עלולה להסתיר את תמונת האתר והחיתוך הקיים. שמרו כאן ואז פרסמו שוב את תמונת האתר.',
+                  ),
+            key: const ValueKey('menu-image-preview-note'),
+            style: theme.textTheme.bodySmall,
+          ),
+        const SizedBox(height: RestoflowSpacing.sm),
         if (errorText != null) ...[
           Container(
             width: double.infinity,
@@ -428,7 +581,7 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
           picked.bytes,
           width: 132,
           height: 132,
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
           errorBuilder: (context, error, stackTrace) =>
               _placeholderContent(theme, Icons.broken_image_outlined, null),
         ),
@@ -439,6 +592,7 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
       return _previewFrame(
         theme,
         FutureBuilder<Uri>(
+          key: ValueKey(imagePath),
           future: _signedUrl(storage, imagePath),
           builder: (context, snapshot) {
             final url = snapshot.data;
@@ -447,7 +601,7 @@ class _MenuImagePanelState extends ConsumerState<MenuImagePanel> {
                 url.toString(),
                 width: 132,
                 height: 132,
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) =>
                     _placeholderContent(
                       theme,

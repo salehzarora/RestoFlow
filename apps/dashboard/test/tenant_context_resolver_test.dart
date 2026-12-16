@@ -75,6 +75,40 @@ Map<String, Object?> _structure() => {
 };
 
 void main() {
+  test(
+    'menu selector never widens a branch membership or admits another tenant',
+    () async {
+      final structure = _structure();
+      final first = (structure['restaurants'] as List).first as Map;
+      final branches = first['branches'] as List;
+      branches.addAll(<Map<String, String>>[
+        {
+          'id': 'cross',
+          'name': 'Cross',
+          'status': 'active',
+          'restaurant_id': 'wrong',
+        },
+        {'id': 'inactive', 'name': 'Inactive', 'status': 'inactive'},
+        {
+          'id': 'other',
+          'name': 'Other',
+          'status': 'active',
+          'organization_id': 'other',
+        },
+      ]);
+      final transport = _FakeTransport((_, _) async => structure);
+      final all = await resolveTenantContext(
+        transport: transport,
+        membership: _orgWideOwner,
+      );
+      expect(all.menuBranches.keys, ['branch-1', 'branch-2']);
+      final scoped = await resolveTenantContext(
+        transport: transport,
+        membership: all.membership,
+      );
+      expect(scoped.menuBranches, isEmpty);
+    },
+  );
   test('an org-wide owner resolves to the FIRST restaurant + branch and the '
       'org default currency', () async {
     final transport = _FakeTransport((_, _) async => _structure());
@@ -88,6 +122,10 @@ void main() {
     expect(resolved.membership.restaurantId, 'rest-1');
     expect(resolved.membership.restaurantName, 'Olive North');
     expect(resolved.membership.branchId, 'branch-1');
+    expect(resolved.menuBranches, {
+      'branch-1': 'Main hall',
+      'branch-2': 'Terrace',
+    });
     expect(resolved.membership.branchName, 'Main hall');
     expect(resolved.currencyCode, 'ILS');
     // Identity/role/status pass through untouched.

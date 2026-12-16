@@ -32,6 +32,12 @@ class MenuValidationRejected extends MenuWriteFailure {
   final String message;
 }
 
+/// No item write was attempted. A refresh could not confirm that the edited
+/// row still exists in this scope with the expected fields.
+class MenuItemChanged extends MenuValidationRejected {
+  const MenuItemChanged() : super('');
+}
+
 /// A transient transport problem (network / timeout / throttle) — retryable.
 class MenuTransientFailure extends MenuWriteFailure {
   const MenuTransientFailure([this.message]);

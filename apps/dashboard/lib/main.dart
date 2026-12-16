@@ -379,6 +379,7 @@ class DashboardApp extends ConsumerWidget {
           currencyCode: resolved.currencyCode,
           deviceRepositoryFor: deviceRepositoryFor,
           usersRepositoryFor: usersRepositoryFor,
+          menuBranches: resolved.menuBranches,
           menuReadSource: menuReadSource,
           menuWriter: menuWriter,
           menuImageStorage: menuImageStorage,

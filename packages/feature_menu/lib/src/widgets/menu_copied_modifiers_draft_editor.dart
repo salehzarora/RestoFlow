@@ -8,6 +8,17 @@ import '../data/minor_money.dart';
 import '../models/menu_field_error.dart';
 import 'menu_badges.dart';
 import 'menu_l10n.dart';
+import 'menu_option_price_field.dart';
+import 'menu_rule_fields.dart';
+
+MenuGroupRules _rulesOf(CopiedGroupDraft group) => (
+  selectionType: group.selectionType,
+  minSelect: group.minSelect,
+  maxSelect: group.maxSelect,
+  isRequired: group.isRequired,
+  allowQuantity: group.allowQuantity,
+  maxQuantity: group.maxQuantity,
+);
 
 /// OPS-043 Phase 4 — the LOCAL editor for copied modifier groups and options.
 ///
@@ -29,11 +40,16 @@ class MenuCopiedModifiersDraftEditor extends StatelessWidget {
     required this.currencyCode,
     required this.onChanged,
     this.enabled = true,
+    this.readBasePriceMinor,
     super.key,
   });
 
   final MenuCopiedConfig config;
   final String currencyCode;
+
+  /// Read the current item form value when an option opens, including
+  /// unsaved changes to the base price.
+  final int? Function()? readBasePriceMinor;
 
   /// Called after any mutation, so the host rebuilds. Never a write.
   final VoidCallback onChanged;
@@ -62,6 +78,7 @@ class MenuCopiedModifiersDraftEditor extends StatelessWidget {
       children: [
         for (final group in config.groups) ...[
           _DraftGroupCard(
+            readBasePriceMinor: readBasePriceMinor,
             config: config,
             group: group,
             currencyCode: currencyCode,
@@ -83,6 +100,7 @@ class MenuCopiedModifiersDraftEditor extends StatelessWidget {
 
 class _DraftGroupCard extends StatelessWidget {
   const _DraftGroupCard({
+    required this.readBasePriceMinor,
     required this.config,
     required this.group,
     required this.currencyCode,
@@ -91,27 +109,11 @@ class _DraftGroupCard extends StatelessWidget {
   });
 
   final MenuCopiedConfig config;
+  final int? Function()? readBasePriceMinor;
   final CopiedGroupDraft group;
   final String currencyCode;
   final VoidCallback onChanged;
   final bool enabled;
-
-  String _summary(AppLocalizations l10n) {
-    final parts = <String>[
-      group.selectionType == 'multiple'
-          ? l10n.menuSelectionMultiple
-          : l10n.menuSelectionSingle,
-      '${l10n.menuMinSelectLabel} ${dashboardCount(group.minSelect)}',
-      if (group.maxSelect != null)
-        '${l10n.menuMaxSelectLabel} ${dashboardCount(group.maxSelect!)}',
-      if (group.isRequired) l10n.menuRequiredLabel,
-      if (group.allowQuantity)
-        group.maxQuantity == null
-            ? l10n.menuAllowQuantityLabel
-            : '${l10n.menuAllowQuantityLabel} ≤ ${dashboardCount(group.maxQuantity!)}',
-    ];
-    return parts.join(' · ');
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -141,7 +143,7 @@ class _DraftGroupCard extends StatelessWidget {
                   children: [
                     Text(group.name, style: theme.textTheme.titleSmall),
                     Text(
-                      _summary(l10n),
+                      menuRuleSummary(l10n, _rulesOf(group)),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -195,6 +197,7 @@ class _DraftGroupCard extends StatelessWidget {
           const Divider(height: RestoflowSpacing.md),
           for (final option in group.options)
             _DraftOptionRow(
+              readBasePriceMinor: readBasePriceMinor,
               config: config,
               option: option,
               currencyCode: currencyCode,
@@ -222,6 +225,7 @@ bool _isClassifierTarget(MenuCopiedConfig config, CopiedOptionDraft option) =>
 
 class _DraftOptionRow extends StatelessWidget {
   const _DraftOptionRow({
+    required this.readBasePriceMinor,
     required this.config,
     required this.option,
     required this.currencyCode,
@@ -230,6 +234,7 @@ class _DraftOptionRow extends StatelessWidget {
   });
 
   final MenuCopiedConfig config;
+  final int? Function()? readBasePriceMinor;
   final CopiedOptionDraft option;
   final String currencyCode;
   final VoidCallback onChanged;
@@ -305,6 +310,7 @@ class _DraftOptionRow extends StatelessWidget {
                 ? () async {
                     if (await showCopiedOptionDraftDialog(
                       context,
+                      readBasePriceMinor: readBasePriceMinor,
                       config: config,
                       option: option,
                       currencyCode: currencyCode,
@@ -402,10 +408,15 @@ Future<bool> showCopiedOptionDraftDialog(
   required MenuCopiedConfig config,
   required CopiedOptionDraft option,
   required String currencyCode,
+  int? Function()? readBasePriceMinor,
 }) async {
+  final basePrice = readBasePriceMinor == null
+      ? config.basePriceMinor
+      : readBasePriceMinor();
   final saved = await showDialog<bool>(
     context: context,
     builder: (_) => _CopiedOptionDraftDialog(
+      basePriceMinor: basePrice != null && basePrice >= 0 ? basePrice : null,
       config: config,
       option: option,
       currencyCode: currencyCode,
@@ -428,82 +439,33 @@ class _CopiedGroupDraftDialogState extends State<_CopiedGroupDraftDialog> {
   late final TextEditingController _name = TextEditingController(
     text: widget.group.name,
   );
-  late final TextEditingController _minSelect = TextEditingController(
-    text: '${widget.group.minSelect}',
-  );
-  late final TextEditingController _maxSelect = TextEditingController(
-    text: widget.group.maxSelect?.toString() ?? '',
-  );
+  final _rules = GlobalKey<MenuRuleFieldsState>();
   late final TextEditingController _displayOrder = TextEditingController(
     text: '${widget.group.displayOrder}',
   );
-  late final TextEditingController _maxQuantity = TextEditingController(
-    text: widget.group.maxQuantity?.toString() ?? '',
-  );
-  late String _selectionType = widget.group.selectionType;
-  late bool _isRequired = widget.group.isRequired;
   late bool _isActive = widget.group.isActive;
-  late bool _allowQuantity = widget.group.allowQuantity;
-
   MenuFieldError? _nameError;
-  MenuFieldError? _minError;
-  MenuFieldError? _maxError;
-  MenuFieldError? _maxQuantityError;
 
   @override
   void dispose() {
     _name.dispose();
-    _minSelect.dispose();
-    _maxSelect.dispose();
     _displayOrder.dispose();
-    _maxQuantity.dispose();
     super.dispose();
   }
 
   void _save() {
-    // Mirrors the persisted form AND the server rule: the backend rejects
-    // `single` + allow_quantity, so a draft can never be built into one.
-    final allowQuantity = _selectionType == 'multiple' && _allowQuantity;
-    final minSelect = int.tryParse(_minSelect.text.trim()) ?? -1;
-    final maxSelectText = _maxSelect.text.trim();
-    final maxSelect = maxSelectText.isEmpty
-        ? null
-        : int.tryParse(maxSelectText);
-    final maxQuantityText = _maxQuantity.text.trim();
-    final maxQuantity = maxQuantityText.isEmpty
-        ? null
-        : int.tryParse(maxQuantityText);
-    final nameError = validateName(_name.text);
-    final minError = validateMinSelect(minSelect);
-    final maxError = maxSelectText.isNotEmpty && maxSelect == null
-        ? MenuFieldError.notAnInteger
-        : validateMaxSelect(maxSelect, minSelect);
-    final maxQuantityError = !allowQuantity
-        ? null
-        : (maxQuantityText.isNotEmpty && maxQuantity == null
-              ? MenuFieldError.notAnInteger
-              : validateMaxQuantity(maxQuantity));
-    setState(() {
-      _nameError = nameError;
-      _minError = minError;
-      _maxError = maxError;
-      _maxQuantityError = maxQuantityError;
-    });
-    if (nameError != null ||
-        minError != null ||
-        maxError != null ||
-        maxQuantityError != null) {
-      return;
-    }
+    final rules = _rules.currentState!.validate();
+    setState(() => _nameError = validateName(_name.text));
+    if (rules == null || _nameError != null) return;
     final group = widget.group
       ..name = _name.text.trim()
-      ..selectionType = _selectionType
-      ..minSelect = minSelect
-      ..maxSelect = maxSelect
-      ..isRequired = _isRequired
+      ..selectionType = rules.selectionType
+      ..minSelect = rules.minSelect
+      ..maxSelect = rules.maxSelect
+      ..isRequired = rules.isRequired
       ..isActive = _isActive
-      ..allowQuantity = allowQuantity
-      ..maxQuantity = allowQuantity ? maxQuantity : null;
+      ..allowQuantity = rules.allowQuantity
+      ..maxQuantity = rules.maxQuantity;
     final order = int.tryParse(_displayOrder.text.trim());
     if (order != null && order >= 0) group.displayOrder = order;
     Navigator.of(context).pop(true);
@@ -534,60 +496,16 @@ class _CopiedGroupDraftDialogState extends State<_CopiedGroupDraftDialog> {
                 ),
               ),
               const SizedBox(height: RestoflowSpacing.md),
-              DropdownButtonFormField<String>(
-                key: const ValueKey('menu-copy-draft-group-selection'),
-                initialValue: _selectionType,
-                decoration: InputDecoration(
-                  labelText: l10n.menuSelectionTypeLabel,
-                  border: const OutlineInputBorder(),
-                ),
-                items: [
-                  DropdownMenuItem(
-                    value: 'single',
-                    child: Text(l10n.menuSelectionSingle),
-                  ),
-                  DropdownMenuItem(
-                    value: 'multiple',
-                    child: Text(l10n.menuSelectionMultiple),
-                  ),
-                ],
-                onChanged: (value) =>
-                    setState(() => _selectionType = value ?? 'single'),
-              ),
-              const SizedBox(height: RestoflowSpacing.md),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('menu-copy-draft-group-min'),
-                      controller: _minSelect,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: l10n.menuMinSelectLabel,
-                        border: const OutlineInputBorder(),
-                        errorText: _minError == null
-                            ? null
-                            : l10n.menuFieldErrorText(_minError!),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: RestoflowSpacing.md),
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('menu-copy-draft-group-max'),
-                      controller: _maxSelect,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: l10n.menuMaxSelectLabel,
-                        border: const OutlineInputBorder(),
-                        errorText: _maxError == null
-                            ? null
-                            : l10n.menuFieldErrorText(_maxError!),
-                      ),
-                    ),
-                  ),
-                ],
+              MenuRuleFields(
+                key: _rules,
+                prefix: 'menu-copy-draft-group',
+                existing: true,
+                active: _isActive,
+                initiallyActive: widget.group.isActive,
+                activeOptionCount: widget.group.options
+                    .where((o) => o.isActive)
+                    .length,
+                initial: _rulesOf(widget.group),
               ),
               const SizedBox(height: RestoflowSpacing.md),
               TextField(
@@ -600,41 +518,12 @@ class _CopiedGroupDraftDialogState extends State<_CopiedGroupDraftDialog> {
                 ),
               ),
               SwitchListTile(
-                key: const ValueKey('menu-copy-draft-group-required'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.menuRequiredLabel),
-                value: _isRequired,
-                onChanged: (value) => setState(() => _isRequired = value),
-              ),
-              SwitchListTile(
                 key: const ValueKey('menu-copy-draft-group-active'),
                 contentPadding: EdgeInsets.zero,
                 title: Text(l10n.menuActiveLabel),
                 value: _isActive,
                 onChanged: (value) => setState(() => _isActive = value),
               ),
-              if (_selectionType == 'multiple')
-                SwitchListTile(
-                  key: const ValueKey('menu-copy-draft-group-allow-quantity'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.menuAllowQuantityLabel),
-                  subtitle: Text(l10n.menuAllowQuantityHelp),
-                  value: _allowQuantity,
-                  onChanged: (value) => setState(() => _allowQuantity = value),
-                ),
-              if (_selectionType == 'multiple' && _allowQuantity)
-                TextField(
-                  key: const ValueKey('menu-copy-draft-group-max-quantity'),
-                  controller: _maxQuantity,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: l10n.menuMaxQuantityLabel,
-                    border: const OutlineInputBorder(),
-                    errorText: _maxQuantityError == null
-                        ? null
-                        : l10n.menuFieldErrorText(_maxQuantityError!),
-                  ),
-                ),
             ],
           ),
         ),
@@ -656,6 +545,7 @@ class _CopiedGroupDraftDialogState extends State<_CopiedGroupDraftDialog> {
 
 class _CopiedOptionDraftDialog extends StatefulWidget {
   const _CopiedOptionDraftDialog({
+    required this.basePriceMinor,
     required this.config,
     required this.option,
     required this.currencyCode,
@@ -664,6 +554,8 @@ class _CopiedOptionDraftDialog extends StatefulWidget {
   final MenuCopiedConfig config;
   final CopiedOptionDraft option;
   final String currencyCode;
+
+  final int? basePriceMinor;
 
   @override
   State<_CopiedOptionDraftDialog> createState() =>
@@ -674,9 +566,7 @@ class _CopiedOptionDraftDialogState extends State<_CopiedOptionDraftDialog> {
   late final TextEditingController _name = TextEditingController(
     text: widget.option.name,
   );
-  late final TextEditingController _delta = TextEditingController(
-    text: formatMinorUnits(widget.option.priceDeltaMinor, widget.currencyCode),
-  );
+  final _price = GlobalKey<MenuOptionPriceFieldState>();
   late final TextEditingController _displayOrder = TextEditingController(
     text: '${widget.option.displayOrder}',
   );
@@ -694,13 +584,11 @@ class _CopiedOptionDraftDialogState extends State<_CopiedOptionDraftDialog> {
   late String _classifierSourceId = widget.option.classifierSourceOptionId;
 
   MenuFieldError? _nameError;
-  MenuFieldError? _deltaError;
   MenuFieldError? _meatError;
 
   @override
   void dispose() {
     _name.dispose();
-    _delta.dispose();
     _displayOrder.dispose();
     _meatQuantity.dispose();
     _meatUnit.dispose();
@@ -709,8 +597,7 @@ class _CopiedOptionDraftDialogState extends State<_CopiedOptionDraftDialog> {
 
   void _save() {
     final nameError = validateName(_name.text);
-    final deltaMinor = parseMajorToMinor(_delta.text, widget.currencyCode);
-    final deltaError = validatePriceDeltaMinor(deltaMinor);
+    final deltaMinor = _price.currentState!.validate();
     final quantity = _meatEnabled
         ? num.tryParse(_meatQuantity.text.trim())
         : null;
@@ -719,13 +606,12 @@ class _CopiedOptionDraftDialogState extends State<_CopiedOptionDraftDialog> {
         : null;
     setState(() {
       _nameError = nameError;
-      _deltaError = deltaError;
       _meatError = meatError;
     });
-    if (nameError != null || deltaError != null || meatError != null) return;
+    if (nameError != null || deltaMinor == null || meatError != null) return;
     final option = widget.option
       ..name = _name.text.trim()
-      ..priceDeltaMinor = deltaMinor!
+      ..priceDeltaMinor = deltaMinor
       ..isActive = _isActive
       ..kitchenMeatQuantity = _meatEnabled ? quantity : null
       ..kitchenMeatUnit = _meatEnabled ? _meatUnit.text.trim() : ''
@@ -770,21 +656,13 @@ class _CopiedOptionDraftDialogState extends State<_CopiedOptionDraftDialog> {
                 ),
               ),
               const SizedBox(height: RestoflowSpacing.md),
-              TextField(
-                key: const ValueKey('menu-copy-draft-option-delta'),
-                controller: _delta,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                  signed: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: l10n.menuPriceDeltaLabel,
-                  suffixText: widget.currencyCode,
-                  border: const OutlineInputBorder(),
-                  errorText: _deltaError == null
-                      ? null
-                      : l10n.menuFieldErrorText(_deltaError!),
-                ),
+              MenuOptionPriceField(
+                key: _price,
+                prefix: 'menu-copy-draft-option',
+                draft: true,
+                currencyCode: widget.currencyCode,
+                basePriceMinor: widget.basePriceMinor,
+                initialDeltaMinor: widget.option.priceDeltaMinor,
               ),
               const SizedBox(height: RestoflowSpacing.md),
               TextField(

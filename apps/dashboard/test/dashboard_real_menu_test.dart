@@ -65,6 +65,12 @@ class _StructureTransport implements SyncRpcTransport {
                 'timezone': 'UTC',
                 'status': 'active',
               },
+              {
+                'id': 'branch-2',
+                'name': 'Terrace',
+                'timezone': 'UTC',
+                'status': 'active',
+              },
             ],
           },
         ],
@@ -194,6 +200,32 @@ void main() {
     );
   });
 
+  testWidgets(
+    'menu scope picker changes reads and writes together within one restaurant',
+    (tester) async {
+      final l10n = await en();
+      final source = _RecordingReadSource();
+      final writer = _RecordingWriter();
+      await _pumpToMenu(tester, source, writer: writer);
+      expect(source.lastScope!.branchId, 'branch-1');
+      await tester.tap(find.byKey(const Key('menu-branch')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Terrace').last);
+      await tester.pumpAndSettle();
+      expect(source.lastScope!.branchId, 'branch-2');
+      await tester.tap(find.text(l10n.menuAddCategory).first);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('menu-category-name')),
+        'coffee',
+      );
+      await tester.tap(find.text(l10n.menuSaveAction));
+      await tester.pumpAndSettle();
+      expect(writer.lastScope, source.lastScope);
+      expect(writer.lastScope!.branchId, 'branch-2');
+      expect(writer.lastScope!.restaurantId, 'rest-1');
+    },
+  );
   testWidgets('Add category through the REAL shell wiring saves with the '
       'resolved branch scope and closes the dialog (hang regression)', (
     tester,

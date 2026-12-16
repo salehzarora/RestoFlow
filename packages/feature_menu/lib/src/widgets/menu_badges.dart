@@ -68,11 +68,13 @@ class MenuPill extends StatelessWidget {
             Icon(icon, size: 12, color: foreground),
             const SizedBox(width: RestoflowSpacing.xs),
           ],
-          Text(
-            label,
-            style: Theme.of(
-              context,
-            ).textTheme.labelSmall?.copyWith(color: foreground),
+          Flexible(
+            child: Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.labelSmall?.copyWith(color: foreground),
+            ),
           ),
         ],
       ),

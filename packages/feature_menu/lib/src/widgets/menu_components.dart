@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'menu_workspace_labels.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
@@ -202,7 +203,7 @@ class MenuCodeBlock extends StatelessWidget {
 
 /// The menu toolbar: a search field, an active/inactive segmented filter, and an
 /// optional trailing action (e.g. "Add category"). Wraps on narrow widths.
-class MenuToolbar extends StatelessWidget {
+class MenuToolbar extends StatefulWidget {
   const MenuToolbar({
     required this.query,
     required this.onQueryChanged,
@@ -219,16 +220,47 @@ class MenuToolbar extends StatelessWidget {
   final Widget? trailing;
 
   @override
+  State<MenuToolbar> createState() => _MenuToolbarState();
+}
+
+class _MenuToolbarState extends State<MenuToolbar> {
+  late final _search = TextEditingController(text: widget.query);
+  @override
+  void didUpdateWidget(MenuToolbar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.query != _search.text) _search.text = widget.query;
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final trailing = widget.trailing;
     final search = SizedBox(
       width: 280,
       child: TextField(
-        onChanged: onQueryChanged,
+        key: const Key('menu-search'),
+        controller: _search,
+        onChanged: widget.onQueryChanged,
         decoration: InputDecoration(
           isDense: true,
           prefixIcon: const Icon(Icons.search, size: 20),
-          hintText: l10n.menuSearchHint,
+          hintText: context.searchMenu,
+          suffixIcon: widget.query.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: MaterialLocalizations.of(context).clearButtonTooltip,
+                  icon: const Icon(Icons.close),
+                  onPressed: () {
+                    _search.clear();
+                    widget.onQueryChanged('');
+                  },
+                ),
           border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(RestoflowRadii.pill),
           ),
@@ -251,8 +283,9 @@ class MenuToolbar extends StatelessWidget {
           label: Text(l10n.menuFilterInactive),
         ),
       ],
-      selected: {filter},
-      onSelectionChanged: (selection) => onFilterChanged(selection.first),
+      selected: {widget.filter},
+      onSelectionChanged: (selection) =>
+          widget.onFilterChanged(selection.first),
     );
     return Wrap(
       spacing: RestoflowSpacing.md,
@@ -265,7 +298,7 @@ class MenuToolbar extends StatelessWidget {
           spacing: RestoflowSpacing.md,
           runSpacing: RestoflowSpacing.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
-          children: [segmented, if (trailing != null) trailing!],
+          children: [segmented, if (trailing != null) trailing],
         ),
       ],
     );
@@ -281,12 +314,12 @@ class MenuSurfacePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Container(
+    return Material(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+      color: theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(RestoflowRadii.lg),
-        border: Border.all(color: theme.colorScheme.outlineVariant),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
       ),
       child: child,
     );

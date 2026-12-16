@@ -4,6 +4,8 @@ import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/minor_money.dart';
+import '../data/menu_catalog.dart';
+import 'menu_workspace_labels.dart';
 import '../models/menu_entity_type.dart';
 import '../models/menu_item.dart';
 import '../models/menu_scope.dart';
@@ -31,6 +33,10 @@ class MenuItemList extends ConsumerWidget {
     required this.onOpenEditor,
     required this.query,
     required this.filter,
+    this.catalog,
+    this.onDuplicate,
+    this.review = false,
+    this.across = false,
     super.key,
   });
 
@@ -40,6 +46,9 @@ class MenuItemList extends ConsumerWidget {
   final ValueChanged<MenuEditorTarget> onOpenEditor;
   final String query;
   final MenuActiveFilter filter;
+  final MenuCatalog? catalog;
+  final ValueChanged<MenuItem>? onDuplicate;
+  final bool review, across;
 
   /// RESTAURANT-OPERATIONS-V1-001: flips the item's availability in the ACTIVE
   /// branch. Distinct from delete/archive/edit — a day-to-day operational
@@ -58,7 +67,7 @@ class MenuItemList extends ConsumerWidget {
           menuItemId: item.id,
           // The item's sibling owner is this category — refuse the flip while
           // this category's items are mid-reorder.
-          menuCategoryId: categoryId,
+          menuCategoryId: item.menuCategoryId,
           availability: availability,
           reason: reason,
         );
@@ -89,7 +98,7 @@ class MenuItemList extends ConsumerWidget {
           id: item.id,
           // Items' sibling owner is their category — the same scope this list's
           // reorder guards, so the delete is refused mid-reorder.
-          parentId: categoryId,
+          parentId: item.menuCategoryId,
         );
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -148,7 +157,26 @@ class MenuItemList extends ConsumerWidget {
     MenuItem item, {
     int? reorderIndex,
   }) {
+    final index = catalog;
+    final hit = menuSearchKey(query);
+    final groups = index?.additions[item.id] ?? [];
+    final match = groups
+        .expand((m) => [m.group.name, ...m.options.map((o) => o.name)])
+        .where((n) => hit.isNotEmpty && menuSearchKey(n).contains(hit))
+        .toSet();
+    final summary = <String>[
+      if (across && index != null) index.categories[item.menuCategoryId]!.name,
+      if (match.isNotEmpty)
+        ...match
+      else if (groups.isNotEmpty)
+        ...groups.map((t) => t.group.name).take(3),
+    ];
     return _ItemTile(
+      summary: summary.join(' · '),
+      warnings: review
+          ? index?.findings[item.id]?.map(context.findingLabel).join(' · ')
+          : null,
+      onDuplicate: onDuplicate == null ? null : () => onDuplicate!(item),
       item: item,
       // Live (non-deleted) modifier groups from the snapshot the screen
       // already holds — no extra read.
@@ -173,37 +201,44 @@ class MenuItemList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final all = snapshot.itemsForCategory(categoryId);
-    final needle = query.trim().toLowerCase();
+    final needle = query.trim();
+    final all = across
+        ? (catalog ?? MenuCatalog(snapshot, scope)).results(
+            query,
+            review: review,
+          )
+        : snapshot.itemsForCategory(categoryId);
     final items = all
         .where(
           (i) =>
               menuFilterAllows(filter, i.isActive) &&
-              (needle.isEmpty || i.name.toLowerCase().contains(needle)),
+              (across ||
+                  needle.isEmpty ||
+                  i.name.toLowerCase().contains(needle.toLowerCase())),
         )
         .toList();
-
     // MENU-ORDER-001: drag-reorder only when the COMPLETE set of the category's
     // items is shown (no active search/filter) — reorder rewrites the whole set.
-    final canReorder = needle.isEmpty && items.length == all.length;
+    final canReorder =
+        !across &&
+        needle.isEmpty &&
+        filter == MenuActiveFilter.all &&
+        items.length == all.length &&
+        items.every((i) => i.branchId == scope.branchId);
 
     final Widget body;
-    if (all.isEmpty) {
+    if (all.isEmpty && !across) {
       body = MenuStateView(
         icon: Icons.restaurant_menu_outlined,
         title: l10n.menuEmptyItems,
         body: l10n.menuEmptyItemsBody,
-        action: FilledButton.icon(
-          onPressed: () =>
-              onOpenEditor(MenuEditorTarget(categoryId: categoryId)),
-          icon: const Icon(Icons.add),
-          label: Text(l10n.menuAddItem),
-        ),
       );
     } else if (items.isEmpty) {
       body = MenuStateView(
         icon: Icons.search_off,
-        title: l10n.menuNoResults,
+        title: review && needle.isEmpty && filter == MenuActiveFilter.all
+            ? context.menuText("لا توجد ملاحظات", "אין הערות", "No findings")
+            : l10n.menuNoResults,
         body: l10n.menuNoResultsBody,
       );
     } else if (canReorder) {
@@ -239,12 +274,14 @@ class MenuItemList extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MenuPanelHeader(
-          title: l10n.menuItemsHeading,
+          title: across
+              ? "${review ? context.reviewTitle : context.allSections} · ${dashboardCount(items.length)}"
+              : l10n.menuItemsHeading,
           actionLabel: l10n.menuAddItem,
           // MENU-ORDER-001 (Codex #5): the ADD control lives in the header, OUTSIDE
           // the list IgnorePointer — disable it too while THIS category's item
           // reorder persists (a null onAction hides the button; zero write calls).
-          onAction: reordering
+          onAction: reordering || across
               ? null
               : () => onOpenEditor(MenuEditorTarget(categoryId: categoryId)),
         ),
@@ -281,6 +318,9 @@ PopupMenuItem<String> _availabilityEntry({
 class _ItemTile extends StatelessWidget {
   const _ItemTile({
     required this.item,
+    required this.summary,
+    required this.warnings,
+    required this.onDuplicate,
     required this.modifierGroupCount,
     required this.branchScoped,
     required this.onTap,
@@ -291,6 +331,9 @@ class _ItemTile extends StatelessWidget {
   });
 
   final MenuItem item;
+  final String summary;
+  final String? warnings;
+  final VoidCallback? onDuplicate;
 
   /// Live modifier groups on this item (0 = no indicator).
   final int modifierGroupCount;
@@ -311,6 +354,85 @@ class _ItemTile extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final compact = MediaQuery.sizeOf(context).width < 560;
+    final priceAndStock = ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 108),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              formatMenuPriceLabel(item.basePriceMinor, item.currencyCode),
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (branchScoped && onDuplicate != null && item.isActive)
+            PopupMenuButton<String>(
+              key: Key(
+                item.isUnavailableInBranch
+                    ? 'menu-availability-pill-${item.id}'
+                    : 'menu-quick-stock-${item.id}',
+              ),
+              tooltip: context.menuText(
+                'توفّر هذا الفرع',
+                'זמינות בסניף',
+                'Branch availability',
+              ),
+              onSelected: (v) => onSetAvailability(
+                v == 'available' ? 'available' : 'unavailable',
+                v == 'available' ? null : v,
+              ),
+              itemBuilder: (_) => [
+                _availabilityEntry(
+                  value: 'available',
+                  label: l10n.menuAvailabilityAvailable,
+                  selected: !item.isUnavailableInBranch,
+                ),
+                _availabilityEntry(
+                  value: 'sold_out',
+                  label: l10n.menuAvailabilitySoldOut,
+                  selected: item.availabilityReason == 'sold_out',
+                ),
+                _availabilityEntry(
+                  value: 'paused',
+                  label: l10n.menuAvailabilityPaused,
+                  selected: item.availabilityReason == 'paused',
+                ),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        item.isUnavailableInBranch
+                            ? (item.availabilityReason == 'paused'
+                                  ? l10n.menuAvailabilityPaused
+                                  : l10n.menuAvailabilitySoldOut)
+                            : context.menuText(
+                                'متاح بالفرع',
+                                'זמין בסניף',
+                                'Available here',
+                              ),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: item.isUnavailableInBranch
+                              ? scheme.error
+                              : scheme.primary,
+                        ),
+                      ),
+                    ),
+                    const Icon(Icons.expand_more, size: 16),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
     return Material(
       color: scheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(RestoflowRadii.md),
@@ -334,7 +456,7 @@ class _ItemTile extends StatelessWidget {
               ],
               // Real thumbnail when this surface has image storage wired and
               // the item carries an image; the familiar placeholder otherwise.
-              MenuItemThumbnail(item: item),
+              MenuItemThumbnail(item: item, size: compact ? 44 : 60),
               const SizedBox(width: RestoflowSpacing.md),
               Expanded(
                 child: Column(
@@ -343,9 +465,26 @@ class _ItemTile extends StatelessWidget {
                     Text(
                       item.name,
                       style: theme.textTheme.titleSmall,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                     ),
+                    if (summary.isNotEmpty)
+                      Text(
+                        summary,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.primary,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    if (warnings != null && warnings!.isNotEmpty)
+                      Text(
+                        warnings!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.error,
+                        ),
+                      ),
+                    if (compact) priceAndStock,
                     if (item.description != null &&
                         item.description!.trim().isNotEmpty) ...[
                       const SizedBox(height: RestoflowSpacing.xxs),
@@ -375,7 +514,8 @@ class _ItemTile extends StatelessWidget {
                         // state, when the load was branch-scoped. Reason-first
                         // wording — "Sold out" tells the floor more than a bare
                         // "Unavailable".
-                        if (item.isUnavailableInBranch)
+                        if (item.isUnavailableInBranch &&
+                            (onDuplicate == null || !item.isActive))
                           MenuPill(
                             key: Key('menu-availability-pill-' + item.id),
                             label: item.availabilityReason == 'paused'
@@ -408,15 +548,11 @@ class _ItemTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: RestoflowSpacing.sm),
-              Text(
-                formatMenuPriceLabel(item.basePriceMinor, item.currencyCode),
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              if (!compact) priceAndStock,
               PopupMenuButton<String>(
                 key: Key('menu-item-menu-' + item.id),
                 onSelected: (value) {
+                  if (value == 'duplicate') onDuplicate?.call();
                   if (value == 'edit') onEdit();
                   if (value == 'delete') onDelete();
                   if (value == 'availability_available') {
@@ -434,6 +570,11 @@ class _ItemTile extends StatelessWidget {
                     value: 'edit',
                     child: Text(l10n.menuEditAction),
                   ),
+                  if (onDuplicate != null)
+                    PopupMenuItem(
+                      value: 'duplicate',
+                      child: Text(context.duplicateTitle),
+                    ),
                   // RESTAURANT-OPERATIONS-V1-001: the three availability states
                   // as one-tap operational actions; the current state carries a
                   // check. Per-branch only — an unscoped surface shows the
