@@ -1,10 +1,10 @@
 # BIZBOT-PAYMENTS-ZCREDIT-DEMO-001 — isolated BIZBOT demonstration scope for one authorized LIVE card attempt (execution packet)
 
 Work ID: `BIZBOT-PAYMENTS-ZCREDIT-DEMO-CONTRACT-001` (the documentation contract — the only approved Work ID of this family; the follow-up Work IDs of §12 are proposals).
-Decision: **DECISION D-080** — **PROPOSED**, a documentation draft for independent review; not in force; no migration exists.
+Decision: **DECISION D-080** — **APPROVED BY OWNER FOR THE ARCHITECTURE CONTRACT ONLY** (the owner's decision of 2026-12-16). Not implemented or operationally active. Payments remain OFF. No migration exists.
 Open questions: **Q-058** (mandatory before the first real LIVE attempt) and **Q-059**, both **Open**; **Q-048**, **Q-049** and **Q-052** keep their status.
 Base of this packet: `origin/main` `5ca34720` (2026-12-16).
-Evidence (outside git): the owner's instructions of 2026-12-15 and 2026-12-16, the command-room review of 2026-12-16 and the second independent review of the same day, kept unchanged in the owner's local decision archive. None is attached to this repository.
+Evidence (outside git): the owner's instructions of 2026-12-15 and 2026-12-16, the owner's decision of 2026-12-16 on **D-080**, the command-room review of 2026-12-16, the second independent review of the same day and the two later command-room reviews of that day, kept unchanged in the owner's local decision archive. None is attached to this repository.
 
 This packet records the approval status, the proof plan and the gates of the demo scope. It contains **no**
 credential, terminal number, PIN-pad identifier, serial, card number, provider payload, tenant or device
@@ -20,17 +20,27 @@ proof below is a plan for a future disposable local database, under its own tick
 | Item | Status |
 |---|---|
 | Design A, with a local simulation as the first proof stage | Approved by the owner as the architectural direction, for the documentation stage only (2026-12-15) |
-| This documentation draft — the documents of §3 | Approved to prepare (2026-12-15 and 2026-12-16), and one focused correction pass after the second review (2026-12-16). Uncommitted until reviewed. Its merge needs the independent review and the owner's approval |
-| The review positions N-1 to N-8 (§4) | Review recommendations, incorporated in this draft as design text. The owner's record of 2026-12-15 accepts all eight for the documentation stage. That record is a local one outside Git and is not attached. No record approves implementing any of them |
-| The revised stop boundary (N-2; §9.4 item 1) | Restated by the owner's record of 2026-12-16 as design text only: the fence F-1 to F-5, at its two specified positions. No change to the claim is approved |
+| This documentation — the documents of §3 | Approved to prepare (2026-12-15 and 2026-12-16), and one focused correction pass after the second review (2026-12-16). Committed and published for review on 2026-12-16, after the review of the corrected draft. It is merged only on the owner's separate approval |
+| The review positions N-1 to N-8 (§4) | Review recommendations, incorporated in this draft as design text. The owner's record of 2026-12-15 accepts all eight for the documentation stage. That record is a local one outside Git and is not attached. The owner's decision of 2026-12-16 on **D-080** approves all eight as incorporated, at the level of the architectural design only. No record approves implementing any of them |
+| The revised stop boundary (N-2; §9.4 item 1) | Restated by the owner's record of 2026-12-16 as design text only: the fence F-1 to F-5, at its two specified positions. The owner's decision of 2026-12-16 on **D-080** approves that boundary at the level of the architectural design only. Implementing it is not approved: no change to the claim is approved |
 | The earlier addendum to the proposal | CHANGES REQUESTED by the command-room review of 2026-12-16. Its corrections are incorporated here (§13.1 to §13.3) |
-| The first documentation draft | CHANGES REQUESTED by the second independent review of 2026-12-16: two blockers, three major findings and minor notes. Its corrections are incorporated here (§13.4 and §13.5). The corrected draft goes back to independent review |
+| The first documentation draft | CHANGES REQUESTED by the second independent review of 2026-12-16: two blockers, three major findings and minor notes. Its corrections are incorporated here (§13.4 and §13.5). The corrected draft went back to review (the next row) |
+| The corrected documentation | APPROVE, for the documentation only, by two command-room reviews of 2026-12-16: of the corrected draft, and of the published documentation. Both are local records outside Git, and neither is attached. Neither authorizes an implementation, a merge or a payment |
 | A change to `app.card_attempt_claim` or to any other executable code; SQL; a migration; a test; a build | **Not approved** |
 | Hosted access, a credential, a provider call, a device action, a deployment, LIVE | **Not approved** |
-| **D-080** | PROPOSED. Its status at merge is the owner's to set |
-| An external gate of §11 | **None is cleared** — not by a review of this draft, and not by this packet. **Q-058** stays a stop before the first real LIVE attempt |
+| **D-080** | **APPROVED BY OWNER FOR THE ARCHITECTURE CONTRACT ONLY.** Not implemented or operationally active. Payments remain OFF. Set by the owner's decision of 2026-12-16, a local record outside Git that is not attached |
+| An external gate of §11 | **None is cleared** — not by a review of this draft, not by the owner's approval of the architecture contract, and not by this packet. **Q-058** stays a stop before the first real LIVE attempt |
 | A real demonstration payment | **Not authorized.** It needs every gate of §11 and a separate written owner authorization, issued after the non-charging preparation and naming the actual binding row and order (§11, X10 and X13) |
 | The historical TEST investigation | Closed. Its records and holds are preserved unchanged, and this work does not reopen it |
+
+**The owner's decision of 2026-12-16.** It approves the corrected architectural design of the documents of
+§3, BIZBOT's isolated demo scope and the review recommendations incorporated in the design — N-1 to N-8,
+with the boundary of N-2 — at the level of the architectural design only. It approves no implementation and
+no operation, clears no gate of §11, answers neither **Q-058** nor **Q-059**, and authorizes none of the
+follow-up Work IDs of §12: each stays proposed and not authorized. The design is approved as it is written
+here: what these documents name as not adopted, as a residual or as unverified stays so. §13 is kept as the
+record of the reviews that came before the decision: where §13 says that **D-080** stays PROPOSED, that a
+choice is the review's, or that none is approved, it describes the documentation before this decision.
 
 Owner-reported on 2026-12-15: a merchant account now exists for BIZBOT's own business, and the first
 planned payment is an independent BIZBOT demonstration, separate from the pilot tenant. No agent verified
@@ -76,8 +86,10 @@ maximum window are limits on a future authorization. They grant no specific amou
 
 These are the review's recommendations with the boundary it attached to each, incorporated in this draft
 as design text. The owner's record of 2026-12-15 accepts all eight for the documentation stage, and the
-record of 2026-12-16 restates N-2 as design text only. Both are local records outside Git, and neither is
-attached. None is an approval to implement, and none clears an external gate.
+record of 2026-12-16 restates N-2 as design text only. The owner's decision of 2026-12-16 on **D-080**
+approves all eight as incorporated, the boundary of N-2 included, at the level of the architectural design
+only. All three are local records outside Git, and none is attached. None is an approval to implement, and
+none clears an external gate.
 
 | # | Position | Acceptance boundary | Written in |
 |---|---|---|---|
@@ -787,7 +799,8 @@ baseline. Nothing is carried over.
 ## 11. External gates and open decisions
 
 Each is outside engineering. None is verified, and none is implied by this packet. No gate below is cleared
-by a review of this draft. Whether this use is permitted is a question for the acquirer, the provider and
+by a review of this draft or by the owner's approval of the architecture contract (**D-080**, 2026-12-16).
+Whether this use is permitted is a question for the acquirer, the provider and
 the accountant, each within their role — never for an agent. The existing LIVE gates of
 [DEPLOYMENT](DEPLOYMENT.md) §18.1 step 9 apply unchanged, in addition.
 

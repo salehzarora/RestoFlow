@@ -569,7 +569,7 @@ queries + expected results instead. Prints **PASS/FAIL**.
   private events and the `card_attempt.*` audit rows for the exposure window
   ([OPERATIONS_AND_RECOVERY](OPERATIONS_AND_RECOVERY.md) §3.3). A test-terminal credential that reaches
   any commit, stash, bundle, report or chat is treated as exposed and reset.
-- **Demo scope (D-080; PROPOSED — not implemented, in force only once its migration is applied):**
+- **Demo scope (D-080; APPROVED BY OWNER FOR THE ARCHITECTURE CONTRACT ONLY — not implemented, in force only once its migration is applied):**
   this runbook then also serves the demo scope of [API_CONTRACT](API_CONTRACT.md) §4.55.11. Until
   then every bullet above stands as written. Once it applies, each step names the scope it acts on,
   and the attested approver is an owner of that exact scope. In **Containment**, "operator revision
@@ -579,7 +579,7 @@ queries + expected results instead. Prints **PASS/FAIL**.
   `live` only, changes by nothing but a drain while a demo authorization is active, is neither
   retired nor replaced while an attempt of that till has an open outcome, and after the demo closure
   can only be drained and retired.
-- **Scope handover and stop (D-080; PROPOSED — not implemented):** three different stops. *Session
+- **Scope handover and stop (D-080; APPROVED BY OWNER FOR THE ARCHITECTURE CONTRACT ONLY — not implemented):** three different stops. *Session
   OFF:* the session's own scope OFF — in a demo session the demo OFF, by the demo route — then
   follow the attempt, unset the flag, drain the binding. *Emergency containment:* the kill order of
   [DEPLOYMENT](DEPLOYMENT.md) §18.5 — the flag first, then an OFF of either scope, then the binding.
