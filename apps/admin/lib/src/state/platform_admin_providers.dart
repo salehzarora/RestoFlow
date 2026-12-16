@@ -3,6 +3,9 @@ import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 
 import '../data/console_models.dart';
+import '../data/operations.dart';
+import '../data/demo_operations.dart';
+import '../data/platform_admin_source.dart';
 import '../data/platform_admin_repository.dart';
 import '../data/real_platform_admin_repository.dart';
 import '../admin_platform_gate.dart';
@@ -146,16 +149,23 @@ class AuditFeedController extends StateNotifier<AuditFeedState> {
   final Future<AuditPage> Function(AuditQuery) _read;
   final AuditQuery _filter;
 
+  // Filter changes dispose this controller. A refresh on the same controller
+  // also supersedes older requests, including a pending keyset append.
+  int _generation = 0;
+
   Future<void> _loadFirst() async {
+    final generation = ++_generation;
     state = const AuditFeedState(isLoading: true);
     try {
       final page = await _read(_filter.resetToFirstPage());
+      if (!mounted || generation != _generation) return;
       state = AuditFeedState(
         events: page.rows,
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,
       );
     } catch (e) {
+      if (!mounted || generation != _generation) return;
       state = AuditFeedState(error: e);
     }
   }
@@ -173,6 +183,7 @@ class AuditFeedController extends StateNotifier<AuditFeedState> {
         state.isLoadingMore) {
       return;
     }
+    final generation = _generation;
     state = AuditFeedState(
       events: state.events,
       hasMore: state.hasMore,
@@ -181,12 +192,14 @@ class AuditFeedController extends StateNotifier<AuditFeedState> {
     );
     try {
       final page = await _read(_filter.copyWith(cursor: cursor));
+      if (!mounted || generation != _generation) return;
       state = AuditFeedState(
         events: [...state.events, ...page.rows],
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,
       );
     } catch (e) {
+      if (!mounted || generation != _generation) return;
       // Keep what the operator can already see; report the failure beside it.
       state = AuditFeedState(
         events: state.events,
@@ -255,3 +268,18 @@ final supportUrlOpenerProvider = Provider<void Function(String url)>(
 /// The Dashboard origin a support session is handed off to: the hosted
 /// `RESTOFLOW_DASHBOARD_URL` when built with one, else the local fallback.
 final dashboardUrlProvider = Provider<String>((ref) => resolveDashboardUrl());
+
+final hubDaysProvider = StateProvider.autoDispose<int>((ref) => 7);
+
+/// The scope is kept alive only while the gated console is visible. A different
+/// login never inherits the previous operator's snapshot.
+final hubProvider = FutureProvider.autoDispose<Operations>((ref) async {
+  final repo = ref.watch(platformAdminRepositoryProvider);
+  final days = ref.watch(hubDaysProvider);
+  if (ref.watch(runtimeConfigProvider).isDemoMode) {
+    final source = repo is DemoPlatformAdminRepository ? repo.dataset : null;
+    return demoOperations(source ?? demoPlatformDataset(), days);
+  }
+  if (repo is RealPlatformAdminRepository) return repo.readHub(days);
+  throw const PlatformAdminException('Operations unavailable');
+});

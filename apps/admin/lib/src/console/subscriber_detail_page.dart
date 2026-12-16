@@ -21,18 +21,34 @@ import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/console_models.dart';
 import '../state/platform_admin_providers.dart';
+import 'audit_log_page.dart';
 import 'console_widgets.dart';
+import 'hub_widgets.dart';
+import 'subscribers_page.dart' show subscriptionStatusLabel;
 import 'support_action.dart';
+
+AuditQuery _activityFor(String organizationId) => AuditQuery(
+  limit: kScopedActivityLimit,
+  targetOrganizationId: organizationId,
+);
+
+/// Reload only this organization's detail and its own activity page.
+void refreshSubscriberDetail(WidgetRef ref, String organizationId) {
+  ref.invalidate(subscriberDetailProvider(organizationId));
+  ref.invalidate(auditPageProvider(_activityFor(organizationId)));
+}
 
 class ConsoleSubscriberDetailPage extends ConsumerWidget {
   const ConsoleSubscriberDetailPage({
     required this.organizationId,
     required this.onBack,
+    this.onViewActivity,
     super.key,
   });
 
   final String organizationId;
   final VoidCallback onBack;
+  final VoidCallback? onViewActivity;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -67,8 +83,7 @@ class ConsoleSubscriberDetailPage extends ConsumerWidget {
         children: [
           ConsoleErrorView(
             error: error,
-            onRetry: () =>
-                ref.invalidate(subscriberDetailProvider(organizationId)),
+            onRetry: () => refreshSubscriberDetail(ref, organizationId),
           ),
         ],
       ),
@@ -77,6 +92,7 @@ class ConsoleSubscriberDetailPage extends ConsumerWidget {
         organizationId: organizationId,
         l10n: l10n,
         back: back,
+        onViewActivity: onViewActivity,
       ),
     );
   }
@@ -88,12 +104,14 @@ class _Content extends ConsumerWidget {
     required this.organizationId,
     required this.l10n,
     required this.back,
+    required this.onViewActivity,
   });
 
   final SubscriberDetail detail;
   final String organizationId;
   final AppLocalizations l10n;
   final Widget back;
+  final VoidCallback? onViewActivity;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -101,8 +119,9 @@ class _Content extends ConsumerWidget {
     final counts = detail.counts;
     final subscription = detail.subscription;
 
-    final organizationCard = RestoflowSectionCard(
+    final organizationCard = _DetailPanel(
       key: const Key('subscriber-organization-card'),
+      icon: Icons.domain_outlined,
       title: l10n.adminOrganizationHeading,
       children: [
         ConsoleFact(label: l10n.adminOrganizationHeading, value: org.name),
@@ -132,32 +151,32 @@ class _Content extends ConsumerWidget {
       ],
     );
 
-    final countsCard = RestoflowSectionCard(
+    final countsCard = _DetailPanel(
       key: const Key('subscriber-counts-card'),
+      icon: Icons.equalizer_rounded,
       title: l10n.adminCountsHeading,
       children: [
         ConsoleFact(
           label: l10n.adminKpiRestaurants,
-          value: counts.restaurantsCount.toString(),
+          value: grouped(counts.restaurantsCount),
         ),
         ConsoleFact(
           label: l10n.adminBranchesLabel,
-          value: counts.branchesCount.toString(),
+          value: grouped(counts.branchesCount),
         ),
         ConsoleFact(
           label: l10n.adminKpiActiveMemberships,
-          value: counts.activeMembershipsCount.toString(),
+          value: grouped(counts.activeMembershipsCount),
         ),
       ],
     );
 
-    final subscriptionCard = RestoflowSectionCard(
+    final subscriptionCard = _DetailPanel(
       key: const Key('subscriber-subscription-card'),
+      icon: Icons.event_available_outlined,
       title: l10n.adminSubscriptionHeading,
       children: subscription == null
           ? [
-              // The state EVERY production tenant is in today. Said plainly,
-              // rather than left as four empty rows.
               Padding(
                 padding: const EdgeInsets.symmetric(
                   vertical: RestoflowSpacing.sm,
@@ -179,15 +198,18 @@ class _Content extends ConsumerWidget {
               ConsoleFact(
                 label: l10n.adminFilterSubscriptionStatus,
                 value: subscription.status,
-                valueWidget: ConsoleStatusPill(status: subscription.status),
+                valueWidget: RestoflowStatusPill(
+                  label: subscriptionStatusLabel(l10n, subscription.status),
+                  tone: statusTone(subscription.status),
+                ),
               ),
               ConsoleFact(
                 label: l10n.adminPeriodStart,
-                value: subscription.currentPeriodStartLabel ?? '',
+                value: subscription.currentPeriodStartLabel ?? context.unknown,
               ),
               ConsoleFact(
                 label: l10n.adminPeriodEnd,
-                value: subscription.currentPeriodEndLabel ?? '',
+                value: subscription.currentPeriodEndLabel ?? context.unknown,
               ),
             ],
     );
@@ -195,8 +217,9 @@ class _Content extends ConsumerWidget {
     // ADMIN-126: who to actually contact about this tenant. Active organization
     // owners only — a support console needs the signatory, not the roster, and
     // showing every member here would be an unnecessary spread of staff PII.
-    final ownerCard = RestoflowSectionCard(
+    final ownerCard = _DetailPanel(
       key: const Key('subscriber-owner-contact-card'),
+      icon: Icons.contact_mail_outlined,
       title: l10n.adminOwnerContact,
       children: [
         if (detail.ownerContacts.isEmpty)
@@ -224,8 +247,9 @@ class _Content extends ConsumerWidget {
       ],
     );
 
-    final restaurantsCard = RestoflowSectionCard(
+    final restaurantsCard = _DetailPanel(
       key: const Key('subscriber-restaurants-card'),
+      icon: Icons.storefront_outlined,
       title: l10n.adminKpiRestaurants,
       children: [
         if (detail.restaurants.isEmpty)
@@ -238,7 +262,9 @@ class _Content extends ConsumerWidget {
             ConsoleListRow(
               key: Key('subscriber-restaurant-${restaurant.id}'),
               title: restaurant.name,
-              meta: ['${l10n.adminBranchesLabel}: ${restaurant.branchesCount}'],
+              meta: [
+                '${l10n.adminBranchesLabel}: ${grouped(restaurant.branchesCount)}',
+              ],
               trailing: [
                 ConsoleStatusPill(status: restaurant.status),
                 // ADMIN-126B: read-only support access, scoped to this one
@@ -301,10 +327,38 @@ class _Content extends ConsumerWidget {
           },
         ),
         const SizedBox(height: RestoflowSpacing.lg),
-        _ScopedActivity(organizationId: organizationId, l10n: l10n),
+        _ScopedActivity(
+          organizationId: organizationId,
+          l10n: l10n,
+          onViewActivity: onViewActivity,
+        ),
       ],
     );
   }
+}
+
+class _DetailPanel extends StatelessWidget {
+  const _DetailPanel({
+    required this.title,
+    required this.icon,
+    required this.children,
+    super.key,
+  });
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => HubPanel(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        HubHeading(title, icon: icon),
+        const Divider(color: divider, height: 24),
+        ...children,
+      ],
+    ),
+  );
 }
 
 /// The audit rows that target THIS tenant.
@@ -314,22 +368,41 @@ class _Content extends ConsumerWidget {
 /// so the platform log records that the operator inspected this subscriber's
 /// history — not just that they opened its page.
 class _ScopedActivity extends ConsumerWidget {
-  const _ScopedActivity({required this.organizationId, required this.l10n});
+  const _ScopedActivity({
+    required this.organizationId,
+    required this.l10n,
+    required this.onViewActivity,
+  });
 
   final String organizationId;
   final AppLocalizations l10n;
+  final VoidCallback? onViewActivity;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final query = AuditQuery(
-      limit: kScopedActivityLimit,
-      targetOrganizationId: organizationId,
-    );
+    final query = _activityFor(organizationId);
     final async = ref.watch(auditPageProvider(query));
-    return RestoflowSectionCard(
+    return _DetailPanel(
       key: const Key('subscriber-activity-card'),
+      icon: Icons.history_rounded,
       title: l10n.adminRecentPlatformActivity,
       children: [
+        if (onViewActivity != null)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const Key('subscriber-open-audit'),
+              icon: const Icon(Icons.manage_search_outlined),
+              onPressed: onViewActivity,
+              label: Text(
+                context.tr(
+                  'عرض سجل المؤسسة الكامل',
+                  'הצגת היומן המלא של הארגון',
+                  'View full organization log',
+                ),
+              ),
+            ),
+          ),
         async.when(
           loading: () => const Padding(
             padding: EdgeInsets.symmetric(vertical: RestoflowSpacing.lg),
@@ -355,16 +428,15 @@ class _ScopedActivity extends ConsumerWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final event in page.rows)
-                      ConsoleListRow(
+                    for (final event in page.rows) ...[
+                      if (event != page.rows.first)
+                        const Divider(height: 1, color: divider),
+                      AuditEventTile(
                         key: Key('subscriber-activity-${event.id}'),
-                        title: event.reason,
-                        meta: [
-                          event.occurredAtLabel,
-                          '${l10n.adminAuditActorLabel}: ${event.actorShortId}',
-                        ],
-                        trailing: [RestoflowStatusPill(label: event.action)],
+                        event: event,
+                        scoped: true,
                       ),
+                    ],
                   ],
                 ),
         ),
