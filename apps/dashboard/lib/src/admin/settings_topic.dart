@@ -442,6 +442,11 @@ class SettingsCopy {
     'ההפעלה מתחדשת בזמן פעילות',
     'Renews while active',
   ));
+  String get viewingSettings => label((
+    'عرض الإعدادات فقط',
+    'צפייה בהגדרות בלבד',
+    'Viewing settings only',
+  ));
   String get editSettings => label((
     'تفعيل تعديل الإعدادات',
     'הפעלת עריכת ההגדרות',

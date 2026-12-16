@@ -273,6 +273,7 @@ void main() {
       );
       expect(directory.pages.keys, unorderedEquals(SettingsTopic.values));
       expect(directory.lockEditors, isTrue);
+      expect(find.text('عرض الإعدادات فقط'), findsOneWidget);
       expect(find.byKey(const Key('dashboard-nav-6')), findsNothing);
       expect(find.byKey(const Key('dashboard-nav-7')), findsNothing);
       await _tap(tester, 'settings-group-business');
@@ -280,6 +281,8 @@ void main() {
       const lock = Key('settings-editor-lock');
       expect(tester.widget<IgnorePointer>(find.byKey(lock)).ignoring, isTrue);
       await _tap(tester, 'owner-settings-toggle');
+      expect(find.text('تعديل الإعدادات مفعّل'), findsOneWidget);
+      expect(find.text('عرض الإعدادات فقط'), findsNothing);
       expect(tester.widget<IgnorePointer>(find.byKey(lock)).ignoring, isFalse);
       final name = find.byKey(const Key('settings-restaurant-name'));
       await tester.enterText(name, 'New name');

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../admin/settings_topic.dart';
 import 'owner_settings_transport.dart';
@@ -83,7 +82,7 @@ class OwnerSettingsBar extends StatelessWidget {
                   access.uncertain
                       ? copy.checkEditFailed
                       : locked
-                      ? AppLocalizations.of(context).supportModeReadOnly
+                      ? copy.viewingSettings
                       : copy.editingSettings,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: access.uncertain ? theme.colorScheme.error : null,
