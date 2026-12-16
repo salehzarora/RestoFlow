@@ -114,6 +114,15 @@ TEST → a TEST-only evidence review; LIVE stays behind DEPLOYMENT §18.1 step 9
 session: the D8 rule, decision A (the provider attempt order-less; a dedicated non-customer order only its UI
 context), every other paired device powered off or its app fully closed, and the intake-pair STOP.)*
 
+*(Dated 2026-12-16, BIZBOT-PAYMENTS-ZCREDIT-DEMO-CONTRACT-001, **DECISION D-080** — PROPOSED, a documentation
+draft, not in force. This packet's scope stays the pilot tenant. A separate, isolated demo scope for one
+explicitly authorized LIVE card payment of BIZBOT's own business is proposed in its own
+[execution packet](BIZBOT_PAYMENTS_ZCREDIT_DEMO_001.md); it shares no credential, device pairing, financial
+record or settlement with the pilot tenant. If it is approved and implemented, the pilot scope changes in the
+ways that packet's §10 lists — chiefly an expected revision on every pilot activation and the claim's revision
+fence — and in no other way. The historical TEST records and their holds are not touched, and the TEST
+investigation stays closed. Nothing here authorizes a provider call, a device action or a payment.)*
+
 ## 2. Baseline facts the design rests on (verified read-only, 2026-10-21)
 
 - `app.record_payment` is reachable only through `public.sync_push` → `payment.create`; it requires a
@@ -263,6 +272,10 @@ context), every other paired device powered off or its app fully closed, and the
   dirty `BIZBOT-INSTANT-NOTIFICATION-WAKE-001` worktree.
 - Base and order: every ticket branches from a fresh `origin/main`; #314 and #315 do not block
   001A–001E; merge or close them before 001F.
+- *(Dated 2026-12-16, **D-080** — PROPOSED, not in force.)* Demo-scope work belongs to none of the tickets
+  above. It has its own Work-ID family (`BIZBOT-PAYMENTS-ZCREDIT-DEMO-*`), of which only the documentation
+  contract is approved, and its own [execution packet](BIZBOT_PAYMENTS_ZCREDIT_DEMO_001.md), whose §12
+  lists the proposed tickets.
 
 ## 8. Validation and rollout gates
 
