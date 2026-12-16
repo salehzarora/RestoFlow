@@ -58,6 +58,9 @@ fi
 
 (cd apps/admin && "$FLUTTER" build web --release --base-href=/ \
   --dart-define=RESTOFLOW_DEMO_MODE=false \
+  --dart-define=BIZBOT_POS_TARGET="${BIZBOT_POS_TARGET:-0}" \
+  --dart-define=BIZBOT_KDS_TARGET="${BIZBOT_KDS_TARGET:-0}" \
+  --dart-define=BIZBOT_KIOSK_TARGET="${BIZBOT_KIOSK_TARGET:-0}" \
   --dart-define=RESTOFLOW_SUPABASE_URL="$RESTOFLOW_SUPABASE_URL" \
   --dart-define=RESTOFLOW_SUPABASE_ANON_KEY="$RESTOFLOW_SUPABASE_ANON_KEY" \
   --dart-define=RESTOFLOW_DASHBOARD_URL="$RESTOFLOW_DASHBOARD_URL")

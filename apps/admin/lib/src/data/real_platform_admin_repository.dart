@@ -35,6 +35,7 @@ library;
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 
 import 'console_models.dart';
+import 'operations.dart';
 import 'platform_admin_repository.dart';
 
 /// The fixed, READ-ONLY audit reasons. One per page, so the platform audit log
@@ -61,6 +62,22 @@ class RealPlatformAdminRepository implements PlatformAdminRepository {
   /// or invalid (fail-closed): every load then throws without contacting a
   /// backend.
   final SyncRpcTransport? _transport;
+
+  Future<Operations> readHub(int days) => loadOperations(
+    days,
+    (period, offset, limit) => _call('platform_admin_operations', {
+      'p_reason':
+          'BIZBOT admin: operating activity and device health (read-only)',
+      'p_days': period,
+      'p_limit': limit,
+      'p_offset': offset,
+    }),
+    targets: const {
+      'pos': int.fromEnvironment('BIZBOT_POS_TARGET'),
+      'kds': int.fromEnvironment('BIZBOT_KDS_TARGET'),
+      'kiosk': int.fromEnvironment('BIZBOT_KIOSK_TARGET'),
+    },
+  );
 
   Future<Map<String, dynamic>> _call(
     String rpc,

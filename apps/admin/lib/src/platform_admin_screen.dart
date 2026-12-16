@@ -1,24 +1,4 @@
-/// The PLATFORM CONSOLE shell (ADMIN-125C.2, replacing the RF-120/128/134
-/// single-page overview).
-///
-/// Four top-level destinations — Overview, Subscribers, Restaurants, Audit log —
-/// plus a Subscriber detail that is opened FROM Subscribers rather than being a
-/// destination of its own (it always belongs to a specific tenant, so it has no
-/// meaning as a standalone tab, and Back returns to the list that opened it).
-///
-/// Navigation is lightweight local state, NOT a router. The Admin app is a
-/// single gated surface with four sibling views and no deep links, so adding
-/// GoRouter here would buy URL routing nobody uses and hand the auth gate a
-/// second way to be bypassed.
-///
-/// THE AUTH GATE STAYS OUTSIDE THIS WIDGET. `AdminAuthFlow` decides whether the
-/// console is reachable at all (session -> `get_my_context` -> platform admin +
-/// aal2); this shell is only ever built once that has passed, and every read it
-/// performs is independently re-authorized server-side by
-/// `app.platform_admin_guard`. Nothing here can widen access.
-///
-/// READ-ONLY (DECISION D-026): the shell's only actions are refresh, language,
-/// and sign out. There is no control anywhere in the console that writes.
+/// Navigation remains inside the platform/MFA gate. No deep links or writes.
 library;
 
 import 'package:flutter/material.dart';
@@ -28,6 +8,10 @@ import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import 'console/audit_log_page.dart';
+import 'console/hub_widgets.dart';
+import 'console/operations_page.dart';
+
+export 'console/hub_widgets.dart' show ConsoleSection;
 import 'console/overview_page.dart';
 import 'console/restaurants_page.dart';
 import 'console/subscriber_detail_page.dart';
@@ -35,9 +19,6 @@ import 'console/subscribers_page.dart';
 import 'data/console_models.dart';
 import 'state/platform_admin_providers.dart';
 import 'widgets/language_selector.dart';
-
-/// The console's top-level destinations.
-enum ConsoleSection { overview, subscribers, restaurants, audit }
 
 /// The platform console shell.
 class PlatformAdminScreen extends ConsumerStatefulWidget {
@@ -63,9 +44,17 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
   /// [ConsoleSection.subscribers]).
   String? _openSubscriberId;
 
-  void _select(ConsoleSection section) {
+  HubFilter _filter = HubFilter.all;
+  void _select(
+    ConsoleSection section, {
+    HubFilter filter = HubFilter.all,
+    SubscriberQuery? subscribers,
+  }) {
+    if (subscribers != null)
+      ref.read(subscriberQueryProvider.notifier).state = subscribers;
     setState(() {
       _section = section;
+      _filter = filter;
       // Leaving Subscribers closes any open detail, so returning to the tab
       // later lands on the list rather than a tenant the operator has moved on
       // from.
@@ -83,7 +72,11 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
   /// the operator asked of one screen.
   void _refresh() {
     switch (_section) {
+      case ConsoleSection.devices:
+      case ConsoleSection.alerts:
+        ref.invalidate(hubProvider);
       case ConsoleSection.overview:
+        ref.invalidate(hubProvider);
         ref.invalidate(consoleOverviewProvider);
         // The Overview renders today's sales from a SECOND read; refreshing
         // only the counts would leave the money beside them stale.
@@ -95,13 +88,14 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
       case ConsoleSection.subscribers:
         final open = _openSubscriberId;
         if (open != null) {
-          ref.invalidate(subscriberDetailProvider(open));
+          refreshSubscriberDetail(ref, open);
         } else {
           ref.invalidate(
             subscriberPageProvider(ref.read(subscriberQueryProvider)),
           );
         }
       case ConsoleSection.restaurants:
+        ref.invalidate(hubProvider);
         // ADMIN-126: the page reads OPERATIONS now. Refreshing the retired
         // restaurant-list provider would leave the visible figures stale while
         // the button appeared to work.
@@ -121,7 +115,14 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
   Widget _buildBody() {
     switch (_section) {
       case ConsoleSection.overview:
-        return const ConsoleOverviewPage();
+        return ConsoleOverviewPage(navigate: _select);
+      case ConsoleSection.devices:
+      case ConsoleSection.alerts:
+        return OperationsPage(
+          key: ValueKey((_section, _filter)),
+          section: _section,
+          initial: _filter,
+        );
       case ConsoleSection.subscribers:
         final open = _openSubscriberId;
         if (open != null && open.isNotEmpty) {
@@ -131,11 +132,17 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
             key: ValueKey('subscriber-detail-$open'),
             organizationId: open,
             onBack: _closeSubscriber,
+            onViewActivity: () {
+              ref.read(auditFilterProvider.notifier).state = AuditQuery(
+                targetOrganizationId: open,
+              );
+              _select(ConsoleSection.audit);
+            },
           );
         }
         return ConsoleSubscribersPage(onOpenSubscriber: _openSubscriber);
       case ConsoleSection.restaurants:
-        return const ConsoleRestaurantsPage();
+        return ConsoleRestaurantsPage(key: ValueKey(_filter), initial: _filter);
       case ConsoleSection.audit:
         return const ConsoleAuditLogPage();
     }
@@ -144,11 +151,11 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     final isDemo = ref.watch(runtimeConfigProvider).isDemoMode;
     final destinations = _destinations(l10n);
 
     final body = _buildBody();
+    ref.watch(hubDaysProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -157,14 +164,15 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
         final extended = width >= _kExtendedRailBreakpoint;
 
         return Scaffold(
+          backgroundColor: const Color(0xfff5f9f8),
           appBar: AppBar(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            foregroundColor: ink,
             title: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(
-                  Icons.admin_panel_settings_outlined,
-                  color: theme.colorScheme.primary,
-                ),
+                const RestoflowBrandMark(size: 34),
                 const SizedBox(width: RestoflowSpacing.sm),
                 // Flexible, because an AppBar gives its title a BOUNDED width
                 // while a Row lays a non-flex child out unbounded — that is how
@@ -232,6 +240,25 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
                   NavigationRail(
                     key: const Key('console-rail'),
                     extended: extended,
+                    scrollable: true,
+                    minExtendedWidth: 218,
+                    backgroundColor: const Color(0xff102f31),
+                    useIndicator: true,
+                    indicatorColor: const Color(0xff216054),
+                    selectedIconTheme: const IconThemeData(
+                      color: Color(0xff9af5cb),
+                    ),
+                    unselectedIconTheme: const IconThemeData(
+                      color: Color(0xffc0d9d4),
+                    ),
+                    selectedLabelTextStyle: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                    unselectedLabelTextStyle: const TextStyle(
+                      color: Color(0xffd2e4e1),
+                      fontWeight: FontWeight.w500,
+                    ),
                     selectedIndex: destinations.indexWhere(
                       (d) => d.id == _section,
                     ),
@@ -241,7 +268,14 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
                         ? NavigationRailLabelType.none
                         : NavigationRailLabelType.all,
                     leading: extended
-                        ? null
+                        ? const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: RestoflowBrandMark(
+                              size: 42,
+                              wordmark: BizbotWordmark.latin,
+                              reverse: true,
+                            ),
+                          )
                         : const Padding(
                             padding: EdgeInsets.only(top: RestoflowSpacing.sm),
                           ),
@@ -283,16 +317,28 @@ class _PlatformAdminScreenState extends ConsumerState<PlatformAdminScreen> {
       Icons.insights,
     ),
     _Destination(
-      ConsoleSection.subscribers,
-      l10n.adminNavSubscribers,
-      Icons.domain_outlined,
-      Icons.domain,
-    ),
-    _Destination(
       ConsoleSection.restaurants,
       l10n.adminNavRestaurants,
       Icons.restaurant_outlined,
       Icons.restaurant,
+    ),
+    _Destination(
+      ConsoleSection.devices,
+      context.devicesTitle,
+      Icons.devices_outlined,
+      Icons.devices,
+    ),
+    _Destination(
+      ConsoleSection.alerts,
+      context.alertsTitle,
+      Icons.notifications_none,
+      Icons.notifications_active,
+    ),
+    _Destination(
+      ConsoleSection.subscribers,
+      l10n.adminNavSubscribers,
+      Icons.domain_outlined,
+      Icons.domain,
     ),
     _Destination(
       ConsoleSection.audit,
@@ -337,7 +383,7 @@ class _ModeStrip extends StatelessWidget {
         vertical: RestoflowSpacing.sm,
       ),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
+        color: Colors.white,
         border: Border(
           bottom: BorderSide(color: theme.colorScheme.outlineVariant),
         ),

@@ -100,7 +100,7 @@ const [posDutySuccessor, g1Successor] = excludedSuccessors;
 
 test('the sequence pins #379, payment 001D, product helpers, scene, background clarity and later successors', () => {
   assert.deepEqual(proveMigrationSequence(sources).summary, {
-    migrations: 216, before_target: 183, predecessor: predecessorName, target: migrationName, later_than_target: [followUpName, ...followupMigrations.map(item => item.name), ...successorNames],
+    migrations: 218, before_target: 183, predecessor: predecessorName, target: migrationName, later_than_target: [followUpName, ...followupMigrations.map(item => item.name), ...successorNames],
     prefix_names_sha256: prefixNamesFingerprint, follow_up_sha256: followUpFingerprint, follow_up_statements: 125,
     follow_up_no_embedded_transaction: true,
     visual_followups: followupMigrations.map(pin => ({ ...pin, version: pin.name.slice(0, 14), statements: statements(bytesOf(pin.name).toString('utf8')).length, no_embedded_transaction: true })),
@@ -133,6 +133,8 @@ test('the sequence pins #379, payment 001D, product helpers, scene, background c
       { label: 'Kitchen delivery print', name: '20261212210630_bizbot_web_fulfillment_print_002.sql', sha256: '622de08141e6165acf04696d64d6921b085098e37bdd5c71e56a529cad70f36f' },
       { label: 'Floor studio section plans', name: '20261214004417_bizbot_floor_studio_contract_001.sql', sha256: '80cc10f57e4e5bd75dd5f0c6f1508d8b4e173ad00a70192f78efc377735b64b7' },
       { label: 'POS branch contact settings', name: '20261214175532_bizbot_pos_contact_settings_001.sql', sha256: '0c90233505880e8911538659fd01b5e85106fb14bf1b26f26463384469033c64' },
+      { label: 'Device build reports', name: '20261216170100_bizbot_admin_device_build_001.sql', sha256: '35e6073be077e7558ecc4b0fead668f5c526fc048ab4d264528b3a5e90935e5e' },
+      { label: 'Platform operations read', name: '20261216172500_bizbot_admin_operations_001.sql', sha256: 'e59428584fb862e9bf1c86b80b99dd44244a62e627528a212ef8c7b4a374c156' },
     ],
   });
 });
@@ -348,6 +350,8 @@ test('pinned successors carry their exact identities and are excluded from both 
     ['Kitchen delivery print', '20261212210630_bizbot_web_fulfillment_print_002.sql', '622de08141e6165acf04696d64d6921b085098e37bdd5c71e56a529cad70f36f'],
     ['Floor studio section plans', '20261214004417_bizbot_floor_studio_contract_001.sql', '80cc10f57e4e5bd75dd5f0c6f1508d8b4e173ad00a70192f78efc377735b64b7'],
     ['POS branch contact settings', '20261214175532_bizbot_pos_contact_settings_001.sql', '0c90233505880e8911538659fd01b5e85106fb14bf1b26f26463384469033c64'],
+    ['Device build reports', '20261216170100_bizbot_admin_device_build_001.sql', '35e6073be077e7558ecc4b0fead668f5c526fc048ab4d264528b3a5e90935e5e'],
+    ['Platform operations read', '20261216172500_bizbot_admin_operations_001.sql', 'e59428584fb862e9bf1c86b80b99dd44244a62e627528a212ef8c7b4a374c156'],
   ]);
   assert.ok(Object.isFrozen(excludedSuccessors) && excludedSuccessors.every(pin => Object.isFrozen(pin)));
   for (const pin of excludedSuccessors) assert.equal(sha256(bytesOf(pin.name)), pin.sha256);
@@ -556,7 +560,7 @@ test('responsive banner has exactly one raw-byte pin and no embedded transaction
 });
 test('responsive lifecycle appends only the reviewed successor and preserves every older plan', () => {
   const detail = detailOriginalReleaseSources(sources), plan = responsiveBannerReleaseSources(sources);
-  assert.equal(sources.length, 216); assert.equal(detail.length, 190); assert.equal(plan.length, 191);
+  assert.equal(sources.length, 218); assert.equal(detail.length, 190); assert.equal(plan.length, 191);
   assert.deepEqual(plan.map(([name]) => name), [...detail.map(([name]) => name), responsiveBannerSuccessor.name]);
   assert.ok(plan.every(([name, bytes]) => bytes === bytesOf(name)));
   assert.equal(plan.filter(([name]) => name === responsiveBannerSuccessor.name).length, 1);
@@ -598,7 +602,7 @@ test('welcome video has one exact raw-byte identity and no transaction wrapper',
 });
 test('welcome lifecycle appends only welcome video after responsive and preserves every prior plan', () => {
   const before = responsiveBannerReleaseSources(sources), plan = welcomeVideoReleaseSources(sources);
-  assert.equal(sources.length, 216); assert.equal(before.length, 191); assert.equal(plan.length, 192);
+  assert.equal(sources.length, 218); assert.equal(before.length, 191); assert.equal(plan.length, 192);
   assert.deepEqual(plan.map(([name]) => name), [...before.map(([name]) => name), welcomeVideoSuccessor.name]);
   assert.ok(!plan.some(([name]) => name === '20261126170723_bizbot_pos_branch_customer_suggestions_001.sql'));
   assert.ok(!plan.some(([name]) => name === '20261205120000_bizbot_zcredit_001e_lookup_reservation_001.sql'));

@@ -27,14 +27,71 @@ import '../data/console_models.dart';
 import '../state/platform_admin_providers.dart';
 import 'console_widgets.dart';
 import 'support_action.dart';
+import 'hub_widgets.dart';
+import 'operations_page.dart';
 
-class ConsoleRestaurantsPage extends ConsumerWidget {
-  const ConsoleRestaurantsPage({super.key});
+class ConsoleRestaurantsPage extends ConsumerStatefulWidget {
+  const ConsoleRestaurantsPage({this.initial = HubFilter.all, super.key});
+  final HubFilter initial;
+  @override
+  ConsumerState<ConsoleRestaurantsPage> createState() => _RestaurantsState();
+}
+
+class _RestaurantsState extends ConsumerState<ConsoleRestaurantsPage> {
+  late bool directory = widget.initial != HubFilter.all;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final query = ref.watch(restaurantOperationsQueryProvider);
+    final snapshot = ref.watch(hubProvider);
+    final large = (snapshot.asData?.value.restaurants.length ?? 0) > 200;
+    final modes = Wrap(
+      spacing: 10,
+      runSpacing: 6,
+      children: [
+        if (!large)
+          ChoiceChip(
+            selected: !directory,
+            label: Text(
+              context.tr(
+                'مبيعات اليوم والمالك',
+                'מכירות היום ובעלים',
+                'Today & owners',
+              ),
+            ),
+            onSelected: (_) => setState(() => directory = false),
+          ),
+        ChoiceChip(
+          key: const Key('show-directory'),
+          selected: directory || large,
+          label: Text(
+            context.tr(
+              'المطاعم والفروع',
+              'מסעדות וסניפים',
+              'Restaurants & branches',
+            ),
+          ),
+          onSelected: (_) => setState(() => directory = true),
+        ),
+      ],
+    );
+    if (directory || large)
+      return ConsolePage(
+        title: l10n.adminNavRestaurants,
+        icon: Icons.store_outlined,
+        children: [
+          modes,
+          gap,
+          HubSnapshot(
+            (data) => HubDirectory(
+              data: data,
+              section: ConsoleSection.restaurants,
+              initial: widget.initial,
+            ),
+          ),
+        ],
+      );
     final async = ref.watch(restaurantOperationsPageProvider(query));
 
     void setQuery(RestaurantOperationsQuery next) =>
@@ -95,6 +152,12 @@ class ConsoleRestaurantsPage extends ConsumerWidget {
       subtitle: l10n.adminConsoleReadOnly,
       icon: Icons.restaurant_outlined,
       children: [
+        modes,
+        gap,
+        if (snapshot.hasError) ...[
+          HubSnapshot((data) => const SizedBox.shrink()),
+          gap,
+        ],
         filters,
         const SizedBox(height: RestoflowSpacing.lg),
         async.when(
@@ -130,7 +193,27 @@ class ConsoleRestaurantsPage extends ConsumerWidget {
                       key: const Key('restaurants-card'),
                       children: [
                         for (final row in page.rows)
-                          _OperationsTile(row: row, l10n: l10n),
+                          _OperationsTile(
+                            row: row,
+                            l10n: l10n,
+                            onOpen: snapshot.asData == null
+                                ? null
+                                : () {
+                                    final data = snapshot.requireValue;
+                                    final record = data.restaurants
+                                        .where(
+                                          (r) =>
+                                              r.id == row.restaurantId &&
+                                              r.orgId == row.organizationId,
+                                        )
+                                        .firstOrNull;
+                                    if (record != null) {
+                                      showRestaurant(context, data, record);
+                                    } else {
+                                      ref.invalidate(hubProvider);
+                                    }
+                                  },
+                          ),
                       ],
                     ),
                     Padding(
@@ -174,7 +257,8 @@ class ConsoleRestaurantsPage extends ConsumerWidget {
 }
 
 class _OperationsTile extends StatelessWidget {
-  const _OperationsTile({required this.row, required this.l10n});
+  const _OperationsTile({required this.row, required this.l10n, this.onOpen});
+  final VoidCallback? onOpen;
 
   final RestaurantOperationsRow row;
   final AppLocalizations l10n;
@@ -185,6 +269,7 @@ class _OperationsTile extends StatelessWidget {
     return ConsoleListRow(
       key: Key('restaurant-row-${row.restaurantId}'),
       title: row.restaurantName,
+      onTap: onOpen,
       meta: [
         '${l10n.adminOrganizationHeading}: ${row.organizationName}',
         '${l10n.adminBranchesLabel}: ${row.branchesCount}',

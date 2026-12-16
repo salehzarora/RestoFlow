@@ -61,36 +61,37 @@ void main() {
     expect(find.text(l10n.adminKpiAlerts), findsNothing);
   });
 
-  testWidgets('metrics the platform cannot measure are ABSENT, not zero', (
-    tester,
-  ) async {
-    useSize(tester, kDesktop);
-    final l10n = await englishStrings();
-    await tester.pumpWidget(consoleApp());
-    await tester.pumpAndSettle();
+  testWidgets(
+    'devices derive from operations, unmeasured legacy metrics stay absent',
+    (tester) async {
+      useSize(tester, kDesktop);
+      final l10n = await englishStrings();
+      await tester.pumpWidget(consoleApp());
+      await tester.pumpAndSettle();
 
-    for (final key in const [
-      'kpi-devices',
-      'kpi-orders-today',
-      'kpi-active-branches',
-      'kpi-alerts',
-      'branch-health-card',
-    ]) {
-      expect(
-        find.byKey(Key(key)),
-        findsNothing,
-        reason: '$key is not measured',
-      );
-    }
-    for (final label in [
-      l10n.adminKpiDevices,
-      l10n.adminKpiOrdersToday,
-      l10n.adminKpiActiveBranches,
-      l10n.adminBranchHealthHeading,
-    ]) {
-      expect(find.text(label), findsNothing);
-    }
-  });
+      for (final key in const [
+        'kpi-devices',
+        'kpi-orders-today',
+        'kpi-active-branches',
+        'kpi-alerts',
+        'branch-health-card',
+      ]) {
+        expect(
+          find.byKey(Key(key)),
+          findsNothing,
+          reason: '$key is not measured',
+        );
+      }
+      expect(find.text(l10n.adminKpiDevices), findsWidgets);
+      for (final label in [
+        l10n.adminKpiOrdersToday,
+        l10n.adminKpiActiveBranches,
+        l10n.adminBranchHealthHeading,
+      ]) {
+        expect(find.text(label), findsNothing);
+      }
+    },
+  );
 
   testWidgets('zero subscriptions everywhere gets an honest explanation', (
     tester,
