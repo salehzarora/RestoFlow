@@ -64,7 +64,9 @@ class _FakeSupportRepository implements PlatformSupportRepository {
   }
 
   @override
-  Future<PlatformSupportSession?> current({bool requireReadOnly = false}) async {
+  Future<PlatformSupportSession?> current({
+    bool requireReadOnly = false,
+  }) async {
     currentCalls++;
     return live;
   }

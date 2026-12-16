@@ -24,8 +24,8 @@ class RestaurantSupportTransport implements SyncRpcTransport {
 
   void close() => _closed = true;
 
-  // The existing ADMIN-126 support read contract. Do not forward unknown
-  // RPCs, even if they have a read-like name or this user has other rights.
+  // The ADMIN-126 reads and the two aggregate reads explicitly opened to
+  // support in 20261209120330. Never forward individual order/payment reads.
   static const _reads = {
     'list_menu',
     'sales_summary',
@@ -38,9 +38,21 @@ class RestaurantSupportTransport implements SyncRpcTransport {
     'owner_daily_report',
     'owner_sales_series',
     'owner_top_items',
+    'owner_top_items_by_quantity',
+    'owner_overview_breakdown',
     'owner_report_currency_breakdown',
     'owner_report_range',
     'get_restaurant_receipt_logo',
+  };
+
+  static const _arguments = {
+    'p_organization_id',
+    'p_restaurant_id',
+    'p_branch_id',
+    'p_range',
+    'p_start',
+    'p_end',
+    'p_limit',
   };
 
   static const _denied = SyncTransportException(
@@ -94,11 +106,12 @@ class RestaurantSupportTransport implements SyncRpcTransport {
     }
     final branch = params['p_branch_id'];
     if (!_reads.contains(function) ||
+        !params.keys.every(_arguments.contains) ||
         params['p_restaurant_id'] != session.restaurantId ||
         (branch != null && !branches.containsKey(branch))) {
       throw _denied;
     }
-    final result = await _transport.invoke(function, params);
+    final result = await _transport.invoke(function, Map.unmodifiable(params));
     if (!active) throw _denied;
     return result;
   }
