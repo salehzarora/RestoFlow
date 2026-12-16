@@ -912,6 +912,7 @@ class _DashboardShellState extends State<DashboardShell> {
                 )
               : RealSettingsView(
                   key: _settingsPage,
+                  supportReadOnly: supportMode,
                   membership: widget.membership!,
                   currencyCode: widget.currencyCode,
                   policyRepository: _shiftClosePolicyRepo,
@@ -2170,7 +2171,9 @@ class _RailFooter extends StatelessWidget {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              _roleLabel(l10n, membership.role),
+                              SupportModeScope.of(context)
+                                  ? l10n.supportModeReadOnly
+                                  : _roleLabel(l10n, membership.role),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: _shellMint,
                                 fontWeight: FontWeight.w600,

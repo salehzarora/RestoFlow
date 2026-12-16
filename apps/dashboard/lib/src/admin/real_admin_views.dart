@@ -73,6 +73,7 @@ class RealUsersUnavailableView extends StatelessWidget {
 class RealSettingsView extends StatefulWidget {
   const RealSettingsView({
     required this.membership,
+    this.supportReadOnly = false,
     this.currencyCode,
     this.policyRepository,
     this.orderEditSettingsRepository,
@@ -91,6 +92,7 @@ class RealSettingsView extends StatefulWidget {
   });
 
   final MembershipContext membership;
+  final bool supportReadOnly;
   final String? currencyCode;
 
   /// PRINT-BRANDING-LOGO-001: the receipt-branding read/write seam + blob store.
@@ -325,6 +327,7 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
   /// rank >= restaurant_owner). Managers/cashiers see the current value
   /// read-only.
   bool get _canEdit =>
+      !config.supportReadOnly &&
       config.membership.status == 'active' &&
       (config.membership.role == MembershipRole.orgOwner ||
           config.membership.role == MembershipRole.restaurantOwner);
@@ -808,7 +811,7 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
     final contact = config.contactSettingsRepository;
     final restaurant = membership.restaurantId;
     final branch = membership.branchId;
-    final active = membership.status == 'active';
+    final active = !config.supportReadOnly && membership.status == 'active';
     final manage =
         active && (_canEdit || membership.role == MembershipRole.manager);
     final site = config.storefrontSeams;
@@ -964,7 +967,9 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
           _ValueField(label: l10n.menuCurrencyLabel, value: _operatingCurrency),
           _ValueField(
             label: l10n.authRole,
-            value: adminRoleLabel(l10n, membership.role),
+            value: config.supportReadOnly
+                ? l10n.supportModeReadOnly
+                : adminRoleLabel(l10n, membership.role),
           ),
         ],
       ),

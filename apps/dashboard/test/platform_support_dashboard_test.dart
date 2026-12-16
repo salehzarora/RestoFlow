@@ -205,6 +205,9 @@ void main() {
       final providers = ProviderScope.containerOf(context, listen: false);
       expect(providers.read(runtimeConfigProvider).isDemoMode, isFalse);
       expect(SupportModeScope.of(context), isTrue);
+      final strings = AppLocalizations.of(context);
+      expect(find.text(strings.authRoleRestaurantOwner), findsNothing);
+      expect(find.text(strings.supportModeReadOnly), findsOneWidget);
       expect(shell.membership!.role, MembershipRole.restaurantOwner);
       expect(shell.membership!.restaurantId, 'louza');
       expect(shell.membership!.branchId, 'branch-a');

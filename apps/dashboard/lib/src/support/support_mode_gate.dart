@@ -192,6 +192,7 @@ class _SupportModeScaffoldState extends State<SupportModeScaffold> {
     return Directionality(
       textDirection: Directionality.of(context),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SupportBanner(
             session: widget.session,
@@ -296,11 +297,27 @@ class _SupportBannerState extends State<_SupportBanner> {
                 constraints: BoxConstraints(maxWidth: maxWidth),
                 child: child,
               );
+              final end = TextButton.icon(
+                key: const Key('support-mode-end'),
+                style: widget.endLabel == null
+                    ? null
+                    : TextButton.styleFrom(
+                        backgroundColor: theme.colorScheme.primary,
+                        foregroundColor: theme.colorScheme.onPrimary,
+                      ),
+                onPressed: () => unawaited(widget.onEnd()),
+                icon: Icon(
+                  widget.endLabel == null ? Icons.logout : Icons.arrow_back,
+                  size: RestoflowIconSizes.sm,
+                ),
+                label: Text(widget.endLabel ?? l10n.supportModeEnd),
+              );
               return Wrap(
                 spacing: RestoflowSpacing.md,
                 runSpacing: RestoflowSpacing.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  if (widget.endLabel != null) bounded(end),
                   bounded(
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -339,6 +356,10 @@ class _SupportBannerState extends State<_SupportBanner> {
                       Text(
                         l10n.supportModeReason(widget.session.reason),
                         key: const Key('support-mode-reason'),
+                        maxLines: widget.endLabel == null ? null : 2,
+                        overflow: widget.endLabel == null
+                            ? null
+                            : TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
@@ -351,19 +372,7 @@ class _SupportBannerState extends State<_SupportBanner> {
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
-                  bounded(
-                    TextButton.icon(
-                      key: const Key('support-mode-end'),
-                      onPressed: () => unawaited(widget.onEnd()),
-                      icon: Icon(
-                        widget.endLabel == null
-                            ? Icons.logout
-                            : Icons.arrow_back,
-                        size: RestoflowIconSizes.sm,
-                      ),
-                      label: Text(widget.endLabel ?? l10n.supportModeEnd),
-                    ),
-                  ),
+                  if (widget.endLabel == null) bounded(end),
                 ],
               );
             },
