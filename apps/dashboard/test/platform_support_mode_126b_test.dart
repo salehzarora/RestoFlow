@@ -55,13 +55,16 @@ class _FakeSupportRepository implements PlatformSupportRepository {
   int endCalls = 0;
 
   @override
-  Future<PlatformSupportSession?> exchange(String token) async {
+  Future<PlatformSupportSession?> exchange(
+    String token, {
+    bool requireReadOnly = false,
+  }) async {
     exchangeCalls.add(token);
     return exchanged;
   }
 
   @override
-  Future<PlatformSupportSession?> current() async {
+  Future<PlatformSupportSession?> current({bool requireReadOnly = false}) async {
     currentCalls++;
     return live;
   }

@@ -92,7 +92,10 @@ class PlatformSupportRepository {
   /// Spends a one-time handoff. Returns the session it opened, or null if the
   /// handoff was already used, expired, or never valid — the server answers all
   /// three identically on purpose, and so does this.
-  Future<PlatformSupportSession?> exchange(String token) async {
+  Future<PlatformSupportSession?> exchange(
+    String token, {
+    bool requireReadOnly = false,
+  }) async {
     final transport = _transport;
     if (transport == null) return null;
     try {
@@ -101,7 +104,9 @@ class PlatformSupportRepository {
       });
       // The exchange response and the status response carry the same shape,
       // except `active` — which exchange implies.
-      if (raw is Map && raw['ok'] == true) {
+      if (raw is Map &&
+          raw['ok'] == true &&
+          (!requireReadOnly || raw['read_only'] == true)) {
         return PlatformSupportSession.fromJson({...raw, 'active': true});
       }
       return null;
@@ -113,13 +118,17 @@ class PlatformSupportRepository {
   }
 
   /// Asks the server whether a support session is live RIGHT NOW.
-  Future<PlatformSupportSession?> current() async {
+  Future<PlatformSupportSession?> current({
+    bool requireReadOnly = false,
+  }) async {
     final transport = _transport;
     if (transport == null) return null;
     try {
-      return PlatformSupportSession.fromJson(
-        await transport.invoke('platform_support_current', const {}),
-      );
+      final raw = await transport.invoke('platform_support_current', const {});
+      if (requireReadOnly && (raw is! Map || raw['read_only'] != true)) {
+        return null;
+      }
+      return PlatformSupportSession.fromJson(raw);
     } catch (_) {
       return null;
     }

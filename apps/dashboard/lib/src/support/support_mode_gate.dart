@@ -156,12 +156,14 @@ class SupportModeScaffold extends StatefulWidget {
     required this.session,
     required this.onEnd,
     required this.child,
+    this.endLabel,
     this.clock,
     super.key,
   });
 
   final PlatformSupportSession session;
   final Future<void> Function() onEnd;
+  final String? endLabel;
   final Widget child;
   final DateTime Function()? clock;
 
@@ -195,6 +197,7 @@ class _SupportModeScaffoldState extends State<SupportModeScaffold> {
             session: widget.session,
             clock: widget.clock,
             onEnd: widget.onEnd,
+            endLabel: widget.endLabel,
             onExpired: () {
               if (mounted && !_expired) setState(() => _expired = true);
             },
@@ -221,12 +224,14 @@ class _SupportBanner extends StatefulWidget {
   const _SupportBanner({
     required this.session,
     required this.onEnd,
+    required this.endLabel,
     required this.onExpired,
     this.clock,
   });
 
   final PlatformSupportSession session;
   final Future<void> Function() onEnd;
+  final String? endLabel;
   final VoidCallback onExpired;
   final DateTime Function()? clock;
 
@@ -350,11 +355,13 @@ class _SupportBannerState extends State<_SupportBanner> {
                     TextButton.icon(
                       key: const Key('support-mode-end'),
                       onPressed: () => unawaited(widget.onEnd()),
-                      icon: const Icon(
-                        Icons.logout,
+                      icon: Icon(
+                        widget.endLabel == null
+                            ? Icons.logout
+                            : Icons.arrow_back,
                         size: RestoflowIconSizes.sm,
                       ),
-                      label: Text(l10n.supportModeEnd),
+                      label: Text(widget.endLabel ?? l10n.supportModeEnd),
                     ),
                   ),
                 ],
