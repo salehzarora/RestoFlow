@@ -220,6 +220,60 @@ void main() {
   });
 
   testWidgets(
+    'activation counts only choices available on the website and keeps legacy prices',
+    (tester) async {
+      final store = buildDemoMenuStore();
+      await store.upsertModifier(
+        scope: demoMenuScope,
+        menuItemId: _item,
+        id: 'saved-group',
+        name: 'Extras',
+        selectionType: 'multiple',
+        minSelect: 2,
+        isRequired: true,
+        isActive: false,
+      );
+      for (final delta in [0, -100]) {
+        await store.upsertModifierOption(
+          scope: demoMenuScope,
+          modifierId: 'saved-group',
+          name: 'Option $delta',
+          priceDeltaMinor: delta,
+        );
+      }
+      final l = await _open(
+        tester,
+        store,
+        (context) => showModifierFormDialog(
+          context,
+          menuItemId: _item,
+          id: 'saved-group',
+          initialName: 'Extras',
+          initialSelectionType: 'multiple',
+          initialRequired: true,
+          initialMinSelect: 2,
+          initialActive: false,
+        ),
+      );
+      await _tap(tester, 'menu-modifier-active');
+      await _save(tester, l);
+      final after = await store.load(demoMenuScope);
+      expect(
+        after.modifiers.singleWhere((g) => g.id == 'saved-group').isActive,
+        isFalse,
+      );
+      expect(
+        find.byKey(const Key('menu-modifier-limit-warning')),
+        findsOneWidget,
+      );
+      expect(
+        after.optionsForModifier('saved-group').map((o) => o.priceDeltaMinor),
+        unorderedEquals([0, -100]),
+      );
+    },
+  );
+
+  testWidgets(
     'option total converts exactly to a signed difference, with web warning',
     (tester) async {
       final store = buildDemoMenuStore();

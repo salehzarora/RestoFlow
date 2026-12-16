@@ -680,11 +680,10 @@ class ItemEditorViewState extends ConsumerState<ItemEditorView> {
     });
 
     final copy = _copy;
-    // Never offer a newly created item for sale mid-copy. All groups and
-    // classifier links have to succeed before the optional final activation.
+    // A new item or an inactive draft (including one saved in this editor)
+    // must stay offline until its groups and classifier links are complete.
     final activateLast =
-        _item == null &&
-        _committed == null &&
+        (_committed ?? _item)?.isActive != true &&
         _active &&
         copy != null &&
         copy.groups.isNotEmpty;

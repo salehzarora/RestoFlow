@@ -184,9 +184,9 @@ class MenuRuleFieldsState extends State<MenuRuleFields> {
         available != null &&
         (available == 0 || min > available)) {
       return l._text(
-        'عدد الخيارات النشطة $available. أضف خيارات كافية أو عطّل المجموعة مؤقتًا.',
-        'מספר האפשרויות הפעילות הוא $available. הוסיפו אפשרויות או השביתו את הקבוצה זמנית.',
-        'Active options · $available. Add enough choices or switch this group off for now.',
+        'عدد الخيارات المتاحة للموقع $available. أضف خيارات كافية أو عطّل المجموعة مؤقتًا.',
+        'מספר האפשרויות הזמינות באתר הוא $available. הוסיפו אפשרויות או השביתו את הקבוצה זמנית.',
+        'Options available on the website · $available. Add enough choices or switch this group off for now.',
       );
     }
     return null;

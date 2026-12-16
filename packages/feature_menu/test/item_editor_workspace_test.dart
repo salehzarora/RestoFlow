@@ -331,6 +331,51 @@ void main() {
   );
 
   testWidgets(
+    'a saved inactive draft stays offline until interrupted copy is resumed',
+    (tester) async {
+      final store = _Store();
+      await _open(tester, store, newItem: true);
+      await tester.enterText(_key('menu-item-name'), 'Baguette');
+      await tester.enterText(_key('menu-item-price'), '12.30');
+      await _tap(tester, 'menu-item-save-options');
+      await _tap(tester, 'menu-item-save-inactive');
+      final saved = (await store.load(demoMenuScope)).items.last;
+      expect(saved.isActive, isFalse);
+      await _tap(tester, 'menu-copy-choose-source');
+      await _tap(tester, 'menu-copy-source-product');
+      await _tap(tester, 'menu-copy-preview-apply');
+      await _tap(tester, 'menu-copy-replace-accept');
+      await _tap(tester, 'menu-jump-general');
+      final active = find.byType(SwitchListTile).first;
+      await tester.ensureVisible(active);
+      await tester.tap(active);
+      await tester.pumpAndSettle();
+      store.failAfter = 1;
+      await _tap(tester, 'menu-item-save');
+      final partial = await store.load(demoMenuScope);
+      expect(partial.modifiersForItem(saved.id), hasLength(2));
+      expect(partial.modifierOptions, hasLength(6));
+      expect(
+        partial.items.singleWhere((i) => i.id == saved.id).isActive,
+        isFalse,
+      );
+      await _tap(tester, 'menu-item-save');
+      final complete = await store.load(demoMenuScope);
+      expect(complete.items, hasLength(2));
+      expect(
+        complete.items.singleWhere((i) => i.id == saved.id).isActive,
+        isTrue,
+      );
+      expect(complete.modifiersForItem(saved.id), hasLength(2));
+      expect(complete.modifierOptions, hasLength(10));
+      expect(
+        complete.items.singleWhere((i) => i.id == _item.id).basePriceMinor,
+        _item.basePriceMinor,
+      );
+    },
+  );
+
+  testWidgets(
     'interrupted duplicate remains inactive and locks saved rows until resumed',
     (tester) async {
       final store = _Store()..failAfter = 1;

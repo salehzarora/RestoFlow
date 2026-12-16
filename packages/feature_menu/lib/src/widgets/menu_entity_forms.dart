@@ -160,7 +160,7 @@ Future<bool> showModifierFormDialog(
       ? null
       : snapshot
             ?.optionsForModifier(id)
-            .where((option) => option.isActive)
+            .where((option) => option.isActive && option.priceDeltaMinor >= 0)
             .length;
   final saved = await showDialog<bool>(
     context: context,

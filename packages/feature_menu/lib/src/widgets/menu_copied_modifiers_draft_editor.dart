@@ -503,7 +503,7 @@ class _CopiedGroupDraftDialogState extends State<_CopiedGroupDraftDialog> {
                 active: _isActive,
                 initiallyActive: widget.group.isActive,
                 activeOptionCount: widget.group.options
-                    .where((o) => o.isActive)
+                    .where((o) => o.isActive && o.priceDeltaMinor >= 0)
                     .length,
                 initial: _rulesOf(widget.group),
               ),
