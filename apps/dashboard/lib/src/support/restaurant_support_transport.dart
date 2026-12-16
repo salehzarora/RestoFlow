@@ -12,6 +12,7 @@ class RestaurantSupportTransport implements SyncRpcTransport {
     required this.currency,
     required SyncRpcTransport transport,
     this.clock = DateTime.now,
+    this.currentExpiry,
   }) : branches = Map.unmodifiable(branches),
        _transport = transport;
 
@@ -20,6 +21,10 @@ class RestaurantSupportTransport implements SyncRpcTransport {
   final String currency;
   final SyncRpcTransport _transport;
   final DateTime Function() clock;
+  // A verified owner visit can receive a newer server deadline without
+  // disposing editors. The enclosing key still pins the session and tenant.
+  final DateTime Function()? currentExpiry;
+  DateTime get expiresAt => currentExpiry?.call() ?? session.expiresAt;
   bool _closed = false;
 
   void close() => _closed = true;
@@ -66,7 +71,7 @@ class RestaurantSupportTransport implements SyncRpcTransport {
       session.organizationId.trim().isNotEmpty &&
       (session.restaurantId?.trim().isNotEmpty ?? false) &&
       currency.trim().isNotEmpty &&
-      session.expiresAt.isAfter(clock());
+      expiresAt.isAfter(clock());
 
   @override
   Future<Object?> invoke(String function, Map<String, dynamic> params) async {

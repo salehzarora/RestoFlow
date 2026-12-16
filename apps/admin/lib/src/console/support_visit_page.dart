@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:restoflow_dashboard/platform_support_dashboard.dart';
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../data/platform_admin_repository.dart';
 import '../data/support_access.dart';
@@ -19,6 +22,7 @@ class SupportVisitPage extends ConsumerStatefulWidget {
     required this.organizationId,
     required this.restaurantId,
     required this.reason,
+    required this.platformOwner,
     required this.launcher,
     required this.transport,
     super.key,
@@ -26,7 +30,8 @@ class SupportVisitPage extends ConsumerStatefulWidget {
 
   final String organizationId;
   final String restaurantId;
-  final String reason;
+  final String? reason;
+  final bool platformOwner;
   final PlatformSupportLauncher launcher;
   final SyncRpcTransport? transport;
 
@@ -47,6 +52,9 @@ class _SupportVisitPageState extends ConsumerState<SupportVisitPage>
   bool _leaving = false;
   bool _checking = false;
   bool _hidden = false;
+  bool _activity = false;
+  bool _observingInput = false;
+  int _checkGeneration = 0;
 
   @override
   void initState() {
@@ -66,28 +74,91 @@ class _SupportVisitPageState extends ConsumerState<SupportVisitPage>
       value.restaurantId == widget.restaurantId &&
       value.expiresAt.isAfter(DateTime.now());
 
+  Future<PlatformSupportSession?> _ownerSession({
+    bool opening = false,
+    bool renew = false,
+  }) async {
+    final transport = _transport;
+    if (!widget.platformOwner || transport == null) return null;
+    try {
+      // The transport already bounds start. Keep awaiting its id even if
+      // the route closes, so a late opening can still be ended precisely.
+      final raw = opening
+          ? await transport.invoke('platform_owner_open', {
+              'p_organization_id': widget.organizationId,
+              'p_restaurant_id': widget.restaurantId,
+            })
+          : await transport
+                .invoke('platform_owner_check', {
+                  'p_support_session_id': _id,
+                  'p_renew': renew,
+                })
+                .timeout(const Duration(seconds: 12));
+      // Even for this operator, only settings may be unlocked separately.
+      // Every other dashboard action keeps the support read-only boundary.
+      if (raw is! Map ||
+          raw['platform_owner'] != true ||
+          raw['read_only'] != true ||
+          raw['support_session_id'] is! String ||
+          raw['reason'] is! String ||
+          raw['server_ts'] is! String ||
+          raw['expires_at'] is! String) {
+        return null;
+      }
+      final session = PlatformSupportSession.fromJson(raw);
+      final serverTime = DateTime.tryParse(raw['server_ts'] as String);
+      if (session == null ||
+          session.id.trim().isEmpty ||
+          session.reason.trim().isEmpty ||
+          session.organizationId != widget.organizationId ||
+          session.restaurantId != widget.restaurantId ||
+          serverTime == null ||
+          !session.expiresAt.isAfter(serverTime)) {
+        return null;
+      }
+      // Keep the validated opening id so even an incorrectly unlocked
+      // visit can be released without touching a replacement session.
+      if (opening) _id = session.id;
+      if (raw['editing'] is! bool ||
+          (_session == null && raw['editing'] != false)) {
+        return null;
+      }
+      return session;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _open(SyncRpcTransport? transport) async {
     try {
-      final handoff = await widget.launcher.start(
-        organizationId: widget.organizationId,
-        restaurantId: widget.restaurantId,
-        reason: widget.reason,
-      );
-      _id = handoff.supportSessionId;
+      final PlatformSupportSession? opened;
+      if (widget.platformOwner) {
+        opened = await _ownerSession(opening: true);
+      } else {
+        final handoff = await widget.launcher.start(
+          organizationId: widget.organizationId,
+          restaurantId: widget.restaurantId,
+          reason: widget.reason!,
+        );
+        _id = handoff.supportSessionId;
+        if (_leaving) {
+          _release();
+          return;
+        }
+        if (transport == null || _id!.isEmpty) {
+          _back(VisitFailure.unavailable);
+          return;
+        }
+        opened = await _repository
+            .exchange(handoff.handoffToken, requireReadOnly: true)
+            .timeout(const Duration(seconds: 20));
+      }
       if (_leaving) {
-        // Back was pressed before the server returned the new id.
+        // The operator left while the server was opening the visit.
         _release();
         return;
       }
-      if (transport == null || _id!.isEmpty) {
-        _back(VisitFailure.unavailable);
-        return;
-      }
-      final exchanged = await _repository
-          .exchange(handoff.handoffToken, requireReadOnly: true)
-          .timeout(const Duration(seconds: 20));
-      if (_leaving) return;
-      if (!_matches(exchanged)) {
+      if (!_matches(opened)) {
         _back(VisitFailure.refused);
         return;
       }
@@ -107,6 +178,8 @@ class _SupportVisitPageState extends ConsumerState<SupportVisitPage>
       final session = await _current();
       if (_leaving) return;
       if (!_matches(session) ||
+          (widget.platformOwner &&
+              session!.expiresAt.isBefore(opened!.expiresAt)) ||
           !restaurant.active ||
           branches.isEmpty ||
           restaurant.currency.isEmpty) {
@@ -118,10 +191,14 @@ class _SupportVisitPageState extends ConsumerState<SupportVisitPage>
         _branches = Map.unmodifiable(branches);
         _currency = restaurant.currency;
       });
-      _expiry = Timer(
-        session!.remaining(DateTime.now()),
-        () => _back(VisitFailure.expired),
-      );
+      _armExpiry(session!);
+      if (widget.platformOwner) {
+        // Root dialogs are outside the dashboard subtree. Observe gestures
+        // and key presses there too, without consuming or recording them.
+        WidgetsBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
+        HardwareKeyboard.instance.addHandler(_onKey);
+        _observingInput = true;
+      }
       _check = Timer.periodic(const Duration(minutes: 1), (_) {
         if (!_hidden) unawaited(_revalidate());
       });
@@ -136,15 +213,61 @@ class _SupportVisitPageState extends ConsumerState<SupportVisitPage>
     }
   }
 
-  Future<PlatformSupportSession?> _current() => _repository
-      .current(requireReadOnly: true)
-      .timeout(const Duration(seconds: 12), onTimeout: () => null);
+  Future<PlatformSupportSession?> _current({bool renew = false}) =>
+      widget.platformOwner
+      ? _ownerSession(renew: renew)
+      : _repository
+            .current(requireReadOnly: true)
+            .timeout(const Duration(seconds: 12), onTimeout: () => null);
+
+  void _armExpiry(PlatformSupportSession session) {
+    _expiry?.cancel();
+    _expiry = Timer(
+      session.remaining(DateTime.now()),
+      () => _back(VisitFailure.expired),
+    );
+  }
+
+  void _onPointer(PointerEvent event) {
+    if (!event.synthesized &&
+        (event is PointerDownEvent ||
+            event is PointerScrollEvent ||
+            event is PointerPanZoomUpdateEvent ||
+            (event is PointerMoveEvent && event.down))) {
+      _recordActivity();
+    }
+  }
+
+  bool _onKey(KeyEvent event) {
+    if (!event.synthesized &&
+        (event is KeyDownEvent || event is KeyRepeatEvent)) {
+      _recordActivity();
+    }
+    return false;
+  }
+
+  bool get _inForeground =>
+      !_hidden &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  void _recordActivity() {
+    if (_leaving || !_inForeground || _session == null) return;
+    _activity = true;
+    // The minute check coalesces input. An operator returning near the idle
+    // deadline must not have to wait for the next tick to renew.
+    if (_session!.remaining(DateTime.now()) < const Duration(seconds: 90)) {
+      unawaited(_revalidate());
+    }
+  }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_leaving) return;
+    if (state != AppLifecycleState.resumed) _activity = false;
     if (state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.paused) {
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _checkGeneration++;
       final route = ModalRoute.of(context);
       if (route != null && route.isActive && !route.isCurrent) {
         Navigator.of(
@@ -162,14 +285,32 @@ class _SupportVisitPageState extends ConsumerState<SupportVisitPage>
   }
 
   Future<void> _revalidate({bool resuming = false}) async {
-    if (_checking && !resuming) return;
+    if (_leaving || (_checking && !resuming)) return;
+    final generation = ++_checkGeneration;
     _checking = true;
-    final current = await _current();
+    final renew =
+        widget.platformOwner && _activity && _inForeground && !resuming;
+    _activity = false;
+    final current = await _current(renew: renew);
+    if (_leaving || generation != _checkGeneration) return;
     _checking = false;
-    if (_leaving) return;
-    if (!_matches(current) || current!.expiresAt != _session!.expiresAt) {
+    final previous = _session!;
+    if (!_matches(current) ||
+        current!.expiresAt.isBefore(previous.expiresAt) ||
+        (!widget.platformOwner && current.expiresAt != previous.expiresAt)) {
       _back(VisitFailure.interrupted);
-    } else if (resuming &&
+      return;
+    }
+    if (current.expiresAt.isAfter(previous.expiresAt)) {
+      setState(() => _session = current);
+      _armExpiry(current);
+    }
+    if (!renew && _activity && _inForeground) {
+      // Input may have arrived during a non-renewing check, including
+      // the last periodic check before the idle deadline.
+      _recordActivity();
+    }
+    if (resuming &&
         WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       setState(() => _hidden = false);
     }
@@ -189,6 +330,11 @@ class _SupportVisitPageState extends ConsumerState<SupportVisitPage>
 
   void _release() {
     _leaving = true;
+    if (_observingInput) {
+      WidgetsBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
+      HardwareKeyboard.instance.removeHandler(_onKey);
+      _observingInput = false;
+    }
     _check?.cancel();
     _expiry?.cancel();
     final id = _id;
@@ -231,16 +377,28 @@ class _SupportVisitPageState extends ConsumerState<SupportVisitPage>
           fit: StackFit.expand,
           children: [
             if (session != null)
-              Offstage(
-                offstage: _hidden,
-                child: PlatformSupportDashboard(
-                  key: ValueKey(session.id),
-                  session: session,
-                  transport: _transport!,
-                  currency: _currency!,
-                  branches: _branches,
-                  endLabel: label,
-                  onEnd: () async => _back(),
+              // Offstage alone leaves focused fields and shortcuts active.
+              // Keep drafts mounted but block input until the resumed visit
+              // has been confirmed by the server.
+              ExcludeFocus(
+                excluding: _hidden,
+                child: Offstage(
+                  offstage: _hidden,
+                  child: PlatformSupportDashboard(
+                    key: ValueKey(session.id),
+                    session: session,
+                    platformOwner: widget.platformOwner,
+                    ownerClient:
+                        widget.platformOwner &&
+                            _transport is SupabaseSyncRpcTransport
+                        ? Supabase.instance.client
+                        : null,
+                    transport: _transport!,
+                    currency: _currency!,
+                    branches: _branches,
+                    endLabel: label,
+                    onEnd: () async => _back(),
+                  ),
                 ),
               ),
             if (session == null || _hidden)

@@ -49,26 +49,24 @@ class AdminAuthFlow extends ConsumerStatefulWidget {
 }
 
 class _AdminAuthFlowState extends ConsumerState<AdminAuthFlow> {
-  late bool _hasSession = widget.authService.hasSession;
-  StreamSubscription<bool>? _sub;
+  late String? _userId = widget.authService.currentUserId;
+  StreamSubscription<String?>? _sub;
   Future<Result<MyContext, AuthFailure>>? _contextFuture;
 
   @override
   void initState() {
     super.initState();
-    if (_hasSession) _contextFuture = widget.fetchContext();
+    if (_userId != null) _contextFuture = widget.fetchContext();
     _sub = widget.authService.sessionChanges.listen(_onSessionChanged);
   }
 
-  void _onSessionChanged(bool hasSession) {
-    // Only act on a genuine sign-in/out TRANSITION. GoTrue emits many events
-    // (tokenRefreshed, userUpdated, mfaChallengeVerified, ...) that all carry a
-    // session; re-fetching context on each would needlessly reload — and could
-    // bounce a working operator to the explainer/error on a transient failure.
-    if (!mounted || hasSession == _hasSession) return;
-    // A profile/support dialog sits above the gate. A sign-out in another
-    // tab must close those routes as well as replacing the home screen.
-    if (!hasSession) {
+  void _onSessionChanged(String? userId) {
+    // Token refreshes, profile changes and MFA verification for the same user
+    // must leave an active visit and any unsaved settings alone.
+    if (!mounted || userId == _userId) return;
+    // A different account can replace a session directly in another tab.
+    // Retire the former user's routes and data before resolving the next one.
+    if (_userId != null) {
       Navigator.of(context).popUntil((route) => route.isFirst);
       // The app's ProviderScope survives sign-out. Neither a cached page
       // nor a typed tenant search may carry over to another operator.
@@ -87,9 +85,8 @@ class _AdminAuthFlowState extends ConsumerState<AdminAuthFlow> {
       ref.invalidate(auditPageProvider);
     }
     setState(() {
-      _hasSession = hasSession;
-      // A new session -> resolve its context; a sign-out -> back to sign-in.
-      _contextFuture = hasSession ? widget.fetchContext() : null;
+      _userId = userId;
+      _contextFuture = userId == null ? null : widget.fetchContext();
     });
   }
 
@@ -112,15 +109,14 @@ class _AdminAuthFlowState extends ConsumerState<AdminAuthFlow> {
 
   Future<void> _signOut() async {
     await widget.authService.signOut();
-    // The auth stream normally flips _hasSession to false; sync defensively in
-    // case a (fake) service does not emit, so the flow always returns to sign-in.
-    if (mounted && !widget.authService.hasSession) _onSessionChanged(false);
+    // Sync defensively if a provider didn't emit a sign-out event.
+    if (mounted) _onSessionChanged(widget.authService.currentUserId);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    if (!_hasSession) {
+    if (_userId == null) {
       // A successful sign-in flips the session stream -> the context resolves.
       return AdminSignInScreen(authService: widget.authService);
     }

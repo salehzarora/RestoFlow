@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,8 +8,12 @@ import 'package:restoflow_admin/src/admin_platform_gate.dart';
 import 'package:restoflow_admin/src/auth/admin_auth.dart';
 import 'package:restoflow_admin/src/auth/admin_mfa_screen.dart';
 import 'package:restoflow_admin/src/auth/admin_sign_in_screen.dart';
+import 'package:restoflow_admin/src/console/support_action.dart';
+import 'package:restoflow_admin/src/data/support_access.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_core/restoflow_core.dart';
+import 'package:restoflow_dashboard/platform_support_dashboard.dart';
+import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart'
     show AuthContextFetcher, RealModeUnconfiguredView;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
@@ -84,7 +90,113 @@ Future<FakeAdminAuthService> _pumpApp(
   return auth;
 }
 
+class _OwnerVisitRpc implements SyncRpcTransport {
+  final ended = <Object?>[];
+  late Map<String, dynamic> visit;
+
+  @override
+  Future<Object?> invoke(String function, Map<String, dynamic> params) async {
+    switch (function) {
+      case 'platform_owner_capability':
+        return {'ok': true, 'platform_owner': true};
+      case 'platform_owner_open':
+        final now = DateTime.now().toUtc();
+        return visit = {
+          'ok': true,
+          'active': true,
+          'platform_owner': true,
+          'read_only': true,
+          'editing': false,
+          'support_session_id': 'owner-visit',
+          'reason': 'Owner settings review',
+          'organization': {'id': params['p_organization_id'], 'name': 'Demo'},
+          'restaurant': {'id': params['p_restaurant_id'], 'name': 'Test'},
+          'server_ts': now.toIso8601String(),
+          'expires_at': now.add(const Duration(minutes: 15)).toIso8601String(),
+        };
+      case 'platform_owner_check':
+        return visit;
+      case 'platform_support_end':
+        ended.add(params['p_support_session_id']);
+        return {'ok': true, 'ended': true};
+      default:
+        return {'ok': false};
+    }
+  }
+}
+
 void main() {
+  testWidgets(
+    'direct user swap removes owner visit and filters, same-user refresh does not',
+    (tester) async {
+      final auth = FakeAdminAuthService(signedIn: true);
+      addTearDown(auth.dispose);
+      final rpc = _OwnerVisitRpc();
+      final next = Completer<Result<MyContext, AuthFailure>>();
+      var fetches = 0;
+      await _pump(
+        tester,
+        ProviderScope(
+          overrides: [
+            platformSupportLauncherProvider.overrideWithValue(
+              RealPlatformSupportLauncher(rpc),
+            ),
+            platformAdminTransportProvider.overrideWithValue(rpc),
+          ],
+          child: AdminApp(
+            demoMode: false,
+            authService: auth,
+            fetchContext: () async {
+              fetches++;
+              if (fetches > 1) return next.future;
+              return Success<MyContext, AuthFailure>(
+                ctx(admin: true, mfa: true),
+              );
+            },
+          ),
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(AdminApp)),
+        listen: false,
+      );
+      container.read(subscriberQueryProvider.notifier).state =
+          const SubscriberQuery(search: 'confidential');
+      await tester.tap(find.text('Orders waiting 10+ minutes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(OpenDashboardButton));
+      await tester.pumpAndSettle();
+      final dashboard = find.byType(PlatformSupportDashboard);
+      expect(
+        tester.widget<PlatformSupportDashboard>(dashboard).platformOwner,
+        isTrue,
+      );
+
+      auth.emitSession(auth.currentUserId);
+      await tester.pumpAndSettle();
+      expect(fetches, 1);
+      expect(rpc.ended, isEmpty);
+      expect(dashboard, findsOneWidget);
+      expect(container.read(subscriberQueryProvider).search, 'confidential');
+
+      // The fake uses the same display email across both identities.
+      auth.emitSession('different-auth-user');
+      await tester.pump();
+      expect(rpc.ended, ['owner-visit']);
+      expect(container.read(subscriberQueryProvider).search, isNull);
+      // Finish route animations while the new user's context is still pending.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(fetches, 2);
+      expect(dashboard, findsNothing);
+      expect(find.byKey(const Key('restaurant-profile')), findsNothing);
+      expect(auth.signOutCalls, 0);
+      next.complete(Success<MyContext, AuthFailure>(ctx()));
+      await tester.pumpAndSettle();
+      expect(find.byType(AdminGateExplainer), findsOneWidget);
+    },
+  );
   testWidgets(
     'session loss closes the restaurant profile and clears tenant filters',
     (tester) async {

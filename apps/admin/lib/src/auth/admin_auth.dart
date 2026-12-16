@@ -85,16 +85,17 @@ class AdminTotpEnrollment {
 /// The valueless methods follow the codebase's `PinLoginError?` idiom: a `null`
 /// return means SUCCESS; a non-null enum is a safe, localizable failure.
 abstract interface class AdminAuthService {
-  /// Whether a GoTrue session currently exists (any assurance level).
-  bool get hasSession;
+  /// The Auth user ID for the current session, or null when signed out.
+  /// Used to discard stale UI only. Server checks still authorize every visit.
+  String? get currentUserId;
 
   /// The signed-in email of the current session, or null. NON-secret; shown so
   /// the operator can confirm which account is signed in.
   String? get currentEmail;
 
-  /// Emits true when a session exists, false when signed out. Lets the gate
-  /// re-evaluate after sign-in / sign-out without a manual refresh.
-  Stream<bool> get sessionChanges;
+  /// Each event carries its own user ID so a direct account change is visible
+  /// even when the browser never emits an intermediate sign-out.
+  Stream<String?> get sessionChanges;
 
   /// Signs in with email + password (PUBLIC anon key). Returns null on success
   /// (an aal1 session), or a safe [AdminSignInError]. NEVER grants platform-admin.

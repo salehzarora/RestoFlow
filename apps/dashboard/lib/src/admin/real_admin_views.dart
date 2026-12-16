@@ -74,6 +74,7 @@ class RealSettingsView extends StatefulWidget {
   const RealSettingsView({
     required this.membership,
     this.supportReadOnly = false,
+    this.ownerLocked,
     this.currencyCode,
     this.policyRepository,
     this.orderEditSettingsRepository,
@@ -93,6 +94,9 @@ class RealSettingsView extends StatefulWidget {
 
   final MembershipContext membership;
   final bool supportReadOnly;
+
+  /// Null outside an authenticated platform owner visit.
+  final bool? ownerLocked;
   final String? currencyCode;
 
   /// PRINT-BRANDING-LOGO-001: the receipt-branding read/write seam + blob store.
@@ -934,6 +938,7 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
     };
     return SettingsDirectory(
       pages: pages,
+      lockEditors: config.ownerLocked == true,
       beforeLeave: confirmLeave,
       orderSummary:
           site != null &&
@@ -967,7 +972,9 @@ class _ScopedSettingsState extends State<_ScopedSettings> {
           _ValueField(label: l10n.menuCurrencyLabel, value: _operatingCurrency),
           _ValueField(
             label: l10n.authRole,
-            value: config.supportReadOnly
+            value: config.ownerLocked != null
+                ? SettingsCopy(context).platformOwner
+                : config.supportReadOnly
                 ? l10n.supportModeReadOnly
                 : adminRoleLabel(l10n, membership.role),
           ),

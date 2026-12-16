@@ -48,6 +48,33 @@ const OBJECT_CACHE_SECONDS = 31536000; // content-addressed: on this path the by
 const OBJECT_KEY_RE = /^[0-9a-f]{32}\/[0-9a-f]{64}\.webp$/;
 const SOURCE_OBJECT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// Only the website settings workflows may run inside a platform-owner visit.
+// A visit ID is a selector, never a credential. The database verifies the
+// caller's grant, MFA, visit and tenant on each operation, and Storage sees
+// the same user's token. No fallback to a direct RPC on an owner refusal.
+const OWNER_MEDIA_RPCS = new Set([
+  'list_storefront_media', 'stage_storefront_media', 'finalize_storefront_media', 'get_storefront_item_source',
+  'get_storefront_background_source_v1', 'stage_storefront_background_variant_v1',
+  'finalize_storefront_background_variant_v1', 'preflight_storefront_welcome_video_v1',
+  'register_storefront_welcome_video_v1', 'publish_storefront_welcome_video_v1',
+]);
+
+function ownerPublisher(client, session, branch) {
+  return {
+    ...client,
+    rpc(operation, args) {
+      if (!OWNER_MEDIA_RPCS.has(operation) ||
+          (Object.hasOwn(args, 'p_branch_id') && args.p_branch_id !== branch)) {
+        throw new UpstreamError('forbidden');
+      }
+      return client.rpc('platform_owner_settings', {
+        p_support_session_id: session, p_branch_id: branch,
+        p_operation: operation, p_arguments: args,
+      });
+    },
+  };
+}
+
 function validSourceSnapshot(snapshot) {
   if (snapshot === null || typeof snapshot !== 'object' || Array.isArray(snapshot)) return false;
   const keys = Object.keys(snapshot).sort();
@@ -128,16 +155,33 @@ export function createHandler({ supabaseUrl, anonKey, engine, retireWorker, fetc
       const auth = req.headers.get('authorization') ?? '';
       const m = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(auth);
       if (!m || m[1].length > MAX_TOKEN_CHARS) return fail(401, 'unauthenticated');
-      const caller = createCallerClient({ supabaseUrl, anonKey, accessToken: m[1], fetchImpl, timeoutMs: upstreamTimeoutMs });
+      const client = createCallerClient({ supabaseUrl, anonKey, accessToken: m[1], fetchImpl, timeoutMs: upstreamTimeoutMs });
       let user;
       try {
-        user = await caller.getUser();
+        user = await client.getUser();
       } catch (e) {
         return upstreamFailure(e, false);
       }
       // SEC-1: an anonymous (paired device / kiosk) session, or any role / audience other
       // than 'authenticated', is refused here, before any RPC or download
       if (!isPublisherPrincipal(user)) return fail(401, 'unauthenticated');
+
+      // Keep the exact field validation for ordinary callers. A partial or
+      // malformed owner envelope is an error, never an ordinary request.
+      let caller = client;
+      if (body !== null && typeof body === 'object' &&
+          (Object.hasOwn(body, 'platform_owner_session_id') || Object.hasOwn(body, 'platform_owner_branch_id'))) {
+        const { platform_owner_session_id: session, platform_owner_branch_id: branch, ...payload } = body;
+        if (![session, branch].every(id => typeof id === 'string' && id.length === 36 && SOURCE_OBJECT_ID_RE.test(id))) {
+          return fail(400, 'invalid_request', { field: 'platform_owner_session_id', reason: 'value' });
+        }
+        if (payload.slot === 'product' ||
+            (payload.slot === 'background' && payload.branch_id !== branch)) {
+          return fail(403, 'permission_denied');
+        }
+        body = payload;
+        caller = ownerPublisher(client, session, branch);
+      }
 
       // A separately typed, explicitly requested video never enters the image engine.
       if (body !== null && typeof body === 'object' && body.kind === 'welcome_video_v1') {

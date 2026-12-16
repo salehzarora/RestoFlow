@@ -13,6 +13,7 @@ import 'admin/branch_order_edit_settings_repository.dart';
 import 'admin/branch_shift_close_policy_repository.dart';
 import 'admin/currency_change_guard.dart';
 import 'admin/real_admin_views.dart';
+import 'admin/settings_topic.dart';
 import 'admin/supabase_settings_repository.dart';
 import 'branding/receipt_logo_url_resolver.dart';
 import 'branding/restaurant_logo_repository.dart';
@@ -46,6 +47,8 @@ import 'storefront/seo_consent_repository.dart';
 import 'storefront/storefront_sources.dart';
 import 'storefront/storefront_featured_items.dart';
 import 'analytics/dashboard_destination.dart';
+import 'support/owner_settings_bar.dart';
+import 'support/owner_settings_transport.dart';
 import 'support/support_mode_scope.dart';
 import 'widgets/language_selector.dart';
 import 'quick_notes/quick_notes_repository.dart';
@@ -156,6 +159,8 @@ class DashboardShell extends StatefulWidget {
     this.storefrontEditorEnabled = kStorefrontEditorEnabled,
     this.reportsTransport,
     this.ringOwnerAuthentication,
+    this.ownerSettings,
+    this.onOwnerBranchChanged,
     this.onSignOut,
     this.debugOnSetupInvalidation,
     super.key,
@@ -226,6 +231,10 @@ class DashboardShell extends StatefulWidget {
   final SyncRpcTransport? reportsTransport;
   final RingOwnerAuthentication? ringOwnerAuthentication;
 
+  /// Present only on the admin-embedded, server-verified platform owner route.
+  final OwnerSettingsTransport? ownerSettings;
+  final ValueChanged<String>? onOwnerBranchChanged;
+
   /// Signs the current user out (real mode). Null => no sign-out affordance
   /// (demo mode / legacy tests).
   final Future<void> Function()? onSignOut;
@@ -253,7 +262,11 @@ class DashboardShell extends StatefulWidget {
 }
 
 class _DashboardShellState extends State<DashboardShell> {
-  int _index = 0;
+  late int _index = widget.ownerSettings?.openSettings == true
+      ? DashboardDestination.settings.tabIndex
+      : 0;
+  SyncRpcTransport? get _settingsTransport =>
+      widget.ownerSettings ?? widget.reportsTransport;
   var _menuPage = GlobalKey<MenuManagementScreenState>();
   String? _pickedMenuBranch;
   String? get _menuLabel =>
@@ -322,7 +335,7 @@ class _DashboardShellState extends State<DashboardShell> {
       _buildKitchenWorkflowRepo();
 
   BranchKitchenWorkflowRepository? _buildKitchenWorkflowRepo() {
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final membership = widget.membership;
     final restaurantId = membership?.restaurantId;
     final branchId = membership?.branchId;
@@ -396,7 +409,7 @@ class _DashboardShellState extends State<DashboardShell> {
       _buildOrderEditSettingsRepo();
 
   BranchOrderEditSettingsRepository? _buildOrderEditSettingsRepo() {
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final membership = widget.membership;
     final restaurantId = membership?.restaurantId;
     final branchId = membership?.branchId;
@@ -426,17 +439,17 @@ class _DashboardShellState extends State<DashboardShell> {
     final identity =
         '${dashboardShellIdentity(widget.membership, currencyCode: widget.currencyCode)}|${widget.membership?.status}|${widget.storefrontEditorEnabled}';
     if (_seoConsentIdentity != identity ||
-        !identical(_seoConsentTransport, widget.reportsTransport)) {
+        !identical(_seoConsentTransport, _settingsTransport)) {
       _seoConsentRepository = _buildSeoConsentRepo();
       _seoConsentIdentity = identity;
-      _seoConsentTransport = widget.reportsTransport;
+      _seoConsentTransport = _settingsTransport;
     }
     return _seoConsentRepository;
   }
 
   SeoConsentRepository? _buildSeoConsentRepo() {
     final membership = widget.membership;
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final restaurantId = membership?.restaurantId;
     if (!widget.storefrontEditorEnabled ||
         transport == null ||
@@ -457,7 +470,7 @@ class _DashboardShellState extends State<DashboardShell> {
   PosContactSettingsRepository? _buildContactRepo() {
     final m = widget.membership;
     final auth = widget.ringOwnerAuthentication;
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     if (m == null ||
         m.status != 'active' ||
         (m.role != MembershipRole.orgOwner &&
@@ -479,7 +492,7 @@ class _DashboardShellState extends State<DashboardShell> {
   CashierShiftRingRepository? _buildShiftRingRepo() {
     final m = widget.membership,
         auth = widget.ringOwnerAuthentication,
-        transport = widget.reportsTransport;
+        transport = _settingsTransport;
     final branch = m?.branchId;
     if (auth == null ||
         transport == null ||
@@ -495,7 +508,7 @@ class _DashboardShellState extends State<DashboardShell> {
 
   OnlineOrderSettingsRepository? _buildOnlineOrderSettingsRepo() {
     final membership = widget.membership;
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final restaurantId = membership?.restaurantId;
     final branchId = membership?.branchId;
     if (transport == null ||
@@ -514,7 +527,7 @@ class _DashboardShellState extends State<DashboardShell> {
   }
 
   BranchShiftClosePolicyRepository? _buildShiftClosePolicyRepo() {
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final membership = widget.membership;
     final restaurantId = membership?.restaurantId;
     final branchId = membership?.branchId;
@@ -538,7 +551,7 @@ class _DashboardShellState extends State<DashboardShell> {
   late final QuickNotesRepository? _quickNotesRepo = _buildQuickNotesRepo();
 
   QuickNotesRepository? _buildQuickNotesRepo() {
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final membership = widget.membership;
     final restaurantId = membership?.restaurantId;
     if (transport == null || membership == null || restaurantId == null) {
@@ -558,7 +571,7 @@ class _DashboardShellState extends State<DashboardShell> {
   late final SettingsRepository? _settingsRepo = _buildSettingsRepo();
 
   SettingsRepository? _buildSettingsRepo() {
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final membership = widget.membership;
     final restaurantId = membership?.restaurantId;
     final branchId = membership?.branchId;
@@ -584,7 +597,7 @@ class _DashboardShellState extends State<DashboardShell> {
   late final CurrencyChangeGuard? _currencyGuard = _buildCurrencyGuard();
 
   CurrencyChangeGuard? _buildCurrencyGuard() {
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final membership = widget.membership;
     final restaurantId = membership?.restaurantId;
     if (transport == null || membership == null || restaurantId == null) {
@@ -604,7 +617,7 @@ class _DashboardShellState extends State<DashboardShell> {
   late final RestaurantLogoRepository? _brandingRepo = _buildBrandingRepo();
 
   RestaurantLogoRepository? _buildBrandingRepo() {
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final membership = widget.membership;
     final restaurantId = membership?.restaurantId;
     if (transport == null || membership == null || restaurantId == null) {
@@ -633,7 +646,7 @@ class _DashboardShellState extends State<DashboardShell> {
     // enables the editor - nothing is read, nothing is written (so no
     // `is_published`) and `storefront-media-publish` is never invoked.
     if (!widget.storefrontEditorEnabled) return null;
-    final transport = widget.reportsTransport;
+    final transport = _settingsTransport;
     final membership = widget.membership;
     final restaurantId = membership?.restaurantId;
     if (transport == null || membership == null || restaurantId == null) {
@@ -790,6 +803,13 @@ class _DashboardShellState extends State<DashboardShell> {
             !mounted ||
             current != _settingsPage.currentState))
       return;
+    final owner = widget.ownerSettings;
+    if (current != null &&
+        owner != null &&
+        (!await owner.lockBeforeLeaving() ||
+            !mounted ||
+            current != _settingsPage.currentState))
+      return;
     _invalidateSetupSourcesFor(_index, ref);
     setState(() => _index = value);
   }
@@ -835,6 +855,58 @@ class _DashboardShellState extends State<DashboardShell> {
         setupMenuScopeProvider.overrideWithValue(_menuScope),
       ],
       child: Consumer(builder: (context, ref, _) => _body(context, l10n, ref)),
+    );
+  }
+
+  Widget _settings(BuildContext context, bool supportMode) {
+    final owner = SupportModeScope.isOwner(context)
+        ? widget.ownerSettings
+        : null;
+    // Standard support never receives owner settings. In owner mode every
+    // settings repository is wired to the scoped transport above.
+    final restricted = supportMode && owner == null;
+    RealSettingsView page({bool? ownerLocked}) => RealSettingsView(
+      key: _settingsPage,
+      supportReadOnly: restricted,
+      ownerLocked: ownerLocked,
+      membership: widget.membership!,
+      currencyCode: widget.currencyCode,
+      policyRepository: _shiftClosePolicyRepo,
+      kitchenWorkflowRepository: _kitchenWorkflowRepo,
+      orderEditSettingsRepository: restricted ? null : _orderEditSettingsRepo,
+      cashierShiftRingRepository: restricted ? null : _shiftRingRepo,
+      contactSettingsRepository: restricted ? null : _contactRepo,
+      onlineOrderSettingsRepository: restricted
+          ? null
+          : _onlineOrderSettingsRepo,
+      settingsRepository: _settingsRepo,
+      currencyChangeGuard: _currencyGuard,
+      brandingRepository: _brandingRepo,
+      brandingStorage: widget.brandingLogoStorage,
+      quickNotesRepository: _quickNotesRepo,
+      storefrontSeams: restricted ? null : _storefrontSeams,
+      seoConsentRepository: restricted ? null : _seoConsentRepo,
+    );
+    if (owner == null) return page();
+    return ListenableBuilder(
+      listenable: owner,
+      builder: (context, _) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          OwnerSettingsBar(
+            access: owner,
+            beforeLeave: () async {
+              final current = _settingsPage.currentState;
+              return current != null &&
+                  await current.confirmLeave() &&
+                  mounted &&
+                  current == _settingsPage.currentState;
+            },
+            onBranchChanged: widget.onOwnerBranchChanged!,
+          ),
+          Expanded(child: page(ownerLocked: !owner.editing)),
+        ],
+      ),
     );
   }
 
@@ -910,40 +982,7 @@ class _DashboardShellState extends State<DashboardShell> {
                   repository: _adminStore,
                   demo: true,
                 )
-              : RealSettingsView(
-                  key: _settingsPage,
-                  supportReadOnly: supportMode,
-                  membership: widget.membership!,
-                  currencyCode: widget.currencyCode,
-                  policyRepository: _shiftClosePolicyRepo,
-                  kitchenWorkflowRepository: _kitchenWorkflowRepo,
-                  // ORDER-EDIT-001G: omitted in platform support mode, like
-                  // the Overview "Order edits" block. Its reader uses the
-                  // member rank and refuses a support session (not_found),
-                  // so asking would only paint a false "not available" card.
-                  orderEditSettingsRepository: supportMode
-                      ? null
-                      : _orderEditSettingsRepo,
-                  cashierShiftRingRepository: supportMode
-                      ? null
-                      : _shiftRingRepo,
-                  contactSettingsRepository: supportMode ? null : _contactRepo,
-                  onlineOrderSettingsRepository: supportMode
-                      ? null
-                      : _onlineOrderSettingsRepo,
-                  settingsRepository: _settingsRepo,
-                  currencyChangeGuard: _currencyGuard,
-                  brandingRepository: _brandingRepo,
-                  brandingStorage: widget.brandingLogoStorage,
-                  quickNotesRepository: _quickNotesRepo,
-                  // STOREFRONT-PRODUCTION-ENABLE-001: withheld in platform
-                  // support mode even when the build enables the editor, like
-                  // the order-editing card above: no Storefront card, no
-                  // profile or media RPC and no storefront-media-publish call
-                  // in a support session. The lazy seams are not even built.
-                  storefrontSeams: supportMode ? null : _storefrontSeams,
-                  seoConsentRepository: supportMode ? null : _seoConsentRepo,
-                ),
+              : _settings(context, supportMode),
       },
     );
 
@@ -2171,7 +2210,9 @@ class _RailFooter extends StatelessWidget {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              SupportModeScope.of(context)
+                              SupportModeScope.isOwner(context)
+                                  ? SettingsCopy(context).platformOwner
+                                  : SupportModeScope.of(context)
                                   ? l10n.supportModeReadOnly
                                   : _roleLabel(l10n, membership.role),
                               style: theme.textTheme.bodySmall?.copyWith(

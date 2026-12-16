@@ -435,6 +435,30 @@ class SettingsCopy {
     SettingsScope.restaurant => ('كل المطعم', 'כל המסעדה', 'Restaurant'),
     SettingsScope.account => ('الحساب', 'חשבון', 'Account'),
   });
+  String get platformOwner =>
+      label(('مالك المنصة', 'בעל הפלטפורמה', 'Platform owner'));
+  String get ownerSession => label((
+    'تتجدد الجلسة أثناء الاستخدام',
+    'ההפעלה מתחדשת בזמן פעילות',
+    'Renews while active',
+  ));
+  String get editSettings => label((
+    'تفعيل تعديل الإعدادات',
+    'הפעלת עריכת ההגדרות',
+    'Enable settings editing',
+  ));
+  String get lockSettings =>
+      label(('إنهاء التعديل', 'סיום עריכה', 'Finish editing'));
+  String get editingSettings => label((
+    'تعديل الإعدادات مفعّل',
+    'עריכת ההגדרות פעילה',
+    'Settings editing enabled',
+  ));
+  String get checkEditFailed => label((
+    'تعذّر تأكيد الصلاحية. التعديل مقفل هنا.',
+    'אימות ההרשאה נכשל. העריכה נעולה כאן.',
+    'Could not verify permission. Editing is locked here.',
+  ));
   String get mediaTabsHint => label((
     'عدّل الصور والترحيب من التبويبات.',
     'ערכו תמונות ופתיח בכרטיסיות.',

@@ -15,10 +15,12 @@ class SupportModeScope extends InheritedWidget {
   const SupportModeScope({
     required this.active,
     required super.child,
+    this.platformOwner = false,
     super.key,
   });
 
   final bool active;
+  final bool platformOwner;
 
   /// False when there is no scope above — the ordinary tenant Dashboard, which
   /// is the overwhelming majority of the time.
@@ -26,7 +28,13 @@ class SupportModeScope extends InheritedWidget {
       context.dependOnInheritedWidgetOfExactType<SupportModeScope>()?.active ??
       false;
 
+  static bool isOwner(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<SupportModeScope>()
+          ?.platformOwner ??
+      false;
+
   @override
   bool updateShouldNotify(SupportModeScope oldWidget) =>
-      oldWidget.active != active;
+      oldWidget.active != active || oldWidget.platformOwner != platformOwner;
 }
