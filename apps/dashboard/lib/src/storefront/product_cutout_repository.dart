@@ -108,8 +108,8 @@ class StorefrontProductCutoutRepository implements ProductCutoutGateway {
       throw const FormatException('original size');
     }
     final selectedId = before['selected_derivative_id'] as String?;
-    final savedCutout = includeSelectedCutout && selectedId != null
-        ? await _readSelectedCutout(item, selectedId, key)
+    final selection = includeSelectedCutout && selectedId != null
+        ? await _readSelection(item, selectedId, key)
         : null;
     // An overwrite during download must never become a new candidate's parent.
     final after = await _read(item);
@@ -131,25 +131,29 @@ class StorefrontProductCutoutRepository implements ProductCutoutGateway {
       sourceKey: key,
       sourceGeneration: _generation(before),
       selectedDerivativeId: selectedId,
-      selectedCutout: savedCutout,
+      selectedCutout: selection?.cutout,
+      selectedOriginal: selection?.original ?? false,
+      selectionStale: selection?.stale ?? false,
     );
   }
 
-  Future<ProductCutoutCandidate?> _readSelectedCutout(
-    MenuItem item,
-    String derivativeId,
-    String originalKey,
-  ) async {
+  Future<({ProductCutoutCandidate? cutout, bool original, bool stale})?>
+  _readSelection(MenuItem item, String derivativeId, String originalKey) async {
     final parameters = {..._scope(item), 'p_derivative_id': derivativeId};
     const sourceRpc = 'get_storefront_product_source_v1';
     try {
       final before = await _rpc(sourceRpc, parameters);
       final key = before['source_key'];
+      if (before['ok'] == false && before['error'] == 'source_stale') {
+        return (cutout: null, original: false, stale: true);
+      }
       if (before['ok'] != true ||
           before['source_snapshot'] is! Map ||
-          key is! String ||
-          key == originalKey) {
+          key is! String) {
         return null;
+      }
+      if (key == originalKey) {
+        return (cutout: null, original: true, stale: false);
       }
       final file = RegExp(
         r'^([0-9a-f-]{36})\.png$',
@@ -199,11 +203,15 @@ class StorefrontProductCutoutRepository implements ProductCutoutGateway {
               jsonEncode(after['source_snapshot'])) {
         return null;
       }
-      return ProductCutoutCandidate(
-        bytes: bytes,
-        mimeType: 'image/png',
-        width: width,
-        height: height,
+      return (
+        cutout: ProductCutoutCandidate(
+          bytes: bytes,
+          mimeType: 'image/png',
+          width: width,
+          height: height,
+        ),
+        original: false,
+        stale: false,
       );
     } catch (_) {
       // A stale/unsupported derivative can be regenerated from the original.

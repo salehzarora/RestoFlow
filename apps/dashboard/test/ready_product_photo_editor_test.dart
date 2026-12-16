@@ -80,6 +80,8 @@ bool _canPublish(WidgetTester t) =>
 
 // The publisher assigns a selection ID even when the owner chose Original.
 class _OriginalSelection extends Gateway {
+  _OriginalSelection({this.verified = false, this.stale = false});
+  final bool verified, stale;
   @override
   Future<ProductCutoutOriginal> loadOriginal(
     MenuItem item, {
@@ -90,10 +92,45 @@ class _OriginalSelection extends Gateway {
     sourceKey: item.imagePath!,
     sourceGeneration: 'original-generation',
     selectedDerivativeId: 'published-original',
+    selectedOriginal: verified,
+    selectionStale: stale,
   );
 }
 
 void main() {
+  testWidgets(
+    'summary distinguishes original, menu choice and details from a local draft',
+    (t) async {
+      final gateway = _OriginalSelection(verified: true);
+      await _show(t, gateway, Processor());
+      expect(find.text('Review to check'), findsOneWidget);
+      await tap(t, _review);
+      expect(find.text('Original selected'), findsOneWidget);
+      expect(_canPublish(t), isFalse);
+      await tap(t, _pick);
+      expect(find.text('Original selected'), findsOneWidget);
+      expect(_canPublish(t), isTrue);
+      expect(gateway.requests, isEmpty);
+      await tap(t, 'product-detail-publish-original');
+      expect(find.text('Original published'), findsOneWidget);
+      expect(find.text('Original selected'), findsOneWidget);
+      expect(gateway.requests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'a stale derivative prompts republishing without silently writing',
+    (t) async {
+      final gateway = _OriginalSelection(stale: true);
+      await _show(t, gateway, Processor());
+      await tap(t, _review);
+      expect(find.text('Republish after replacement'), findsOneWidget);
+      expect(find.text('Original selected'), findsNothing);
+      expect(gateway.requests, isEmpty);
+      expect(_canPublish(t), isTrue);
+    },
+  );
+
   testWidgets('reviewing a published original does not report a failed load', (
     t,
   ) async {
@@ -181,6 +218,7 @@ void main() {
       await _show(t, gateway, processor);
       await tap(t, _review);
       expect(find.byKey(const Key(_ready)), findsOneWidget);
+      expect(find.text('Website photo selected'), findsOneWidget);
       expect(_canPublish(t), isFalse);
       expect(processor.runs, 0);
       expect(find.byKey(const Key('product-cutout-edit')), findsNothing);

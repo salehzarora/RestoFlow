@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:meta/meta.dart' show immutable;
 import 'package:restoflow_core/restoflow_core.dart' show Failure;
@@ -10,6 +11,7 @@ import '../data/menu_writer.dart';
 import '../data/picked_menu_image.dart';
 import '../models/menu_entity_type.dart';
 import '../models/menu_icon_key_write.dart';
+import '../models/menu_item.dart';
 import '../models/menu_scope.dart';
 import '../models/menu_snapshot.dart';
 import '../models/menu_write_failure.dart';
@@ -247,6 +249,7 @@ class MenuWriteController {
 
   Future<MenuWriteOutcome> upsertItem({
     String? id,
+    MenuItem? expectedItem,
     required String menuCategoryId,
     required String name,
     String? description,
@@ -265,30 +268,165 @@ class MenuWriteController {
     // Items' sibling owner is their category — reached the same way whether the
     // write is an add/edit, an active flip, or an image save/remove.
     _siblingScope(MenuEntityType.item, menuCategoryId),
-    () => _repository.upsertItem(
-      scope: _scope,
-      id: id,
-      menuCategoryId: menuCategoryId,
-      name: name,
-      description: description,
-      basePriceMinor: basePriceMinor,
-      currencyCode: currencyCode,
-      displayOrder: displayOrder,
-      isActive: isActive,
-      // null = clear/unset — every caller sends the item's FULL state, so a
-      // details-save must pass the item's current imagePath through or it
-      // would silently wipe a freshly uploaded image. The rich attributes
-      // (itemType/tags/prepMinutes/sku/kitchenNote/attributes) follow the
-      // same full-state rule.
-      imagePath: imagePath,
-      itemType: itemType,
-      tags: tags,
-      prepMinutes: prepMinutes,
-      sku: sku,
-      kitchenNote: kitchenNote,
-      attributes: attributes,
-    ),
+    () async {
+      final scope = _scope;
+      final repository = _repository;
+      if (expectedItem != null &&
+          (expectedItem.id != id || !_owns(scope, expectedItem))) {
+        return const Failure(MenuItemChanged());
+      }
+      // A details write never owns the original photo or station assignment.
+      // Re-read them even after an image save whose snapshot refresh is pending.
+      // The existing RPC has no version parameter, so this check narrows, but
+      // cannot make atomic, the interval between the read and the update.
+      final current = id == null
+          ? null
+          : await _readItem(repository, scope, id);
+      if (scope != _scope ||
+          repository != _repository ||
+          (current != null && !_owns(scope, current)) ||
+          (expectedItem != null &&
+              (current == null || !_sameFields(expectedItem, current)))) {
+        return const Failure(MenuItemChanged());
+      }
+      if (!canWriteMenuScope(
+            _siblingScope(MenuEntityType.item, menuCategoryId),
+          ) ||
+          (current != null &&
+              current.menuCategoryId != menuCategoryId &&
+              !canWriteMenuScope(
+                _siblingScope(MenuEntityType.item, current.menuCategoryId),
+              ))) {
+        return const Failure(MenuReorderInProgress());
+      }
+      final fields = current == null
+          ? attributes
+          : (<String, dynamic>{...current.attributes}
+              ..remove(kMenuAttrPrepComponents)
+              ..addAll({
+                if (attributes.containsKey(kMenuAttrPrepComponents))
+                  kMenuAttrPrepComponents: attributes[kMenuAttrPrepComponents],
+              }));
+      return repository.upsertItem(
+        scope: scope,
+        id: id,
+        menuCategoryId: menuCategoryId,
+        name: name,
+        description: description,
+        basePriceMinor: basePriceMinor,
+        currencyCode: currencyCode,
+        defaultStationId: current?.defaultStationId,
+        displayOrder: displayOrder,
+        isActive: isActive,
+        imagePath: current == null ? imagePath : current.imagePath,
+        itemType: itemType,
+        tags: tags,
+        prepMinutes: current == null ? prepMinutes : current.prepMinutes,
+        sku: current == null ? sku : current.sku,
+        kitchenNote: current == null ? kitchenNote : current.kitchenNote,
+        attributes: fields,
+      );
+    },
   );
+
+  static bool _owns(MenuScope scope, MenuItem item) =>
+      !item.isDeleted &&
+      item.organizationId == scope.organizationId &&
+      item.restaurantId == scope.restaurantId &&
+      item.branchId == scope.branchId;
+
+  static Future<MenuItem?> _readItem(
+    MenuManagementRepository repository,
+    MenuScope scope,
+    String id,
+  ) async {
+    final snapshot = await repository.load(scope);
+    return snapshot.items.where((item) => item.id == id).singleOrNull;
+  }
+
+  static bool _sameFields(MenuItem expected, MenuItem current) =>
+      expected.menuCategoryId == current.menuCategoryId &&
+      expected.name == current.name &&
+      expected.description == current.description &&
+      expected.basePriceMinor == current.basePriceMinor &&
+      expected.currencyCode == current.currencyCode &&
+      expected.itemType == current.itemType &&
+      expected.isActive == current.isActive &&
+      listEquals(expected.tags, current.tags) &&
+      _samePrep(
+        expected.attributes[kMenuAttrPrepComponents],
+        current.attributes[kMenuAttrPrepComponents],
+      );
+
+  // jsonb may return object keys in a different order after a successful
+  // save. Compare keys by name and keep prep-row order significant.
+  static bool _samePrep(Object? a, Object? b) {
+    if (a is Map && b is Map) {
+      return a.length == b.length &&
+          a.keys.every(
+            (key) => b.containsKey(key) && _samePrep(a[key], b[key]),
+          );
+    }
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (!_samePrep(a[i], b[i])) return false;
+      }
+      return true;
+    }
+    return a == b;
+  }
+
+  /// An image-only edit owns only image_path. Uploads may take seconds, so
+  /// re-read after uploading and never send the old price or kitchen settings.
+  Future<MenuWriteOutcome> updateItemImage({
+    required MenuItem expectedItem,
+    required String? imagePath,
+  }) {
+    final guard = _siblingScope(
+      MenuEntityType.item,
+      expectedItem.menuCategoryId,
+    );
+    return _guarded(guard, () async {
+      final scope = _scope;
+      final repository = _repository;
+      if (!_owns(scope, expectedItem)) return const Failure(MenuItemChanged());
+      MenuItem? current;
+      try {
+        current = await _readItem(repository, scope, expectedItem.id);
+      } catch (_) {
+        return const Failure(MenuItemChanged());
+      }
+      if (current == null ||
+          !_owns(scope, current) ||
+          _scope != scope ||
+          _repository != repository ||
+          current.menuCategoryId != expectedItem.menuCategoryId ||
+          current.imagePath != expectedItem.imagePath) {
+        return const Failure(MenuItemChanged());
+      }
+      if (!canWriteMenuScope(guard))
+        return const Failure(MenuReorderInProgress());
+      return repository.upsertItem(
+        scope: scope,
+        id: current.id,
+        menuCategoryId: current.menuCategoryId,
+        name: current.name,
+        description: current.description,
+        basePriceMinor: current.basePriceMinor,
+        currencyCode: current.currencyCode,
+        defaultStationId: current.defaultStationId,
+        isActive: current.isActive,
+        imagePath: imagePath,
+        itemType: current.itemType,
+        tags: current.tags,
+        prepMinutes: current.prepMinutes,
+        sku: current.sku,
+        kitchenNote: current.kitchenNote,
+        attributes: current.attributes,
+      );
+    });
+  }
 
   Future<MenuWriteOutcome> upsertSize({
     String? id,

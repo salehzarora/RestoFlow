@@ -5,7 +5,7 @@ import 'package:restoflow_domain/restoflow_domain.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
 import '../data/menu_validation.dart';
-import '../data/minor_money.dart';
+import '../models/menu_snapshot.dart';
 import '../models/menu_category.dart';
 import '../models/menu_icon_key_write.dart';
 import '../models/menu_field_error.dart';
@@ -13,6 +13,8 @@ import '../models/menu_write_failure.dart';
 import '../state/menu_providers.dart';
 import 'menu_category_icon_picker.dart';
 import 'menu_l10n.dart';
+import 'menu_option_price_field.dart';
+import 'menu_rule_fields.dart';
 
 /// The structurally-identical priced child entities (name + signed price delta).
 enum PricedChildKind { size, variant, option }
@@ -59,6 +61,14 @@ Future<bool> showMenuDeleteConfirm(BuildContext context) async {
 MenuWriteController _controllerOf(BuildContext callerContext) =>
     ProviderScope.containerOf(callerContext).read(menuWriteControllerProvider);
 
+// Read the caller's existing snapshot before leaving the scoped tree.
+MenuSnapshot? _loadedSnapshot(BuildContext context) {
+  final container = ProviderScope.containerOf(context, listen: false);
+  return container.exists(menuSnapshotProvider)
+      ? container.read(menuSnapshotProvider).asData?.value
+      : null;
+}
+
 /// Shows the create/edit form for a category. Returns true on a successful save.
 Future<bool> showCategoryFormDialog(
   BuildContext context, {
@@ -92,9 +102,23 @@ Future<bool> showPricedChildFormDialog(
       const <({String id, String name})>[],
 }) async {
   final controller = _controllerOf(context);
+  final snapshot = _loadedSnapshot(context);
+  final itemId = kind == PricedChildKind.option
+      ? snapshot?.modifiers
+            .where((g) => g.id == parentId && !g.isDeleted)
+            .firstOrNull
+            ?.menuItemId
+      : parentId;
+  final basePriceMinor = snapshot?.items
+      .where(
+        (i) => i.id == itemId && !i.isDeleted && i.currencyCode == currencyCode,
+      )
+      .firstOrNull
+      ?.basePriceMinor;
   final saved = await showDialog<bool>(
     context: context,
     builder: (_) => _PricedChildFormDialog(
+      basePriceMinor: basePriceMinor,
       controller: controller,
       kind: kind,
       parentId: parentId,
@@ -131,9 +155,17 @@ Future<bool> showModifierFormDialog(
   int? initialMaxQuantity,
 }) async {
   final controller = _controllerOf(context);
+  final snapshot = _loadedSnapshot(context);
+  final activeOptionCount = id == null
+      ? null
+      : snapshot
+            ?.optionsForModifier(id)
+            .where((option) => option.isActive && option.priceDeltaMinor >= 0)
+            .length;
   final saved = await showDialog<bool>(
     context: context,
     builder: (_) => _ModifierFormDialog(
+      activeOptionCount: activeOptionCount,
       controller: controller,
       menuItemId: menuItemId,
       id: id,
@@ -440,6 +472,7 @@ class _CategoryIconField extends StatelessWidget {
 
 class _PricedChildFormDialog extends StatefulWidget {
   const _PricedChildFormDialog({
+    required this.basePriceMinor,
     required this.controller,
     required this.kind,
     required this.parentId,
@@ -458,6 +491,7 @@ class _PricedChildFormDialog extends StatefulWidget {
 
   /// The CALLER's scoped write controller (see [_controllerOf]).
   final MenuWriteController controller;
+  final int? basePriceMinor;
   final PricedChildKind kind;
   final String parentId;
   final String currencyCode;
@@ -492,9 +526,7 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
   late final TextEditingController _name = TextEditingController(
     text: widget.initialName,
   );
-  late final TextEditingController _delta = TextEditingController(
-    text: formatMinorUnits(widget.initialDeltaMinor, widget.currencyCode),
-  );
+  final _price = GlobalKey<MenuOptionPriceFieldState>();
   late final TextEditingController _order = TextEditingController(
     text: widget.initialDisplayOrder.toString(),
   );
@@ -515,7 +547,6 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
   late String _meatClassifierOptionId =
       widget.initialKitchenMeatClassifierOptionId;
   MenuFieldError? _nameError;
-  MenuFieldError? _deltaError;
   MenuWriteFailure? _writeError;
   bool _submitting = false;
 
@@ -542,7 +573,6 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
   @override
   void dispose() {
     _name.dispose();
-    _delta.dispose();
     _order.dispose();
     _meatQuantity.dispose();
     _meatUnit.dispose();
@@ -560,8 +590,7 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
 
   Future<void> _save() async {
     final nameError = validateName(_name.text);
-    final deltaMinor = parseMajorToMinor(_delta.text, widget.currencyCode);
-    final deltaError = validatePriceDeltaMinor(deltaMinor);
+    final deltaMinor = _price.currentState!.validate();
     // KITCHEN-MEAT-001: the meat quantity is a positive count, validated only
     // when the meat toggle is on (option kind). A count, never money (D-007).
     num? meatQuantity;
@@ -574,11 +603,10 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
     }
     setState(() {
       _nameError = nameError;
-      _deltaError = deltaError;
       _meatQuantityError = meatError;
       _writeError = null;
     });
-    if (nameError != null || deltaError != null || meatError != null) return;
+    if (nameError != null || deltaMinor == null || meatError != null) return;
 
     setState(() => _submitting = true);
     final controller = widget.controller;
@@ -611,7 +639,7 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
         id: widget.id,
         menuItemId: widget.parentId,
         name: name,
-        priceDeltaMinor: deltaMinor!,
+        priceDeltaMinor: deltaMinor,
         displayOrder: order,
         isActive: _active,
       ),
@@ -619,7 +647,7 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
         id: widget.id,
         menuItemId: widget.parentId,
         name: name,
-        priceDeltaMinor: deltaMinor!,
+        priceDeltaMinor: deltaMinor,
         displayOrder: order,
         isActive: _active,
       ),
@@ -627,7 +655,7 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
         id: widget.id,
         modifierId: widget.parentId,
         name: name,
-        priceDeltaMinor: deltaMinor!,
+        priceDeltaMinor: deltaMinor,
         // MENU-ORDER-001 (Codex #6): options are drag-reordered — a normal edit
         // sends NO order (null); the DB guard trigger preserves the live order.
         displayOrder: null,
@@ -666,19 +694,12 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
                 : l10n.menuFieldErrorText(_nameError!),
           ),
         ),
-        TextField(
-          controller: _delta,
-          keyboardType: const TextInputType.numberWithOptions(
-            signed: true,
-            decimal: true,
-          ),
-          decoration: InputDecoration(
-            labelText: l10n.menuPriceDeltaLabel,
-            suffixText: widget.currencyCode,
-            errorText: _deltaError == null
-                ? null
-                : l10n.menuFieldErrorText(_deltaError!),
-          ),
+        MenuOptionPriceField(
+          key: _price,
+          prefix: 'menu-child',
+          currencyCode: widget.currencyCode,
+          basePriceMinor: widget.basePriceMinor,
+          initialDeltaMinor: widget.initialDeltaMinor,
         ),
         // MENU-ORDER-001 (Codex): modifier OPTIONS are drag-reordered, so their
         // numeric field is removed (it competed with drag). Sizes/variants are not
@@ -793,6 +814,7 @@ class _PricedChildFormDialogState extends State<_PricedChildFormDialog> {
 
 class _ModifierFormDialog extends StatefulWidget {
   const _ModifierFormDialog({
+    required this.activeOptionCount,
     required this.controller,
     required this.menuItemId,
     required this.id,
@@ -809,6 +831,7 @@ class _ModifierFormDialog extends StatefulWidget {
 
   /// The CALLER's scoped write controller (see [_controllerOf]).
   final MenuWriteController controller;
+  final int? activeOptionCount;
   final String menuItemId;
   final String? id;
   final String initialName;
@@ -829,106 +852,42 @@ class _ModifierFormDialogState extends State<_ModifierFormDialog> {
   late final TextEditingController _name = TextEditingController(
     text: widget.initialName,
   );
-  late final TextEditingController _min = TextEditingController(
-    text: widget.initialMinSelect.toString(),
-  );
-  late final TextEditingController _max = TextEditingController(
-    text: widget.initialMaxSelect?.toString() ?? '',
-  );
-  // MENU-ORDER-001 (Codex #6): modifier groups are drag-reordered — a normal edit
-  // sends NO order (null); the DB guard trigger preserves the live order.
-  // Pre-fill a friendly cap of 5 for a new group (or when no cap is stored) —
-  // the owner clears the field for "no cap" (blank => null).
-  late final TextEditingController _maxQuantity = TextEditingController(
-    text: (widget.initialMaxQuantity ?? 5).toString(),
-  );
-  late String _selectionType = widget.initialSelectionType;
-  late bool _required = widget.initialRequired;
-  late bool _active = widget.initialActive;
-  late bool _allowQuantity = widget.initialAllowQuantity;
+  final _rules = GlobalKey<MenuRuleFieldsState>();
+  // A live group with no options can take the entire item out of sale.
+  late bool _active = widget.id != null && widget.initialActive;
   MenuFieldError? _nameError;
-  MenuFieldError? _minError;
-  MenuFieldError? _maxError;
-  MenuFieldError? _maxQuantityError;
   MenuWriteFailure? _writeError;
   bool _submitting = false;
 
   @override
   void dispose() {
     _name.dispose();
-    _min.dispose();
-    _max.dispose();
-    _maxQuantity.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     final nameError = validateName(_name.text);
 
-    // min_select: blank => 0; non-empty must parse to an integer; then it must
-    // be >= 0. Never silently clamp negative/invalid operator input.
-    final minText = _min.text.trim();
-    final int? minSelect = minText.isEmpty ? 0 : int.tryParse(minText);
-    final MenuFieldError? minError = minSelect == null
-        ? MenuFieldError.notAnInteger
-        : validateMinSelect(minSelect);
-
-    // max_select: blank => null (no maximum); non-empty must parse; then it
-    // must be >= min (and >= 0), per validateMaxSelect.
-    final maxText = _max.text.trim();
-    final bool maxProvided = maxText.isNotEmpty;
-    final int? maxSelect = maxProvided ? int.tryParse(maxText) : null;
-    final MenuFieldError? maxError = (maxProvided && maxSelect == null)
-        ? MenuFieldError.notAnInteger
-        : validateMaxSelect(maxSelect, minSelect ?? 0);
-
-    // allow_quantity is only meaningful for multi-select groups: flipping the
-    // dropdown back to 'single' hides the toggle and saves false (the server
-    // rejects single + allow_quantity).
-    final bool allowQuantity = _selectionType == 'multiple' && _allowQuantity;
-
-    // max_quantity (per-option units cap): blank => null (no cap); non-empty
-    // must parse to an integer > 0. Only validated while quantity is allowed
-    // (the field is hidden otherwise) and never sent without it.
-    final maxQuantityText = _maxQuantity.text.trim();
-    final bool maxQuantityProvided = maxQuantityText.isNotEmpty;
-    final int? maxQuantity = maxQuantityProvided
-        ? int.tryParse(maxQuantityText)
-        : null;
-    final MenuFieldError? maxQuantityError = !allowQuantity
-        ? null
-        : (maxQuantityProvided && maxQuantity == null)
-        ? MenuFieldError.notAnInteger
-        : validateMaxQuantity(maxQuantity);
-
+    final rules = _rules.currentState!.validate();
     setState(() {
       _nameError = nameError;
-      _minError = minError;
-      _maxError = maxError;
-      _maxQuantityError = maxQuantityError;
       _writeError = null;
     });
-    if (nameError != null ||
-        minError != null ||
-        maxError != null ||
-        maxQuantityError != null) {
-      return;
-    }
+    if (nameError != null || rules == null) return;
 
     setState(() => _submitting = true);
     final outcome = await widget.controller.upsertModifier(
       id: widget.id,
       menuItemId: widget.menuItemId,
       name: _name.text.trim(),
-      selectionType: _selectionType,
-      minSelect: minSelect!,
-      maxSelect: maxSelect,
-      isRequired: _required,
-      displayOrder:
-          null, // Codex #6: edit sends no order; guard trigger preserves it
+      selectionType: rules.selectionType,
+      minSelect: rules.minSelect,
+      maxSelect: rules.maxSelect,
+      isRequired: rules.isRequired,
+      displayOrder: null, // Preserve the current drag order.
       isActive: _active,
-      allowQuantity: allowQuantity,
-      maxQuantity: allowQuantity ? maxQuantity : null,
+      allowQuantity: rules.allowQuantity,
+      maxQuantity: rules.maxQuantity,
     );
     if (!mounted) return;
     outcome.fold(
@@ -960,89 +919,30 @@ class _ModifierFormDialogState extends State<_ModifierFormDialog> {
                 : l10n.menuFieldErrorText(_nameError!),
           ),
         ),
-        DropdownButtonFormField<String>(
-          initialValue: _selectionType,
-          decoration: InputDecoration(labelText: l10n.menuSelectionTypeLabel),
-          items: [
-            DropdownMenuItem(
-              value: 'single',
-              child: Text(l10n.menuSelectionSingle),
-            ),
-            DropdownMenuItem(
-              value: 'multiple',
-              child: Text(l10n.menuSelectionMultiple),
-            ),
-          ],
-          onChanged: (value) =>
-              setState(() => _selectionType = value ?? 'single'),
+        MenuRuleFields(
+          key: _rules,
+          prefix: 'menu-modifier',
+          existing: widget.id != null,
+          active: _active,
+          initiallyActive: widget.initialActive,
+          activeOptionCount: widget.activeOptionCount,
+          initial: (
+            selectionType: widget.initialSelectionType,
+            minSelect: widget.initialMinSelect,
+            maxSelect: widget.initialMaxSelect,
+            isRequired: widget.initialRequired,
+            allowQuantity: widget.initialAllowQuantity,
+            maxQuantity: widget.initialMaxQuantity,
+          ),
         ),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                key: const ValueKey('menu-modifier-min'),
-                controller: _min,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: l10n.menuMinSelectLabel,
-                  errorText: _minError == null
-                      ? null
-                      : l10n.menuFieldErrorText(_minError!),
-                ),
-              ),
-            ),
-            const SizedBox(width: RestoflowSpacing.md),
-            Expanded(
-              child: TextField(
-                key: const ValueKey('menu-modifier-max'),
-                controller: _max,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: l10n.menuMaxSelectLabel,
-                  errorText: _maxError == null
-                      ? null
-                      : l10n.menuFieldErrorText(_maxError!),
-                ),
-              ),
-            ),
-          ],
-        ),
-        // Quantity settings — multi-select only (a single-select group can
-        // never repeat an option; the server rejects it). Flipping the
-        // dropdown to 'single' hides both and saves allow_quantity=false.
-        if (_selectionType == 'multiple')
+        if (widget.id != null)
           SwitchListTile(
-            key: const ValueKey('menu-modifier-allow-quantity'),
+            key: const ValueKey('menu-modifier-active'),
             contentPadding: EdgeInsets.zero,
-            title: Text(l10n.menuAllowQuantityLabel),
-            subtitle: Text(l10n.menuAllowQuantityHelp),
-            value: _allowQuantity,
-            onChanged: (value) => setState(() => _allowQuantity = value),
+            title: Text(l10n.menuActiveLabel),
+            value: _active,
+            onChanged: (value) => setState(() => _active = value),
           ),
-        if (_selectionType == 'multiple' && _allowQuantity)
-          TextField(
-            key: const ValueKey('menu-modifier-max-quantity'),
-            controller: _maxQuantity,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-              labelText: l10n.menuMaxQuantityLabel,
-              errorText: _maxQuantityError == null
-                  ? null
-                  : l10n.menuFieldErrorText(_maxQuantityError!),
-            ),
-          ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.menuRequiredLabel),
-          value: _required,
-          onChanged: (value) => setState(() => _required = value),
-        ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(l10n.menuActiveLabel),
-          value: _active,
-          onChanged: (value) => setState(() => _active = value),
-        ),
       ],
     );
   }

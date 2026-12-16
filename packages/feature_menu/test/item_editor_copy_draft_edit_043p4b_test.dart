@@ -584,9 +584,10 @@ void main() {
 
       await _tapKey(tester, 'menu-copy-draft-group-edit-mod-size');
       await _typeKey(tester, 'menu-copy-draft-group-name', 'Weight');
+      await _tapKey(tester, 'menu-copy-draft-group-selection');
+      await _tapKey(tester, 'menu-copy-draft-group-choice-multiple');
       await _typeKey(tester, 'menu-copy-draft-group-min', '0');
       await _typeKey(tester, 'menu-copy-draft-group-max', '2');
-      await _tapKey(tester, 'menu-copy-draft-group-required');
       await _tapKey(tester, 'menu-copy-draft-group-active');
       await _tapKey(tester, 'menu-copy-draft-group-save');
 
@@ -674,15 +675,17 @@ void main() {
 
       await _tapKey(tester, 'menu-copy-draft-group-edit-mod-size');
       await _typeKey(tester, 'menu-copy-draft-group-name', 'Weight');
+      await _tapKey(tester, 'menu-copy-draft-group-selection');
+      await _tapKey(tester, 'menu-copy-draft-group-choice-multiple');
       await _typeKey(tester, 'menu-copy-draft-group-min', '0');
       await _typeKey(tester, 'menu-copy-draft-group-max', '2');
-      await _tapKey(tester, 'menu-copy-draft-group-required');
       await _tapKey(tester, 'menu-copy-draft-group-save');
       await _save(tester);
 
       final snapshot = await store.load(demoMenuScope);
       final groups = snapshot.modifiersForItem('item-plain');
       final weight = groups.firstWhere((g) => g.name == 'Weight');
+      expect(weight.selectionType, 'multiple');
       expect(weight.minSelect, 0);
       expect(weight.maxSelect, 2);
       expect(weight.isRequired, isFalse);
@@ -694,6 +697,32 @@ void main() {
       // The source group is untouched.
       expect(snapshot.modifiersForItem('item-classic').first.name, 'Size');
     });
+
+    testWidgets(
+      'copied option total follows the edited base and writes only a delta',
+      (tester) async {
+        final store = _store();
+        final l10n = await _pump(tester, store);
+        await _open(tester, 'Plain Burger');
+        await _applySource(tester, l10n);
+        await _typeKey(tester, 'menu-item-price', '50.01');
+        await _tapKey(tester, 'menu-copy-draft-option-edit-opt-240');
+        await _tapKey(tester, 'menu-copy-draft-option-total-mode');
+        final amount = tester.widget<TextField>(
+          find.byKey(const ValueKey('menu-copy-draft-option-total')),
+        );
+        expect(amount.controller!.text, '65.01');
+        await _typeKey(tester, 'menu-copy-draft-option-total', '67.90');
+        await _tapKey(tester, 'menu-copy-draft-option-save');
+        expect(store.writes, isEmpty);
+        await _save(tester);
+        final options = _targetOptions(await store.load(demoMenuScope));
+        expect(
+          options.firstWhere((o) => o.name == '240g').priceDeltaMinor,
+          1789,
+        );
+      },
+    );
 
     testWidgets('B2. an edited price delta and option name reach the writer', (
       tester,

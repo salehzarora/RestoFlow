@@ -22,6 +22,14 @@ extension MenuL10n on AppLocalizations {
   /// its own descriptive message (surfaced verbatim, falling back to a generic).
   String menuWriteFailureText(MenuWriteFailure failure) => switch (failure) {
     MenuPermissionDenied() => menuWritePermissionDenied,
+    MenuItemChanged() => switch (localeName.split('_').first) {
+      'ar' =>
+        'تعذّر تأكيد بيانات الوجبة الحالية. حدّث القائمة ثم راجع الوجبة قبل الحفظ.',
+      'he' =>
+        'לא ניתן לאמת את פרטי המנה העדכניים. יש לרענן את התפריט ולבדוק את המנה לפני השמירה.',
+      _ =>
+        'Could not verify the current item. Refresh the menu and review the item before saving.',
+    },
     MenuValidationRejected(:final message) =>
       message.isEmpty ? menuWriteProblem : message,
     MenuTransientFailure() => menuWriteProblem,

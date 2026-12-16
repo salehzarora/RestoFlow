@@ -60,7 +60,8 @@ MenuCategory _cat(String id, String name, int order) => MenuCategory(
   id: id,
   organizationId: demoMenuScope.organizationId,
   restaurantId: demoMenuScope.restaurantId,
-  branchId: null,
+  // Drag a branch sibling, never a shared category in a branch reorder.
+  branchId: demoMenuScope.branchId,
   name: name,
   displayOrder: order,
   isActive: true,

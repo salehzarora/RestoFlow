@@ -11,7 +11,15 @@ import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 /// org's REAL currency instead of a USD placeholder. [resolveTenantContext]
 /// fills both from `public.list_org_structure` (manager+, GUC-free).
 class ResolvedTenantContext {
-  const ResolvedTenantContext({required this.membership, this.currencyCode});
+  const ResolvedTenantContext({
+    required this.membership,
+    this.currencyCode,
+    this.menuBranches = const {},
+  });
+
+  /// Existing authorized structure read, limited to this restaurant. Never
+  /// derive multi-branch write permission from reporting scope.
+  final Map<String, String> menuBranches;
 
   /// The membership, with restaurant/branch filled in from the org structure
   /// when the original was org- or restaurant-wide. Scope-limited memberships
@@ -90,7 +98,32 @@ Future<ResolvedTenantContext> resolveTenantContext({
     }
   }
 
+  final menuBranches = <String, String>{};
+  if (membership.branchId == null &&
+      (membership.role == MembershipRole.restaurantOwner ||
+          membership.role == MembershipRole.orgOwner) &&
+      organization is Map &&
+      organization['id'] == membership.organizationId &&
+      restaurant['status'] == 'active' &&
+      branch != null &&
+      branches is List) {
+    for (final row in branches.whereType<Map>()) {
+      final id = _text(row['id']);
+      final label = _text(row['name']);
+      if (id != null &&
+          label != null &&
+          row['status'] == 'active' &&
+          (row['restaurant_id'] == null ||
+              row['restaurant_id'] == restaurant['id']) &&
+          (row['organization_id'] == null ||
+              row['organization_id'] == membership.organizationId)) {
+        menuBranches[id] = label;
+      }
+    }
+    if (!menuBranches.containsKey(branch['id'])) menuBranches.clear();
+  }
   return ResolvedTenantContext(
+    menuBranches: Map.unmodifiable(menuBranches),
     membership: MembershipContext(
       id: membership.id,
       organizationId: membership.organizationId,

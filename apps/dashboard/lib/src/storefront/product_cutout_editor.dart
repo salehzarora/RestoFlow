@@ -170,6 +170,16 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
   }
 
   void _restorePublished(ProductCutoutOriginal original) {
+    if (original.selectionStale) {
+      _publishedSelectionProof = null;
+      _publishedImage = null;
+      return;
+    }
+    if (original.selectedOriginal) {
+      _publishedSelectionProof = original.sourceGeneration;
+      _publishedImage = null;
+      return;
+    }
     final saved = original.selectedCutout;
     if (saved == null || _publishedSelectionProof != null) return;
     if (isReadyProductPhoto(saved.bytes)) {
@@ -299,11 +309,16 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
       if (!mounted || generation != _generation) return;
       if (original.sourceKey != widget.item.imagePath)
         throw StateError('Source changed');
+      final sameSource = _original != null && _sameSource(_original!, original);
       final unchanged =
-          _original != null &&
-          _original!.selectedDerivativeId == original.selectedDerivativeId &&
-          _sameSource(_original!, original);
+          sameSource &&
+          _original!.selectedDerivativeId == original.selectedDerivativeId;
       setState(() {
+        if (!sameSource) {
+          _publishedDetailProof = null;
+        } else if (_publishedDetailProof == _original!.sourceGeneration) {
+          _publishedDetailProof = original.sourceGeneration;
+        }
         _original = original;
         if (!unchanged) {
           _candidate = _readyPhoto = null;
@@ -472,6 +487,9 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
             // publication. A changed choice/proof remains explicitly writable.
             _publishedSelectionProof = refreshed.sourceGeneration;
             _publishedImage = selected;
+            if (_publishedDetailProof == original.sourceGeneration) {
+              _publishedDetailProof = refreshed.sourceGeneration;
+            }
           }
         } else if (result.status == ProductCutoutPublishStatus.staleSource) {
           _original = null;
@@ -566,6 +584,8 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             const SizedBox(height: 8),
+            _photoOverview(),
+            const SizedBox(height: 10),
             if (_canPick) ...[
               Text(
                 _t(
@@ -613,6 +633,8 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                     ),
                   if (original == null ||
                       (original.selectedDerivativeId != null &&
+                          !original.selectedOriginal &&
+                          !original.selectionStale &&
                           _readyPhoto == null &&
                           _candidate == null))
                     OutlinedButton.icon(
@@ -661,6 +683,8 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
               // alternate preview alone does not prove that loading failed.
               if (_canPick &&
                   original.selectedDerivativeId != null &&
+                  !original.selectedOriginal &&
+                  !original.selectionStale &&
                   _readyPhoto == null &&
                   candidate == null &&
                   _error == null &&
@@ -685,18 +709,6 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                       _preview(candidateLabel, candidate.bytes),
                   ],
                 ),
-              SwitchListTile.adaptive(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  _t(
-                    'Check edges on dark background',
-                    'فحص الحواف على خلفية داكنة',
-                    'בדיקת קצוות על רקע כהה',
-                  ),
-                ),
-                value: _dark,
-                onChanged: (value) => setState(() => _dark = value),
-              ),
               if (candidate?.alreadyTransparent == true &&
                   _choice != _Photo.ready)
                 Text(
@@ -751,6 +763,18 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
                     'כדי להציג את החיתוך בתפריט, פרסמו את התמונה הנבחרת.',
                   ),
                 ),
+              SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  _t(
+                    'Check edges on dark background',
+                    'فحص الحواف على خلفية داكنة',
+                    'בדיקת קצוות על רקע כהה',
+                  ),
+                ),
+                value: _dark,
+                onChanged: (value) => setState(() => _dark = value),
+              ),
             ],
             if (_loadingOriginal || _processing || _saving || _importing) ...[
               const SizedBox(height: 12),
@@ -943,6 +967,151 @@ class _ProductCutoutEditorState extends State<ProductCutoutEditor> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Review is explicit: opening an item should not download private images
+  /// or load the cutout processor. Only show a thumbnail for a proven source,
+  /// never a local draft, a derivative ID by itself or a failed publication.
+  Widget _photoOverview() {
+    final theme = Theme.of(context);
+    final original = _original;
+    final known =
+        original != null &&
+        _publishedSelectionProof == original.sourceGeneration &&
+        _status != ProductCutoutPublishStatus.uncertain;
+    final detailKnown =
+        original != null &&
+        _publishedDetailProof == original.sourceGeneration &&
+        _detailStatus != ProductCutoutPublishStatus.uncertain;
+    final selected = _publishedImage;
+    final menu = switch ((known, selected)) {
+      (true, null) => _t(
+        'Original selected',
+        'الأصل هو المختار',
+        'תמונת המקור נבחרה',
+      ),
+      (true, final photo?) =>
+        isReadyProductPhoto(photo.bytes)
+            ? _t(
+                'Website photo selected',
+                'صورة خاصة بالموقع',
+                'תמונה ייעודית לאתר',
+              )
+            : _t('Cutout selected', 'القص هو المختار', 'חיתוך נבחר'),
+      _ when original?.selectionStale == true => _t(
+        'Republish after replacement',
+        'أعد النشر بعد الاستبدال',
+        'נדרש פרסום מחדש לאחר ההחלפה',
+      ),
+      _ when _status == ProductCutoutPublishStatus.uncertain => _t(
+        'Publication unconfirmed',
+        'النشر غير مؤكد',
+        'הפרסום לא אושר',
+      ),
+      _ when original != null && original.selectedDerivativeId == null => _t(
+        'No separate selection',
+        'لا يوجد اختيار خاص',
+        'אין בחירה נפרדת',
+      ),
+      _ => _t('Review to check', 'اعرض الصورة للتحقق', 'פתחו לבדיקה'),
+    };
+    Widget place(
+      String key,
+      String title,
+      String status,
+      IconData icon,
+      Uint8List? bytes,
+    ) {
+      return Row(
+        key: ValueKey('product-photo-summary-$key'),
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(9),
+              color: theme.colorScheme.surfaceContainerHighest,
+            ),
+            child: bytes == null
+                ? Icon(
+                    icon,
+                    size: 20,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  )
+                : Image.memory(
+                    bytes,
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, _, _) => Icon(icon, size: 20),
+                  ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.labelLarge),
+                Text(
+                  status,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    final cells = [
+      place(
+        'devices',
+        _t('POS and kiosk', 'الكاشير والكيوسك', 'קופה וקיוסק'),
+        _t('Saved original', 'الأصل المحفوظ', 'המקור השמור'),
+        Icons.point_of_sale_outlined,
+        original?.bytes,
+      ),
+      place(
+        'menu',
+        _t('Website menu and cart', 'منيو الموقع والسلة', 'תפריט האתר והסל'),
+        menu,
+        Icons.shopping_bag_outlined,
+        known ? selected?.bytes ?? original.bytes : null,
+      ),
+      place(
+        'details',
+        _t('Item details', 'تفاصيل الوجبة', 'פרטי המנה'),
+        detailKnown
+            ? _t('Original published', 'الأصل منشور', 'המקור פורסם')
+            : _t(
+                'Published original, then menu photo',
+                'الأصل إن نُشر، وإلا صورة المنيو',
+                'המקור אם פורסם, אחרת תמונת התפריט',
+              ),
+        Icons.photo_outlined,
+        detailKnown ? original.bytes : null,
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 550;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final cell in cells)
+              SizedBox(
+                width: wide
+                    ? (constraints.maxWidth - 16) / 3
+                    : constraints.maxWidth,
+                child: cell,
+              ),
+          ],
+        );
+      },
     );
   }
 

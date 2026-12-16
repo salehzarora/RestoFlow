@@ -100,11 +100,20 @@ class MenuCategoryList extends ConsumerWidget {
     int newIndex,
   ) {
     final l10n = AppLocalizations.of(context);
+    final activeBranch = ref.read(menuScopeProvider).branchId;
+    if (categories[oldIndex].branchId != activeBranch) return;
+    final local = categories
+        .where((c) => c.branchId == activeBranch)
+        .map((c) => c.id)
+        .toSet();
     final ids = menuReorderedIds(
       [for (final c in categories) c.id],
       oldIndex,
       newIndex,
-    );
+    ).where(local.contains).toList();
+    if (ids.indexOf(categories[oldIndex].id) ==
+        local.toList().indexOf(categories[oldIndex].id))
+      return;
     // MENU-ORDER-001 (Codex #4): the CONTROLLER owns the whole lifecycle (latch,
     // RPC, authoritative reconcile #7, rollback, release) on the provider Ref,
     // which outlives this widget — so disposing the surface mid-flight can
@@ -186,7 +195,9 @@ class MenuCategoryList extends ConsumerWidget {
               onTap: () => onSelect(category.id),
               onEdit: () => _edit(context, category),
               onDelete: () => _delete(context, ref, category),
-              reorderIndex: index,
+              reorderIndex: category.branchId == _scope(ref).branchId
+                  ? index
+                  : null,
             ),
           );
         },

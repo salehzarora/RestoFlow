@@ -29,6 +29,7 @@ class _RecordingStore extends InMemoryMenuStore {
   String? lastDescription;
   int? lastBasePriceMinor;
   String? lastImagePath;
+  String? lastStationId;
   String? lastItemType;
   List<String>? lastTags;
   int? lastPrepMinutes;
@@ -61,6 +62,7 @@ class _RecordingStore extends InMemoryMenuStore {
     lastDescription = description;
     lastBasePriceMinor = basePriceMinor;
     lastImagePath = imagePath;
+    lastStationId = defaultStationId;
     lastItemType = itemType;
     lastTags = tags;
     lastPrepMinutes = prepMinutes;
@@ -188,7 +190,7 @@ _RecordingStore _store() => _RecordingStore(
       description: 'The one everybody orders.',
       basePriceMinor: 4800,
       currencyCode: demoCurrencyCode,
-      defaultStationId: null,
+      defaultStationId: 'kitchen-station-a',
       displayOrder: 0,
       isActive: true,
       imagePath: 'menu/house-burger.jpg',
@@ -250,6 +252,7 @@ Future<void> _save(WidgetTester tester) async {
 
 /// Every hidden field, asserted at the writer boundary in one place.
 void _expectLegacyIntact(_RecordingStore store) {
+  expect(store.lastStationId, 'kitchen-station-a');
   expect(store.lastSku, 'HB-1', reason: 'SKU must survive an unrelated edit');
   expect(store.lastPrepMinutes, 10, reason: 'prep minutes must survive');
   expect(store.lastKitchenNote, 'Rest the patty.', reason: 'note must survive');
