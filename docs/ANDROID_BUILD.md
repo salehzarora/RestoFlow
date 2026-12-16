@@ -103,6 +103,11 @@ Notes:
   production signing configuration. See
   [ANDROID_RELEASE_SIGNING.md](ANDROID_RELEASE_SIGNING.md), and use
   `tools/android_release/build_official_pair.ps1` for official artifacts.
+- For a standalone release including Kiosk, use its own ledger version code
+  for both `--build-number=<code>` and `--dart-define=BIZBOT_DEVICE_BUILD=<code>`.
+  The official pair script sets these together for POS and KDS. The optional
+  [admin build report](handoffs/BIZBOT-ADMIN-HUB-VERSION-001.md) uses this
+  number after a successful device heartbeat. Older APKs report no version.
 
 ### 3c. Output paths
 

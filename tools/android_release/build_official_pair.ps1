@@ -134,6 +134,7 @@ foreach ($app in @('pos', 'kds')) {
     Push-Location (Join-Path $repo "apps/$app")
     try {
         $buildArguments = @('build', 'apk', '--release', "--build-name=$versionName", "--build-number=$versionCode",
+            "--dart-define=BIZBOT_DEVICE_BUILD=$versionCode",
             '--dart-define=RESTOFLOW_DEMO_MODE=false', "--dart-define=RESTOFLOW_SUPABASE_URL=$url",
             "--dart-define=RESTOFLOW_SUPABASE_ANON_KEY=$key")
         Invoke-OfficialFlutterBuild -App $app -BuildArguments $buildArguments `
