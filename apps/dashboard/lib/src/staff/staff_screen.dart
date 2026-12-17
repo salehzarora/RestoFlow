@@ -15,6 +15,7 @@ import '../admin/roster_removal.dart';
 import '../admin/settings_topic.dart';
 import 'staff_models.dart';
 import 'staff_repository.dart';
+import 'staff_suspension.dart';
 
 /// The dashboard Staff surface: create PIN-operated staff (cashier / kitchen
 /// staff / manager) and set/reset their POS/KDS sign-in PIN.
@@ -26,11 +27,13 @@ class StaffScreen extends StatefulWidget {
   const StaffScreen({
     required this.repository,
     this.platformOwner = false,
+    this.platformEditing = false,
     super.key,
   });
 
   /// The platform visit operates on PIN staff in the selected branch.
   final bool platformOwner;
+  final bool platformEditing;
 
   final StaffRepository repository;
 
@@ -39,6 +42,7 @@ class StaffScreen extends StatefulWidget {
 }
 
 class _StaffScreenState extends State<StaffScreen> {
+  bool _showSuspended = false;
   late Future<AdminResult<List<StaffMember>>> _future = widget.repository
       .load();
 
@@ -92,12 +96,38 @@ class _StaffScreenState extends State<StaffScreen> {
     );
   }
 
+  bool _canManage(StaffMember member) =>
+      (!widget.platformOwner || widget.platformEditing) &&
+      kProvisionableStaffRoles.contains(member.role) &&
+      (member.isActive || member.isSuspended) &&
+      member.employeeProfileId.trim().isNotEmpty;
+
+  Widget? _suspensionAction(StaffMember member) {
+    final repository = widget.repository;
+    if (!_canManage(member) ||
+        repository is! StaffSuspension ||
+        !(repository as StaffSuspension).canSuspendStaff) {
+      return null;
+    }
+    return StaffSuspensionButton(
+      key: Key(
+        'staff-${member.isActive ? 'suspend' : 'reactivate'}-${member.employeeProfileId}',
+      ),
+      member: member,
+      platformOwner: widget.platformOwner,
+      repository: repository as StaffSuspension,
+      onChanged: () {
+        _showSuspended = true;
+        _reload();
+      },
+    );
+  }
+
   Widget? _removeAction(StaffMember member) {
     final repository = widget.repository;
-    if (repository is! StaffRemoval ||
-        !(repository as StaffRemoval).canRemoveStaff ||
-        !kProvisionableStaffRoles.contains(member.role) ||
-        member.employmentStatus == 'terminated')
+    if (!_canManage(member) ||
+        repository is! StaffRemoval ||
+        !(repository as StaffRemoval).canRemoveStaff)
       return null;
     return RosterRemovalButton(
       key: Key('remove-staff-${member.employeeProfileId}'),
@@ -119,6 +149,8 @@ class _StaffScreenState extends State<StaffScreen> {
       );
     }
     final missingPins = staff.where((s) => s.isActive && !s.hasPin).isNotEmpty;
+    final suspended = staff.where((s) => s.isSuspended).toList();
+    final copy = SettingsCopy(context);
     return ListView(
       padding: const EdgeInsetsDirectional.fromSTEB(
         RestoflowSpacing.lg,
@@ -142,29 +174,57 @@ class _StaffScreenState extends State<StaffScreen> {
           ),
           const SizedBox(height: RestoflowSpacing.md),
         ],
-        for (final member in staff)
-          Padding(
-            padding: const EdgeInsetsDirectional.only(
-              bottom: RestoflowSpacing.sm,
+        if (suspended.isNotEmpty) ...[
+          ExpansionTile(
+            key: const Key('staff-suspended-section'),
+            initiallyExpanded:
+                _showSuspended || suspended.length == staff.length,
+            onExpansionChanged: (visible) => _showSuspended = visible,
+            tilePadding: EdgeInsets.zero,
+            leading: const Icon(Icons.visibility_off_outlined),
+            title: Text(
+              copy.label((
+                'المستبعدون مؤقتًا (${suspended.length})',
+                'עובדים בהשעיה זמנית (${suspended.length})',
+                'Temporarily suspended (${suspended.length})',
+              )),
             ),
-            child: _StaffCard(
-              member: member,
-              removeAction: _removeAction(member),
-              onSetPin:
-                  !widget.platformOwner ||
-                      kProvisionableStaffRoles.contains(member.role)
-                  ? () => _showPinDialog(context, member)
-                  : null,
-              onEditCapabilities:
-                  member.isCashier &&
-                      (!widget.platformOwner || member.capabilities != null)
-                  ? () => _showCapabilitiesDialog(context, member)
-                  : null,
+            subtitle: Text(
+              copy.label((
+                'مخفيون من شاشات تسجيل الدخول في الفرع.',
+                'מוסתרים ממסכי הכניסה בסניף.',
+                'Hidden from branch sign-in screens.',
+              )),
             ),
+            children: [for (final member in suspended) _card(context, member)],
           ),
+          const SizedBox(height: RestoflowSpacing.md),
+        ],
+        for (final member in staff)
+          if (!member.isSuspended) _card(context, member),
       ],
     );
   }
+
+  Widget _card(BuildContext context, StaffMember member) => Padding(
+    key: ValueKey(member.employeeProfileId),
+    padding: const EdgeInsetsDirectional.only(bottom: RestoflowSpacing.sm),
+    child: _StaffCard(
+      member: member,
+      suspensionAction: _suspensionAction(member),
+      removeAction: _removeAction(member),
+      onSetPin:
+          !widget.platformOwner ||
+              kProvisionableStaffRoles.contains(member.role)
+          ? () => _showPinDialog(context, member)
+          : null,
+      onEditCapabilities:
+          member.isCashier &&
+              (!widget.platformOwner || member.capabilities != null)
+          ? () => _showCapabilitiesDialog(context, member)
+          : null,
+    ),
+  );
 
   Future<void> _showCreateDialog(BuildContext context) => showDialog<void>(
     context: context,
@@ -262,11 +322,13 @@ class _StaffCard extends StatelessWidget {
     required this.onSetPin,
     this.onEditCapabilities,
     this.removeAction,
+    this.suspensionAction,
   });
 
   final StaffMember member;
   final VoidCallback? onSetPin;
   final Widget? removeAction;
+  final Widget? suspensionAction;
 
   /// STAFF-CASHIER-PERMISSIONS-001: opens the cashier capability switches. Null
   /// for non-cashier roles (the toggles apply only to cashiers).
@@ -322,7 +384,9 @@ class _StaffCard extends StatelessWidget {
         if (!member.isActive) ...[
           AdminPill.tone(
             label: l10n.staffInactive,
-            tone: RestoflowTone.danger,
+            tone: member.isSuspended
+                ? RestoflowTone.warning
+                : RestoflowTone.danger,
             icon: Icons.pause_circle_outline,
           ),
         ],
@@ -331,21 +395,23 @@ class _StaffCard extends StatelessWidget {
           tone: member.hasPin ? RestoflowTone.success : RestoflowTone.danger,
           icon: member.hasPin ? Icons.pin_outlined : Icons.priority_high,
         ),
-        if (onEditCapabilities != null) ...[
+        if (member.isActive && onEditCapabilities != null) ...[
           OutlinedButton.icon(
             key: Key('staff-capabilities-${member.employeeProfileId}'),
-            onPressed: member.isActive ? onEditCapabilities : null,
+            onPressed: onEditCapabilities,
             icon: const Icon(Icons.tune, size: RestoflowIconSizes.sm),
             label: Text(l10n.staffCapabilitiesAction),
           ),
         ],
-        FilledButton.tonalIcon(
-          key: Key('staff-pin-${member.employeeProfileId}'),
-          onPressed: member.isActive ? onSetPin : null,
-          icon: const Icon(Icons.password, size: RestoflowIconSizes.sm),
-          label: Text(member.hasPin ? l10n.staffResetPin : l10n.staffSetPin),
-        ),
+        if (member.isActive)
+          FilledButton.tonalIcon(
+            key: Key('staff-pin-${member.employeeProfileId}'),
+            onPressed: onSetPin,
+            icon: const Icon(Icons.password, size: RestoflowIconSizes.sm),
+            label: Text(member.hasPin ? l10n.staffResetPin : l10n.staffSetPin),
+          ),
 
+        if (suspensionAction != null) suspensionAction!,
         if (removeAction != null) removeAction!,
       ],
     );

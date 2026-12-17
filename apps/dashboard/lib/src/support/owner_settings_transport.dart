@@ -200,6 +200,7 @@ class OwnerSettingsTransport extends ChangeNotifier
     'create_device',
     'create_staff_member',
     'remove_staff_member',
+    'set_staff_suspended',
     'upsert_printer_device',
     'set_printer_route',
     'soft_delete_printer_device',
@@ -306,21 +307,30 @@ class OwnerSettingsTransport extends ChangeNotifier
     if (function == 'create_device' &&
         !const {'pos', 'kds', 'kiosk'}.contains(params['p_device_type']))
       throw _denied;
-    // Removal RPCs accept exactly one object ID after checking the selected
-    // branch above. Never forward an override, user identity or force flag.
-    if (function == 'remove_staff_member' &&
-        (params.length != 4 ||
-            params['p_employee_profile_id'] is! String ||
-            (params['p_employee_profile_id'] as String).trim().isEmpty))
-      throw _denied;
+    // Scope was checked above. Forward only the operator ID and, for a
+    // reversible change, the precise target state. Never forward a force flag.
+    final suspension = function == 'set_staff_suspended';
+    final staffAccess = suspension || function == 'remove_staff_member';
+    if (staffAccess) {
+      final id = params['p_employee_profile_id'];
+      if (params.length != (suspension ? 5 : 4) ||
+          id is! String ||
+          id.trim().isEmpty ||
+          (suspension && params['p_suspended'] is! bool)) {
+        throw _denied;
+      }
+    }
     if (function == 'remove_revoked_device' && params.length != 1)
       throw _denied;
     final reply = await _transport.invoke('platform_owner_manage', {
       'p_support_session_id': sessionId,
       'p_branch_id': branch,
       'p_operation': function,
-      'p_arguments': function == 'remove_staff_member'
-          ? {'p_employee_profile_id': params['p_employee_profile_id']}
+      'p_arguments': staffAccess
+          ? {
+              'p_employee_profile_id': params['p_employee_profile_id'],
+              if (suspension) 'p_suspended': params['p_suspended'],
+            }
           : Map<String, dynamic>.unmodifiable(params),
     });
     if (!active || (!read && !editing)) throw _denied;

@@ -41,6 +41,7 @@ class _Api implements SyncRpcTransport {
   bool removedDevice = false;
   String staffRole = 'cashier';
   bool removedEmployee = false;
+  bool suspended = false;
   bool showRevoked = false;
   @override
   Future<Object?> invoke(String name, Map<String, dynamic> args) async {
@@ -104,6 +105,13 @@ class _Api implements SyncRpcTransport {
         case 'remove_staff_member':
           removedEmployee = true;
           return {'ok': true, 'employee_profile_id': 'employee'};
+        case 'set_staff_suspended':
+          suspended = args['p_arguments']['p_suspended'] as bool;
+          return {
+            'ok': true,
+            'employee_profile_id': 'employee',
+            'employment_status': suspended ? 'suspended' : 'active',
+          };
         case 'list_staff':
           if (removedEmployee) return {'ok': true, 'staff': []};
           return {
@@ -113,6 +121,7 @@ class _Api implements SyncRpcTransport {
                 'employee_profile_id': 'employee',
                 'display_name': 'Fixture employee',
                 'role': staffRole,
+                'employment_status': suspended ? 'suspended' : 'active',
                 'has_pin': true,
                 if (staffRole == 'cashier')
                   'capabilities': {
@@ -563,6 +572,88 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  test(
+    'suspension requires edit, exact branch, employee and boolean',
+    () async {
+      final api = _Api();
+      final access = _owner(api);
+      const call = 'set_staff_suspended';
+      const args = {
+        ..._tenant,
+        'p_branch_id': 'branch-a',
+        'p_employee_profile_id': 'employee',
+        'p_suspended': true,
+      };
+      await expectLater(access.invoke(call, args), denied);
+      expect(api.calls, isEmpty);
+      expect(await access.setEditing(true), isTrue);
+      for (final patch in [
+        {'p_branch_id': 'branch-b'},
+        {'p_organization_id': 'other'},
+        {'p_restaurant_id': 'other'},
+        {'p_employee_profile_id': ' '},
+        {'p_suspended': 'true'},
+        {'p_suspended': null},
+        {'p_suspended': 1},
+        {'p_force': true},
+      ]) {
+        await expectLater(access.invoke(call, {...args, ...patch}), denied);
+      }
+      expect(api.calls, hasLength(1));
+      access.dispose();
+    },
+  );
+
+  testWidgets('owner can suspend and restore in the active visit only', (
+    tester,
+  ) async {
+    _layout(tester);
+    final api = _Api();
+    await _show(tester, api);
+    await _tap(tester, 'dashboard-nav-4');
+    expect(find.byKey(const Key('staff-suspend-employee')), findsNothing);
+    await _tap(tester, 'owner-settings-toggle');
+    await _tap(tester, 'staff-suspend-employee');
+    expect(find.textContaining('رنّة طلبات الموقع'), findsOneWidget);
+    await _tap(tester, 'staff-access-cancel');
+    expect(api.suspended, isFalse);
+    await _tap(tester, 'staff-suspend-employee');
+    await _tap(tester, 'staff-access-confirm');
+    expect(api.suspended, isTrue);
+    expect(find.text('المستبعدون مؤقتًا (1)'), findsOneWidget);
+    expect(find.byKey(const Key('staff-pin-employee')), findsNothing);
+    expect(find.byKey(const Key('staff-capabilities-employee')), findsNothing);
+    await _tap(tester, 'owner-settings-toggle');
+    expect(find.byKey(const Key('staff-reactivate-employee')), findsNothing);
+    await _tap(tester, 'owner-settings-toggle');
+    await _tap(tester, 'staff-reactivate-employee');
+    await _tap(tester, 'staff-access-confirm');
+    expect(api.suspended, isFalse);
+    expect(api.removedEmployee, isFalse);
+    expect(find.byKey(const Key('staff-suspended-section')), findsNothing);
+    expect(
+      find.byKey(const Key('staff-capabilities-employee')),
+      findsOneWidget,
+    );
+    final writes = api.calls.where(
+      (c) => c.$2['p_operation'] == 'set_staff_suspended',
+    );
+    expect(writes, hasLength(2));
+    for (final (index, call) in writes.indexed) {
+      expect(call.$1, 'platform_owner_manage');
+      expect(call.$2, {
+        'p_operation': 'set_staff_suspended',
+        'p_support_session_id': 'visit',
+        'p_branch_id': 'branch-a',
+        'p_arguments': {
+          'p_employee_profile_id': 'employee',
+          'p_suspended': index == 0,
+        },
+      });
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('owner can remove a cashier without editing grants', (
     tester,
