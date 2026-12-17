@@ -57,8 +57,26 @@ abstract class StaffRepository {
   });
 }
 
+/// Removal is available only to the two owner surfaces. Read-only repositories
+/// and legacy clients do not acquire an action by implementing StaffRepository.
+abstract interface class StaffRemoval {
+  bool get canRemoveStaff;
+  Future<AdminResult<void>> removeStaff(String employeeProfileId);
+}
+
 /// A clearly-labelled in-memory demo store (demo mode only).
-class InMemoryStaffStore implements StaffRepository {
+class InMemoryStaffStore implements StaffRepository, StaffRemoval {
+  @override
+  bool get canRemoveStaff => true;
+
+  @override
+  Future<AdminResult<void>> removeStaff(String employeeProfileId) async {
+    _staff.removeWhere(
+      (member) => member.employeeProfileId == employeeProfileId,
+    );
+    return const Success(null);
+  }
+
   InMemoryStaffStore()
     : _staff = [
         const StaffMember(
@@ -162,7 +180,39 @@ class InMemoryStaffStore implements StaffRepository {
 /// The real, Supabase-backed [StaffRepository]. Authenticated anon-key
 /// transport (D-011); identity server-derived; scope from the active
 /// membership. Writes are idempotent via server-side client_request_id ledger.
-class SupabaseStaffRepository implements StaffRepository {
+class SupabaseStaffRepository implements StaffRepository, StaffRemoval {
+  @override
+  bool get canRemoveStaff =>
+      _scope.restaurantId != null &&
+      _scope.branchId != null &&
+      (_scope.actingRole == MembershipRole.orgOwner ||
+          _scope.actingRole == MembershipRole.restaurantOwner);
+
+  @override
+  Future<AdminResult<void>> removeStaff(String employeeProfileId) async {
+    if (!canRemoveStaff || employeeProfileId.trim().isEmpty) {
+      return const Failure(AdminPermissionDenied());
+    }
+    try {
+      final raw = await _t.invoke('remove_staff_member', {
+        'p_organization_id': _scope.organizationId,
+        'p_restaurant_id': _scope.restaurantId,
+        'p_branch_id': _scope.branchId,
+        'p_employee_profile_id': employeeProfileId,
+      });
+      if (raw is! Map || raw['ok'] != true) return Failure(_mapError(raw));
+      if (raw['employee_profile_id'] != employeeProfileId) {
+        return const Failure(AdminTransient());
+      }
+      _loadedCapabilities.remove(employeeProfileId);
+      return const Success(null);
+    } on SyncTransportException catch (e) {
+      return Failure(_mapTransport(e));
+    } catch (_) {
+      return const Failure(AdminTransient());
+    }
+  }
+
   SupabaseStaffRepository({
     required SyncRpcTransport transport,
     required AdminScope scope,

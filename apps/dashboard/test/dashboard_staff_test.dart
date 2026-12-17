@@ -169,6 +169,83 @@ void main() {
       await tester.pumpAndSettle();
     }
 
+    testWidgets(
+      'restaurant owner confirms branch removal and blocked shift leaves employee visible',
+      (tester) async {
+        var blocked = true;
+        var removed = false;
+        final transport = _FakeTransport((name, args) {
+          if (name == 'remove_staff_member') {
+            if (blocked) return {'ok': false, 'error': 'open_shift'};
+            removed = true;
+            return {'ok': true, 'employee_profile_id': 'shift-lead'};
+          }
+          return {
+            'ok': true,
+            'staff': [
+              if (!removed)
+                {
+                  'employee_profile_id': 'shift-lead',
+                  'role': 'manager',
+                  'display_name': 'Shift lead',
+                  'has_pin': true,
+                },
+            ],
+          };
+        });
+        await pump(
+          tester,
+          SupabaseStaffRepository(
+            transport: transport,
+            scope: AdminScope.demo.copyWith(
+              actingRole: MembershipRole.restaurantOwner,
+            ),
+            currentUserId: () => 'owner',
+          ),
+        );
+        tester.view.physicalSize = const Size(390, 860);
+        await tester.pumpAndSettle();
+        Future<void> tap(String key) async {
+          await tester.tap(find.byKey(Key(key)));
+          await tester.pumpAndSettle();
+        }
+
+        await tap('remove-staff-shift-lead');
+        await tap('roster-cancel');
+        expect(transport.calls, hasLength(1));
+        await tap('remove-staff-shift-lead');
+        await tap('roster-confirm');
+        expect(
+          find.textContaining('Close the associated shift'),
+          findsOneWidget,
+        );
+        expect(find.text('Shift lead'), findsOneWidget);
+        expect(transport.calls.last.$2, {
+          'p_organization_id': 'demo-org',
+          'p_restaurant_id': 'demo-restaurant',
+          'p_branch_id': 'demo-branch',
+          'p_employee_profile_id': 'shift-lead',
+        });
+        blocked = false;
+        await tap('remove-staff-shift-lead');
+        await tap('roster-confirm');
+        expect(find.text('Shift lead'), findsNothing);
+        expect(transport.calls.last.$1, 'list_staff');
+      },
+    );
+
+    test('manager cannot remove another employee', () async {
+      final transport = _FakeTransport((_, _) => {'ok': true});
+      final repo = SupabaseStaffRepository(
+        transport: transport,
+        scope: AdminScope.demo.copyWith(actingRole: MembershipRole.manager),
+        currentUserId: () => 'manager',
+      );
+      expect(repo.canRemoveStaff, isFalse);
+      await repo.removeStaff('employee');
+      expect(transport.calls, isEmpty);
+    });
+
     testWidgets('renders staff with PIN pills + the no-PIN warning', (
       tester,
     ) async {

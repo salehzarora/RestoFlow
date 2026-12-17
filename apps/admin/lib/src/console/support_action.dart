@@ -101,6 +101,9 @@ class _OpenDashboardButtonState extends ConsumerState<OpenDashboardButton> {
               ),
             ),
           );
+      // An owner may have removed a revoked device in the embedded dashboard.
+      // Refresh the active console snapshot without reusing an old login.
+      if (platformOwner && stillSelected()) ref.invalidate(hubProvider);
       if (!mounted || error == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

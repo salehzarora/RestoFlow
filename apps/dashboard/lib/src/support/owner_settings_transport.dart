@@ -199,6 +199,7 @@ class OwnerSettingsTransport extends ChangeNotifier
     'menu_reorder',
     'create_device',
     'create_staff_member',
+    'remove_staff_member',
     'upsert_printer_device',
     'set_printer_route',
     'soft_delete_printer_device',
@@ -214,6 +215,7 @@ class OwnerSettingsTransport extends ChangeNotifier
     'menu_soft_delete': 'p_id',
     'issue_device_enrollment_code': 'p_device_id',
     'revoke_device_management': 'p_device_id',
+    'remove_revoked_device': 'p_device_id',
     'set_employee_pin': 'p_employee_profile_id',
     'set_staff_capabilities': 'p_employee_profile_id',
     'set_table_status': 'p_table_id',
@@ -256,35 +258,70 @@ class OwnerSettingsTransport extends ChangeNotifier
         throw _denied;
     }
     if (function == 'create_staff_member') {
-      final capabilities = params['p_capabilities'];
-      // New POS staff must never inherit the tenant's default financial
-      // capabilities from a platform visit. Send only explicit denials.
-      const financial = {'apply_discount', 'void_order', 'close_shift'};
-      final allowed = switch (params['p_role']) {
-        'kitchen_staff' => capabilities == null,
-        'cashier' =>
-          capabilities is Map &&
-              financial.every((key) => capabilities[key] == 'false') &&
-              capabilities.keys.every(
-                const {
-                  ...financial,
-                  'manage_menu_availability',
-                  'manage_table_operations',
-                }.contains,
-              ) &&
-              capabilities.values.every((value) => value == 'false'),
-        _ => false,
+      final role = params['p_role'];
+      if (!const {'cashier', 'kitchen_staff', 'manager'}.contains(role)) {
+        throw _denied;
+      }
+      // Creation accepts only explicit overrides of the restaurant defaults.
+      if (params.containsKey('p_capabilities')) {
+        final overrides = params['p_capabilities'];
+        const allowed = {
+          'apply_discount': 'false',
+          'void_order': 'false',
+          'close_shift': 'false',
+          'manage_menu_availability': 'false',
+          'manage_table_operations': 'false',
+          'apply_full_comp': 'true',
+          'open_cash_drawer': 'true',
+        };
+        if (role != 'cashier' ||
+            overrides is! Map ||
+            overrides.entries.any(
+              (e) => !allowed.containsKey(e.key) || allowed[e.key] != e.value,
+            )) {
+          throw _denied;
+        }
+      }
+    }
+    if (function == 'set_staff_capabilities') {
+      const fields = {
+        'p_apply_discount',
+        'p_void_order',
+        'p_close_shift',
+        'p_manage_menu_availability',
+        'p_manage_table_operations',
+        'p_apply_full_comp',
+        'p_open_cash_drawer',
       };
-      if (!allowed) throw _denied;
+      if (fields.any((field) => params[field] is! bool) ||
+          params.keys.any(
+            (key) =>
+                !fields.contains(key) &&
+                key != 'p_employee_profile_id' &&
+                key != 'p_client_request_id',
+          )) {
+        throw _denied;
+      }
     }
     if (function == 'create_device' &&
         !const {'pos', 'kds', 'kiosk'}.contains(params['p_device_type']))
+      throw _denied;
+    // Removal RPCs accept exactly one object ID after checking the selected
+    // branch above. Never forward an override, user identity or force flag.
+    if (function == 'remove_staff_member' &&
+        (params.length != 4 ||
+            params['p_employee_profile_id'] is! String ||
+            (params['p_employee_profile_id'] as String).trim().isEmpty))
+      throw _denied;
+    if (function == 'remove_revoked_device' && params.length != 1)
       throw _denied;
     final reply = await _transport.invoke('platform_owner_manage', {
       'p_support_session_id': sessionId,
       'p_branch_id': branch,
       'p_operation': function,
-      'p_arguments': Map<String, dynamic>.unmodifiable(params),
+      'p_arguments': function == 'remove_staff_member'
+          ? {'p_employee_profile_id': params['p_employee_profile_id']}
+          : Map<String, dynamic>.unmodifiable(params),
     });
     if (!active || (!read && !editing)) throw _denied;
     return reply;

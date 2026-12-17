@@ -20,7 +20,11 @@ import '../widgets/one_time_secret_dialog.dart';
 /// activate = paired→active, start-session requires active; pending→active is
 /// impossible (the lifecycle note + the per-status action make this explicit).
 class AdminDevicesScreen extends ConsumerStatefulWidget {
-  const AdminDevicesScreen({super.key});
+  const AdminDevicesScreen({super.key, this.revokedActionBuilder});
+
+  /// Opt-in action for the platform owner's editor only. Restaurant roles
+  /// never opt in just by having permission to manage active devices.
+  final Widget Function(BuildContext, AdminDevice)? revokedActionBuilder;
 
   @override
   ConsumerState<AdminDevicesScreen> createState() => _AdminDevicesScreenState();
@@ -133,7 +137,7 @@ class _AdminDevicesScreenState extends ConsumerState<AdminDevicesScreen>
               // LIVE-UX-001: keep the ACTIVE list clean — a revoked device is
               // terminal (is_active=false: it cannot pair or re-issue a code), so
               // it does not belong in the main list. Active/pending/paired stay
-              // up top; revoked history moves to a collapsed, read-only section.
+              // up top; revoked history stays collapsed by default.
               final active = [
                 for (final d in list)
                   if (d.status != DeviceLifecycleStatus.revoked) d,
@@ -171,7 +175,12 @@ class _AdminDevicesScreenState extends ConsumerState<AdminDevicesScreen>
                     ),
                   if (revoked.isNotEmpty) ...[
                     const SizedBox(height: RestoflowSpacing.sm),
-                    _RevokedDevicesSection(devices: revoked),
+                    _RevokedDevicesSection(
+                      devices: revoked,
+                      revokedActionBuilder: refreshing || snapshot.hasError
+                          ? null
+                          : widget.revokedActionBuilder,
+                    ),
                   ],
                 ],
               );
@@ -258,14 +267,16 @@ class _DeviceCounts extends StatelessWidget {
   }
 }
 
-/// The collapsed, read-only "Revoked devices" history (LIVE-UX-001). Collapsed by
-/// default so revoked devices never clutter the active list; expanding is the
-/// "show revoked devices" affordance. Tiles are read-only (`canManage: false`):
-/// a revoked device is terminal — it offers neither Revoke nor Issue code.
+/// Revoked devices never offer pairing or revocation again. The optional
+/// history action is independent of ordinary provisioning permissions.
 class _RevokedDevicesSection extends StatelessWidget {
-  const _RevokedDevicesSection({required this.devices});
+  const _RevokedDevicesSection({
+    required this.devices,
+    required this.revokedActionBuilder,
+  });
 
   final List<AdminDevice> devices;
+  final Widget Function(BuildContext, AdminDevice)? revokedActionBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -302,6 +313,7 @@ class _RevokedDevicesSection extends StatelessWidget {
                 key: ValueKey(d.id),
                 device: d,
                 canManage: false,
+                revokedActionBuilder: revokedActionBuilder,
               ),
             ),
         ],
@@ -315,10 +327,12 @@ class _DeviceTile extends ConsumerStatefulWidget {
     super.key,
     required this.device,
     required this.canManage,
+    this.revokedActionBuilder,
     this.sessionMetadataFresh = true,
   });
   final AdminDevice device;
   final bool canManage;
+  final Widget Function(BuildContext, AdminDevice)? revokedActionBuilder;
   final bool sessionMetadataFresh;
   @override
   ConsumerState<_DeviceTile> createState() => _DeviceTileState();
@@ -836,6 +850,13 @@ class _DeviceTileState extends ConsumerState<_DeviceTile> {
                     ),
                   ),
                 ],
+              ),
+            ],
+            if (widget.revokedActionBuilder case final buildAction?) ...[
+              const SizedBox(height: RestoflowSpacing.sm),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: buildAction(context, widget.device),
               ),
             ],
             if (widget.canManage && (_revocable || _action() != null)) ...[

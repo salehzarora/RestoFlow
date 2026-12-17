@@ -549,9 +549,15 @@ class AuditEventPresenter {
     'shift.closed' => l10n.activityLogTitleShiftClosed,
     'shift.reconciled' => l10n.activityLogTitleShiftReconciled,
     'device.created' => l10n.activityLogTitleDeviceAdded,
+    'device.removed' => switch (l10n.localeName) {
+      'ar' => 'إزالة الجهاز من قائمة الأجهزة الملغاة',
+      'he' => 'הסרת המכשיר מרשימת המכשירים שבוטלו',
+      _ => 'Removed device from the revoked list',
+    },
     'device.revoked' ||
     'device.revoked_management' => l10n.activityLogTitleDeviceRevoked,
     'device.session_started' => l10n.activityLogTitleDeviceSignedIn,
+    'staff.removed' ||
     'employee.revoked' => l10n.activityLogTitleEmployeeRevoked,
     'payment.recorded' => l10n.activityLogTitlePaymentRecorded,
     'organization.created' => l10n.activityLogTitleOrganizationCreated,
