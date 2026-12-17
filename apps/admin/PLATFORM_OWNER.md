@@ -37,6 +37,14 @@ The restaurant or organization owner and the platform owner can remove branch st
 
 With `20261217161043_bizbot_admin_roster_002.sql`, a branch that disables manual cash counts can remove an operator while the POS has an automatic open shift. A branch that requires counts must still close the operator’s shift first. The platform owner may archive an inactive device after full revocation even if an open shift predates revocation. Neither action closes or transfers a shift. Both require an intact matching active drawer for each open shift and block while opening, counting or closing. Offline devices with a valid pairing stay in the roster.
 
+## Temporary exclusion (BIZBOT-ADMIN-ROSTER-003)
+
+Apply `20261217162912_bizbot_admin_roster_003.sql` before deploying either web app. Restaurant and organization owners and the bound platform owner in an unlocked visit can temporarily suspend or reactivate a branch PIN operator. Managers and ordinary support visits cannot. A removed account or revoked membership cannot be restored this way.
+
+Suspension hides the operator from the next device roster read, blocks new PIN sign-ins and ends existing server PIN sessions. The dashboard keeps a separate list for reactivation. Reactivation preserves the original PIN and permissions and requires a fresh sign-in. Neither action changes shift, drawer, order or payment records. Re-enable any web order alerts that were authorized by the suspended operator with another active operator.
+
+Older POS and KDS builds reload the list when the PIN screen reopens. Updated builds also refresh the picker while visible and when resuming. Kiosk staff settings load on entry. An offline terminal can retain a cached session until it reconnects or the local session expires.
+
 ## Maintaining the gateways
 
 The migrations compile fixed lists of reviewed routines into the private schema. A changed dependency can block operations with SQLSTATE 55000. Review the new validation and scope checks before refreshing the private routines and their fingerprints in a follow-up migration. Never disable the check to unblock a save.

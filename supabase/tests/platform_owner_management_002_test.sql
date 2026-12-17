@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path to extensions, public, pg_catalog;
-select plan(217);
+select plan(231);
 
 insert into auth.users (id,email) values ('f6030000-0000-0000-0000-000000000001','owner-settings@example.test');
 insert into auth.sessions (id,user_id,created_at,updated_at) values ('f6030000-0000-0000-0000-000000000006','f6030000-0000-0000-0000-000000000001',now(),now()),('f6030000-0000-0000-0000-000000000007','f6030000-0000-0000-0000-000000000001',now(),now());
@@ -336,6 +336,40 @@ set local role authenticated;
 select throws_ok($$select pg_temp.remove_pos()$$,'42501',null,'active POS cannot be removed');
 select ok(pg_temp.remove_operator() @> '{"ok":false,"error":"open_shift"}','cannot remove an operator with a live shift');
 
+-- BIZBOT-ADMIN-ROSTER-003. Pausing a PIN operator is independent of cashier
+-- reconciliation and is available only in the bound owner's unlocked visit.
+create function pg_temp.pause_operator(want boolean,branch int default 5) returns jsonb language sql volatile as $$
+  select pg_temp.manage('set_staff_suspended',jsonb_build_object(
+    'p_employee_profile_id',cashier,'p_suspended',want),branch) from roster
+$$;
+select throws_ok($$select pg_temp.pause_operator(true,125)$$,'42501',null,'suspension cannot cross branches');
+select throws_ok($$select pg_temp.pause_operator(null)$$,'42501',null,'owner gateway rejects a null status');
+select throws_ok($$select pg_temp.manage('set_staff_suspended',
+  jsonb_build_object('p_employee_profile_id',cashier,'p_suspended','false')) from roster$$,
+  '42501',null,'gateway rejects string booleans');
+select throws_ok($$select pg_temp.manage('set_staff_suspended',
+  jsonb_build_object('p_employee_profile_id',cashier,'p_suspended',true,'p_role','manager')) from roster$$,
+  '42501',null,'suspension cannot change permissions or identity');
+select throws_ok($$select pg_temp.manage('set_staff_suspended',
+  jsonb_build_object('p_employee_profile_id',id,'p_suspended',true)) from ops_staff$$,
+  '42501',null,'cannot suspend an Auth-linked dashboard account');
+select ok(pg_temp.pause_operator(true) @> '{"ok":true,"employment_status":"suspended"}',
+  'platform owner pauses an operator with an open shift');
+select ok((select pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff'
+    @> jsonb_build_array(jsonb_build_object('employee_profile_id',cashier,'employment_status','suspended'))
+    from roster),'suspended operator remains manageable in the platform visit');
+select ok(pg_temp.pause_operator(false) @> '{"ok":true,"employment_status":"active"}',
+  'platform owner reactivates an operator in the same branch');
+reset role;
+select ok(exists(select 1 from public.shifts s join roster r on r.cashier=s.opened_by_employee_profile_id
+  where s.id=pg_temp.key(143) and s.status='open' and s.closed_at is null and s.counted_total_minor is null),
+  'suspension and reactivation leave the cashier shift intact');
+select is((select count(*) from public.platform_admin_audit_events
+    where action='platform.owner.management.edit' and details->>'operation'='set_staff_suspended'
+      and details->>'ok'='true' and details->>'branch_id'=pg_temp.key(5)::text),
+    2::bigint,'suspension and reactivation both logged in platform audit');
+set local role authenticated;
+
 select throws_ok($$select pg_temp.manage('revoke_device_management',pg_temp.ops_req()
   ||jsonb_build_object('p_device_id',(select id from ops_device)),125)$$,'42501',null,'cannot revoke across branches');
 select ok(pg_temp.manage('revoke_device_management',pg_temp.ops_req()
@@ -429,6 +463,8 @@ create function pg_temp.tenant_remove(branch int default 5) returns jsonb langua
   select public.remove_staff_member(pg_temp.key(3),pg_temp.key(4),pg_temp.key(branch),kitchen) from roster
 $$;
 select throws_ok($$select pg_temp.tenant_remove()$$,'42501',null,'manager cannot remove staff');
+select throws_ok($$select public.set_staff_suspended(pg_temp.key(3),pg_temp.key(4),pg_temp.key(5),cashier,true)
+    from roster$$,'42501',null,'manager cannot suspend a cashier');
 reset role;
 update public.memberships set role='restaurant_owner' where id=pg_temp.key(145);
 update public.app_users set is_active=false where id=pg_temp.key(144);
@@ -446,10 +482,12 @@ select ok(not exists(select 1 from roster r, jsonb_array_elements(
   where x->>'employee_profile_id'=r.kitchen::text),'tenant no longer lists removed kitchen operator');
 set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000011","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000016"}';
 select throws_ok($$select pg_temp.remove_operator()$$,'42501',null,'ordinary support cannot remove staff');
+select throws_ok($$select pg_temp.pause_operator(true)$$,'42501',null,'ordinary support cannot pause operators');
 select throws_ok($$select pg_temp.remove_pos()$$,'42501',null,'ordinary support cannot remove revoked devices');
 set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000001","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000006"}';
 select is(public.platform_owner_set_edit(pg_temp.sid(),false)->>'editing','false','lock roster');
 select throws_ok($$select pg_temp.remove_operator()$$,'42501',null,'locked visit cannot remove staff');
+select throws_ok($$select pg_temp.pause_operator(true)$$,'42501',null,'locked visit cannot suspend staff');
 select throws_ok($$select pg_temp.remove_pos()$$,'42501',null,'locked visit cannot remove revoked devices');
 select is(public.platform_owner_set_edit(pg_temp.sid(),true)->>'editing','true','unlock roster');
 select throws_ok($$select pg_temp.remove_operator(125)$$,'42501',null,'staff removal scoped to selected branch');
@@ -462,6 +500,7 @@ select throws_ok($$select pg_temp.manage('remove_staff_member',
   jsonb_build_object('p_employee_profile_id',cashier,'p_role','manager')) from roster$$,'42501',null,'staff removal cannot alter a role');
 select ok(pg_temp.remove_operator() @> '{"ok":true}','platform owner removes a cashier');
 select ok(pg_temp.remove_operator() @> '{"ok":true}','platform staff removal retry succeeds');
+select throws_ok($$select pg_temp.pause_operator(false)$$,'42501',null,'suspension cannot restore a removed operator');
 select ok(pg_temp.remove_pos() @> '{"ok":true}','platform owner removes a revoked POS');
 select ok(pg_temp.remove_pos() @> '{"ok":true}','revoked POS removal retry succeeds');
 select is(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff','[]'::jsonb,'both removals reflected in owner roster');
