@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_dashboard/platform_support_dashboard.dart';
 import 'package:restoflow_dashboard/src/admin/settings_directory.dart';
 import 'package:restoflow_dashboard/src/admin/settings_topic.dart';
@@ -10,6 +11,8 @@ import 'package:restoflow_dashboard/src/dashboard_shell.dart';
 import 'package:restoflow_dashboard/src/support/owner_settings_transport.dart';
 import 'package:restoflow_dashboard/src/support/restaurant_support_transport.dart';
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
+import 'package:restoflow_feature_admin/restoflow_feature_admin.dart'
+    show adminRoleLabel;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase/supabase.dart';
@@ -35,6 +38,10 @@ class _Api implements SyncRpcTransport {
   final calls = <(String, Map<String, dynamic>)>[];
   Object? response;
   int price = 2250;
+  bool removedDevice = false;
+  String staffRole = 'cashier';
+  bool removedEmployee = false;
+  bool showRevoked = false;
   @override
   Future<Object?> invoke(String name, Map<String, dynamic> args) async {
     calls.add((name, args));
@@ -78,22 +85,43 @@ class _Api implements SyncRpcTransport {
             'entity': 'menu_item',
             'action': 'updated',
           };
+        case 'list_devices':
+          return {
+            'ok': true,
+            'devices': [
+              if (showRevoked && !removedDevice)
+                {
+                  'device_id': 'pos-old',
+                  'label': 'Old POS',
+                  'status': 'revoked',
+                  'device_type': 'pos',
+                },
+            ],
+          };
+        case 'remove_revoked_device':
+          removedDevice = true;
+          return {'ok': true, 'device_id': 'pos-old'};
+        case 'remove_staff_member':
+          removedEmployee = true;
+          return {'ok': true, 'employee_profile_id': 'employee'};
         case 'list_staff':
+          if (removedEmployee) return {'ok': true, 'staff': []};
           return {
             'ok': true,
             'staff': [
               {
                 'employee_profile_id': 'employee',
                 'display_name': 'Fixture employee',
-                'role': 'cashier',
+                'role': staffRole,
                 'has_pin': true,
-                'capabilities': {
-                  'apply_discount': false,
-                  'apply_full_comp': false,
-                  'void_order': true,
-                  'close_shift': true,
-                  'open_cash_drawer': true,
-                },
+                if (staffRole == 'cashier')
+                  'capabilities': {
+                    'apply_discount': false,
+                    'apply_full_comp': false,
+                    'void_order': true,
+                    'close_shift': true,
+                    'open_cash_drawer': true,
+                  },
               },
             ],
           };
@@ -330,20 +358,30 @@ void main() {
       }
       for (final (name, patch) in [
         ('create_staff_member', {...branch, 'p_role': 'org_owner'}),
-        ('create_staff_member', {...branch, 'p_role': 'manager'}),
-        ('create_staff_member', {...branch, 'p_role': 'cashier'}),
+        ('create_staff_member', {...branch, 'p_role': 'restaurant_owner'}),
+        ('create_staff_member', {...branch, 'p_role': 'platform_admin'}),
+        ('create_staff_member', {...foreign, 'p_role': 'manager'}),
+        (
+          'set_staff_capabilities',
+          {'p_employee_profile_id': 'employee', 'p_apply_discount': true},
+        ),
         (
           'create_staff_member',
           {
             ...branch,
             'p_role': 'cashier',
-            'p_capabilities': {'open_cash_drawer': 'true'},
+            'p_capabilities': {'open_cash_drawer': 'false'},
           },
         ),
         ('menu_upsert_item', foreign),
         ('menu_upsert_item', {...branch, 'p_restaurant_id': 'other'}),
         ('list_menu', {...branch, 'p_branch_id': 'unknown'}),
         ('list_staff', foreign),
+        (
+          'remove_staff_member',
+          {...foreign, 'p_employee_profile_id': 'employee'},
+        ),
+        ('remove_revoked_device', {'p_device_id': 'old', 'p_force': true}),
         ('issue_device_enrollment_code', foreign),
         (
           'set_employee_pin',
@@ -494,7 +532,59 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('staff editing enables only operational capabilities', (
+  testWidgets(
+    'owner removes one revoked device after confirmation and list refreshes',
+    (tester) async {
+      _layout(tester);
+      final api = _Api()..showRevoked = true;
+      await _show(tester, api);
+      await _tap(tester, 'dashboard-nav-2');
+      await _tap(tester, 'owner-settings-toggle');
+      await _tap(tester, 'revoked-devices-section');
+      await _tap(tester, 'remove-device-pos-old');
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Old POS'),
+        ),
+        findsOneWidget,
+      );
+      await _tap(tester, 'roster-cancel');
+      expect(api.removedDevice, isFalse);
+      await _tap(tester, 'remove-device-pos-old');
+      await _tap(tester, 'roster-confirm');
+      final call = api.calls.singleWhere(
+        (c) => c.$2['p_operation'] == 'remove_revoked_device',
+      );
+      expect(call.$1, 'platform_owner_manage');
+      expect(call.$2['p_branch_id'], 'branch-a');
+      expect(call.$2['p_arguments'], {'p_device_id': 'pos-old'});
+      expect(find.byKey(const Key('revoked-devices-section')), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('owner can remove a cashier without editing grants', (
+    tester,
+  ) async {
+    _layout(tester);
+    final api = _Api();
+    await _show(tester, api);
+    await _tap(tester, 'dashboard-nav-4');
+    await _tap(tester, 'owner-settings-toggle');
+    await _tap(tester, 'remove-staff-employee');
+    await _tap(tester, 'roster-confirm');
+    final call = api.calls.singleWhere(
+      (c) => c.$2['p_operation'] == 'remove_staff_member',
+    );
+    expect(call.$1, 'platform_owner_manage');
+    expect(call.$2['p_arguments'], {'p_employee_profile_id': 'employee'});
+    expect(call.$2['p_branch_id'], 'branch-a');
+    expect(find.text('Fixture employee'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('owner edits financial and operational cashier rights', (
     tester,
   ) async {
     _layout(tester);
@@ -506,9 +596,16 @@ void main() {
       tester
           .widget<FilledButton>(find.byKey(const Key('staff-pin-employee')))
           .onPressed,
-      isNull,
+      isNotNull,
     );
     await _tap(tester, 'staff-capabilities-employee');
+    expect(
+      tester
+          .widget<SwitchListTile>(find.byKey(const Key('cap-apply-full-comp')))
+          .onChanged,
+      isNull,
+    );
+    await _tap(tester, 'cap-apply-discount');
     for (final field in [
       'apply-discount',
       'void-order',
@@ -517,16 +614,19 @@ void main() {
       'open-cash-drawer',
     ]) {
       final tile = tester.widget<SwitchListTile>(find.byKey(Key('cap-$field')));
-      expect(tile.onChanged, isNull);
+      expect(tile.onChanged, isNotNull);
     }
+    await _tap(tester, 'cap-apply-full-comp');
+    await _tap(tester, 'cap-open-cash-drawer');
     await _tap(tester, 'cap-manage-table-operations');
     await _tap(tester, 'capabilities-save-button');
     final args = api.calls
         .singleWhere((c) => c.$2['p_operation'] == 'set_staff_capabilities')
         .$2['p_arguments'];
     expect(args['p_manage_table_operations'], false);
-    expect(args['p_open_cash_drawer'], true);
-    expect(args['p_apply_discount'], false);
+    expect(args['p_open_cash_drawer'], false);
+    expect(args['p_apply_discount'], true);
+    expect(args['p_apply_full_comp'], true);
     expect(args['p_void_order'], true);
     expect(args['p_close_shift'], true);
     await _tap(tester, 'staff-add');
@@ -535,18 +635,73 @@ void main() {
       'Fixture operator',
     );
     await tester.pumpAndSettle();
+    await _tap(tester, 'cap-open-cash-drawer');
+    await _tap(tester, 'cap-void-order');
     await _tap(tester, 'staff-add-submit');
     final create = api.calls
         .singleWhere((c) => c.$2['p_operation'] == 'create_staff_member')
         .$2['p_arguments'];
     expect(create['p_role'], 'cashier');
     expect(create['p_capabilities'], {
-      'apply_discount': 'false',
+      'open_cash_drawer': 'true',
       'void_order': 'false',
-      'close_shift': 'false',
     });
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'owner creates a manager and resets a manager PIN through the unlocked visit',
+    (tester) async {
+      _layout(tester);
+      final api = _Api()..staffRole = 'manager';
+      await _show(tester, api);
+      await _tap(tester, 'dashboard-nav-4');
+      await _tap(tester, 'owner-settings-toggle');
+      expect(
+        find.byKey(const Key('staff-capabilities-employee')),
+        findsNothing,
+      );
+      await _tap(tester, 'staff-pin-employee');
+      final inputs = find.byType(TextFormField);
+      await tester.enterText(inputs.first, '3821');
+      await tester.enterText(inputs.last, '3821');
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final reset = api.calls.singleWhere(
+        (c) => c.$2['p_operation'] == 'set_employee_pin',
+      );
+      expect(reset.$1, 'platform_owner_manage');
+      expect(reset.$2['p_branch_id'], 'branch-a');
+      expect(reset.$2['p_arguments']['p_employee_profile_id'], 'employee');
+      await _tap(tester, 'staff-add');
+      await tester.enterText(
+        find.byType(TextFormField).first,
+        'Fixture manager',
+      );
+      final roles = find.byType(DropdownButtonFormField<MembershipRole>);
+      final label = adminRoleLabel(
+        AppLocalizations.of(tester.element(roles)),
+        MembershipRole.manager,
+      );
+      await tester.tap(roles);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('cap-apply-discount')), findsNothing);
+      await _tap(tester, 'staff-add-submit');
+      final create = api.calls
+          .singleWhere((c) => c.$2['p_operation'] == 'create_staff_member')
+          .$2['p_arguments'];
+      expect(create['p_role'], 'manager');
+      expect(create.containsKey('p_capabilities'), isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   test('bad unlock and late reply cannot enable editing', () async {
     final api = _Api()

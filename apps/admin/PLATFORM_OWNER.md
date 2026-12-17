@@ -17,9 +17,9 @@ Migration `20261217001000_bizbot_platform_owner_management_002.sql` reuses the e
 
 Apply `20261217003600_bizbot_platform_owner_rpc_boundary_003.sql` after both owner migrations. It moves the six privileged routines to the internal `app` schema and exposes authenticated-only invoker functions with the same parameter names and results. It keeps the existing binding and does not change the media publisher. Keep both `app` and `owner_console` out of exposed API schemas.
 
-Open the restaurant, select the active branch, choose a management section and enable editing in its toolbar. The management gateway validates the visit, edit state, active branch and operation on every call. The selected branch controls menu and price changes, options, devices, printers, floor plans, tables and operational staffing. A restaurant-wide item without a branch may be visible in a menu read. Branch management cannot change that shared record.
+Open the restaurant, select the active branch, choose a management section and enable editing in its toolbar. The management gateway validates the visit, edit state, active branch and operation on every call. The selected branch controls menu and price changes, options, devices, printers, floor plans, tables and branch staff. A restaurant-wide item without a branch may be visible in a menu read. Branch management cannot change that shared record.
 
-The restaurant retains control of dashboard identities, manager creation, financial privileges and privileged staff PINs. New cashiers created through this visit have financial overrides denied. Existing financial privileges must survive any operational staff edit unchanged. Payments, refunds, order changes, shift transactions and provider configuration have no management dispatch path. Ordinary support sessions cannot call this owner gateway.
+The restaurant controls dashboard identities. Payments, refunds, order changes, shift transactions and provider configuration have no management dispatch path. Ordinary support sessions cannot call this owner gateway.
 
 Check price changes with a disposable item. Open the saved item again, confirm its price, modifiers, photo and sizes, then verify the scope and edit lock after switching branches. A preview connected to the live database writes to the live restaurant. Do not use it to run synthetic tests.
 
@@ -28,6 +28,12 @@ Check price changes with a disposable item. Open the saved item again, confirm i
 Foreground interaction renews the support window. Inactive tabs cannot extend the window. Re-enter after expiry. Return to admin ends the visit, and changing branch or leaving a management section locks the editor. Revalidation occurs before resuming a hidden visit.
 
 For immediate withdrawal, remove the exact binding with the database operator, record the withdrawal and close the corresponding support visit. Removing that binding cuts off new owner requests even if a browser still has a draft. Previously issued receipt-logo preview links can remain valid for up to 60 seconds. Keep the audit trail. Restore the previous web and Edge builds separately if needed.
+
+## Branch roster (BIZBOT-ADMIN-ROSTER-001)
+
+Apply `20261217121120_bizbot_admin_roster_001.sql` before releasing both web apps. The bound platform owner can provision all three operator roles and configure the same seven cashier permissions as the restaurant owner, including financial permissions. New cashiers start with the restaurant’s usual defaults. Existing branch managers keep their current permissions. In an unlocked visit the bound platform owner can rotate the PIN of a branch's PIN-only manager, cashier or kitchen operator. Knowledge of the new PIN allows sign-in with that operator's existing rights. Financial overrides are never edited by the PIN action. Web identities and owner accounts stay outside this path.
+
+The restaurant or organization owner and the platform owner can remove branch staff. This ends server PIN sessions, clears the PIN, revokes the exact membership and retains the staff record for history. An offline terminal may retain a cached session until it reconnects or the local session expires. Only the platform owner can remove a revoked POS, KDS or kiosk from the device list. Close any associated shift first. Removal preserves transaction, pairing and audit history.
 
 ## Maintaining the gateways
 
