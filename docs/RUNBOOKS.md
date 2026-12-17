@@ -569,5 +569,85 @@ queries + expected results instead. Prints **PASS/FAIL**.
   private events and the `card_attempt.*` audit rows for the exposure window
   ([OPERATIONS_AND_RECOVERY](OPERATIONS_AND_RECOVERY.md) §3.3). A test-terminal credential that reaches
   any commit, stash, bundle, report or chat is treated as exposed and reset.
+- **Demo scope (D-080; APPROVED BY OWNER FOR THE ARCHITECTURE CONTRACT ONLY — not implemented, in force only once its migration is applied):**
+  this runbook then also serves the demo scope of [API_CONTRACT](API_CONTRACT.md) §4.55.11. Until
+  then every bullet above stands as written. Once it applies, each step names the scope it acts on,
+  and the attested approver is an owner of that exact scope. In **Containment**, "operator revision
+  OFF for the branch" then reads "operator revision OFF — an OFF of either scope stops both". In the
+  orphan recovery, "of the pilot scope" reads "of the attempt's own scope". The **Terminal binding
+  lifecycle** then also serves a till of the demo scope, under an owner of that scope: its binding is
+  `live` only, changes by nothing but a drain while a demo authorization is active, is neither
+  retired nor replaced while an attempt of that till has an open outcome, and after the demo closure
+  can only be drained and retired.
+- **Scope handover and stop (D-080; APPROVED BY OWNER FOR THE ARCHITECTURE CONTRACT ONLY — not implemented):** three different stops. *Session
+  OFF:* the session's own scope OFF — in a demo session the demo OFF, by the demo route — then
+  follow the attempt, unset the flag, drain the binding. *Emergency containment:* the kill order of
+  [DEPLOYMENT](DEPLOYMENT.md) §18.5 — the flag first, then an OFF of either scope, then the binding.
+  A pilot OFF used to contain a demo session writes a pilot revision row and its event: record it as
+  a separate intervention, and report no unchanged pilot baseline for that run. *Closure:* the
+  owner's permanent end of the demo scope; it is never a substitute for an OFF and never the first
+  step. The full sequence, its interruption table and its gates are [DEPLOYMENT](DEPLOYMENT.md)
+  §18.6; the rules are [API_CONTRACT](API_CONTRACT.md) §4.55.11.
+  - **Confirming an OFF.** An OFF is done only when its own call ended in a final transaction
+    outcome and returned the revision of the row it wrote, and that revision is read back as the
+    latest row: an OFF, above every revision read before it was sent. "The latest row is an OFF"
+    alone confirms nothing, and an earlier OFF never substitutes. Never identify an OFF by its
+    operator reference alone: OFF rows may repeat a reference. With the answer lost, do not search
+    for that OFF: send a fresh one and confirm it. A late commit of the lost one then shows as
+    drift.
+  - **Switching a scope on.** Never over the other scope's enabled row: write the OFF first. The
+    session's fresh OFF has revision N. Every later recheck compares against that same N; any drift
+    stops the activation, and N is never refreshed in place. Every ON names N. Between the confirmed
+    OFF and the ON: one operator in control, tills idle, the flag unset, no card call in flight, and
+    a fresh read that no attempt of any organization has an open outcome. A read that fails or
+    returns nothing is not zero. Before a configuration change also: no attempt needs the provider
+    in the outgoing mode.
+  - **The flag last, on the demo route.** The flag stays unset through the arming and its committed
+    read-back. Read back first: the arming's final transaction outcome; then the enabled demo row
+    by normalized reference — exactly one, the exact till, binding and order, the scope by the
+    private comparison, the amount, ILS, a window that has not ended, and still the latest row.
+    Read two facts apart: the reference is spent, and the one-attempt allowance is unused. Any
+    mismatch stops the procedure. Only then does the session's separately approved operator set
+    the flag, as the last start control: confirm the change positively, and read for drift before
+    the till proceeds. This is an operator ordering across two systems, not an atomic rule and not
+    a server guarantee. If the route cannot keep the flag effectively unset until the read-back is
+    verified, stop at the operations review. The pilot's own activation order and the kill order —
+    the flag first — are unchanged.
+  - **A refused or unanswered ON.** Never resent. A refusal wrote nothing: read the state again.
+    With the answer lost, or a result seen only inside a transaction that has not ended, stay
+    stopped with the flag unset; a missing row proves nothing while the ON may still commit.
+    Declare the reference spent or unspent only on a final transaction outcome: the completed
+    call's own result, on a route proven to run it as one statement in its own transaction; or a
+    fresh OFF confirmed with a revision above N, then an independent read of the append-only
+    arming history by normalized reference. A committed matching row: spent. No row: unspent, and
+    usable only by a restart from step 1. A conflicting row, an unreadable result or a transaction
+    still in doubt: stay stopped and reconcile.
+  - **An arming without a tap, and other interruptions.** A committed arming spends its reference
+    even with zero taps. After a failed read-back, a later OFF by anyone, an uncertain flag change,
+    an ended window or an abandoned session: the flag unset and confirmed, a fresh authorized OFF
+    confirmed as the latest, the drain, then the ledger read — zero attempts is a read fact, never
+    an assumption. Treat an uncertain flag change as an open start path. An attempt that the
+    ledger shows after the stop was admitted before the stop took effect: it is the session's one
+    attempt, followed by `status` and reconciled under its original identity. Recovery stays
+    available throughout. Never send an ON, a flag change or a start again to finish a step.
+  - **After every OFF.** An OFF cancels nothing already admitted: read the ledger and follow any
+    attempt by `status`. A committed attempt may still reach the provider after the OFF.
+  - **One authorization, one attempt.** One written authorization is one arming and one attempt.
+    It is issued after the separately approved, non-charging preparation and names the actual
+    binding row and order, the till, the approved transaction, the amount in ILS and the expiry —
+    never a placeholder, and never an approval that predates those identities. Another binding
+    row, another order or a material change to the approved transaction voids the match: a new
+    authorization comes first. After a decline, an expiry, a timeout, an OFF without a tap or an
+    unknown outcome, another attempt needs a new written authorization and a new reference — and
+    none is possible while an outcome is open.
+  - **An uncertain outcome.** Status checks only: never a second charge and no new arming. Freeing
+    the order, elapsed time, an OFF and the closure do not lift that. An approved attempt that is
+    not recorded is first completed under its original identity (the resend, then the manager's
+    Resume, at most three). Only an `orphan_approved` attempt, or an eligible charge-flagged
+    anomaly, goes to the owner's real provider void or refund and the operator resolution. The
+    absence of a provider match never proves a decline. A LIVE attempt that stays `unknown` or
+    `released` with no supported resolution keeps every later demo arming refused — and, when it is
+    a demo attempt, every pilot activation too — until **OPEN QUESTION Q-058** is answered. Never
+    close an open outcome by a manual payment, an invented refund or a forced resolution.
 - **Postmortem:** in git under the incident's Work ID (**D-038**); no credential, terminal number,
   identifier, device UUID or card data in it.
