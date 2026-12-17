@@ -16,6 +16,7 @@ import 'package:restoflow_admin/src/data/platform_admin_source.dart';
 import 'package:restoflow_admin/src/data/support_access.dart';
 import 'package:restoflow_admin/src/platform_admin_screen.dart';
 import 'package:restoflow_admin/src/state/platform_admin_providers.dart';
+import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
@@ -50,7 +51,7 @@ Widget consoleApp({
   VoidCallback? onSignOut,
   PlatformSupportLauncher? supportLauncher,
   void Function(String url)? openUrl,
-  String dashboardUrl = 'https://dashboard.test',
+  SyncRpcTransport? transport,
 }) => ProviderScope(
   overrides: [
     runtimeConfigProvider.overrideWithValue(
@@ -63,10 +64,8 @@ Widget consoleApp({
     platformSupportLauncherProvider.overrideWithValue(
       supportLauncher ?? const DemoPlatformSupportLauncher(),
     ),
-    // A test must never open a real browser tab, and the URL it WOULD have
-    // opened is the only place the one-time handoff is observable.
     supportUrlOpenerProvider.overrideWithValue(openUrl ?? (_) {}),
-    dashboardUrlProvider.overrideWithValue(dashboardUrl),
+    platformAdminTransportProvider.overrideWithValue(transport),
   ],
   child: MaterialApp(
     locale: locale,

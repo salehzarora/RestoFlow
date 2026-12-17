@@ -78,16 +78,39 @@ enum DashboardDestination {
 
   /// The visible set for a given mode. ADMIN-126B: a support session also drops
   /// every destination it has no approved read for.
-  static List<DashboardDestination> visibleFor({bool supportMode = false}) => [
+  static List<DashboardDestination> visibleFor({
+    bool supportMode = false,
+    bool platformOwner = false,
+  }) => [
     for (final d in DashboardDestination.values)
-      if (!d.hiddenFromNavigation && (!supportMode || d.readableInSupportMode))
+      if (d.visibleIn(supportMode: supportMode, platformOwner: platformOwner))
         d,
   ];
 
+  bool visibleIn({required bool supportMode, required bool platformOwner}) {
+    if (supportMode && platformOwner) {
+      // Explicit allowlist. Do not accidentally expose account, order or
+      // audit pages when a new destination becomes available to tenants.
+      return const {
+        overview,
+        menu,
+        devices,
+        printers,
+        staff,
+        tables,
+        settings,
+      }.contains(this);
+    }
+    return !hiddenFromNavigation && (!supportMode || readableInSupportMode);
+  }
+
   /// This destination's position in the visible index space FOR A MODE, or null
   /// when it is not shown there.
-  int? visibleIndexIn({bool supportMode = false}) {
-    final at = visibleFor(supportMode: supportMode).indexOf(this);
+  int? visibleIndexIn({bool supportMode = false, bool platformOwner = false}) {
+    final at = visibleFor(
+      supportMode: supportMode,
+      platformOwner: platformOwner,
+    ).indexOf(this);
     return at < 0 ? null : at;
   }
 

@@ -992,3 +992,107 @@ test('F50. an overwritten item generation needs a new request even when its byte
   assert.equal(fake.uploads.created, 1);
   assert.equal([...fake.media.values()].filter((m) => m.published_at !== null && m.unpublished_at === null).length, 1);
 });
+
+// BIZBOT-PLATFORM-OWNER-001. All owner calls stay on the scoped gateway.
+{
+  const [branch, session, asset] =
+    Array.from({length: 3}, (_, i) => '5bcd0000-0000-4000-8000-00000000000' + (i + 1));
+  const scope = { organization_id: ORG, restaurant_id: RESTO, request_id: REQ };
+  const visit = { platform_owner_session_id: session, platform_owner_branch_id: branch };
+  const logo = body();
+  const background = { ...scope, slot: 'background', variant: 'bg2560', branch_id: branch,
+    base_media_id: asset, base_rung: 0, rung: 0 };
+  const welcome = { ...scope, kind: 'welcome_video_v1', source_key: [ORG,RESTO,asset+'.mp4'].join('/') };
+
+  async function setupOwner(refuse) {
+    const source = await fixture('logo_opaque_rgb_1200x600');
+    const fake = fakeSupabase({ canManage: true, privateObjects: new Map([
+      ['restaurant-logos/' + LOGO_KEY, source], ['menu-images/' + MENU_KEY, source],
+    ]) });
+    const calls = [], steps = [];
+    const handle = createHandler({
+      supabaseUrl: URL_BASE, anonKey: ANON, engine: deriver, retireWorker() {},
+      fetchImpl: async (url, init) => {
+        const path = new URL(url).pathname;
+        calls.push({path, auth: init.headers.authorization, api: init.headers.apikey});
+        if (!path.startsWith('/rest/v1/rpc/')) return fake.fetchImpl(url, init);
+        const { p_operation: operation, p_arguments: args, ...identity } = JSON.parse(init.body);
+        steps.push(operation);
+        assert.equal(path, '/rest/v1/rpc/' + (operation === 'get_storefront_product_source_v1'
+          ? 'platform_owner_manage' : 'platform_owner_settings'));
+        assert.deepEqual(identity, { p_support_session_id: session, p_branch_id: branch });
+        assert.equal(args.p_organization_id, ORG);
+        assert.equal(args.p_restaurant_id, RESTO);
+        assert.ok(!('platform_owner_session_id' in args || 'platform_owner_branch_id' in args));
+        if (refuse === operation) return Response.json({code:'42501'}, {status: 403});
+        return fake.fetchImpl(URL_BASE + '/rest/v1/rpc/' + operation, {...init, body: JSON.stringify(args)});
+      },
+    });
+    const publish = (data) => handle(typeof data === 'string' ? post(null,{raw:data}) : post(data));
+    return { publish, fake, steps, calls };
+  }
+
+  for (const [slot, variant] of [['logo', 'w480'], ['hero', 'w960'], ['item', 'w480']]) {
+    test('owner ' + slot + ' uses the scoped gateway and original caller for the full publication and replay', async () => {
+      const {publish, fake, steps, calls} = await setupOwner();
+      for (let i = 0; i < 2; i++) {
+        const res = await publish({...(slot === 'item' ? itemBody() : logo), slot, variant, ...visit});
+        assert.equal(res.status, 200);
+        const result = await res.json();
+        assert.equal(result.ok, true);
+        assert.ok(!JSON.stringify(result).includes(session));
+      }
+      const sequence = ['list_storefront_media', ...(slot === 'item' ? ['get_storefront_item_source'] : []),
+        'stage_storefront_media', 'finalize_storefront_media'];
+      assert.deepEqual(steps, [...sequence, ...sequence]);
+      assert.equal(fake.uploads.created, 1);
+      assert.ok(calls.every(c => c.auth === 'Bearer ' + TOKEN && c.api === ANON));
+    });
+  }
+
+  test('owner envelope remains exact and refuses a foreign background or product branch', async () => {
+    const {publish, calls, steps} = await setupOwner();
+    const valid = {...logo, ...visit};
+    for (const body of [
+      {...logo, platform_owner_session_id: session}, {...logo, platform_owner_branch_id: branch},
+      {...valid, platform_owner_session_id: 1}, {...valid, platform_owner_branch_id: branch + '\n'},
+      {...valid, p_operation:'change_password'}, {...valid, settings:true},
+      JSON.stringify(valid).replace('{','{"platform_owner_session_id":"bad",'),
+    ]) assert.equal((await publish(body)).status, 400);
+    for (const body of [{...valid, slot:'product', source_key:MENU_KEY.replace('/global/', '/' + asset + '/')},
+      {...background,...visit,branch_id:asset}]) {
+      assert.equal((await publish(body)).status, 403);
+    }
+    assert.deepEqual(steps, []);
+    assert.ok(calls.every(c => c.path === '/auth/v1/user'));
+  });
+
+  test('a denied product visit stops before download with no fallback to tenant RPCs', async () => {
+    const {publish, steps, calls} = await setupOwner('get_storefront_product_source_v1');
+    const request = itemBody({ slot: 'product', product_derivative_id: asset, ...visit });
+    assert.equal((await publish(request)).status, 403);
+    assert.deepEqual(steps, ['list_storefront_media', 'get_storefront_product_source_v1']);
+    assert.deepEqual(calls.map(c => c.path), ['/auth/v1/user',
+      '/rest/v1/rpc/platform_owner_settings', '/rest/v1/rpc/platform_owner_manage']);
+  });
+
+  test('a denied owner visit stops image, background and video work before reading Storage', async () => {
+    for (const [body, operation] of [
+      [logo, 'list_storefront_media'], [background, 'get_storefront_background_source_v1'],
+      [welcome, 'preflight_storefront_welcome_video_v1'],
+    ]) {
+      const {publish, calls, steps} = await setupOwner(operation);
+      const res = await publish({...body,...visit});
+      assert.equal(res.status, 403);
+      assert.equal(steps.at(-1), operation);
+      assert.ok(calls.every(c => c.path === '/auth/v1/user' || c.path === '/rest/v1/rpc/platform_owner_settings'));
+    }
+  });
+
+  test('revocation after image preflight aborts registration and prevents uploads', async () => {
+    const {publish, steps, fake} = await setupOwner('stage_storefront_media');
+    assert.equal((await publish({...logo,...visit})).status, 403);
+    assert.deepEqual(steps, ['list_storefront_media','stage_storefront_media']);
+    assert.equal(fake.uploads.created, 0);
+  });
+}

@@ -25,7 +25,7 @@ class FakeAdminAuthService implements AdminAuthService {
     this.verifyError,
     this.enrollThrows = false,
     this.serverAal2AfterVerify = true,
-  }) : _signedIn = signedIn,
+  }) : _userId = signedIn ? 'auth-operator' : null,
        _assurance = assurance;
 
   /// Models whether the SERVER session actually becomes aal2 after a successful
@@ -34,9 +34,9 @@ class FakeAdminAuthService implements AdminAuthService {
   /// a client-trust bypass would then wrongly reach the overview.
   final bool serverAal2AfterVerify;
 
-  bool _signedIn;
+  String? _userId;
   AdminMfaAssurance _assurance;
-  final _sessions = StreamController<bool>.broadcast();
+  final _sessions = StreamController<String?>.broadcast();
 
   /// The one-time enrolment returned by [enrollTotp].
   final AdminTotpEnrollment enrollment;
@@ -60,13 +60,18 @@ class FakeAdminAuthService implements AdminAuthService {
   String? lastVerifiedCode;
 
   @override
-  bool get hasSession => _signedIn;
+  String? get currentUserId => _userId;
 
   @override
-  String? get currentEmail => _signedIn ? 'op@example.test' : null;
+  String? get currentEmail => _userId == null ? null : 'op@example.test';
 
   @override
-  Stream<bool> get sessionChanges => _sessions.stream;
+  Stream<String?> get sessionChanges => _sessions.stream;
+
+  void emitSession(String? userId) {
+    _userId = userId;
+    _sessions.add(userId);
+  }
 
   @override
   Future<AdminSignInError?> signInWithPassword({
@@ -74,17 +79,15 @@ class FakeAdminAuthService implements AdminAuthService {
     required String password,
   }) async {
     if (signInError != null) return signInError;
-    _signedIn = true;
-    _sessions.add(true);
+    emitSession('auth-operator');
     return null;
   }
 
   @override
   Future<void> signOut() async {
     signOutCalls++;
-    _signedIn = false;
     serverAal2 = false;
-    _sessions.add(false);
+    emitSession(null);
   }
 
   @override

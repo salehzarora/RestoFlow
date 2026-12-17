@@ -435,6 +435,31 @@ class SettingsCopy {
     SettingsScope.restaurant => ('كل المطعم', 'כל המסעדה', 'Restaurant'),
     SettingsScope.account => ('الحساب', 'חשבון', 'Account'),
   });
+  String get platformOwner =>
+      label(('مالك المنصة', 'בעל הפלטפורמה', 'Platform owner'));
+  String get ownerSession => label((
+    'تتجدد الجلسة أثناء الاستخدام',
+    'ההפעלה מתחדשת בזמן פעילות',
+    'Renews while active',
+  ));
+  String get viewingSettings =>
+      label(('للعرض فقط', 'לצפייה בלבד', 'View only'));
+  String get editSettings =>
+      label(('تفعيل التعديل', 'הפעלת עריכה', 'Enable editing'));
+  String get lockSettings =>
+      label(('إنهاء التعديل', 'סיום עריכה', 'Finish editing'));
+  String get editingSettings =>
+      label(('التعديل مفعّل', 'עריכה פעילה', 'Editing enabled'));
+  String get staffProtection => label((
+    'يمكنك إضافة كاشير أو موظف مطبخ. تبقى الصلاحيات المالية وإنشاء المدير وتغيير رمز المدير أو الكاشير بصلاحيات مالية بيد المطعم.',
+    'אפשר להוסיף קופאים ועובדי מטבח. רק המסעדה יכולה להעניק הרשאות כספיות, ליצור מנהלים או לשנות קוד של מנהל או קופאי בעל הרשאות כספיות.',
+    'You can add cashiers and kitchen staff. Only the restaurant can grant financial permissions, add managers, or change PINs for managers and cashiers with financial permissions.',
+  ));
+  String get checkEditFailed => label((
+    'تعذّر تأكيد الصلاحية. التعديل مقفل هنا.',
+    'אימות ההרשאה נכשל. העריכה נעולה כאן.',
+    'Could not verify permission. Editing is locked here.',
+  ));
   String get mediaTabsHint => label((
     'عدّل الصور والترحيب من التبويبات.',
     'ערכו תמונות ופתיח בכרטיסיות.',

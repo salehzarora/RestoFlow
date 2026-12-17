@@ -20,14 +20,14 @@ class SupabaseAdminAuthService implements AdminAuthService {
   GoTrueClient get _auth => _client.auth;
 
   @override
-  bool get hasSession => _auth.currentSession != null;
+  String? get currentUserId => _auth.currentSession?.user.id;
 
   @override
   String? get currentEmail => _auth.currentUser?.email;
 
   @override
-  Stream<bool> get sessionChanges =>
-      _auth.onAuthStateChange.map((event) => event.session != null);
+  Stream<String?> get sessionChanges =>
+      _auth.onAuthStateChange.map((event) => event.session?.user.id);
 
   @override
   Future<AdminSignInError?> signInWithPassword({

@@ -28,11 +28,19 @@ async function setup({ canManage = true, sourceResult, stageResult, finalizeResu
     engine: async () => { engines++; return deriver(); }, retireWorker() {},
     fetchImpl: async (url, init) => {
       const path = new URL(url).pathname;
-      const name = path.split('/').at(-1);
-      const p = path.startsWith('/rest/v1/rpc/') ? JSON.parse(init.body) : null;
+      let name = path.split('/').at(-1);
+      let p = path.startsWith('/rest/v1/rpc/') ? JSON.parse(init.body) : null;
       calls.push({ path, p });
       assert.equal(init.headers.authorization, `Bearer ${TOKEN}`);
       assert.equal(init.headers.apikey, ANON);
+      if (name === 'platform_owner_settings' || name === 'platform_owner_manage') {
+        assert.equal(p.p_support_session_id, request);
+        assert.equal(p.p_branch_id, derivative);
+        assert.equal(name, p.p_operation === 'list_storefront_media' ? 'platform_owner_settings' : 'platform_owner_manage');
+        name = p.p_operation;
+        p = p.p_arguments;
+        if (name === 'list_storefront_media') return json({ok:true});
+      }
       if (name === 'get_storefront_product_source_v1') {
         assert.deepEqual(p, { p_organization_id: org, p_restaurant_id: restaurant, p_derivative_id: derivative });
         return json(sourceResult ?? { ok: true, source_key: source, source_snapshot: snapshot });
@@ -103,6 +111,19 @@ test('product manager preflight precedes the generation read, private bytes and 
   assert.equal((await s.run()).status, 'permission_denied');
   assert.equal(s.calls.length, 2);
   assert.equal(s.engines(), 0);
+});
+
+test('platform owner product publication keeps both sizes behind the scoped gateways', async () => {
+  const s = await setup();
+  for (const variant of ['w480', 'w960']) {
+    const result = await s.run({ variant, platform_owner_session_id: request, platform_owner_branch_id: derivative });
+    assert.equal(result.status, 'published');
+    assert.equal(result.media.variant, variant);
+  }
+  const sequence = ['list_storefront_media', 'get_storefront_product_source_v1',
+    'stage_storefront_product_media_v1', 'finalize_storefront_product_media_v1'];
+  assert.deepEqual(s.calls.filter(c => c.p).map(c => c.p.p_operation), [...sequence, ...sequence]);
+  assert.equal(s.fake.uploads.created, 2);
 });
 
 test('unregistered, stale or mismatched candidate cannot reach private download', async () => {

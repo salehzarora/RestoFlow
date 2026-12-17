@@ -21,6 +21,7 @@ import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../admin/settings_topic.dart';
 import 'platform_support.dart';
 import 'support_mode_scope.dart';
 
@@ -156,12 +157,16 @@ class SupportModeScaffold extends StatefulWidget {
     required this.session,
     required this.onEnd,
     required this.child,
+    this.endLabel,
+    this.platformOwner = false,
     this.clock,
     super.key,
   });
 
   final PlatformSupportSession session;
   final Future<void> Function() onEnd;
+  final String? endLabel;
+  final bool platformOwner;
   final Widget child;
   final DateTime Function()? clock;
 
@@ -190,11 +195,14 @@ class _SupportModeScaffoldState extends State<SupportModeScaffold> {
     return Directionality(
       textDirection: Directionality.of(context),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _SupportBanner(
             session: widget.session,
             clock: widget.clock,
             onEnd: widget.onEnd,
+            endLabel: widget.endLabel,
+            platformOwner: widget.platformOwner,
             onExpired: () {
               if (mounted && !_expired) setState(() => _expired = true);
             },
@@ -208,7 +216,11 @@ class _SupportModeScaffoldState extends State<SupportModeScaffold> {
                 // The marker the shell reads to drop the surfaces this session
                 // cannot read anyway. Presentation only — see the scope's own
                 // doc comment.
-                : SupportModeScope(active: true, child: widget.child),
+                : SupportModeScope(
+                    active: true,
+                    platformOwner: widget.platformOwner,
+                    child: widget.child,
+                  ),
           ),
         ],
       ),
@@ -221,12 +233,16 @@ class _SupportBanner extends StatefulWidget {
   const _SupportBanner({
     required this.session,
     required this.onEnd,
+    required this.endLabel,
+    required this.platformOwner,
     required this.onExpired,
     this.clock,
   });
 
   final PlatformSupportSession session;
   final Future<void> Function() onEnd;
+  final String? endLabel;
+  final bool platformOwner;
   final VoidCallback onExpired;
   final DateTime Function()? clock;
 
@@ -291,23 +307,43 @@ class _SupportBannerState extends State<_SupportBanner> {
                 constraints: BoxConstraints(maxWidth: maxWidth),
                 child: child,
               );
+              final end = TextButton.icon(
+                key: const Key('support-mode-end'),
+                style: widget.endLabel == null
+                    ? null
+                    : TextButton.styleFrom(
+                        backgroundColor: theme.colorScheme.primary,
+                        foregroundColor: theme.colorScheme.onPrimary,
+                      ),
+                onPressed: () => unawaited(widget.onEnd()),
+                icon: Icon(
+                  widget.endLabel == null ? Icons.logout : Icons.arrow_back,
+                  size: RestoflowIconSizes.sm,
+                ),
+                label: Text(widget.endLabel ?? l10n.supportModeEnd),
+              );
               return Wrap(
                 spacing: RestoflowSpacing.md,
                 runSpacing: RestoflowSpacing.xs,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
+                  if (widget.endLabel != null) bounded(end),
                   bounded(
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(
-                          Icons.support_agent,
+                        Icon(
+                          widget.platformOwner
+                              ? Icons.verified_user_outlined
+                              : Icons.support_agent,
                           size: RestoflowIconSizes.md,
                         ),
                         const SizedBox(width: RestoflowSpacing.sm),
                         Flexible(
                           child: Text(
-                            l10n.supportModeBanner,
+                            widget.platformOwner
+                                ? SettingsCopy(context).platformOwner
+                                : l10n.supportModeBanner,
                             key: const Key('support-mode-banner'),
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight: FontWeight.w700,
@@ -329,11 +365,16 @@ class _SupportBannerState extends State<_SupportBanner> {
                   // ADMIN-126B2: the typed reason the operator gave, so the
                   // tenant's own staff can see WHY someone is looking. Tenant-
                   // adjacent free text, so it is bounded like the label.
-                  if (widget.session.reason.trim().isNotEmpty)
+                  if (!widget.platformOwner &&
+                      widget.session.reason.trim().isNotEmpty)
                     bounded(
                       Text(
                         l10n.supportModeReason(widget.session.reason),
                         key: const Key('support-mode-reason'),
+                        maxLines: widget.endLabel == null ? null : 2,
+                        overflow: widget.endLabel == null
+                            ? null
+                            : TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
@@ -341,22 +382,14 @@ class _SupportBannerState extends State<_SupportBanner> {
                     Text(
                       expired
                           ? l10n.supportModeExpired
+                          : widget.platformOwner
+                          ? SettingsCopy(context).ownerSession
                           : l10n.supportModeExpiresIn(_mmss(left)),
                       key: const Key('support-mode-expiry'),
                       style: theme.textTheme.bodySmall,
                     ),
                   ),
-                  bounded(
-                    TextButton.icon(
-                      key: const Key('support-mode-end'),
-                      onPressed: () => unawaited(widget.onEnd()),
-                      icon: const Icon(
-                        Icons.logout,
-                        size: RestoflowIconSizes.sm,
-                      ),
-                      label: Text(l10n.supportModeEnd),
-                    ),
-                  ),
+                  if (widget.endLabel == null) bounded(end),
                 ],
               );
             },

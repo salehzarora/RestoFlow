@@ -11,6 +11,7 @@ class SettingsDirectory extends StatefulWidget {
     required this.beforeLeave,
     required this.branchName,
     this.orderSummary,
+    this.lockEditors = false,
     super.key,
   });
 
@@ -18,6 +19,7 @@ class SettingsDirectory extends StatefulWidget {
   final Future<bool> Function() beforeLeave;
   final String? branchName;
   final Widget? orderSummary;
+  final bool lockEditors;
 
   @override
   State<SettingsDirectory> createState() => _SettingsDirectoryState();
@@ -502,7 +504,16 @@ class _SettingsDirectoryState extends State<SettingsDirectory> {
                         ),
                         const SizedBox(height: 12),
                       ],
-                      widget.pages[current]!(context),
+                      // Preserve search, page navigation and scrolling in
+                      // inspect mode, but block input on the editor itself.
+                      ExcludeFocus(
+                        excluding: widget.lockEditors,
+                        child: IgnorePointer(
+                          key: const Key('settings-editor-lock'),
+                          ignoring: widget.lockEditors,
+                          child: widget.pages[current]!(context),
+                        ),
+                      ),
                     ],
                   ),
                 ),

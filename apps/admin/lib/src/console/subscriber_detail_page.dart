@@ -135,19 +135,50 @@ class _Content extends ConsumerWidget {
           label: l10n.adminDefaultCurrency,
           value: org.defaultCurrency,
         ),
-        // ADMIN-126B: organization-wide support access. The server still
-        // decides what may be read; this only asks for a session.
-        Padding(
-          padding: const EdgeInsets.only(top: RestoflowSpacing.md),
-          child: Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OpenDashboardButton(
-              organizationId: org.id,
-              organizationName: org.name,
-              compact: false,
+        // A subscriber may own several restaurants. Never broaden support
+        // to every restaurant or silently choose the first one.
+        if (detail.restaurants.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: RestoflowSpacing.md),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: detail.restaurants.length == 1
+                  ? OpenDashboardButton(
+                      organizationId: org.id,
+                      organizationName: org.name,
+                      restaurantId: detail.restaurants.single.id,
+                      restaurantName: detail.restaurants.single.name,
+                      compact: false,
+                    )
+                  : FilledButton.tonalIcon(
+                      key: Key('open-dashboard-${org.id}'),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (context) => SimpleDialog(
+                          title: Text(
+                            context.tr(
+                              'اختر المطعم',
+                              'בחירת מסעדה',
+                              'Choose a restaurant',
+                            ),
+                          ),
+                          children: [
+                            for (final restaurant in detail.restaurants)
+                              OpenDashboardButton(
+                                asChoice: true,
+                                organizationId: org.id,
+                                organizationName: org.name,
+                                restaurantId: restaurant.id,
+                                restaurantName: restaurant.name,
+                              ),
+                          ],
+                        ),
+                      ),
+                      icon: const Icon(Icons.dashboard_outlined),
+                      label: Text(l10n.adminOpenDashboard),
+                    ),
             ),
           ),
-        ),
       ],
     );
 

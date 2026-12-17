@@ -1,54 +1,40 @@
-/// ADMIN-126B — the "Open Dashboard" action and its typed-reason confirmation.
-///
-/// This is NOT a login shortcut. Pressing it asks the server for a short-lived,
-/// audited, read-only support session against one named tenant; the operator
-/// stays themselves throughout, and the tenant's own credentials are neither
-/// used nor needed. The dialog says so in as many words, because an operator who
-/// believes they are "logging in as the owner" will eventually behave as though
-/// they were.
-///
-/// The reason is mandatory and free text. It is stored on the session and copied
-/// into the audit event, so the platform log answers "why was this restaurant's
-/// dashboard opened on Tuesday" with a sentence rather than a timestamp.
+/// Each visit is scoped to a single restaurant and audited as the operator.
+/// Support agents type a reason. The server records the reason automatically
+/// for the designated platform owner and checks the grant again on entry.
 library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:restoflow_design_system/restoflow_design_system.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
-import '../data/platform_admin_repository.dart';
+import '../data/support_access.dart';
 import '../state/platform_admin_providers.dart';
+import 'hub_widgets.dart';
+import 'support_visit_page.dart';
 
-/// Opens a read-only support session for one tenant.
+/// Opens a visit with settings locked until explicitly enabled in Dashboard.
 class OpenDashboardButton extends ConsumerStatefulWidget {
   const OpenDashboardButton({
     required this.organizationId,
     required this.organizationName,
-    this.restaurantId,
+    required this.restaurantId,
     this.restaurantName,
     this.compact = true,
-    this.openUrl,
-    this.dashboardUrl,
+    this.asChoice = false,
     super.key,
   });
 
   final String organizationId;
   final String organizationName;
 
-  /// Narrows the session to one restaurant. Null supports the whole
-  /// organization, which is what the subscriber page offers.
-  final String? restaurantId;
+  final String restaurantId;
   final String? restaurantName;
 
   /// Icon-only in a dense list row; a full labelled button on a detail page.
   final bool compact;
-
-  /// Injectable for tests, so a test never opens a real browser tab.
-  final void Function(String url)? openUrl;
-
-  /// Injectable for tests; production resolves `RESTOFLOW_DASHBOARD_URL`.
-  final String? dashboardUrl;
+  final bool asChoice;
 
   @override
   ConsumerState<OpenDashboardButton> createState() =>
@@ -58,55 +44,77 @@ class OpenDashboardButton extends ConsumerStatefulWidget {
 class _OpenDashboardButtonState extends ConsumerState<OpenDashboardButton> {
   bool _busy = false;
 
-  Future<void> _start() async {
-    final l10n = AppLocalizations.of(context);
-    final reason = await showDialog<String>(
-      context: context,
-      builder: (context) => SupportReasonDialog(
-        organizationName: widget.organizationName,
-        restaurantName: widget.restaurantName,
-      ),
-    );
-    if (reason == null || !mounted) return;
-
-    setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.of(context);
+  Future<bool> _ownerCapability(SyncRpcTransport? transport) async {
+    if (transport == null) return false;
     try {
-      final handoff = await ref
-          .read(platformSupportLauncherProvider)
-          .start(
-            organizationId: widget.organizationId,
-            restaurantId: widget.restaurantId,
-            reason: reason,
+      final raw = await transport
+          .invoke('platform_owner_capability', const {})
+          .timeout(const Duration(seconds: 8));
+      return raw is Map && raw['ok'] == true && raw['platform_owner'] == true;
+    } catch (_) {
+      // Older installations and unavailable checks retain ordinary support.
+      return false;
+    }
+  }
+
+  Future<void> _start() async {
+    if (_busy) return;
+    final l10n = AppLocalizations.of(context);
+    final organizationId = widget.organizationId;
+    final restaurantId = widget.restaurantId;
+    setState(() => _busy = true);
+    final launcher = ref.read(platformSupportLauncherProvider);
+    final transport = ref.read(platformAdminTransportProvider);
+    bool stillSelected() =>
+        mounted &&
+        organizationId == widget.organizationId &&
+        restaurantId == widget.restaurantId &&
+        identical(transport, ref.read(platformAdminTransportProvider)) &&
+        ModalRoute.of(context)?.isCurrent == true;
+    try {
+      // Never infer authority from an email or cache a prior account's result.
+      final platformOwner =
+          launcher is RealPlatformSupportLauncher &&
+          await _ownerCapability(transport);
+      if (!stillSelected()) return;
+      String? reason;
+      if (!platformOwner) {
+        reason = await showDialog<String>(
+          context: context,
+          builder: (context) => SupportReasonDialog(
+            organizationName: widget.organizationName,
+            restaurantName: widget.restaurantName,
+          ),
+        );
+        if (reason == null || !stillSelected()) return;
+      }
+      final error = await Navigator.of(context, rootNavigator: true)
+          .push<VisitFailure>(
+            MaterialPageRoute(
+              builder: (_) => SupportVisitPage(
+                organizationId: organizationId,
+                restaurantId: restaurantId,
+                platformOwner: platformOwner,
+                reason: reason,
+                launcher: launcher,
+                transport: transport,
+              ),
+            ),
           );
-      // Straight from the response into the launch URL. The token is never
-      // written to state, never rendered, and never logged — the only place it
-      // exists on this device is the tab that consumes it.
-      final url = handoff.launchUrl(
-        widget.dashboardUrl ?? ref.read(dashboardUrlProvider),
-      );
-      final void Function(String) open =
-          widget.openUrl ?? ref.read(supportUrlOpenerProvider);
-      open(url);
-      if (!mounted) return;
-      messenger.showSnackBar(
-        SnackBar(
-          key: const Key('support-started-snack'),
-          content: Text(l10n.adminSupportStarted),
-        ),
-      );
-    } on PlatformAdminException catch (e) {
-      if (!mounted) return;
-      messenger.showSnackBar(
+      if (!mounted || error == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           key: const Key('support-failed-snack'),
-          // The developer-facing message never reaches the operator; only the
-          // distinction between "demo mode" and "refused" is useful to them.
-          content: Text(
-            e.kind == PlatformAdminErrorKind.notConfigured
-                ? l10n.adminSupportUnavailable
-                : l10n.adminSupportFailed,
-          ),
+          content: Text(switch (error) {
+            VisitFailure.unavailable => l10n.adminSupportUnavailable,
+            VisitFailure.refused => l10n.adminSupportFailed,
+            VisitFailure.expired => l10n.supportModeExpired,
+            VisitFailure.interrupted => context.tr(
+              'تعذّر تأكيد جلسة الدعم. افتح لوحة المطعم من جديد.',
+              'לא ניתן לאמת את הפעלת התמיכה. יש לפתוח את לוח הבקרה מחדש.',
+              'Could not confirm the support session. Reopen the restaurant dashboard.',
+            ),
+          }),
         ),
       );
     } finally {
@@ -118,21 +126,26 @@ class _OpenDashboardButtonState extends ConsumerState<OpenDashboardButton> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final onPressed = _busy ? null : _start;
+    if (widget.asChoice) {
+      return SimpleDialogOption(
+        key: Key('choose-dashboard-${widget.restaurantId}'),
+        onPressed: onPressed,
+        child: Text(widget.restaurantName ?? widget.restaurantId),
+      );
+    }
     if (!widget.compact) {
       return FilledButton.tonalIcon(
         key: Key('open-dashboard-${widget.organizationId}'),
         onPressed: onPressed,
-        icon: const Icon(Icons.open_in_new, size: RestoflowIconSizes.sm),
+        icon: const Icon(Icons.dashboard_outlined, size: RestoflowIconSizes.sm),
         label: Text(l10n.adminOpenDashboard),
       );
     }
     return IconButton(
-      key: Key(
-        'open-dashboard-${widget.restaurantId ?? widget.organizationId}',
-      ),
+      key: Key('open-dashboard-${widget.restaurantId}'),
       onPressed: onPressed,
       tooltip: l10n.adminOpenDashboard,
-      icon: const Icon(Icons.open_in_new, size: RestoflowIconSizes.md),
+      icon: const Icon(Icons.dashboard_outlined, size: RestoflowIconSizes.md),
     );
   }
 }
@@ -174,7 +187,9 @@ class _SupportReasonDialogState extends State<SupportReasonDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final target = (widget.restaurantName?.isNotEmpty ?? false)
+    final target =
+        (widget.restaurantName?.isNotEmpty ?? false) &&
+            widget.restaurantName != widget.organizationName
         ? '${widget.organizationName} · ${widget.restaurantName}'
         : widget.organizationName;
     return AlertDialog(

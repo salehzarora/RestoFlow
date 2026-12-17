@@ -8,7 +8,6 @@ import '../data/demo_operations.dart';
 import '../data/platform_admin_source.dart';
 import '../data/platform_admin_repository.dart';
 import '../data/real_platform_admin_repository.dart';
-import '../admin_platform_gate.dart';
 import '../data/support_access.dart';
 import '../util/external_link.dart';
 
@@ -258,16 +257,10 @@ final platformSupportLauncherProvider = Provider<PlatformSupportLauncher>((
   return RealPlatformSupportLauncher(ref.watch(platformAdminTransportProvider));
 });
 
-/// Opens the Dashboard launch URL. Overridden in tests so a widget test never
-/// opens a real browser tab — and so a test can READ the URL that would have
-/// been opened, which is the only place the handoff token is ever observable.
+/// Only for public storefront links. Support never opens another tab.
 final supportUrlOpenerProvider = Provider<void Function(String url)>(
   (ref) => openExternalUrl,
 );
-
-/// The Dashboard origin a support session is handed off to: the hosted
-/// `RESTOFLOW_DASHBOARD_URL` when built with one, else the local fallback.
-final dashboardUrlProvider = Provider<String>((ref) => resolveDashboardUrl());
 
 final hubDaysProvider = StateProvider.autoDispose<int>((ref) => 7);
 

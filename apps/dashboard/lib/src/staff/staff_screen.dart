@@ -11,6 +11,7 @@ import 'package:restoflow_feature_admin/restoflow_feature_admin.dart'
         adminRoleLabel;
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+import '../admin/settings_topic.dart';
 import 'staff_models.dart';
 import 'staff_repository.dart';
 
@@ -21,7 +22,15 @@ import 'staff_repository.dart';
 /// transport, and bcrypt-hashed server-side. It is never displayed back,
 /// never stored client-side, and the list shows only a has-PIN flag.
 class StaffScreen extends StatefulWidget {
-  const StaffScreen({required this.repository, super.key});
+  const StaffScreen({
+    required this.repository,
+    this.platformOwner = false,
+    super.key,
+  });
+
+  /// Owner operations apply to PIN staff, never account holders. Financial
+  /// capability values remain untouched when operational rights are saved.
+  final bool platformOwner;
 
   final StaffRepository repository;
 
@@ -52,6 +61,7 @@ class _StaffScreenState extends State<StaffScreen> {
           icon: Icons.badge_outlined,
           actions: [
             FilledButton.icon(
+              key: const Key('staff-add'),
               onPressed: () => _showCreateDialog(context),
               icon: const Icon(
                 Icons.person_add_alt,
@@ -81,6 +91,19 @@ class _StaffScreenState extends State<StaffScreen> {
     );
   }
 
+  bool _canSetPin(StaffMember member) {
+    if (!widget.platformOwner || member.role == MembershipRole.kitchenStaff)
+      return true;
+    final capabilities = member.capabilities;
+    return member.isCashier &&
+        capabilities != null &&
+        !capabilities.applyDiscount &&
+        !capabilities.applyFullComp &&
+        !capabilities.openCashDrawer &&
+        !capabilities.voidOrder &&
+        !capabilities.closeShift;
+  }
+
   Widget _list(BuildContext context, List<StaffMember> staff) {
     final l10n = AppLocalizations.of(context);
     if (staff.isEmpty) {
@@ -99,6 +122,13 @@ class _StaffScreenState extends State<StaffScreen> {
         RestoflowSpacing.xxl,
       ),
       children: [
+        if (widget.platformOwner) ...[
+          RestoflowNoticeBanner(
+            icon: Icons.lock_outline,
+            body: SettingsCopy(context).staffProtection,
+          ),
+          const SizedBox(height: RestoflowSpacing.md),
+        ],
         if (missingPins) ...[
           RestoflowNoticeBanner(
             tone: RestoflowTone.warning,
@@ -114,8 +144,12 @@ class _StaffScreenState extends State<StaffScreen> {
             ),
             child: _StaffCard(
               member: member,
-              onSetPin: () => _showPinDialog(context, member),
-              onEditCapabilities: member.isCashier
+              onSetPin: _canSetPin(member)
+                  ? () => _showPinDialog(context, member)
+                  : null,
+              onEditCapabilities:
+                  member.isCashier &&
+                      (!widget.platformOwner || member.capabilities != null)
                   ? () => _showCapabilitiesDialog(context, member)
                   : null,
             ),
@@ -126,7 +160,9 @@ class _StaffScreenState extends State<StaffScreen> {
 
   Future<void> _showCreateDialog(BuildContext context) => showDialog<void>(
     context: context,
+    useRootNavigator: !widget.platformOwner,
     builder: (_) => _CreateStaffDialog(
+      operationalOnly: widget.platformOwner,
       onCreate: (name, role, capabilities, clientRequestId) async {
         final l10n = AppLocalizations.of(context);
         final messenger = ScaffoldMessenger.of(context);
@@ -141,6 +177,7 @@ class _StaffScreenState extends State<StaffScreen> {
           capabilities: capabilities,
           clientRequestId: clientRequestId,
         );
+        if (!mounted) return l10n.staffTitle;
         return result.fold((_) {
           messenger.showSnackBar(SnackBar(content: Text(l10n.staffCreated)));
           _reload();
@@ -155,7 +192,9 @@ class _StaffScreenState extends State<StaffScreen> {
     StaffMember member,
   ) => showDialog<void>(
     context: context,
+    useRootNavigator: !widget.platformOwner,
     builder: (_) => _CapabilitiesDialog(
+      operationalOnly: widget.platformOwner,
       member: member,
       onSave: (capabilities) async {
         final l10n = AppLocalizations.of(context);
@@ -164,6 +203,7 @@ class _StaffScreenState extends State<StaffScreen> {
           employeeProfileId: member.employeeProfileId,
           capabilities: capabilities,
         );
+        if (!mounted) return;
         result.fold(
           (_) {
             messenger.showSnackBar(
@@ -182,6 +222,7 @@ class _StaffScreenState extends State<StaffScreen> {
   Future<void> _showPinDialog(BuildContext context, StaffMember member) =>
       showDialog<void>(
         context: context,
+        useRootNavigator: !widget.platformOwner,
         builder: (_) => _SetPinDialog(
           member: member,
           onSave: (pin) async {
@@ -191,6 +232,7 @@ class _StaffScreenState extends State<StaffScreen> {
               employeeProfileId: member.employeeProfileId,
               pin: pin,
             );
+            if (!mounted) return;
             result.fold(
               (_) {
                 messenger.showSnackBar(
@@ -215,7 +257,7 @@ class _StaffCard extends StatelessWidget {
   });
 
   final StaffMember member;
-  final VoidCallback onSetPin;
+  final VoidCallback? onSetPin;
 
   /// STAFF-CASHIER-PERMISSIONS-001: opens the cashier capability switches. Null
   /// for non-cashier roles (the toggles apply only to cashiers).
@@ -296,6 +338,7 @@ class _StaffCard extends StatelessWidget {
             ],
             const SizedBox(width: RestoflowSpacing.sm),
             FilledButton.tonalIcon(
+              key: Key('staff-pin-${member.employeeProfileId}'),
               onPressed: member.isActive ? onSetPin : null,
               icon: const Icon(Icons.password, size: RestoflowIconSizes.sm),
               label: Text(
@@ -313,7 +356,12 @@ class _StaffCard extends StatelessWidget {
 // Create dialog.
 // ---------------------------------------------------------------------------
 class _CreateStaffDialog extends StatefulWidget {
-  const _CreateStaffDialog({required this.onCreate});
+  const _CreateStaffDialog({
+    required this.onCreate,
+    required this.operationalOnly,
+  });
+
+  final bool operationalOnly;
 
   /// Returns null on success (the dialog pops); a localized error message on
   /// failure (the dialog stays open with inputs preserved). [clientRequestId] is
@@ -335,7 +383,13 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
   final _name = TextEditingController();
   MembershipRole _role = MembershipRole.cashier;
   // STAFF-CASHIER-PERMISSIONS-001: all three cashier capabilities ON by default.
-  StaffCapabilities _caps = const StaffCapabilities();
+  late StaffCapabilities _caps = widget.operationalOnly
+      ? const StaffCapabilities(
+          applyDiscount: false,
+          voidOrder: false,
+          closeShift: false,
+        )
+      : const StaffCapabilities();
   bool _busy = false;
 
   // One stable client_request_id per create INTENT: reused across an ambiguous
@@ -400,6 +454,11 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.operationalOnly)
+              Padding(
+                padding: const EdgeInsets.only(bottom: RestoflowSpacing.sm),
+                child: Text(SettingsCopy(context).staffProtection),
+              ),
             TextFormField(
               controller: _name,
               decoration: InputDecoration(
@@ -420,10 +479,13 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
               ),
               items: [
                 for (final role in kProvisionableStaffRoles)
-                  DropdownMenuItem(
-                    value: role,
-                    child: Text(adminRoleLabel(l10n, role)),
-                  ),
+                  if (!widget.operationalOnly ||
+                      role == MembershipRole.cashier ||
+                      role == MembershipRole.kitchenStaff)
+                    DropdownMenuItem(
+                      value: role,
+                      child: Text(adminRoleLabel(l10n, role)),
+                    ),
               ],
               onChanged: (v) => setState(() => _role = v ?? _role),
             ),
@@ -435,6 +497,7 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
               _CapabilitiesSwitches(
                 value: _caps,
                 enabled: !_busy,
+                operationalOnly: widget.operationalOnly,
                 onChanged: (c) => setState(() => _caps = c),
               ),
             ],
@@ -456,6 +519,7 @@ class _CreateStaffDialogState extends State<_CreateStaffDialog> {
           child: Text(l10n.adminCancel),
         ),
         FilledButton(
+          key: const Key('staff-add-submit'),
           onPressed: _busy ? null : _submit,
           child: Text(l10n.adminCreate),
         ),
@@ -474,11 +538,13 @@ class _CapabilitiesSwitches extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    required this.operationalOnly,
   });
 
   final StaffCapabilities value;
   final ValueChanged<StaffCapabilities> onChanged;
   final bool enabled;
+  final bool operationalOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -502,7 +568,7 @@ class _CapabilitiesSwitches extends StatelessWidget {
           dense: true,
           title: Text(l10n.staffCapApplyDiscount),
           value: value.applyDiscount,
-          onChanged: enabled
+          onChanged: enabled && !operationalOnly
               ? (v) => onChanged(value.copyWith(applyDiscount: v))
               : null,
         ),
@@ -534,7 +600,7 @@ class _CapabilitiesSwitches extends StatelessWidget {
                 value: value.applyFullComp,
                 // Ineffective without the ordinary discount right — so it is not
                 // merely styled as off, it is genuinely not editable.
-                onChanged: enabled && value.applyDiscount
+                onChanged: enabled && !operationalOnly && value.applyDiscount
                     ? (v) => onChanged(value.copyWith(applyFullComp: v))
                     : null,
               ),
@@ -557,7 +623,7 @@ class _CapabilitiesSwitches extends StatelessWidget {
             ),
           ),
           value: value.voidOrder,
-          onChanged: enabled
+          onChanged: enabled && !operationalOnly
               ? (v) => onChanged(value.copyWith(voidOrder: v))
               : null,
         ),
@@ -567,7 +633,7 @@ class _CapabilitiesSwitches extends StatelessWidget {
           dense: true,
           title: Text(l10n.staffCapCloseShift),
           value: value.closeShift,
-          onChanged: enabled
+          onChanged: enabled && !operationalOnly
               ? (v) => onChanged(value.copyWith(closeShift: v))
               : null,
         ),
@@ -607,7 +673,7 @@ class _CapabilitiesSwitches extends StatelessWidget {
             ),
           ),
           value: value.openCashDrawer,
-          onChanged: enabled
+          onChanged: enabled && !operationalOnly
               ? (v) => onChanged(value.copyWith(openCashDrawer: v))
               : null,
         ),
@@ -630,7 +696,13 @@ class _CapabilitiesSwitches extends StatelessWidget {
 // Edit-capabilities dialog for an existing cashier (shows effective values).
 // ---------------------------------------------------------------------------
 class _CapabilitiesDialog extends StatefulWidget {
-  const _CapabilitiesDialog({required this.member, required this.onSave});
+  const _CapabilitiesDialog({
+    required this.member,
+    required this.onSave,
+    required this.operationalOnly,
+  });
+
+  final bool operationalOnly;
 
   final StaffMember member;
   final Future<void> Function(StaffCapabilities capabilities) onSave;
@@ -671,6 +743,7 @@ class _CapabilitiesDialogState extends State<_CapabilitiesDialog> {
           _CapabilitiesSwitches(
             value: _caps,
             enabled: !_busy,
+            operationalOnly: widget.operationalOnly,
             onChanged: (c) => setState(() => _caps = c),
           ),
         ],

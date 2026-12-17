@@ -58,7 +58,7 @@ Future<void> _openFirstRestaurantSupport(
 }) async {
   final l10n = await englishStrings();
   await goToSection(tester, l10n.adminNavRestaurants);
-  await tester.tap(find.byIcon(Icons.open_in_new).first);
+  await tester.tap(find.byIcon(Icons.dashboard_outlined).first);
   await tester.pumpAndSettle();
   if (!confirm) return;
   await tester.enterText(find.byKey(const Key('support-reason-field')), reason);
@@ -74,7 +74,7 @@ void main() {
     await tester.pumpAndSettle();
     await goToSection(tester, l10n.adminNavRestaurants);
 
-    expect(find.byIcon(Icons.open_in_new), findsWidgets);
+    expect(find.byIcon(Icons.dashboard_outlined), findsWidgets);
     // It is an ACTION on a row, not a navigation destination of its own.
     expect(find.text(l10n.adminOpenDashboard), findsNothing);
   });
@@ -123,53 +123,6 @@ void main() {
     expect(launcher.restaurantIds.single, isNotNull);
   });
 
-  testWidgets('the handoff goes into the URL FRAGMENT and is never displayed', (
-    tester,
-  ) async {
-    useSize(tester, kDesktop);
-    final opened = <String>[];
-    await tester.pumpWidget(
-      consoleApp(
-        supportLauncher: _RecordingLauncher(),
-        openUrl: opened.add,
-        dashboardUrl: 'https://dashboard.test',
-      ),
-    );
-    await tester.pumpAndSettle();
-    await _openFirstRestaurantSupport(tester);
-
-    expect(opened, hasLength(1));
-    final url = opened.single;
-    expect(url, 'https://dashboard.test/#support=TOKEN-abc123');
-    // A fragment is never sent to a server: it cannot reach an access log, a
-    // proxy trace, or a Referer header.
-    expect(url.split('#').first, isNot(contains('TOKEN')));
-    expect(Uri.parse(url).queryParameters, isEmpty);
-    // And the token is nowhere on screen — not in a field, a label or a snack.
-    expect(find.textContaining('TOKEN'), findsNothing);
-    expect(find.textContaining('abc123'), findsNothing);
-
-    final l10n = await englishStrings();
-    expect(find.text(l10n.adminSupportStarted), findsOneWidget);
-  });
-
-  testWidgets('a trailing slash on the Dashboard URL is not doubled', (
-    tester,
-  ) async {
-    useSize(tester, kDesktop);
-    final opened = <String>[];
-    await tester.pumpWidget(
-      consoleApp(
-        supportLauncher: _RecordingLauncher(),
-        openUrl: opened.add,
-        dashboardUrl: 'https://dashboard.test/',
-      ),
-    );
-    await tester.pumpAndSettle();
-    await _openFirstRestaurantSupport(tester);
-    expect(opened.single, 'https://dashboard.test/#support=TOKEN-abc123');
-  });
-
   testWidgets('a refused session says so, and opens nothing', (tester) async {
     useSize(tester, kDesktop);
     final opened = <String>[];
@@ -207,7 +160,7 @@ void main() {
     expect(opened, isEmpty);
   });
 
-  testWidgets('the subscriber detail offers an ORGANIZATION-wide session', (
+  testWidgets('a multi-restaurant subscriber requires an explicit restaurant', (
     tester,
   ) async {
     useSize(tester, kDesktop);
@@ -221,6 +174,14 @@ void main() {
 
     await tester.tap(find.text(l10n.adminOpenDashboard).first);
     await tester.pumpAndSettle();
+    expect(launcher.reasons, isEmpty);
+    expect(find.text('Choose a restaurant'), findsOneWidget);
+    await tester.tap(
+      find.byKey(
+        const Key('choose-dashboard-d0000000-0000-4000-8000-0000000000b2'),
+      ),
+    );
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('support-reason-field')),
       'billing question',
@@ -229,8 +190,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(launcher.organizationIds, hasLength(1));
-    // No restaurant: the operator asked for the organization.
-    expect(launcher.restaurantIds.single, isNull);
+    expect(
+      launcher.restaurantIds.single,
+      'd0000000-0000-4000-8000-0000000000b2',
+    );
   });
 
   testWidgets('the dialog states the target and that it is read-only', (
@@ -263,7 +226,7 @@ void main() {
         await tester.pumpAndSettle();
         final strings = await AppLocalizations.delegate.load(Locale(locale));
         await goToSection(tester, strings.adminNavRestaurants);
-        await tester.tap(find.byIcon(Icons.open_in_new).first);
+        await tester.tap(find.byIcon(Icons.dashboard_outlined).first);
         await tester.pumpAndSettle();
 
         expect(
