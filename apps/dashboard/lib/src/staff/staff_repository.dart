@@ -64,10 +64,50 @@ abstract interface class StaffRemoval {
   Future<AdminResult<void>> removeStaff(String employeeProfileId);
 }
 
+/// Explicit owner-only opt-in. Repeating a request sets the same state and
+/// never restores a previous PIN session.
+abstract interface class StaffSuspension {
+  bool get canSuspendStaff;
+  Future<AdminResult<void>> setSuspended(
+    String employeeProfileId, {
+    required bool suspended,
+  });
+}
+
 /// A clearly-labelled in-memory demo store (demo mode only).
-class InMemoryStaffStore implements StaffRepository, StaffRemoval {
+class InMemoryStaffStore
+    implements StaffRepository, StaffRemoval, StaffSuspension {
   @override
   bool get canRemoveStaff => true;
+
+  @override
+  bool get canSuspendStaff => true;
+
+  @override
+  Future<AdminResult<void>> setSuspended(
+    String employeeProfileId, {
+    required bool suspended,
+  }) async {
+    final index = _staff.indexWhere(
+      (s) => s.employeeProfileId == employeeProfileId,
+    );
+    if (index < 0) return const Failure(AdminTransient());
+    final member = _staff[index];
+    if (!kProvisionableStaffRoles.contains(member.role) ||
+        !(member.isActive || member.isSuspended)) {
+      return const Failure(AdminPermissionDenied());
+    }
+    _staff[index] = StaffMember(
+      employeeProfileId: member.employeeProfileId,
+      displayName: member.displayName,
+      role: member.role,
+      hasPin: member.hasPin,
+      employmentStatus: suspended ? 'suspended' : 'active',
+      employeeNumber: member.employeeNumber,
+      capabilities: member.capabilities,
+    );
+    return const Success(null);
+  }
 
   @override
   Future<AdminResult<void>> removeStaff(String employeeProfileId) async {
@@ -180,13 +220,47 @@ class InMemoryStaffStore implements StaffRepository, StaffRemoval {
 /// The real, Supabase-backed [StaffRepository]. Authenticated anon-key
 /// transport (D-011); identity server-derived; scope from the active
 /// membership. Writes are idempotent via server-side client_request_id ledger.
-class SupabaseStaffRepository implements StaffRepository, StaffRemoval {
+class SupabaseStaffRepository
+    implements StaffRepository, StaffRemoval, StaffSuspension {
   @override
   bool get canRemoveStaff =>
       _scope.restaurantId != null &&
       _scope.branchId != null &&
       (_scope.actingRole == MembershipRole.orgOwner ||
           _scope.actingRole == MembershipRole.restaurantOwner);
+
+  @override
+  bool get canSuspendStaff => canRemoveStaff;
+
+  @override
+  Future<AdminResult<void>> setSuspended(
+    String employeeProfileId, {
+    required bool suspended,
+  }) async {
+    if (!canSuspendStaff || employeeProfileId.trim().isEmpty) {
+      return const Failure(AdminPermissionDenied());
+    }
+    try {
+      final raw = await _t.invoke('set_staff_suspended', {
+        'p_organization_id': _scope.organizationId,
+        'p_restaurant_id': _scope.restaurantId,
+        'p_branch_id': _scope.branchId,
+        'p_employee_profile_id': employeeProfileId,
+        'p_suspended': suspended,
+      });
+      if (raw is! Map || raw['ok'] != true) return Failure(_mapError(raw));
+      if (raw['employee_profile_id'] != employeeProfileId ||
+          raw['employment_status'] != (suspended ? 'suspended' : 'active')) {
+        return const Failure(AdminTransient());
+      }
+      return const Success(null);
+    } on SyncTransportException catch (e) {
+      if (e.code == '42501') return const Failure(AdminPermissionDenied());
+      return Failure(_mapTransport(e));
+    } catch (_) {
+      return const Failure(AdminTransient());
+    }
+  }
 
   @override
   Future<AdminResult<void>> removeStaff(String employeeProfileId) async {

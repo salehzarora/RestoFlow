@@ -966,7 +966,11 @@ class _DashboardShellState extends State<DashboardShell> {
           demo: _printersDemo,
         ),
         4 => _demoBannerSurface(
-          StaffScreen(repository: _staffRepo, platformOwner: _ownerMode),
+          StaffScreen(
+            repository: _staffRepo,
+            platformOwner: _ownerMode,
+            platformEditing: _ownerMode && widget.ownerSettings!.editing,
+          ),
           demo: _staffDemo,
         ),
         5 => _demoBannerSurface(
