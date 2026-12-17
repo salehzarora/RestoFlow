@@ -451,9 +451,9 @@ class SettingsCopy {
   String get editingSettings =>
       label(('التعديل مفعّل', 'עריכה פעילה', 'Editing enabled'));
   String get staffProtection => label((
-    'يمكنك إضافة كاشير أو موظف مطبخ. تبقى الصلاحيات المالية وإنشاء المدير وتغيير رمز المدير أو الكاشير بصلاحيات مالية بيد المطعم.',
-    'אפשר להוסיף קופאים ועובדי מטבח. רק המסעדה יכולה להעניק הרשאות כספיות, ליצור מנהלים או לשנות קוד של מנהל או קופאי בעל הרשאות כספיות.',
-    'You can add cashiers and kitchen staff. Only the restaurant can grant financial permissions, add managers, or change PINs for managers and cashiers with financial permissions.',
+    'تدير موظفي هذا الفرع بصلاحيات المالك. يمكنك إضافة مدير أو كاشير أو موظف مطبخ، وتغيير رمز PIN وصلاحيات الكاشير المالية وإزالة الموظفين.',
+    'אפשר לנהל את עובדי הסניף כבעלים, להוסיף מנהל, קופאי או עובד מטבח, לשנות קוד PIN והרשאות כספיות לקופאי ולהסיר עובדים.',
+    'You can add managers, cashiers and kitchen staff, reset their PINs, manage cashiers’ financial permissions and remove staff in this branch.',
   ));
   String get checkEditFailed => label((
     'تعذّر تأكيد الصلاحية. التعديل مقفل هنا.',

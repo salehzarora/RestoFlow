@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path to extensions, public, pg_catalog;
-select plan(157);
+select plan(209);
 
 insert into auth.users (id,email) values ('f6030000-0000-0000-0000-000000000001','owner-settings@example.test');
 insert into auth.sessions (id,user_id,created_at,updated_at) values ('f6030000-0000-0000-0000-000000000006','f6030000-0000-0000-0000-000000000001',now(),now()),('f6030000-0000-0000-0000-000000000007','f6030000-0000-0000-0000-000000000001',now(),now());
@@ -175,30 +175,44 @@ create temp table ops_staff as select (pg_temp.manage('create_staff_member',
 select ok((select id is not null from ops_staff),'PIN-only profile created');
 select ok(pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
   ||'{"p_display_name":"Restricted cashier","p_role":"cashier","p_capabilities":{
-      "apply_discount":"false","void_order":"false","close_shift":"false","manage_menu_availability":"false"}}')
-  @> '{"ok":true}','accept explicit deny-only cashier overrides');
+      "apply_discount":"false","void_order":"false","close_shift":"false","manage_menu_availability":"false",
+      "open_cash_drawer":"true","apply_full_comp":"true"}}')
+  @> '{"ok":true}','accept explicit denials and the two opt-in cashier grants');
 select ok(pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
   ||'{"p_display_name":"Ops kitchen","p_role":"kitchen_staff"}')
   @> '{"ok":true}','provision kitchen staff without finance overrides');
 select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
     ||'{"p_display_name":"Invalid","p_role":"cashier","p_capabilities":{"apply_discount":"true"}}')$$,
-  '42501',null,'creation cannot grant an ordinary discount override');
+  '42501',null,'discount defaults on and its only valid creation override is an explicit denial');
 select ok(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff' @>
    jsonb_build_array(jsonb_build_object('employee_profile_id',(select id from ops_staff),'has_pin',false)),
   'the selected branch shows the operational employee');
 select ok(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff' @>
    jsonb_build_array(jsonb_build_object('employee_profile_id',(select id from ops_staff),
-     'capabilities','{"apply_discount":false,"void_order":false,"close_shift":false,"apply_full_comp":false,"open_cash_drawer":false}'::jsonb)),
-  'new cashier has no financial permissions even with omitted overrides');
+     'capabilities','{"apply_discount":true,"void_order":true,"close_shift":true,"apply_full_comp":false,
+                       "open_cash_drawer":false,"manage_menu_availability":true,"manage_table_operations":true}'::jsonb)),
+  'omitted cashier overrides use the same defaults as the restaurant');
+select ok(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff' @>
+  '[{"display_name":"Restricted cashier","capabilities":{"apply_discount":false,"void_order":false,
+      "close_shift":false,"manage_menu_availability":false,"open_cash_drawer":true,"apply_full_comp":true}}]'::jsonb,
+  'initial denials and grants reach the selected cashier');
+create temp table ops_manager as select (pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
+  ||'{"p_display_name":"Ops manager","p_role":"manager"}')->>'employee_profile_id')::uuid id;
+select ok(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff' @>
+  jsonb_build_array(jsonb_build_object('employee_profile_id',(select id from ops_manager),'role','manager','has_pin',false)),
+  'a PIN-only manager can be created on the selected branch');
 select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
-    ||'{"p_display_name":"Invalid","p_role":"manager"}')$$,
-  '42501',null,'manager role would implicitly grant financial privileges');
+    ||'{"p_display_name":"Invalid","p_role":"manager"}',125)$$,
+  '42501',null,'manager creation cannot target a different branch');
+select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
+    ||'{"p_display_name":"Invalid","p_role":"org_owner"}')$$,
+  '42501',null,'cannot create organization owner');
 select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
     ||'{"p_display_name":"Invalid","p_role":"restaurant_owner"}')$$,
   '42501',null,'cannot create restaurant owner');
 select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
-    ||'{"p_display_name":"Invalid","p_role":"cashier","p_capabilities":{"open_cash_drawer":"true"}}')$$,
-  '42501',null,'creation cannot grant drawer access');
+    ||'{"p_display_name":"Invalid","p_role":"cashier","p_capabilities":{"open_cash_drawer":true}}')$$,
+  '42501',null,'creation requires canonical string overrides, not JSON booleans');
 create function pg_temp.ops_pin() returns jsonb language sql volatile as $$
   select pg_temp.ops_req()||jsonb_build_object('p_employee_profile_id',(select id from ops_staff),
    'p_pin',lpad(floor(random()*1000000)::int::text,6,'0'))
@@ -208,42 +222,66 @@ select throws_ok($$select pg_temp.manage('set_employee_pin',pg_temp.ops_pin(),12
 select ok(pg_temp.manage('set_employee_pin',pg_temp.ops_pin()) @> '{"ok":true}','valid employee PIN rotation');
 select ok(not exists(select 1 from jsonb_array_elements(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff') x
   where x ?| array['pin','pin_credential_ref','p_pin']),'staff list contains no credentials');
+select ok((select pg_temp.manage('set_employee_pin',pg_temp.ops_pin()||jsonb_build_object('p_employee_profile_id',id))
+  @> '{"ok":true,"pin_set":true}' from ops_manager),'platform owner can set a PIN-only manager credential');
+select ok((select pg_temp.manage('set_employee_pin',pg_temp.ops_pin()||jsonb_build_object('p_employee_profile_id',id))
+  @> '{"ok":true,"pin_set":true}' from ops_manager),'platform owner can rotate the manager PIN');
 reset role;
-update public.memberships set role='manager'
- where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff));
-set local role authenticated;
-select throws_ok($$select pg_temp.manage('set_employee_pin',pg_temp.ops_pin())$$,
-  '42501',null,'cannot reset a manager PIN');
-reset role;
+select ok((select role='manager' and permissions='{}'::jsonb
+  from public.memberships where id=(select membership_id from public.employee_profiles where id=(select id from ops_manager))),
+  'manager PIN change leaves role and overrides untouched');
 update public.memberships set role='cashier',permissions='{"apply_discount":"true","open_cash_drawer":"true","close_shift":"false","apply_full_comp":"false"}'
  where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff));
 set local role authenticated;
-select throws_ok($$select pg_temp.manage('set_employee_pin',pg_temp.ops_pin())$$,
-  '42501',null,'cannot reset a PIN with drawer or other financial privileges');
-create function pg_temp.ops_caps() returns jsonb language sql volatile as $$
-  select pg_temp.ops_req()||jsonb_build_object('p_employee_profile_id',(select id from ops_staff),
-     'p_apply_discount',false,'p_close_shift',false,'p_void_order',true,'p_apply_full_comp',false,
-     'p_open_cash_drawer',true,'p_manage_menu_availability',false,'p_manage_table_operations',true)
-$$;
-select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_open_cash_drawer":false}')$$,
-  '42501',null,'drawer grant cannot change');
-select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_apply_full_comp":true}')$$,
-  '42501',null,'cannot grant complimentary orders');
-select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_close_shift":true}')$$,
-  '42501',null,'prevent financial permission override');
-select ok(pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()) @> '{"ok":true}','operational capability can change');
+select ok(pg_temp.manage('set_employee_pin',pg_temp.ops_pin()) @> '{"ok":true,"pin_set":true}',
+  'platform owner can reset a PIN-only cashier credential with financial privileges');
 reset role;
-select ok((select permissions='{"apply_discount":"true","open_cash_drawer":"true","close_shift":"false","apply_full_comp":"false","manage_menu_availability":"false"}'::jsonb
- from public.memberships where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff))),
- 'preserve exact financial overrides, including noncanonical stored defaults');
-update public.memberships set permissions='{"apply_discount":"false","void_order":"false","close_shift":"false"}'
- where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff));
+select ok((select role='cashier' and permissions='{"apply_discount":"true","open_cash_drawer":"true","close_shift":"false","apply_full_comp":"false"}'::jsonb
+  from public.memberships where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff))),
+  'cashier PIN change leaves role and financial overrides untouched');
+set local role authenticated;
+create function pg_temp.ops_caps(enabled boolean default true) returns jsonb language sql volatile as $$
+  select pg_temp.ops_req()||jsonb_build_object('p_employee_profile_id',(select id from ops_staff),
+     'p_apply_discount',enabled,'p_close_shift',enabled,'p_void_order',enabled,'p_apply_full_comp',enabled,
+     'p_open_cash_drawer',enabled,'p_manage_menu_availability',enabled,'p_manage_table_operations',enabled)
+$$;
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps(),125)$$,
+  '42501',null,'cashier permissions cannot cross branches');
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||
+  jsonb_build_object('p_employee_profile_id',id)) from ops_manager$$,
+  '42501',null,'cashier switches cannot target a manager');
+select ok((select pg_temp.manage('remove_staff_member',jsonb_build_object('p_employee_profile_id',id))
+  @> '{"ok":true}' from ops_manager),'platform owner removes the PIN-only manager');
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()-'p_open_cash_drawer')$$,
+  '42501',null,'drawer switch must be present even though the native RPC has a default');
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_apply_full_comp":"true"}')$$,
+  '42501',null,'cashier switches cannot be coerced from strings');
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_close_shift":null}')$$,
+  '42501',null,'cashier switches cannot be null');
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_role":"manager"}')$$,
+  '42501',null,'no role change piggybacked on cashier permissions');
+select ok(pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps(false)) @> '{"ok":true}',
+  'platform owner can turn off all seven switches');
+reset role;
+select ok((select role='cashier' and permissions='{"apply_discount":"false","void_order":"false","close_shift":"false",
+  "manage_menu_availability":"false","manage_table_operations":"false"}'::jsonb
+  from public.memberships where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff))),
+  'disabling removes opt-in grants and stores all five explicit denials');
+set local role authenticated;
+select ok(pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()) @> '{"ok":true}',
+  'platform owner can grant all seven cashier capabilities');
+reset role;
+select ok((select role='cashier' and permissions='{"open_cash_drawer":"true","apply_full_comp":"true"}'::jsonb
+  from public.memberships where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff))),
+  'enabling stores only opt-in grants, keeps the role and clears explicit denials');
 insert into auth.users(id,email) values(pg_temp.key(131),'ops-linked@example.test');
 update public.app_users set auth_user_id=pg_temp.key(131)
  where id=(select app_user_id from public.employee_profiles where id=(select id from ops_staff));
 set local role authenticated;
 select throws_ok($$select pg_temp.manage('set_employee_pin',pg_temp.ops_pin())$$,
   '42501',null,'no PIN management for an Auth-linked account');
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps(false))$$,
+  '42501',null,'no cashier permission changes for an Auth-linked account');
 
 -- Device pairing secrets are never printed by these tests.
 create temp table ops_device as select (pg_temp.manage('create_device',
@@ -261,12 +299,137 @@ select ok((select pg_temp.manage('issue_device_enrollment_code',a) ? 'enrollment
   'one-time enrollment response exists');
 select ok((select not (pg_temp.manage('issue_device_enrollment_code',a) ? 'enrollment_code') from ops_issue),
   'enrollment replay cannot expose the secret');
+
+-- BIZBOT-ADMIN-ROSTER-DB-001. Reuse the branch operators and device. The
+-- synthetic POS starts a shift before revocation, with an active PIN session.
+create temp table roster as
+select (select id from ops_device) device,
+       (select (x->>'employee_profile_id')::uuid from jsonb_array_elements(s) x
+        where x->>'display_name'='Restricted cashier') cashier,
+       (select (x->>'employee_profile_id')::uuid from jsonb_array_elements(s) x
+        where x->>'display_name'='Ops kitchen') kitchen
+from (select pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff' s) q;
+create function pg_temp.remove_operator(branch int default 5) returns jsonb language sql volatile as $$
+  select pg_temp.manage('remove_staff_member',jsonb_build_object('p_employee_profile_id',cashier),branch) from roster
+$$;
+create function pg_temp.remove_pos(branch int default 5) returns jsonb language sql volatile as $$
+  select pg_temp.manage('remove_revoked_device',jsonb_build_object('p_device_id',device),branch) from roster
+$$;
+select throws_ok($$select pg_temp.remove_pos()$$,'42501',null,'an issued code is not a revocation');
+select ok((select pg_temp.manage('set_employee_pin',pg_temp.ops_pin()||
+  jsonb_build_object('p_employee_profile_id',cashier)) @> '{"ok":true}' from roster),'staff has a PIN before removal');
+reset role;
+update public.device_pairings set status='active', paired_at=now()
+  where device_id=(select device from roster) and status='code_issued';
+insert into public.device_sessions(id,organization_id,restaurant_id,branch_id,device_id,device_pairing_id,expires_at)
+  select pg_temp.key(141),organization_id,restaurant_id,branch_id,device_id,id,now()+interval '1 day'
+  from public.device_pairings where device_id=(select device from roster) and status='active';
+insert into public.pin_sessions(id,organization_id,restaurant_id,branch_id,device_session_id,employee_profile_id,
+  resolved_membership_id,expires_at)
+  select pg_temp.key(142),organization_id,restaurant_id,branch_id,pg_temp.key(141),id,membership_id,now()+interval '1 hour'
+  from public.employee_profiles where id=(select cashier from roster);
+insert into public.shifts(id,organization_id,restaurant_id,branch_id,device_id,opened_by_employee_profile_id,
+  resolved_membership_id,local_operation_id)
+  select pg_temp.key(143),organization_id,restaurant_id,branch_id,(select device from roster),id,membership_id,'roster-open'
+  from public.employee_profiles where id=(select cashier from roster);
+set local role authenticated;
+select throws_ok($$select pg_temp.remove_pos()$$,'42501',null,'active POS cannot be removed');
+select ok(pg_temp.remove_operator() @> '{"ok":false,"error":"open_shift"}','cannot remove an operator with a live shift');
+
 select throws_ok($$select pg_temp.manage('revoke_device_management',pg_temp.ops_req()
   ||jsonb_build_object('p_device_id',(select id from ops_device)),125)$$,'42501',null,'cannot revoke across branches');
 select ok(pg_temp.manage('revoke_device_management',pg_temp.ops_req()
   ||jsonb_build_object('p_device_id',(select id from ops_device),'p_reason',null)) @> '{"ok":true}',
   'revoke same branch device');
+select ok(pg_temp.remove_pos() @> '{"ok":false,"error":"open_shift"}','revocation does not bypass an open shift');
 reset role;
+select ok(exists(select 1 from public.employee_profiles e join roster r on r.cashier=e.id
+  join public.devices d on d.id=r.device
+  where e.employment_status='active' and e.pin_credential_ref is not null and e.deleted_at is null and d.deleted_at is null),
+  'open shift denials leave both identities intact');
+update public.shifts set status='closed',closed_at=now() where id=pg_temp.key(143);
+insert into auth.users(id,email) values(pg_temp.key(144),'tenant-roster@example.test');
+insert into public.app_users(id,auth_user_id,email) values(pg_temp.key(144),pg_temp.key(144),'tenant-roster@example.test');
+insert into public.memberships(id,app_user_id,organization_id,restaurant_id,role)
+  values(pg_temp.key(145),pg_temp.key(144),pg_temp.key(3),pg_temp.key(4),'manager');
+select ok(not exists(select 1 from pg_proc where proname='remove_revoked_device'
+  and pronamespace in ('public'::regnamespace,'app'::regnamespace)
+  and has_function_privilege('authenticated',oid,'execute')),
+  'no standalone device removal grant for tenant accounts');
+select ok(not has_function_privilege('anon','public.remove_staff_member(uuid,uuid,uuid,uuid)','execute')
+  and not has_function_privilege('service_role','public.remove_staff_member(uuid,uuid,uuid,uuid)','execute'),
+  'staff removal cannot bypass tenant authentication');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000144","aal":"aal1"}';
+create function pg_temp.tenant_remove(branch int default 5) returns jsonb language sql volatile as $$
+  select public.remove_staff_member(pg_temp.key(3),pg_temp.key(4),pg_temp.key(branch),kitchen) from roster
+$$;
+select throws_ok($$select pg_temp.tenant_remove()$$,'42501',null,'manager cannot remove staff');
+reset role;
+update public.memberships set role='restaurant_owner' where id=pg_temp.key(145);
+update public.app_users set is_active=false where id=pg_temp.key(144);
+set local role authenticated;
+select throws_ok($$select pg_temp.tenant_remove()$$,'42501',null,'inactive owner cannot remove staff');
+reset role;
+update public.app_users set is_active=true where id=pg_temp.key(144);
+set local role authenticated;
+select throws_ok($$select pg_temp.tenant_remove(125)$$,'42501',null,'tenant owner cannot remove a profile from the wrong branch');
+select throws_ok($$select pg_temp.remove_pos()$$,'42501',null,'tenant owner cannot remove a revoked device');
+select ok(pg_temp.tenant_remove() @> '{"ok":true}','restaurant owner removes a PIN-only employee');
+select ok(pg_temp.tenant_remove() @> '{"ok":true}','tenant removal retry succeeds');
+select ok(not exists(select 1 from roster r, jsonb_array_elements(
+  public.list_staff(pg_temp.key(3),pg_temp.key(4),pg_temp.key(5))->'staff') x
+  where x->>'employee_profile_id'=r.kitchen::text),'tenant no longer lists removed kitchen operator');
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000011","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000016"}';
+select throws_ok($$select pg_temp.remove_operator()$$,'42501',null,'ordinary support cannot remove staff');
+select throws_ok($$select pg_temp.remove_pos()$$,'42501',null,'ordinary support cannot remove revoked devices');
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000001","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000006"}';
+select is(public.platform_owner_set_edit(pg_temp.sid(),false)->>'editing','false','lock roster');
+select throws_ok($$select pg_temp.remove_operator()$$,'42501',null,'locked visit cannot remove staff');
+select throws_ok($$select pg_temp.remove_pos()$$,'42501',null,'locked visit cannot remove revoked devices');
+select is(public.platform_owner_set_edit(pg_temp.sid(),true)->>'editing','true','unlock roster');
+select throws_ok($$select pg_temp.remove_operator(125)$$,'42501',null,'staff removal scoped to selected branch');
+select throws_ok($$select pg_temp.remove_pos(125)$$,'42501',null,'revoked POS removal scoped to selected branch');
+select throws_ok($$select pg_temp.manage('remove_staff_member',
+  jsonb_build_object('p_employee_profile_id',id)) from ops_staff$$,'42501',null,'cannot remove Auth-linked user');
+select throws_ok($$select pg_temp.manage('remove_revoked_device',
+  jsonb_build_object('p_device_id',device,'p_force',true)) from roster$$,'42501',null,'no force-removal flag');
+select throws_ok($$select pg_temp.manage('remove_staff_member',
+  jsonb_build_object('p_employee_profile_id',cashier,'p_role','manager')) from roster$$,'42501',null,'staff removal cannot alter a role');
+select ok(pg_temp.remove_operator() @> '{"ok":true}','platform owner removes a cashier');
+select ok(pg_temp.remove_operator() @> '{"ok":true}','platform staff removal retry succeeds');
+select ok(pg_temp.remove_pos() @> '{"ok":true}','platform owner removes a revoked POS');
+select ok(pg_temp.remove_pos() @> '{"ok":true}','revoked POS removal retry succeeds');
+select is(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff','[]'::jsonb,'both removals reflected in owner roster');
+select is(pg_temp.manage('list_devices',pg_temp.ops_scope())->'devices','[]'::jsonb,'removed POS no longer listed for owner');
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000144","aal":"aal1"}';
+select is(public.list_devices(pg_temp.key(3),pg_temp.key(4),pg_temp.key(5))->'devices','[]'::jsonb,
+  'removed POS no longer listed for restaurant');
+reset role;
+select ok(exists(select 1 from public.shifts s join roster r on r.cashier=s.opened_by_employee_profile_id and r.device=s.device_id
+  join public.employee_profiles e on e.id=r.cashier join public.memberships m on m.id=s.resolved_membership_id
+  join public.devices d on d.id=r.device join public.device_pairings p on p.device_id=d.id
+  where s.id=pg_temp.key(143) and s.status='closed' and s.deleted_at is null and e.display_name='Restricted cashier'
+  and e.employment_status='terminated' and e.pin_credential_ref is null and m.status='revoked'
+  and d.deleted_at is not null and not d.is_active and p.status='revoked'),
+  'history still joins to the terminated employee, revoked membership, device and pairing');
+select ok(exists(select 1 from public.pin_sessions where id=pg_temp.key(142) and not is_active and ended_at is not null),
+  'employee PIN session ended');
+select throws_ok($$insert into public.pin_sessions(id,organization_id,restaurant_id,branch_id,
+    device_session_id,employee_profile_id,resolved_membership_id,expires_at)
+  select pg_temp.key(149),organization_id,restaurant_id,branch_id,pg_temp.key(141),id,membership_id,now()+interval '1 hour'
+  from public.employee_profiles where id=(select cashier from roster)$$,
+  '42501',null,'an in-flight sign-in cannot create a session after removal');
+select throws_ok($$insert into public.shifts(id,organization_id,restaurant_id,branch_id,device_id,
+    opened_by_employee_profile_id,resolved_membership_id,local_operation_id)
+  select pg_temp.key(150),organization_id,restaurant_id,branch_id,(select device from roster),id,membership_id,'roster-late'
+  from public.employee_profiles where id=(select cashier from roster)$$,
+  '42501',null,'an in-flight open shift cannot land after removal');
+select is((select count(*) from public.audit_events where action='staff.removed'
+  and new_values->>'employee_profile_id'=(select cashier::text from roster)),1::bigint,'staff retry makes no second removal');
+select is((select count(*) from public.audit_events where action='device.removed'
+  and new_values->>'device_id'=(select device::text from roster)),1::bigint,'device retry makes no second removal');
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000001","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000006"}';
 select ok(not exists(select 1 from public.management_request_results where actor_app_user_id=pg_temp.key(1)
     and operation in ('set_employee_pin','issue_device_enrollment_code')
     and result ?| array['pin','p_pin','pin_credential_ref','enrollment_code','enrollment_code_hash'])

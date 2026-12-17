@@ -14,6 +14,7 @@ import 'admin/branch_shift_close_policy_repository.dart';
 import 'admin/currency_change_guard.dart';
 import 'admin/real_admin_views.dart';
 import 'admin/settings_topic.dart';
+import 'admin/roster_removal.dart';
 import 'admin/supabase_settings_repository.dart';
 import 'branding/receipt_logo_url_resolver.dart';
 import 'branding/restaurant_logo_repository.dart';
@@ -948,7 +949,14 @@ class _DashboardShellState extends State<DashboardShell> {
         0 => _overview(ref, supportMode: supportMode),
         1 => _menuSurface(context, l10n),
         2 => _adminSurface(
-          const AdminDevicesScreen(),
+          AdminDevicesScreen(
+            revokedActionBuilder: _ownerMode && widget.ownerSettings!.editing
+                ? (_, device) => RemoveRevokedDevice(
+                    device: device,
+                    owner: widget.ownerSettings!,
+                  )
+                : null,
+          ),
           // Real device management in authenticated mode; demo store otherwise.
           repository: _realDeviceRepo ?? _adminStore,
           demo: _realDeviceRepo == null,

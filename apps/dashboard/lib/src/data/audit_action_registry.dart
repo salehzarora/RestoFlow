@@ -158,6 +158,7 @@ const Map<String, AuditActionSpec> kAuditActionRegistry = {
     hasTitle: true,
   ),
   // --- staff ----------------------------------------------------------------
+  'staff.removed': AuditActionSpec(category: 'staff', hasTitle: true),
   'staff.created': AuditActionSpec(category: 'staff', hasTitle: true),
   'staff.create_denied': AuditActionSpec(category: 'staff'),
   'staff.pin_set': AuditActionSpec(category: 'staff', hasTitle: true),
@@ -182,6 +183,7 @@ const Map<String, AuditActionSpec> kAuditActionRegistry = {
   'pin_session.failed': AuditActionSpec(category: 'access'),
   'pin_session.started': AuditActionSpec(category: 'access'),
   // --- devices --------------------------------------------------------------
+  'device.removed': AuditActionSpec(category: 'devices', hasTitle: true),
   'device.created': AuditActionSpec(category: 'devices', hasTitle: true),
   'device.create_denied': AuditActionSpec(category: 'devices'),
   'device.revoked': AuditActionSpec(category: 'devices', hasTitle: true),
