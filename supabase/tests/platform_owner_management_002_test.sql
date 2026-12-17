@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path to extensions, public, pg_catalog;
-select plan(209);
+select plan(217);
 
 insert into auth.users (id,email) values ('f6030000-0000-0000-0000-000000000001','owner-settings@example.test');
 insert into auth.sessions (id,user_id,created_at,updated_at) values ('f6030000-0000-0000-0000-000000000006','f6030000-0000-0000-0000-000000000001',now(),now()),('f6030000-0000-0000-0000-000000000007','f6030000-0000-0000-0000-000000000001',now(),now());
@@ -341,12 +341,76 @@ select throws_ok($$select pg_temp.manage('revoke_device_management',pg_temp.ops_
 select ok(pg_temp.manage('revoke_device_management',pg_temp.ops_req()
   ||jsonb_build_object('p_device_id',(select id from ops_device),'p_reason',null)) @> '{"ok":true}',
   'revoke same branch device');
-select ok(pg_temp.remove_pos() @> '{"ok":false,"error":"open_shift"}','revocation does not bypass an open shift');
+select ok(pg_temp.remove_pos() @> '{"ok":false,"error":"open_shift"}','missing drawer blocks archival of an open shift');
 reset role;
 select ok(exists(select 1 from public.employee_profiles e join roster r on r.cashier=e.id
   join public.devices d on d.id=r.device
   where e.employment_status='active' and e.pin_credential_ref is not null and e.deleted_at is null and d.deleted_at is null),
   'open shift denials leave both identities intact');
+-- BIZBOT-ADMIN-ROSTER-002. The accounting rows outlive a removed PIN
+-- operator and a revoked terminal, even with reconciliation turned off.
+insert into public.cash_drawer_sessions(id,organization_id,restaurant_id,branch_id,device_id,shift_id,
+  opened_by_employee_profile_id,opening_float_minor,local_operation_id)
+  select pg_temp.key(151),organization_id,restaurant_id,branch_id,device_id,id,
+         opened_by_employee_profile_id,0,'roster-drawer' from public.shifts where id=pg_temp.key(143);
+set local role authenticated;
+select ok(pg_temp.remove_operator() @> '{"error":"open_shift"}','manual reconciliation still blocks removal');
+reset role;
+update public.branches set pos_shift_close_enabled=false where id=pg_temp.key(5);
+update public.cash_drawer_sessions set status='counting' where id=pg_temp.key(151);
+set local role authenticated;
+select ok(pg_temp.remove_operator() @> '{"error":"open_shift"}','staff retained during a count');
+select ok(pg_temp.remove_pos() @> '{"error":"open_shift"}','device retained during a count');
+reset role;
+update public.cash_drawer_sessions set status='active' where id=pg_temp.key(151);
+update public.shifts set status='closing' where id=pg_temp.key(143);
+set local role authenticated;
+select ok(pg_temp.remove_operator() @> '{"error":"open_shift"}','closing shift still blocks staff removal');
+select ok(pg_temp.remove_pos() @> '{"error":"open_shift"}','closing shift still blocks device removal');
+reset role;
+update public.shifts set status='open',opened_at=now()+interval '1 minute' where id=pg_temp.key(143);
+set local role authenticated;
+select ok(pg_temp.remove_pos() @> '{"error":"open_shift"}','cannot archive a shift opened after revocation');
+reset role;
+update public.shifts set opened_at=now()-interval '1 minute' where id=pg_temp.key(143);
+create temp table accounting_before as
+  select to_jsonb(s) shift_row,to_jsonb(c) drawer_row from public.shifts s
+    join public.cash_drawer_sessions c on c.shift_id=s.id where s.id=pg_temp.key(143);
+-- Subtransaction restores the fixture so the closed-shift and retry scenarios below still run.
+create function pg_temp.archive_probe(manual boolean) returns boolean language plpgsql as $$
+declare
+  accepted boolean;
+begin
+  begin
+    update public.branches set pos_shift_close_enabled=manual where id=pg_temp.key(5);
+    set local role authenticated;
+    accepted := pg_temp.remove_pos() @> '{"ok":true}';
+    if not manual then
+      accepted := accepted and pg_temp.remove_operator() @> '{"ok":true}';
+    end if;
+    reset role;
+    accepted := accepted and exists (
+      select 1 from roster r join public.devices d on d.id=r.device
+        join public.employee_profiles e on e.id=r.cashier
+        join public.memberships m on m.id=e.membership_id
+        join public.pin_sessions ps on ps.id=pg_temp.key(142)
+        join public.shifts s on s.device_id=d.id and s.opened_by_employee_profile_id=e.id
+        join public.cash_drawer_sessions c on c.shift_id=s.id
+        join accounting_before a on a.shift_row=to_jsonb(s) and a.drawer_row=to_jsonb(c)
+       where d.deleted_at is not null and not d.is_active
+         and ((manual and e.deleted_at is null and m.status='active')
+           or (not manual and e.deleted_at is not null and e.pin_credential_ref is null
+             and m.status='revoked' and not ps.is_active and ps.ended_at is not null)));
+    raise exception using errcode='P0097';
+  exception when sqlstate 'P0097' then
+    return accepted;
+  end;
+end;
+$$;
+select ok(pg_temp.archive_probe(false),'auto shift and drawer unchanged after device and operator removal');
+select ok(pg_temp.archive_probe(true),'revoked device leaves accounting intact in a counting branch');
+update public.branches set pos_shift_close_enabled=true where id=pg_temp.key(5);
+update public.cash_drawer_sessions set status='closed',closed_at=now() where id=pg_temp.key(151);
 update public.shifts set status='closed',closed_at=now() where id=pg_temp.key(143);
 insert into auth.users(id,email) values(pg_temp.key(144),'tenant-roster@example.test');
 insert into public.app_users(id,auth_user_id,email) values(pg_temp.key(144),pg_temp.key(144),'tenant-roster@example.test');
