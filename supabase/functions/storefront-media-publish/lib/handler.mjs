@@ -48,7 +48,7 @@ const OBJECT_CACHE_SECONDS = 31536000; // content-addressed: on this path the by
 const OBJECT_KEY_RE = /^[0-9a-f]{32}\/[0-9a-f]{64}\.webp$/;
 const SOURCE_OBJECT_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-// Only the website settings workflows may run inside a platform-owner visit.
+// Only website settings and menu product publishing may run inside an owner visit.
 // A visit ID is a selector, never a credential. The database verifies the
 // caller's grant, MFA, visit and tenant on each operation, and Storage sees
 // the same user's token. No fallback to a direct RPC on an owner refusal.
@@ -58,16 +58,20 @@ const OWNER_MEDIA_RPCS = new Set([
   'finalize_storefront_background_variant_v1', 'preflight_storefront_welcome_video_v1',
   'register_storefront_welcome_video_v1', 'publish_storefront_welcome_video_v1',
 ]);
+const OWNER_PRODUCT_RPCS = new Set([
+  'get_storefront_product_source_v1', 'stage_storefront_product_media_v1', 'finalize_storefront_product_media_v1',
+]);
 
 function ownerPublisher(client, session, branch) {
   return {
     ...client,
     rpc(operation, args) {
-      if (!OWNER_MEDIA_RPCS.has(operation) ||
+      const product = OWNER_PRODUCT_RPCS.has(operation);
+      if ((!product && !OWNER_MEDIA_RPCS.has(operation)) ||
           (Object.hasOwn(args, 'p_branch_id') && args.p_branch_id !== branch)) {
         throw new UpstreamError('forbidden');
       }
-      return client.rpc('platform_owner_settings', {
+      return client.rpc(product ? 'platform_owner_manage' : 'platform_owner_settings', {
         p_support_session_id: session, p_branch_id: branch,
         p_operation: operation, p_arguments: args,
       });
@@ -175,7 +179,8 @@ export function createHandler({ supabaseUrl, anonKey, engine, retireWorker, fetc
         if (![session, branch].every(id => typeof id === 'string' && id.length === 36 && SOURCE_OBJECT_ID_RE.test(id))) {
           return fail(400, 'invalid_request', { field: 'platform_owner_session_id', reason: 'value' });
         }
-        if (payload.slot === 'product' ||
+        if ((payload.slot === 'product' && typeof payload.source_key === 'string' &&
+             !['global', branch].includes(payload.source_key.split('/')[2])) ||
             (payload.slot === 'background' && payload.branch_id !== branch)) {
           return fail(403, 'permission_denied');
         }

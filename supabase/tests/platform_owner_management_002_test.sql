@@ -1,0 +1,533 @@
+-- BIZBOT-PLATFORM-OWNER-001. Management. Synthetic data and rollback only.
+begin;
+create extension if not exists pgtap with schema extensions;
+set local search_path to extensions, public, pg_catalog;
+select plan(157);
+
+insert into auth.users (id,email) values ('f6030000-0000-0000-0000-000000000001','owner-settings@example.test');
+insert into auth.sessions (id,user_id,created_at,updated_at) values ('f6030000-0000-0000-0000-000000000006','f6030000-0000-0000-0000-000000000001',now(),now()),('f6030000-0000-0000-0000-000000000007','f6030000-0000-0000-0000-000000000001',now(),now());
+insert into app_users (id,auth_user_id,email,is_active) values ('f6030000-0000-0000-0000-000000000001','f6030000-0000-0000-0000-000000000001','owner-settings@example.test',true);
+insert into platform_admin_grants (id,app_user_id,status,granted_by) values ('f6030000-0000-0000-0000-000000000002','f6030000-0000-0000-0000-000000000001','active','f6030000-0000-0000-0000-000000000001');
+update auth.sessions set aal='aal2' where user_id='f6030000-0000-0000-0000-000000000001';
+insert into auth.mfa_factors (id,user_id,factor_type,status,created_at,updated_at) values
+  (gen_random_uuid(),'f6030000-0000-0000-0000-000000000001','totp','verified',now(),now());
+insert into owner_console.binding(grant_id,app_user_id,auth_user_id) values ('f6030000-0000-0000-0000-000000000002','f6030000-0000-0000-0000-000000000001','f6030000-0000-0000-0000-000000000001');
+insert into organizations(id,name,slug,default_currency,status) values ('f6030000-0000-0000-0000-000000000003','Group','owner-media-test','ILS','active');
+insert into restaurants(id,organization_id,name,timezone) values
+  ('f6030000-0000-0000-0000-000000000004','f6030000-0000-0000-0000-000000000003','Demo','Asia/Jerusalem'),
+  ('f6030000-0000-0000-0000-000000000008','f6030000-0000-0000-0000-000000000003','Sibling','Asia/Jerusalem');
+insert into branches(id,organization_id,restaurant_id,name) values ('f6030000-0000-0000-0000-000000000005','f6030000-0000-0000-0000-000000000003','f6030000-0000-0000-0000-000000000004','Main');
+
+insert into branches(id,organization_id,restaurant_id,name) values
+('f6030000-0000-0000-0000-000000000009','f6030000-0000-0000-0000-000000000003','f6030000-0000-0000-0000-000000000008','Sibling branch');
+insert into auth.users(id,email) values ('f6030000-0000-0000-0000-000000000011','ordinary-support@example.test');
+insert into auth.sessions(id,user_id,created_at,updated_at) values
+  ('f6030000-0000-0000-0000-000000000016','f6030000-0000-0000-0000-000000000011',now(),now());
+insert into app_users(id,auth_user_id,email) values
+  ('f6030000-0000-0000-0000-000000000011','f6030000-0000-0000-0000-000000000011','ordinary-support@example.test');
+insert into platform_admin_grants(app_user_id,status,granted_by) values
+  ('f6030000-0000-0000-0000-000000000011','active','f6030000-0000-0000-0000-000000000001');
+create function pg_temp.key(n int) returns uuid language sql immutable as $$
+  select ('f6030000-0000-0000-0000-'||lpad(n::text,12,'0'))::uuid
+$$;
+select ok(not has_schema_privilege('authenticated','owner_console','usage'),'private implementation inaccessible');
+select ok(not exists (select 1 from pg_proc where pronamespace='owner_console'::regnamespace
+  and has_function_privilege('authenticated',oid,'execute')),'no direct execution of private routines');
+select ok(not exists (select 1 from pg_proc where pronamespace='public'::regnamespace and proname like 'platform_owner_%'
+  and (has_function_privilege('anon',oid,'execute') or has_function_privilege('service_role',oid,'execute'))),'no anonymous owner operations');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000011","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000016"}';
+select is(public.platform_owner_capability()->>'platform_owner','false','ordinary platform admin is not an owner');
+select throws_ok('select public.platform_owner_open(pg_temp.key(3), pg_temp.key(4))','42501',null,'ordinary support cannot open owner visit');
+select throws_ok('select public.platform_admin_start_support_session(pg_temp.key(3),pg_temp.key(4),'''')','42501',null,'ordinary support must still provide a reason');
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000001","aal":"aal1","session_id":"f6030000-0000-0000-0000-000000000006"}';
+select is(public.platform_owner_capability()->>'platform_owner','false','low assurance owner cannot open');
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000001","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000006"}';
+select is(public.platform_owner_capability()->>'platform_owner','true','exact owner grant and MFA');
+select throws_ok('select public.platform_owner_open(pg_temp.key(3), pg_temp.key(9))','42501',null,'refuse mismatched tenant');
+create temp table visit as select public.platform_owner_open(pg_temp.key(3), pg_temp.key(4)) j;
+create function pg_temp.sid() returns uuid language sql as $$
+ select (j->>'support_session_id')::uuid from visit
+$$;
+create function pg_temp.manage(op text,args jsonb,branch int default 5)
+returns jsonb language sql volatile as $$
+  select public.platform_owner_manage(pg_temp.sid(),pg_temp.key(branch),op,args)
+$$;
+create function pg_temp.menu_scope() returns jsonb language sql stable as $$
+  select jsonb_build_object('p_organization_id',pg_temp.key(3),'p_restaurant_id',pg_temp.key(4),
+                           'p_branch_id',pg_temp.key(5))
+$$;
+select is(pg_temp.manage('list_menu',pg_temp.menu_scope())->>'ok','true','inspect menu without unlocking');
+select throws_ok($$select pg_temp.manage('menu_upsert_category',pg_temp.menu_scope()||'{"p_name":"locked"}')$$,
+                 '42501',null,'viewing cannot write');
+select is(public.platform_owner_set_edit(pg_temp.sid(),true)->>'editing','true','editing enabled explicitly');
+
+-- Menu item edits use the exact same full-state wire format as the editor.
+create function pg_temp.item_payload(price int) returns jsonb language sql stable as $$
+  select pg_temp.menu_scope()||jsonb_build_object(
+    'p_id',pg_temp.key(302),'p_menu_category_id',pg_temp.key(301),'p_base_price_minor',price,
+    'p_name','عصير لوز','p_description','Fresh','p_currency_code','ILS','p_display_order',2,
+    'p_default_station_id',null,'p_image_path',null,'p_sku','TEST-10','p_kitchen_note','No ice',
+    'p_tags','["test"]'::jsonb,'p_item_type','drink','p_prep_minutes',6,'p_is_active',true,
+    'p_attributes','{"test":true}'::jsonb)
+$$;
+select is(pg_temp.manage('menu_upsert_category',pg_temp.menu_scope()||
+  jsonb_build_object('p_id',pg_temp.key(301),'p_name','Juice'))->>'ok','true','create category');
+select is(pg_temp.manage('menu_upsert_item',pg_temp.item_payload(1500))->>'ok','true','create item');
+select is(pg_temp.manage('menu_upsert_size',pg_temp.menu_scope()||
+  jsonb_build_object('p_id',pg_temp.key(303),'p_name','Large','p_menu_item_id',pg_temp.key(302),
+                     'p_price_delta_minor',400))->>'ok','true','add size');
+select is(pg_temp.manage('menu_upsert_variant',pg_temp.menu_scope()||
+  jsonb_build_object('p_id',pg_temp.key(304),'p_name','Fresh','p_menu_item_id',pg_temp.key(302),
+                     'p_price_delta_minor',250))->>'ok','true','add variant');
+select is(pg_temp.manage('menu_upsert_modifier',pg_temp.menu_scope()||
+  jsonb_build_object('p_id',pg_temp.key(305),'p_name','Toppings','p_menu_item_id',pg_temp.key(302),
+                     'p_selection_type','multiple','p_allow_quantity',true,'p_max_quantity',3))->>'ok',
+          'true','add repeatable modifier');
+select is(pg_temp.manage('menu_upsert_modifier_option',pg_temp.menu_scope()||
+  jsonb_build_object('p_id',pg_temp.key(306),'p_name','Mango','p_modifier_id',pg_temp.key(305),
+                     'p_price_delta_minor',100))->>'ok','true','add modifier option, omit optional kitchen data');
+select is(pg_temp.manage('menu_upsert_item',pg_temp.item_payload(1975))->>'ok','true','save new menu price');
+select is(pg_temp.manage('menu_upsert_modifier_option',pg_temp.menu_scope()||
+  jsonb_build_object('p_id',pg_temp.key(306),'p_name','Mango','p_modifier_id',pg_temp.key(305),
+                     'p_price_delta_minor',175))->>'ok','true','save option price');
+select is(pg_temp.manage('menu_set_item_availability',pg_temp.menu_scope()||
+  jsonb_build_object('p_menu_item_id',pg_temp.key(302),'p_availability','unavailable',
+                     'p_reason','sold_out'))->>'ok','true','mark sold out');
+select is(pg_temp.manage('menu_set_item_availability',pg_temp.menu_scope()||
+  jsonb_build_object('p_menu_item_id',pg_temp.key(302),'p_availability','available'))->>'ok',
+          'true','restore availability');
+select is(pg_temp.manage('menu_reorder',pg_temp.menu_scope()||
+  jsonb_build_object('p_entity','menu_item','p_ids',array[pg_temp.key(302)]))->>'ok','true','reorder siblings');
+create temp table menu_snapshot as select pg_temp.manage('list_menu',pg_temp.menu_scope()) j;
+select is((select j#>>'{items,0,base_price_minor}' from menu_snapshot),'1975','read back price exactly in minor units');
+select is((select j#>>'{items,0,sku}' from menu_snapshot),'TEST-10','preserve SKU');
+select is((select j#>>'{items,0,kitchen_note}' from menu_snapshot),'No ice','preserve kitchen note');
+select is((select j#>>'{sizes,0,price_delta_minor}' from menu_snapshot),'400','size retained');
+select is((select j#>>'{variants,0,price_delta_minor}' from menu_snapshot),'250','variant retained');
+select is((select j#>>'{modifiers,0,max_quantity}' from menu_snapshot),'3','quantity retained');
+select is((select j#>>'{modifier_options,0,price_delta_minor}' from menu_snapshot),'175','modifier price updated');
+select throws_ok($$select pg_temp.manage('menu_upsert_item',pg_temp.item_payload(1900)-'p_image_path')$$,
+  '42501',null,'a partial edit must not erase the photo');
+select throws_ok($$select pg_temp.manage('menu_upsert_item',pg_temp.item_payload(-1))$$,
+  '42501',null,'negative price rejected');
+select throws_ok($$select pg_temp.manage('menu_upsert_item',pg_temp.item_payload(2000)||
+                    '{"p_base_price_minor":1234.75}')$$,'42501',null,'fractional minor units rejected');
+select throws_ok($$select pg_temp.manage('menu_upsert_item',pg_temp.item_payload(99)||
+  jsonb_build_object('p_restaurant_id',pg_temp.key(8)))$$,'42501',null,'other restaurant unavailable');
+select throws_ok($$select pg_temp.manage('menu_upsert_item',pg_temp.item_payload(99),9)$$,
+  '42501',null,'mismatched branch rejected');
+select throws_ok($$select pg_temp.manage('list_menu',pg_temp.menu_scope()-'p_branch_id')$$,
+  '42501',null,'no broad menu read');
+select throws_ok($$select pg_temp.manage('menu_upsert_item',pg_temp.item_payload(1)||
+                  '{"p_other_operation":"capture"}')$$,'42501',null,'unknown parameters rejected');
+select throws_ok($$select pg_temp.manage('menu_upsert_item',pg_temp.item_payload(1)||
+                  '{"p_image_path":"different/scope.jpg"}')$$,'42501',null,'no foreign image reference');
+select throws_ok($$select pg_temp.manage('menu_guard',pg_temp.menu_scope())$$,
+  '42501',null,'private helper cannot be dispatched');
+select throws_ok(format('select pg_temp.manage(%L,''{}'')',op),'42501',null,
+  'outside owner management: '||op) from unnest(array[
+    'record_payment','cash_sale','refund_payment','cancel_order','capture_payment',
+    'open_cash_drawer','close_shift','apply_discount','change_role','invite_user',
+    'create_membership','set_membership_permissions','platform_admin_start_support_session'
+  ]) as deny(op);
+select is((pg_temp.manage('list_menu',pg_temp.menu_scope())#>>'{items,0,base_price_minor}'),'1975',
+          'refused requests left the price intact');
+select is(pg_temp.manage('menu_soft_delete',jsonb_build_object('p_organization_id',pg_temp.key(3),
+          'p_entity','item_variant','p_id',pg_temp.key(304)))->>'ok','true','delete in-scope variant');
+select is(jsonb_array_length(pg_temp.manage('list_menu',pg_temp.menu_scope())->'variants'),0,
+          'deleted variant no longer listed');
+
+
+-- Branch-scoped staff, device, printer and floor operations. The other branch
+-- belongs to the SAME restaurant so restaurant-only authorization would fail.
+reset role;
+insert into public.branches(id,organization_id,restaurant_id,name)
+  values(pg_temp.key(125),pg_temp.key(3),pg_temp.key(4),'Operations sibling');
+insert into public.stations(id,organization_id,restaurant_id,branch_id,name)
+  values(pg_temp.key(126),pg_temp.key(3),pg_temp.key(4),pg_temp.key(5),'Operations kitchen'),
+        (pg_temp.key(127),pg_temp.key(3),pg_temp.key(4),pg_temp.key(125),'Sibling kitchen');
+set local role authenticated;
+create function pg_temp.ops_scope(branch int default 5) returns jsonb language sql immutable as $$
+  select jsonb_build_object('p_organization_id',pg_temp.key(3),'p_restaurant_id',pg_temp.key(4),
+                            'p_branch_id',pg_temp.key(branch))
+$$;
+create function pg_temp.ops_req() returns jsonb language sql volatile as $$
+  select jsonb_build_object('p_client_request_id', gen_random_uuid())
+$$;
+create function pg_temp.ops_row(k text,id uuid) returns jsonb language sql volatile as $$
+  select pg_temp.ops_req()||jsonb_build_object('p_organization_id',pg_temp.key(3),k,id)
+$$;
+
+select throws_ok($$select pg_temp.manage('list_staff',pg_temp.ops_scope()-'p_branch_id')$$,
+  '42501',null,'staff cannot use an omitted branch for broader access');
+select throws_ok($$select pg_temp.manage('list_devices',pg_temp.ops_scope()||'{"p_branch_id":null}')$$,
+  '42501',null,'null branch cannot reveal all devices');
+select throws_ok($$select pg_temp.manage('list_printers',pg_temp.ops_scope(125))$$,
+  '42501',null,'printer list must use the selected branch');
+select throws_ok($$select pg_temp.manage('list_tables',pg_temp.ops_scope()-'p_restaurant_id')$$,
+  '42501',null,'table list requires restaurant match');
+
+-- Staff operations retain the ordinary PIN-only provisioning path.
+create temp table ops_staff as select (pg_temp.manage('create_staff_member',
+  pg_temp.ops_scope()||pg_temp.ops_req()||'{"p_display_name":"Ops cashier","p_role":"cashier"}')->>'employee_profile_id')::uuid id;
+select ok((select id is not null from ops_staff),'PIN-only profile created');
+select ok(pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
+  ||'{"p_display_name":"Restricted cashier","p_role":"cashier","p_capabilities":{
+      "apply_discount":"false","void_order":"false","close_shift":"false","manage_menu_availability":"false"}}')
+  @> '{"ok":true}','accept explicit deny-only cashier overrides');
+select ok(pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
+  ||'{"p_display_name":"Ops kitchen","p_role":"kitchen_staff"}')
+  @> '{"ok":true}','provision kitchen staff without finance overrides');
+select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
+    ||'{"p_display_name":"Invalid","p_role":"cashier","p_capabilities":{"apply_discount":"true"}}')$$,
+  '42501',null,'creation cannot grant an ordinary discount override');
+select ok(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff' @>
+   jsonb_build_array(jsonb_build_object('employee_profile_id',(select id from ops_staff),'has_pin',false)),
+  'the selected branch shows the operational employee');
+select ok(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff' @>
+   jsonb_build_array(jsonb_build_object('employee_profile_id',(select id from ops_staff),
+     'capabilities','{"apply_discount":false,"void_order":false,"close_shift":false,"apply_full_comp":false,"open_cash_drawer":false}'::jsonb)),
+  'new cashier has no financial permissions even with omitted overrides');
+select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
+    ||'{"p_display_name":"Invalid","p_role":"manager"}')$$,
+  '42501',null,'manager role would implicitly grant financial privileges');
+select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
+    ||'{"p_display_name":"Invalid","p_role":"restaurant_owner"}')$$,
+  '42501',null,'cannot create restaurant owner');
+select throws_ok($$select pg_temp.manage('create_staff_member',pg_temp.ops_scope()||pg_temp.ops_req()
+    ||'{"p_display_name":"Invalid","p_role":"cashier","p_capabilities":{"open_cash_drawer":"true"}}')$$,
+  '42501',null,'creation cannot grant drawer access');
+create function pg_temp.ops_pin() returns jsonb language sql volatile as $$
+  select pg_temp.ops_req()||jsonb_build_object('p_employee_profile_id',(select id from ops_staff),
+   'p_pin',lpad(floor(random()*1000000)::int::text,6,'0'))
+$$;
+select throws_ok($$select pg_temp.manage('set_employee_pin',pg_temp.ops_pin(),125)$$,
+  '42501',null,'employee profile IDs cannot cross branches');
+select ok(pg_temp.manage('set_employee_pin',pg_temp.ops_pin()) @> '{"ok":true}','valid employee PIN rotation');
+select ok(not exists(select 1 from jsonb_array_elements(pg_temp.manage('list_staff',pg_temp.ops_scope())->'staff') x
+  where x ?| array['pin','pin_credential_ref','p_pin']),'staff list contains no credentials');
+reset role;
+update public.memberships set role='manager'
+ where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff));
+set local role authenticated;
+select throws_ok($$select pg_temp.manage('set_employee_pin',pg_temp.ops_pin())$$,
+  '42501',null,'cannot reset a manager PIN');
+reset role;
+update public.memberships set role='cashier',permissions='{"apply_discount":"true","open_cash_drawer":"true","close_shift":"false","apply_full_comp":"false"}'
+ where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff));
+set local role authenticated;
+select throws_ok($$select pg_temp.manage('set_employee_pin',pg_temp.ops_pin())$$,
+  '42501',null,'cannot reset a PIN with drawer or other financial privileges');
+create function pg_temp.ops_caps() returns jsonb language sql volatile as $$
+  select pg_temp.ops_req()||jsonb_build_object('p_employee_profile_id',(select id from ops_staff),
+     'p_apply_discount',false,'p_close_shift',false,'p_void_order',true,'p_apply_full_comp',false,
+     'p_open_cash_drawer',true,'p_manage_menu_availability',false,'p_manage_table_operations',true)
+$$;
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_open_cash_drawer":false}')$$,
+  '42501',null,'drawer grant cannot change');
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_apply_full_comp":true}')$$,
+  '42501',null,'cannot grant complimentary orders');
+select throws_ok($$select pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()||'{"p_close_shift":true}')$$,
+  '42501',null,'prevent financial permission override');
+select ok(pg_temp.manage('set_staff_capabilities',pg_temp.ops_caps()) @> '{"ok":true}','operational capability can change');
+reset role;
+select ok((select permissions='{"apply_discount":"true","open_cash_drawer":"true","close_shift":"false","apply_full_comp":"false","manage_menu_availability":"false"}'::jsonb
+ from public.memberships where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff))),
+ 'preserve exact financial overrides, including noncanonical stored defaults');
+update public.memberships set permissions='{"apply_discount":"false","void_order":"false","close_shift":"false"}'
+ where id=(select membership_id from public.employee_profiles where id=(select id from ops_staff));
+insert into auth.users(id,email) values(pg_temp.key(131),'ops-linked@example.test');
+update public.app_users set auth_user_id=pg_temp.key(131)
+ where id=(select app_user_id from public.employee_profiles where id=(select id from ops_staff));
+set local role authenticated;
+select throws_ok($$select pg_temp.manage('set_employee_pin',pg_temp.ops_pin())$$,
+  '42501',null,'no PIN management for an Auth-linked account');
+
+-- Device pairing secrets are never printed by these tests.
+create temp table ops_device as select (pg_temp.manage('create_device',
+    pg_temp.ops_scope()||pg_temp.ops_req()||'{"p_label":"Ops POS","p_device_type":"pos"}')->>'device_id')::uuid id;
+select ok((select id is not null from ops_device),'create POS');
+select ok(pg_temp.manage('list_devices',pg_temp.ops_scope()) @> '{"ok":true}','list devices');
+select throws_ok($$select pg_temp.manage('create_device',pg_temp.ops_scope()||pg_temp.ops_req()
+  ||'{"p_device_type":"payment_terminal"}')$$, '42501',null,'reject out-of-scope device types');
+create temp table ops_issue as select pg_temp.ops_req()||jsonb_build_object('p_device_id',(select id from ops_device)) a;
+select throws_ok($$select pg_temp.manage('issue_device_enrollment_code',a,125) from ops_issue$$,
+  '42501',null,'pairing is scoped by device ID and authorized branch');
+select throws_ok($$select pg_temp.manage('issue_device_enrollment_code',a||'{"p_ttl":"1 day"}') from ops_issue$$,
+  '42501',null,'cannot override enrollment duration');
+select ok((select pg_temp.manage('issue_device_enrollment_code',a) ? 'enrollment_code' from ops_issue),
+  'one-time enrollment response exists');
+select ok((select not (pg_temp.manage('issue_device_enrollment_code',a) ? 'enrollment_code') from ops_issue),
+  'enrollment replay cannot expose the secret');
+select throws_ok($$select pg_temp.manage('revoke_device_management',pg_temp.ops_req()
+  ||jsonb_build_object('p_device_id',(select id from ops_device)),125)$$,'42501',null,'cannot revoke across branches');
+select ok(pg_temp.manage('revoke_device_management',pg_temp.ops_req()
+  ||jsonb_build_object('p_device_id',(select id from ops_device),'p_reason',null)) @> '{"ok":true}',
+  'revoke same branch device');
+reset role;
+select ok(not exists(select 1 from public.management_request_results where actor_app_user_id=pg_temp.key(1)
+    and operation in ('set_employee_pin','issue_device_enrollment_code')
+    and result ?| array['pin','p_pin','pin_credential_ref','enrollment_code','enrollment_code_hash'])
+  and not exists(select 1 from public.platform_admin_audit_events where actor_app_user_id=pg_temp.key(1)
+    and details ?| array['args','p_arguments','p_pin','pin','pin_credential_ref','enrollment_code','enrollment_code_hash']),
+  'no credentials or raw argument objects in replay and platform logs');
+set local role authenticated;
+
+-- Physical printer registration and routing, independent station and printer checks.
+create temp table ops_printer as select (pg_temp.manage('upsert_printer_device',pg_temp.ops_scope()
+  ||'{"p_display_name":"Ops kitchen","p_connection_type":"usb","p_role":"kitchen","p_is_enabled":true}')->>'id')::uuid id;
+select ok((select id is not null from ops_printer),'register kitchen printer');
+select ok(pg_temp.manage('list_printers',pg_temp.ops_scope())->'printers'
+  @> jsonb_build_array(jsonb_build_object('id',(select id from ops_printer))),'registered printer visible');
+select throws_ok($$select pg_temp.manage('set_printer_route',pg_temp.ops_scope()
+  ||jsonb_build_object('p_station_id',pg_temp.key(127),'p_printer_device_id',(select id from ops_printer)))$$,
+  '42501',null,'reject cross-branch kitchen station');
+select throws_ok($$select pg_temp.manage('set_printer_route',pg_temp.ops_scope(125)
+  ||jsonb_build_object('p_station_id',pg_temp.key(127),'p_printer_device_id',(select id from ops_printer)),125)$$,
+  '42501',null,'reject cross-branch printer');
+select ok(pg_temp.manage('set_printer_route',pg_temp.ops_scope()
+  ||jsonb_build_object('p_station_id',pg_temp.key(126),'p_printer_device_id',(select id from ops_printer),'p_is_enabled',true))
+  @> '{"ok":true}','route an authorized pair');
+select ok(pg_temp.manage('soft_delete_printer_device',pg_temp.ops_scope()||jsonb_build_object('p_id',(select id from ops_printer)))
+  @> '{"ok":true}','remove local printer');
+
+-- Layout, section styles, seating and floor plan revision checks.
+create temp table ops_section as select (pg_temp.manage('upsert_table_section',pg_temp.ops_scope()
+  ||pg_temp.ops_req()||'{"p_name":"Operations hall","p_is_active":true}')->>'id')::uuid id;
+create temp table ops_table as select (pg_temp.manage('upsert_table',pg_temp.ops_scope()
+  ||pg_temp.ops_req()||'{"p_label":"Ops table","p_seats":4,"p_is_active":true}')->>'id')::uuid id;
+create function pg_temp.ops_section() returns jsonb language sql as $$
+  select jsonb_build_object('p_section_id',id) from ops_section
+$$;
+create function pg_temp.ops_table() returns jsonb language sql volatile as $$
+  select pg_temp.ops_row('p_table_id',id) from ops_table
+$$;
+select ok(pg_temp.manage('set_table_section',pg_temp.ops_table()||pg_temp.ops_section()) @> '{"ok":true}',
+  'assign table to section');
+select ok(pg_temp.manage('set_table_status',pg_temp.ops_table()||'{"p_status":"available"}') @> '{"ok":true}',
+  'update idle table status');
+select ok(pg_temp.manage('set_table_visual_material',pg_temp.ops_table()||'{"p_visual_material":"wood"}')
+  @> '{"ok":true}','select table material');
+select ok(pg_temp.manage('set_table_visual_preset',pg_temp.ops_table()||'{"p_visual_preset":"round"}')
+  @> '{"ok":true}','select table preset');
+select ok(pg_temp.manage('set_table_layout_position',pg_temp.ops_table()||'{"p_layout_x":3500,"p_layout_y":7100}')
+  @> '{"ok":true}','position the table');
+select ok(pg_temp.manage('set_table_section_floor_preset',pg_temp.ops_row('p_section_id',(select id from ops_section))
+  ||'{"p_floor_preset":"wood"}') @> '{"ok":true}','select floor preset');
+select ok(pg_temp.manage('set_table_section_room_frame_preset',pg_temp.ops_row('p_section_id',(select id from ops_section))
+  ||'{"p_room_frame_preset":"wide"}') @> '{"ok":true}','select room frame');
+select throws_ok($$select pg_temp.manage('reorder_table_sections',pg_temp.ops_scope(125)
+  ||jsonb_build_object('p_ids',jsonb_build_array((select id from ops_section))),125)$$,
+  '42501',null,'cannot reorder a foreign section');
+select ok(pg_temp.manage('reorder_table_sections',pg_temp.ops_scope()
+  ||jsonb_build_object('p_ids',jsonb_build_array((select id from ops_section)))) @> '{"ok":true}','reorder sections');
+select throws_ok($$select pg_temp.manage('set_table_section_plan',pg_temp.ops_row('p_section_id',(select id from ops_section))
+  ||'{"p_expected_revision":0,"p_plan":null}',125)$$,'42501',null,'section ID cannot change another branch');
+create temp table ops_plan as select '{
+  "v":1,"w":1400,"h":900,"shape":2,"turn":1,"span":300,"depth":200,"offset":100,
+  "floor":11,"depth3d":true,"walls":[{"x":200,"y":480,"l":300,"t":18,"v":0}],
+  "objects":[],"tables":{}
+}'::jsonb ||jsonb_build_object('tables',jsonb_build_object(id::text,
+  '{"x":350,"y":250,"rot":2,"a":8,"m":11,"chair":3,"tint":0,"leather":16777215}'::jsonb)) p from ops_table;
+select ok(pg_temp.manage('set_table_section_plan',pg_temp.ops_row('p_section_id',(select id from ops_section))
+  ||jsonb_build_object('p_expected_revision',0,'p_plan',(select p from ops_plan))) @> '{"ok":true,"revision":1}',
+  'store floor plan with table and wall');
+select ok(pg_temp.manage('set_table_section_plan',pg_temp.ops_row('p_section_id',(select id from ops_section))
+  ||'{"p_expected_revision":0,"p_plan":null}') @> '{"ok":false}','honor floor revision conflict');
+create temp table ops_plant as select (pg_temp.manage('upsert_floor_element',pg_temp.ops_scope()
+  ||pg_temp.ops_req()||pg_temp.ops_section()||'{"p_kind":"plant","p_layout_x":5000,"p_layout_y":5000}')->>'id')::uuid id;
+select ok(pg_temp.manage('set_floor_element_style',pg_temp.ops_row('p_element_id',(select id from ops_plant))
+  ||'{"p_visual_style":"palm"}') @> '{"ok":true}','adjust decoration');
+select ok(pg_temp.manage('list_tables',pg_temp.ops_scope())->'tables'
+  @> jsonb_build_array(jsonb_build_object('id',(select id from ops_table))),'list configured tables');
+select ok(pg_temp.manage('list_tables',pg_temp.ops_scope(125),125)->'tables' = '[]'::jsonb,'empty sibling branch stays empty');
+select throws_ok($$select pg_temp.manage('delete_floor_element',pg_temp.ops_row('p_element_id',(select id from ops_plant)),125)$$,
+  '42501',null,'cannot remove a decoration from another branch');
+select throws_ok($$select pg_temp.manage('soft_delete_table',pg_temp.ops_table(),125)$$,
+  '42501',null,'cannot remove a table in another branch');
+select ok(pg_temp.manage('delete_floor_element',pg_temp.ops_row('p_element_id',(select id from ops_plant)))
+  @> '{"ok":true}','remove local decoration');
+
+-- Grouped tables and active orders must survive accidental overrides.
+reset role;
+insert into public.table_groups(id,organization_id,restaurant_id,branch_id)
+  values(pg_temp.key(132),pg_temp.key(3),pg_temp.key(4),pg_temp.key(5));
+insert into public.table_group_members(organization_id,restaurant_id,branch_id,group_id,table_id)
+  values(pg_temp.key(3),pg_temp.key(4),pg_temp.key(5),pg_temp.key(132),(select id from ops_table));
+set local role authenticated;
+select throws_ok($$select pg_temp.manage('set_table_status',pg_temp.ops_table()||'{"p_status":"reserved"}')$$,
+  '42501',null,'cannot override grouped table status');
+create temp table ops_kiosk as select (pg_temp.manage('create_device',
+    pg_temp.ops_scope()||pg_temp.ops_req()||'{"p_label":"Ops kiosk","p_device_type":"kiosk"}')->>'device_id')::uuid id;
+reset role;
+delete from public.table_group_members where group_id=pg_temp.key(132);
+insert into public.orders(id,organization_id,restaurant_id,branch_id,device_id,order_type,table_id,status,
+                          currency_code,subtotal_minor,grand_total_minor,local_operation_id)
+  values(pg_temp.key(133),pg_temp.key(3),pg_temp.key(4),pg_temp.key(5),(select id from ops_kiosk),
+      'dine_in',(select id from ops_table),'submitted','ILS',5000,5000,'ops-owner-test');
+set local role authenticated;
+select throws_ok($$select pg_temp.manage('upsert_table',pg_temp.ops_scope()||pg_temp.ops_req()
+  ||jsonb_build_object('p_id',(select id from ops_table),'p_label','Ops table','p_is_active',false))$$,
+  '42501',null,'cannot deactivate a table with an active order');
+select throws_ok($$select pg_temp.manage('soft_delete_table',pg_temp.ops_table())$$,
+  '42501',null,'cannot delete an occupied table');
+reset role;
+update public.orders set status='cancelled' where id=pg_temp.key(133);
+set local role authenticated;
+select ok(pg_temp.manage('soft_delete_table',pg_temp.ops_table()) @> '{"ok":true}','remove idle table');
+select ok(pg_temp.manage('soft_delete_table_section',pg_temp.ops_row('p_section_id',(select id from ops_section)))
+  @> '{"ok":true}','remove section');
+
+-- Scoped media uses only synthetic Storage metadata and the authenticated
+-- gateway. No restaurant member role or private database grants.
+reset role;
+insert into public.branches(id,organization_id,restaurant_id,name) values
+  (pg_temp.key(7600),pg_temp.key(3),pg_temp.key(4),'Second media branch');
+insert into public.menu_categories(id,organization_id,restaurant_id,name,is_active)
+  values(pg_temp.key(7601),pg_temp.key(3),pg_temp.key(4),'Media category',true);
+insert into public.menu_items(id,organization_id,restaurant_id,branch_id,menu_category_id,name,base_price_minor,currency_code)
+  values(pg_temp.key(7602),pg_temp.key(3),pg_temp.key(4),pg_temp.key(5),pg_temp.key(7601),'Existing item',1000,'ILS'),
+        (pg_temp.key(7603),pg_temp.key(3),pg_temp.key(4),pg_temp.key(7600),pg_temp.key(7601),'Other item',1000,'ILS'),
+        (pg_temp.key(7604),pg_temp.key(3),pg_temp.key(4),null,pg_temp.key(7601),'Global item',1000,'ILS');
+set local role authenticated;
+create function pg_temp.pic(i int,b int,n int) returns text language sql immutable as $$
+ select pg_temp.key(3)::text||'/'||pg_temp.key(4)::text||'/'||coalesce(pg_temp.key(b)::text,'global')
+        ||'/menu_item/'||pg_temp.key(i)::text||'/'||pg_temp.key(n)::text||'.png'
+$$;
+create function pg_temp.photo(op text,args jsonb,branch int default 5) returns jsonb language sql as $$
+ select pg_temp.manage(op,jsonb_build_object('p_organization_id',pg_temp.key(3),
+                                              'p_restaurant_id',pg_temp.key(4))||args,branch)
+$$;
+create function pg_temp.ticket(k text,purpose text default 'original') returns jsonb language sql as $$
+ select pg_temp.photo('prepare_menu_image_upload',jsonb_build_object('p_object_key',k,'p_purpose',purpose))
+$$;
+create function pg_temp.point_photo(k text) returns jsonb language sql as $$
+ select pg_temp.photo('menu_upsert_item',jsonb_build_object(
+   'p_branch_id',pg_temp.key(5),'p_id',pg_temp.key(7602),'p_menu_category_id',pg_temp.key(7601),
+   'p_name','Existing item','p_base_price_minor',1000,'p_currency_code','ILS','p_is_active',true,
+   'p_display_order',0,'p_item_type',null,'p_tags',null,'p_prep_minutes',null,'p_sku',null,
+   'p_kitchen_note',null,'p_attributes',null,'p_description',null,'p_default_station_id',null,'p_image_path',k))
+$$;
+select throws_ok($$select pg_temp.ticket(pg_temp.pic(7603,7600,7610))$$,'42501',null,'no ticket for another branch');
+select throws_ok($$select pg_temp.ticket(pg_temp.pic(7603,5,7610))$$,'42501',null,'cannot forge branch segment');
+select throws_ok($$select pg_temp.ticket(pg_temp.pic(7602,5,7610)||'.exe')$$,'42501',null,'no malformed key');
+select throws_ok($$select pg_temp.ticket(replace(pg_temp.pic(7602,5,7610),pg_temp.key(4)::text,pg_temp.key(8)::text))$$,
+  '42501',null,'no ticket for sibling');
+select throws_ok($$insert into storage.objects(bucket_id,name) values('menu-images',pg_temp.pic(7602,5,7610))$$,
+  '42501',null,'no upload before approval');
+select is(pg_temp.ticket(pg_temp.pic(7604,null,7611))->>'ok','true','global item path is supported');
+select is(pg_temp.ticket(pg_temp.pic(7602,5,7610))->>'ok','true','branch item ticket');
+select throws_ok($$select pg_temp.point_photo(pg_temp.pic(7602,5,7610))$$,'42501',null,'missing blob cannot be linked');
+insert into storage.objects(bucket_id,name,owner_id,metadata)
+  values('menu-images',pg_temp.pic(7602,5,7610),auth.uid()::text,'{"size":128,"mimetype":"image/png"}');
+select is(pg_temp.point_photo(pg_temp.pic(7602,5,7610))->>'ok','true','original linked through scoped menu update');
+with changed as (update storage.objects set metadata='{}' where bucket_id='menu-images' and name=pg_temp.pic(7602,5,7610) returning 1)
+  select is(count(*),0::bigint,'cannot overwrite private original') from changed;
+select is(pg_temp.ticket(pg_temp.pic(7602,5,7612),'cutout')->>'ok','true','cutout ticket');
+insert into storage.objects(bucket_id,name,owner_id,metadata)
+  values('menu-images',pg_temp.pic(7602,5,7612),auth.uid()::text,'{"size":128,"mimetype":"image/png"}');
+select is(pg_temp.ticket(pg_temp.pic(7602,5,7612),'cutout')->>'ok','true','same-visit candidate retry permitted');
+select throws_ok($$select pg_temp.ticket(pg_temp.pic(7602,5,7612))$$,'42501',null,'cannot repurpose a product candidate');
+select throws_ok($$select pg_temp.point_photo(pg_temp.pic(7602,5,7612))$$,'42501',null,'cutout cannot replace original');
+select throws_ok($$select pg_temp.photo('get_storefront_product_original_v1',jsonb_build_object('p_item_id',pg_temp.key(7602)),7600)$$,
+  '42501',null,'another branch cannot read product source');
+create temp table original_photo as select pg_temp.photo('get_storefront_product_original_v1',jsonb_build_object('p_item_id',pg_temp.key(7602))) j;
+select is(j->>'source_key',pg_temp.pic(7602,5,7610),'current original is the private source') from original_photo;
+create temp table product_choice as select pg_temp.photo('register_storefront_product_derivative_v1',jsonb_build_object(
+  'p_client_request_id',gen_random_uuid(),'p_item_id',pg_temp.key(7602),'p_original_key',j->>'source_key',
+  'p_original_snapshot',j->'source_snapshot','p_candidate_key',pg_temp.pic(7602,5,7612),
+  'p_treatment','cutout','p_expected_selection_version',0)) j from original_photo;
+select is(j->>'ok','true','private product photo registered') from product_choice;
+create temp table product_source as select pg_temp.photo('get_storefront_product_source_v1',jsonb_build_object(
+  'p_derivative_id',j->>'derivative_id')) j from product_choice;
+select is(j->>'source_key',pg_temp.pic(7602,5,7612),'only the separate candidate will be published') from product_source;
+create temp table product_stages as select pg_temp.photo('stage_storefront_product_media_v1',jsonb_build_object(
+  'p_client_request_id',gen_random_uuid(),'p_derivative_id',c.j->>'derivative_id','p_source_key',p.j->>'source_key',
+  'p_source_snapshot',p.j->'source_snapshot','p_variant','w'||size,'p_content_hash',repeat(case size when 480 then '4' else '9' end,64),
+  'p_width',size,'p_height',size/2,'p_bytes',100)) j from product_choice c,product_source p,unnest(array[480,960]) size;
+select is(count(*),2::bigint,'both variants staged') from product_stages where j->>'state'='staged';
+select is(pg_temp.photo('select_storefront_product_derivative_v1',jsonb_build_object('p_client_request_id',gen_random_uuid(),
+  'p_derivative_id',j->>'derivative_id'))->>'error','media_unavailable','incomplete publication remains invisible') from product_choice;
+insert into storage.objects(bucket_id,name,owner_id,metadata)
+  select 'storefront-media',j->>'object_key',auth.uid()::text,'{"size":100,"mimetype":"image/webp"}'::jsonb from product_stages;
+select throws_ok($$select pg_temp.photo('finalize_storefront_product_media_v1',jsonb_build_object(
+  'p_client_request_id',gen_random_uuid(),'p_media_id',j->>'media_id'),7600) from product_stages$$,
+  '42501',null,'another branch cannot finalize product photo');
+create temp table finished_photos as select pg_temp.photo('finalize_storefront_product_media_v1',jsonb_build_object(
+  'p_client_request_id',gen_random_uuid(),'p_media_id',j->>'media_id')) j from product_stages;
+select is(count(*),2::bigint,'both product variants published') from finished_photos where j->>'state'='published';
+select is(pg_temp.photo('select_storefront_product_derivative_v1',jsonb_build_object('p_client_request_id',gen_random_uuid(),
+  'p_derivative_id',j->>'derivative_id'))->>'selection_version','1','published pair selected atomically') from product_choice;
+select is(pg_temp.photo('get_storefront_product_original_v1',jsonb_build_object('p_item_id',pg_temp.key(7602)))->>'source_key',
+   pg_temp.pic(7602,5,7610),'publication does not alter the menu/POS original');
+select is(pg_temp.ticket(pg_temp.pic(7602,5,7613))->>'ok','true','new private path prepared');
+select is(public.platform_owner_set_edit(pg_temp.sid(),false)->>'editing','false','edit disabled before upload');
+select throws_ok($$insert into storage.objects(bucket_id,name) values('menu-images',pg_temp.pic(7602,5,7613))$$,
+  '42501',null,'closing edit mode revokes unconsumed tickets');
+select is(public.platform_owner_set_edit(pg_temp.sid(),true)->>'editing','true','return to editable fixture');
+select is((select count(*) from pg_catalog.pg_policies where schemaname='storage' and tablename='objects'
+           and policyname like 'platform_owner_%' and cmd not in ('SELECT','INSERT')),0::bigint,
+  'owner media has no update or delete policy');
+
+-- A second visit may review a confirmed selection but cannot take over
+-- another visit's tickets or registrations. Restore the enclosing fixture.
+create function pg_temp.check_second_media_visit() returns boolean language plpgsql as $$
+declare id2 uuid; selected_key text;
+begin
+  id2:=(public.platform_owner_open(pg_temp.key(3),pg_temp.key(4))->>'support_session_id')::uuid;
+  if public.platform_owner_set_edit(id2,true)->>'editing' is distinct from 'true' then
+    raise exception 'cannot enable new visit'; end if;
+  begin
+    insert into storage.objects(bucket_id,name) values('menu-images',pg_temp.pic(7602,5,7613));
+    raise exception 'new visit reused a prior upload ticket';
+  exception when insufficient_privilege then null; end;
+  select public.platform_owner_manage(id2,pg_temp.key(5),'get_storefront_product_source_v1',jsonb_build_object(
+    'p_organization_id',pg_temp.key(3),'p_restaurant_id',pg_temp.key(4),'p_derivative_id',j->>'derivative_id'))->>'source_key'
+    into selected_key from product_choice;
+  if selected_key is distinct from pg_temp.pic(7602,5,7612) then raise exception 'selected photo missing'; end if;
+  begin
+    perform public.platform_owner_manage(id2,pg_temp.key(5),'finalize_storefront_product_media_v1',jsonb_build_object(
+      'p_organization_id',pg_temp.key(3),'p_restaurant_id',pg_temp.key(4),'p_client_request_id',gen_random_uuid(),
+      'p_media_id',j->>'media_id')) from product_stages;
+    raise exception 'new visit inherited prior publication';
+  exception when insufficient_privilege then null; end;
+  raise exception 'restore prior test visit' using errcode='X7601';
+exception when sqlstate 'X7601' then return true;
+end;
+$$;
+select ok(pg_temp.check_second_media_visit(),'new visit can review published selection but cannot inherit prior uploads or jobs');
+
+
+select is(public.platform_owner_set_edit(pg_temp.sid(),false)->>'editing','false','lock edits');
+select throws_ok($$select pg_temp.manage('menu_upsert_item',pg_temp.item_payload(1700))$$,
+                  '42501',null,'relocking disables menu writes');
+reset role;
+select ok(exists(select 1 from public.platform_admin_audit_events
+  where action='platform.owner.management.edit' and details->>'operation'='menu_upsert_item'
+  and details->>'target_restaurant_id'=pg_temp.key(4)::text and details->>'branch_id'=pg_temp.key(5)::text
+  and details->>'ok'='true'),'actor and target recorded on successful menu edits');
+select ok(not exists(select 1 from public.platform_admin_audit_events
+  where action like 'platform.owner.management.%' and details - array[
+   'support_session_id','target_restaurant_id','branch_id','operation','request_id','ok'] <> '{}'::jsonb),
+   'audit has no PIN, pairing code, free text or raw arguments');
+select is((select count(*)::int from public.payments where organization_id=pg_temp.key(3)),0,
+          'no payment written');
+select is((select count(*)::int from public.memberships where app_user_id=pg_temp.key(1)),0,
+          'platform owner did not acquire tenant membership');
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000011","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000016"}';
+select throws_ok($$select pg_temp.manage('list_menu',pg_temp.menu_scope())$$,
+  '42501',null,'ordinary platform admin cannot borrow a visit');
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000001","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000007"}';
+select throws_ok($$select pg_temp.manage('list_menu',pg_temp.menu_scope())$$,
+  '42501',null,'another login of the owner cannot borrow a visit');
+reset role;
+delete from owner_console.binding where app_user_id=pg_temp.key(1);
+set local role authenticated;
+set local request.jwt.claims = '{"sub":"f6030000-0000-0000-0000-000000000001","aal":"aal2","session_id":"f6030000-0000-0000-0000-000000000006"}';
+select throws_ok($$select pg_temp.manage('list_menu',pg_temp.menu_scope())$$,
+  '42501',null,'binding revocation denies access immediately');
+select * from finish();
+rollback;

@@ -1018,7 +1018,8 @@ test('F50. an overwritten item generation needs a new request even when its byte
         if (!path.startsWith('/rest/v1/rpc/')) return fake.fetchImpl(url, init);
         const { p_operation: operation, p_arguments: args, ...identity } = JSON.parse(init.body);
         steps.push(operation);
-        assert.equal(path, '/rest/v1/rpc/platform_owner_settings');
+        assert.equal(path, '/rest/v1/rpc/' + (operation === 'get_storefront_product_source_v1'
+          ? 'platform_owner_manage' : 'platform_owner_settings'));
         assert.deepEqual(identity, { p_support_session_id: session, p_branch_id: branch });
         assert.equal(args.p_organization_id, ORG);
         assert.equal(args.p_restaurant_id, RESTO);
@@ -1049,7 +1050,7 @@ test('F50. an overwritten item generation needs a new request even when its byte
     });
   }
 
-  test('owner envelope remains exact and cannot select product cutouts or a foreign branch', async () => {
+  test('owner envelope remains exact and refuses a foreign background or product branch', async () => {
     const {publish, calls, steps} = await setupOwner();
     const valid = {...logo, ...visit};
     for (const body of [
@@ -1058,11 +1059,21 @@ test('F50. an overwritten item generation needs a new request even when its byte
       {...valid, p_operation:'change_password'}, {...valid, settings:true},
       JSON.stringify(valid).replace('{','{"platform_owner_session_id":"bad",'),
     ]) assert.equal((await publish(body)).status, 400);
-    for (const body of [{...valid, slot:'product'}, {...background,...visit,branch_id:asset}]) {
+    for (const body of [{...valid, slot:'product', source_key:MENU_KEY.replace('/global/', '/' + asset + '/')},
+      {...background,...visit,branch_id:asset}]) {
       assert.equal((await publish(body)).status, 403);
     }
     assert.deepEqual(steps, []);
     assert.ok(calls.every(c => c.path === '/auth/v1/user'));
+  });
+
+  test('a denied product visit stops before download with no fallback to tenant RPCs', async () => {
+    const {publish, steps, calls} = await setupOwner('get_storefront_product_source_v1');
+    const request = itemBody({ slot: 'product', product_derivative_id: asset, ...visit });
+    assert.equal((await publish(request)).status, 403);
+    assert.deepEqual(steps, ['list_storefront_media', 'get_storefront_product_source_v1']);
+    assert.deepEqual(calls.map(c => c.path), ['/auth/v1/user',
+      '/rest/v1/rpc/platform_owner_settings', '/rest/v1/rpc/platform_owner_manage']);
   });
 
   test('a denied owner visit stops image, background and video work before reading Storage', async () => {

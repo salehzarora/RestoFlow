@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../admin/settings_topic.dart';
 import 'owner_settings_transport.dart';
 
-/// Explicitly switches only the current restaurant's settings into edit mode.
-/// All other surfaces stay on the standard read-only support transport.
+/// Explicitly switch the current management section into edit mode. The
+/// server checks each requested operation and the active branch independently.
 class OwnerSettingsBar extends StatelessWidget {
   const OwnerSettingsBar({
     required this.access,
@@ -29,9 +29,10 @@ class OwnerSettingsBar extends StatelessWidget {
   }
 
   Future<void> _toggle() async {
+    final enable = !access.editing && !access.uncertain;
     if (access.editing && !await beforeLeave()) return;
     // When a previous reply was lost, restore a confirmed lock first.
-    await access.setEditing(!access.editing && !access.uncertain);
+    await access.setEditing(enable);
   }
 
   @override

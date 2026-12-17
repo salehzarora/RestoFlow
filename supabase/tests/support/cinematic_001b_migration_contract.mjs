@@ -221,6 +221,7 @@ export const excludedSuccessors = Object.freeze([
   Object.freeze({ label: 'Platform operations read', name: '20261216172500_bizbot_admin_operations_001.sql', sha256: 'e59428584fb862e9bf1c86b80b99dd44244a62e627528a212ef8c7b4a374c156' }),
   Object.freeze({ label: 'Admin restaurant operations safe read', name: '20261216192041_bizbot_admin_ops_db_002.sql', sha256: '406b8104c4184af271e4ca405ded0e2e39e9fdfea180f8792a54ca849ccf04d4' }),
   Object.freeze({ label: 'Platform owner scoped settings', name: '20261216233000_bizbot_platform_owner_001.sql', sha256: '531ec93d8749a3b53f0cb27b11305aab6702a600f35e6659d436ee53138acad4' }),
+  Object.freeze({ label: 'Platform owner restaurant management', name: '20261217001000_bizbot_platform_owner_management_002.sql', sha256: '5382e896adf71a81615948e35cf409b656aa096b3ebe4c5916b6db89cb95a445' }),
 ]);
 
 export const targetFunctions = [

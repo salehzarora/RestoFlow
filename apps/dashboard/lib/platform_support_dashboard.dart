@@ -13,6 +13,9 @@ import 'package:restoflow_feature_menu/restoflow_feature_menu.dart';
 import 'package:supabase/supabase.dart';
 
 import 'src/admin/supabase_admin_device_repository.dart';
+import 'src/analytics/dashboard_destination.dart';
+import 'src/data/audit_log_models.dart';
+import 'src/state/dashboard_providers.dart';
 import 'src/dashboard_shell.dart';
 import 'src/printers/printers_repository.dart';
 import 'src/staff/staff_repository.dart';
@@ -111,15 +114,15 @@ class _SupportBodyState extends State<_SupportBody> {
   );
   OwnerSettingsTransport _ownerFor(
     String branchId, {
-    bool openSettings = false,
+    DashboardDestination destination = DashboardDestination.overview,
   }) => OwnerSettingsTransport(
     scope: _reads,
     branchId: branchId,
-    openSettings: openSettings,
+    initialDestination: destination,
     transport: widget.host.transport,
   );
 
-  void _switchSettingsBranch(String branch) {
+  void _switchBranch(String branch, DashboardDestination destination) {
     if (!mounted) return;
     final previous = _owner.value;
     if (previous == null ||
@@ -130,7 +133,15 @@ class _SupportBodyState extends State<_SupportBody> {
         previous.branchId == branch ||
         !_reads.branches.containsKey(branch))
       return;
-    _owner.value = _ownerFor(branch, openSettings: true);
+    _container
+        .read(selectedAnalyticsBranchProvider.notifier)
+        .state = AuditBranchOption(
+      organizationId: previous.organizationId,
+      restaurantId: previous.restaurantId,
+      branchId: branch,
+      label: _reads.branches[branch]!,
+    );
+    _owner.value = _ownerFor(branch, destination: destination);
     previous.dispose();
   }
 
@@ -167,7 +178,14 @@ class _SupportBodyState extends State<_SupportBody> {
     );
   }
 
-  Widget _dashboard(OwnerSettingsTransport? owner) {
+  DashboardShell? _cachedDashboard;
+
+  DashboardShell _dashboard(OwnerSettingsTransport? owner) {
+    // A renewed deadline is not a new tenant. Replacing the RPC source on
+    // each renewal would make Riverpod emit a loading state and discard the
+    // mounted menu editor, including any unsaved price or option changes.
+    final cached = _cachedDashboard;
+    if (cached != null && identical(cached.ownerSettings, owner)) return cached;
     final session = _reads.session;
     final branch = owner?.branchId ?? _reads.branches.keys.firstOrNull;
     final client = widget.host.ownerClient;
@@ -188,10 +206,11 @@ class _SupportBodyState extends State<_SupportBody> {
       membership,
       currencyCode: _reads.currency,
     );
-    return DashboardShell(
+    final management = owner ?? _reads;
+    return _cachedDashboard = DashboardShell(
       key: ObjectKey(owner),
       ownerSettings: owner,
-      onOwnerBranchChanged: owner == null ? null : _switchSettingsBranch,
+      onOwnerBranchChanged: owner == null ? null : _switchBranch,
       ringOwnerAuthentication: owner,
       brandingLogoStorage: owner == null || client == null
           ? null
@@ -204,29 +223,35 @@ class _SupportBodyState extends State<_SupportBody> {
       currencyCode: _reads.currency,
       reportsTransport: _reads,
       menuBranches: _reads.branches,
-      menuReadSource: RpcMenuReadSource(_reads),
-      // The menu needs both seams to render the live source. Every write
-      // is refused locally by the read transport, with no storage attached.
-      menuWriter: RpcMenuWriter(_reads),
+      menuReadSource: RpcMenuReadSource(management),
+      // Support retains only the read transport. Owner edits use scoped
+      // server dispatch, with private media available only while unlocked.
+      menuWriter: RpcMenuWriter(management),
+      menuImageStorage: owner == null || client == null
+          ? null
+          : OwnerMenuImageStorage(client, owner),
+      productCutoutGateway: owner == null || client == null
+          ? null
+          : ownerProductCutoutGateway(client, owner),
       deviceRepositoryFor: (scope) => SupabaseAdminDeviceRepository(
-        transport: _reads,
+        transport: management,
         scope: scope,
-        currentUserId: () => null,
+        currentUserId: () => owner?.subject,
       ),
       printersRepository: SupabasePrintersRepository(
-        transport: _reads,
+        transport: management,
         scope: scope,
-        currentUserId: () => null,
+        currentUserId: () => owner?.subject,
       ),
       tablesRepository: SupabaseTablesRepository(
-        transport: _reads,
+        transport: management,
         scope: scope,
-        currentUserId: () => null,
+        currentUserId: () => owner?.subject,
       ),
       staffRepository: SupabaseStaffRepository(
-        transport: _reads,
+        transport: management,
         scope: scope,
-        currentUserId: () => null,
+        currentUserId: () => owner?.subject,
       ),
     );
   }

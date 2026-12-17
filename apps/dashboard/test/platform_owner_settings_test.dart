@@ -12,6 +12,7 @@ import 'package:restoflow_dashboard/src/support/restaurant_support_transport.dar
 import 'package:restoflow_data_remote/restoflow_data_remote.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase/supabase.dart';
 
 const _tenant = {'p_organization_id': 'org', 'p_restaurant_id': 'restaurant'};
 const _branches = {'branch-a': 'Main', 'branch-b': 'East'};
@@ -27,9 +28,13 @@ PlatformSupportSession _visit({String id = 'visit', DateTime? expiry}) =>
       expiresAt: expiry ?? DateTime.now().add(const Duration(minutes: 15)),
     );
 
+// Exercise the owner-only media provider lifecycle without any network calls.
+class _NoNetworkClient extends Fake implements SupabaseClient {}
+
 class _Api implements SyncRpcTransport {
   final calls = <(String, Map<String, dynamic>)>[];
   Object? response;
+  int price = 2250;
   @override
   Future<Object?> invoke(String name, Map<String, dynamic> args) async {
     calls.add((name, args));
@@ -40,6 +45,61 @@ class _Api implements SyncRpcTransport {
         'support_session_id': args['p_support_session_id'],
         'editing': args['p_enabled'],
       };
+    }
+    if (name == 'platform_owner_manage') {
+      final scope = {
+        'organization_id': 'org',
+        'restaurant_id': 'restaurant',
+        'branch_id': args['p_branch_id'],
+      };
+      switch (args['p_operation']) {
+        case 'list_menu':
+          return {
+            'ok': true,
+            'categories': [
+              {...scope, 'id': 'category', 'name': 'Sweets'},
+            ],
+            'items': [
+              {
+                ...scope,
+                'id': 'dessert',
+                'menu_category_id': 'category',
+                'name': 'Chocolate Tart',
+                'base_price_minor': price,
+                'currency_code': 'ILS',
+              },
+            ],
+          };
+        case 'menu_upsert_item':
+          price = args['p_arguments']['p_base_price_minor'] as int;
+          return {
+            'ok': true,
+            'id': 'dessert',
+            'entity': 'menu_item',
+            'action': 'updated',
+          };
+        case 'list_staff':
+          return {
+            'ok': true,
+            'staff': [
+              {
+                'employee_profile_id': 'employee',
+                'display_name': 'Fixture employee',
+                'role': 'cashier',
+                'has_pin': true,
+                'capabilities': {
+                  'apply_discount': false,
+                  'apply_full_comp': false,
+                  'void_order': true,
+                  'close_shift': true,
+                  'open_cash_drawer': true,
+                },
+              },
+            ],
+          };
+        default:
+          return {'ok': true, 'devices': [], 'tables': [], 'printers': []};
+      }
     }
     if (name == 'owner_report_range') {
       return {
@@ -113,6 +173,7 @@ Future<void> _show(
   WidgetTester tester,
   _Api api, {
   bool owner = true,
+  SupabaseClient? client,
   String id = 'visit',
   DateTime? expiry,
 }) async {
@@ -124,6 +185,7 @@ Future<void> _show(
         supportedLocales: kSupportedLocales,
         home: PlatformSupportDashboard(
           platformOwner: owner,
+          ownerClient: client,
           session: _visit(id: id, expiry: expiry),
           branches: _branches,
           currency: 'ILS',
@@ -212,6 +274,280 @@ void main() {
     await expectLater(access.invoke('list_timezones', {}), denied);
   });
 
+  test(
+    'management wraps native arguments, with separate read and edit checks',
+    () async {
+      final api = _Api();
+      final access = _owner(api);
+      const branch = {..._tenant, 'p_branch_id': 'branch-a'};
+      const foreign = {..._tenant, 'p_branch_id': 'branch-b'};
+      const writes = {
+        'menu_upsert_item': {...branch, 'p_base_price_minor': 3200},
+        'menu_upsert_category': branch,
+        'menu_upsert_size': branch,
+        'menu_upsert_variant': branch,
+        'menu_upsert_modifier': branch,
+        'menu_upsert_modifier_option': branch,
+        'menu_set_item_availability': branch,
+        'menu_reorder': branch,
+        'menu_soft_delete': {
+          'p_organization_id': 'org',
+          'p_entity': 'menu_item',
+          'p_id': 'id',
+        },
+        'set_table_layout_position': {
+          'p_organization_id': 'org',
+          'p_table_id': 'table',
+        },
+        'set_table_section_plan': {
+          'p_organization_id': 'org',
+          'p_section_id': 'section',
+        },
+        'set_floor_element_style': {
+          'p_organization_id': 'org',
+          'p_element_id': 'fixture',
+        },
+        'set_printer_route': branch,
+        'create_device': {...branch, 'p_device_type': 'kds'},
+        'issue_device_enrollment_code': {'p_device_id': 'device'},
+        'create_staff_member': {...branch, 'p_role': 'kitchen_staff'},
+        'set_employee_pin': {'p_employee_profile_id': 'staff'},
+      };
+      for (final e in writes.entries) {
+        await expectLater(access.invoke(e.key, e.value), denied);
+      }
+      expect(api.calls, isEmpty);
+      expect(await access.setEditing(true), isTrue);
+      for (final e in writes.entries) {
+        await access.invoke(e.key, e.value);
+        expect(api.calls.last.$1, 'platform_owner_manage');
+        expect(api.calls.last.$2, {
+          'p_operation': e.key,
+          'p_arguments': e.value,
+          'p_branch_id': 'branch-a',
+          'p_support_session_id': 'visit',
+        });
+      }
+      for (final (name, patch) in [
+        ('create_staff_member', {...branch, 'p_role': 'org_owner'}),
+        ('create_staff_member', {...branch, 'p_role': 'manager'}),
+        ('create_staff_member', {...branch, 'p_role': 'cashier'}),
+        (
+          'create_staff_member',
+          {
+            ...branch,
+            'p_role': 'cashier',
+            'p_capabilities': {'open_cash_drawer': 'true'},
+          },
+        ),
+        ('menu_upsert_item', foreign),
+        ('menu_upsert_item', {...branch, 'p_restaurant_id': 'other'}),
+        ('list_menu', {...branch, 'p_branch_id': 'unknown'}),
+        ('list_staff', foreign),
+        ('issue_device_enrollment_code', foreign),
+        (
+          'set_employee_pin',
+          {'p_employee_profile_id': '', 'p_branch_id': 'branch-a'},
+        ),
+        ('upsert_table', foreign),
+        ('list_members', branch),
+        ('set_member_role', branch),
+        ('record_payment', branch),
+        ('platform_owner_manage', branch),
+      ]) {
+        await expectLater(access.invoke(name, patch), denied);
+      }
+      expect(api.calls, hasLength(writes.length + 1));
+      access.dispose();
+    },
+  );
+
+  testWidgets(
+    'price change from the real menu keeps a draft on renewal and relocks on branch change',
+    (tester) async {
+      _layout(tester);
+      final api = _Api();
+      final client = _NoNetworkClient();
+      await _show(tester, api, client: client);
+      for (final index in [1, 2, 3, 4, 5, 9]) {
+        expect(find.byKey(Key('dashboard-nav-$index')), findsOneWidget);
+      }
+      for (final index in [6, 7, 8]) {
+        expect(find.byKey(Key('dashboard-nav-$index')), findsNothing);
+      }
+      await _tap(tester, 'dashboard-nav-1');
+      const lock = Key('owner-management-lock');
+      expect(tester.widget<IgnorePointer>(find.byKey(lock)).ignoring, isTrue);
+      await _tap(tester, 'owner-settings-toggle');
+      expect(tester.widget<IgnorePointer>(find.byKey(lock)).ignoring, isFalse);
+      await tester.tap(find.text('Chocolate Tart').first);
+      await tester.pumpAndSettle();
+      final price = find.byKey(const Key('menu-item-price'));
+      await tester.ensureVisible(price);
+      await tester.enterText(price, '32.75');
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(price).controller?.text, '32.75');
+      await _show(
+        tester,
+        api,
+        client: client,
+        expiry: DateTime.now().add(const Duration(minutes: 28)),
+      );
+      expect(tester.widget<TextField>(price).controller?.text, '32.75');
+      await _tap(tester, 'dashboard-nav-2');
+      await _tap(tester, 'menu-item-stay');
+      expect(api.price, 2250);
+      await _tap(tester, 'menu-item-save');
+      expect(api.price, 3275);
+      final saved = api.calls.singleWhere(
+        (c) => c.$2['p_operation'] == 'menu_upsert_item',
+      );
+      expect(saved.$1, 'platform_owner_manage');
+      expect(saved.$2['p_support_session_id'], 'visit');
+      expect(saved.$2['p_branch_id'], 'branch-a');
+      expect(saved.$2['p_arguments'], containsPair('p_id', 'dessert'));
+      expect(saved.$2['p_arguments'], containsPair('p_branch_id', 'branch-a'));
+      expect(saved.$2['p_arguments'], containsPair('p_base_price_minor', 3275));
+      expect(saved.$2['p_arguments'], containsPair('p_currency_code', 'ILS'));
+      await _tap(tester, 'owner-settings-branch');
+      await tester.tap(find.text('East').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<IgnorePointer>(find.byKey(lock)).ignoring, isTrue);
+      expect(find.text('Chocolate Tart'), findsWidgets);
+      expect(
+        api.calls
+            .lastWhere((c) => c.$2['p_operation'] == 'list_menu')
+            .$2['p_branch_id'],
+        'branch-b',
+      );
+      await _tap(tester, 'dashboard-nav-0');
+      expect(
+        api.calls
+            .lastWhere((c) => c.$1 == 'owner_report_range')
+            .$2['p_branch_id'],
+        'branch-b',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('all management tabs use the same branch, session and relock', (
+    tester,
+  ) async {
+    _layout(tester);
+    final api = _Api();
+    await _show(tester, api);
+    await _tap(tester, 'dashboard-nav-2');
+    await _tap(tester, 'owner-settings-branch');
+    await tester.tap(find.text('East').last);
+    await tester.pumpAndSettle();
+    for (final (index, operation) in [
+      (2, 'list_devices'),
+      (3, 'list_printers'),
+      (5, 'list_tables'),
+      (4, 'list_staff'),
+      (1, 'list_menu'),
+    ]) {
+      await _tap(tester, 'dashboard-nav-$index');
+      final call = api.calls.lastWhere((c) => c.$2['p_operation'] == operation);
+      expect(call.$1, 'platform_owner_manage');
+      expect(call.$2['p_support_session_id'], 'visit');
+      expect(call.$2['p_branch_id'], 'branch-b');
+      expect(call.$2['p_arguments'], {..._tenant, 'p_branch_id': 'branch-b'});
+      expect(
+        tester
+            .widget<IgnorePointer>(
+              find.byKey(const Key('owner-management-lock')),
+            )
+            .ignoring,
+        isTrue,
+      );
+      await _tap(tester, 'owner-settings-toggle');
+      expect(
+        tester
+            .widget<IgnorePointer>(
+              find.byKey(const Key('owner-management-lock')),
+            )
+            .ignoring,
+        isFalse,
+      );
+    }
+    await _tap(tester, 'dashboard-nav-9');
+    expect(
+      tester
+          .widget<SettingsDirectory>(find.byType(SettingsDirectory))
+          .lockEditors,
+      isTrue,
+    );
+    expect(
+      api.calls
+          .where((c) => c.$1 == 'platform_owner_set_edit')
+          .map((c) => c.$2['p_enabled']),
+      [
+        for (var i = 0; i < 5; i++) ...[true, false],
+      ],
+    );
+    await _show(tester, api, id: 'ordinary', owner: false);
+    for (final index in [3, 4, 6, 7, 8]) {
+      expect(find.byKey(Key('dashboard-nav-$index')), findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('staff editing enables only operational capabilities', (
+    tester,
+  ) async {
+    _layout(tester);
+    final api = _Api();
+    await _show(tester, api);
+    await _tap(tester, 'dashboard-nav-4');
+    await _tap(tester, 'owner-settings-toggle');
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('staff-pin-employee')))
+          .onPressed,
+      isNull,
+    );
+    await _tap(tester, 'staff-capabilities-employee');
+    for (final field in [
+      'apply-discount',
+      'void-order',
+      'close-shift',
+      'apply-full-comp',
+      'open-cash-drawer',
+    ]) {
+      final tile = tester.widget<SwitchListTile>(find.byKey(Key('cap-$field')));
+      expect(tile.onChanged, isNull);
+    }
+    await _tap(tester, 'cap-manage-table-operations');
+    await _tap(tester, 'capabilities-save-button');
+    final args = api.calls
+        .singleWhere((c) => c.$2['p_operation'] == 'set_staff_capabilities')
+        .$2['p_arguments'];
+    expect(args['p_manage_table_operations'], false);
+    expect(args['p_open_cash_drawer'], true);
+    expect(args['p_apply_discount'], false);
+    expect(args['p_void_order'], true);
+    expect(args['p_close_shift'], true);
+    await _tap(tester, 'staff-add');
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'Fixture operator',
+    );
+    await tester.pumpAndSettle();
+    await _tap(tester, 'staff-add-submit');
+    final create = api.calls
+        .singleWhere((c) => c.$2['p_operation'] == 'create_staff_member')
+        .$2['p_arguments'];
+    expect(create['p_role'], 'cashier');
+    expect(create['p_capabilities'], {
+      'apply_discount': 'false',
+      'void_order': 'false',
+      'close_shift': 'false',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('bad unlock and late reply cannot enable editing', () async {
     final api = _Api()
       ..response = {'ok': true, 'support_session_id': 'other', 'editing': true};
@@ -273,7 +609,7 @@ void main() {
       );
       expect(directory.pages.keys, unorderedEquals(SettingsTopic.values));
       expect(directory.lockEditors, isTrue);
-      expect(find.text('عرض الإعدادات فقط'), findsOneWidget);
+      expect(find.text('للعرض فقط'), findsOneWidget);
       expect(find.byKey(const Key('dashboard-nav-6')), findsNothing);
       expect(find.byKey(const Key('dashboard-nav-7')), findsNothing);
       await _tap(tester, 'settings-group-business');
@@ -281,8 +617,8 @@ void main() {
       const lock = Key('settings-editor-lock');
       expect(tester.widget<IgnorePointer>(find.byKey(lock)).ignoring, isTrue);
       await _tap(tester, 'owner-settings-toggle');
-      expect(find.text('تعديل الإعدادات مفعّل'), findsOneWidget);
-      expect(find.text('عرض الإعدادات فقط'), findsNothing);
+      expect(find.text('التعديل مفعّل'), findsOneWidget);
+      expect(find.text('للعرض فقط'), findsNothing);
       expect(tester.widget<IgnorePointer>(find.byKey(lock)).ignoring, isFalse);
       final name = find.byKey(const Key('settings-restaurant-name'));
       await tester.enterText(name, 'New name');

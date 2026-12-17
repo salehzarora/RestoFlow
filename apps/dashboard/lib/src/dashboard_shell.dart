@@ -233,7 +233,7 @@ class DashboardShell extends StatefulWidget {
 
   /// Present only on the admin-embedded, server-verified platform owner route.
   final OwnerSettingsTransport? ownerSettings;
-  final ValueChanged<String>? onOwnerBranchChanged;
+  final void Function(String, DashboardDestination)? onOwnerBranchChanged;
 
   /// Signs the current user out (real mode). Null => no sign-out affordance
   /// (demo mode / legacy tests).
@@ -262,9 +262,9 @@ class DashboardShell extends StatefulWidget {
 }
 
 class _DashboardShellState extends State<DashboardShell> {
-  late int _index = widget.ownerSettings?.openSettings == true
-      ? DashboardDestination.settings.tabIndex
-      : 0;
+  late int _index = widget.ownerSettings?.initialDestination.tabIndex ?? 0;
+  bool get _ownerMode =>
+      widget.ownerSettings != null && SupportModeScope.isOwner(context);
   SyncRpcTransport? get _settingsTransport =>
       widget.ownerSettings ?? widget.reportsTransport;
   var _menuPage = GlobalKey<MenuManagementScreenState>();
@@ -789,27 +789,46 @@ class _DashboardShellState extends State<DashboardShell> {
     }
   }
 
-  Future<void> _select(int value, WidgetRef ref) async {
-    if (value == _index) return;
+  Future<bool> _confirmLeave() async {
+    final index = _index;
     final menu = _menuPage.currentState;
     if (menu != null &&
         (!await menu.confirmLeave() ||
             !mounted ||
             menu != _menuPage.currentState))
-      return;
+      return false;
     final current = _settingsPage.currentState;
     if (current != null &&
         (!await current.confirmLeave() ||
             !mounted ||
             current != _settingsPage.currentState))
-      return;
+      return false;
+    return mounted && index == _index;
+  }
+
+  Future<void> _select(int value, WidgetRef ref) async {
+    if (value == _index) return;
     final owner = widget.ownerSettings;
-    if (current != null &&
-        owner != null &&
-        (!await owner.lockBeforeLeaving() ||
-            !mounted ||
-            current != _settingsPage.currentState))
+    final destination = DashboardDestination.fromIndex(value);
+    if (owner != null &&
+        (!_ownerMode ||
+            !destination.visibleIn(supportMode: true, platformOwner: true)))
       return;
+    final previous = _index;
+    if (!await _confirmLeave()) return;
+    if (owner != null) {
+      if (!await owner.lockBeforeLeaving() || !mounted || previous != _index)
+        return;
+      if (previous == DashboardDestination.overview.tabIndex) {
+        // Reports also support an aggregate. Only an explicit branch selection
+        // can change the management scope, never a null/all-branches option.
+        final branch = ref.read(effectiveAnalyticsBranchProvider)?.branchId;
+        if (branch != null && branch != owner.branchId) {
+          widget.onOwnerBranchChanged!(branch, destination);
+          return;
+        }
+      }
+    }
     _invalidateSetupSourcesFor(_index, ref);
     setState(() => _index = value);
   }
@@ -865,10 +884,10 @@ class _DashboardShellState extends State<DashboardShell> {
     // Standard support never receives owner settings. In owner mode every
     // settings repository is wired to the scoped transport above.
     final restricted = supportMode && owner == null;
-    RealSettingsView page({bool? ownerLocked}) => RealSettingsView(
+    return RealSettingsView(
       key: _settingsPage,
       supportReadOnly: restricted,
-      ownerLocked: ownerLocked,
+      ownerLocked: owner == null ? null : !owner.editing,
       membership: widget.membership!,
       currencyCode: widget.currencyCode,
       policyRepository: _shiftClosePolicyRepo,
@@ -886,27 +905,6 @@ class _DashboardShellState extends State<DashboardShell> {
       quickNotesRepository: _quickNotesRepo,
       storefrontSeams: restricted ? null : _storefrontSeams,
       seoConsentRepository: restricted ? null : _seoConsentRepo,
-    );
-    if (owner == null) return page();
-    return ListenableBuilder(
-      listenable: owner,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          OwnerSettingsBar(
-            access: owner,
-            beforeLeave: () async {
-              final current = _settingsPage.currentState;
-              return current != null &&
-                  await current.confirmLeave() &&
-                  mounted &&
-                  current == _settingsPage.currentState;
-            },
-            onBranchChanged: widget.onOwnerBranchChanged!,
-          ),
-          Expanded(child: page(ownerLocked: !owner.editing)),
-        ],
-      ),
     );
   }
 
@@ -944,7 +942,7 @@ class _DashboardShellState extends State<DashboardShell> {
     //
     // Layout may change what is on screen; it must not change which container
     // owns the membership, the transport, or what the dashboard has learned.
-    final content = KeyedSubtree(
+    Widget destination() => KeyedSubtree(
       key: ValueKey('dashboard-tab-$_index'),
       child: switch (_index) {
         0 => _overview(ref, supportMode: supportMode),
@@ -960,7 +958,7 @@ class _DashboardShellState extends State<DashboardShell> {
           demo: _printersDemo,
         ),
         4 => _demoBannerSurface(
-          StaffScreen(repository: _staffRepo),
+          StaffScreen(repository: _staffRepo, platformOwner: _ownerMode),
           demo: _staffDemo,
         ),
         5 => _demoBannerSurface(
@@ -985,6 +983,42 @@ class _DashboardShellState extends State<DashboardShell> {
               : _settings(context, supportMode),
       },
     );
+
+    final owner = _ownerMode ? widget.ownerSettings : null;
+    final content =
+        owner == null || _index == DashboardDestination.overview.tabIndex
+        ? destination()
+        : ListenableBuilder(
+            listenable: owner,
+            builder: (_, _) {
+              final settings = _index == DashboardDestination.settings.tabIndex;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  OwnerSettingsBar(
+                    access: owner,
+                    beforeLeave: _confirmLeave,
+                    onBranchChanged: (branch) => widget.onOwnerBranchChanged!(
+                      branch,
+                      DashboardDestination.fromIndex(_index),
+                    ),
+                  ),
+                  Expanded(
+                    child: settings
+                        ? destination()
+                        : ExcludeFocus(
+                            excluding: !owner.editing,
+                            child: IgnorePointer(
+                              key: const Key('owner-management-lock'),
+                              ignoring: !owner.editing,
+                              child: destination(),
+                            ),
+                          ),
+                  ),
+                ],
+              );
+            },
+          );
 
     // Dashboard V2: the persistent header bar lives INSIDE the content column
     // so the side rail runs the full viewport height (reference composition).
@@ -1192,7 +1226,8 @@ class _DashboardShellState extends State<DashboardShell> {
       // support mode a drill-down to a hidden destination is a no-op, matching
       // the navigation the operator is allowed.
       onNavigate: (destination) {
-        if (supportMode && _navHidden(destination.tabIndex, supportMode)) {
+        if (supportMode &&
+            _navHidden(destination.tabIndex, supportMode, _ownerMode)) {
           return;
         }
         _goTo(destination, ref);
@@ -1379,30 +1414,37 @@ class _DashboardShellState extends State<DashboardShell> {
     final writer = widget.menuWriter;
     final real = readSource != null && writer != null && scope != null;
     if (real) {
-      final imageStorage = widget.menuImageStorage;
+      final imageStorage = widget.ownerSettings?.editing == false
+          ? null
+          : widget.menuImageStorage;
       return ProviderScope(
         key: ValueKey(scope),
-        overrides: menuFeatureOverrides(
-          scope: scope,
-          readSource: readSource,
-          writer: writer,
-          // Real image storage when wired; omitted => the image panel shows
-          // its honest "not connected" state (never a fake uploader).
-          imageStorage: imageStorage == null
-              ? null
-              : MenuImageStorageConfig(
-                  storage: imageStorage,
-                  editorExtension:
-                      widget.storefrontEditorEnabled &&
-                          widget.productCutoutGateway != null
-                      ? (context, item) => ProductCutoutEditor(
-                          key: ValueKey('cutout-${item.id}'),
-                          item: item,
-                          gateway: widget.productCutoutGateway!,
-                        )
-                      : null,
-                ),
-        ),
+        overrides: [
+          ...menuFeatureOverrides(
+            scope: scope,
+            readSource: readSource,
+            writer: writer,
+            // Real image storage when wired; omitted => the image panel shows
+            // its honest "not connected" state (never a fake uploader).
+            imageStorage: imageStorage == null
+                ? null
+                : MenuImageStorageConfig(
+                    storage: imageStorage,
+                    editorExtension:
+                        widget.storefrontEditorEnabled &&
+                            widget.productCutoutGateway != null
+                        ? (context, item) => ProductCutoutEditor(
+                            key: ValueKey('cutout-${item.id}'),
+                            item: item,
+                            gateway: widget.productCutoutGateway!,
+                          )
+                        : null,
+                  ),
+          ),
+          // Keep Riverpod's override shape stable through edit toggles.
+          if (widget.ownerSettings != null && imageStorage == null)
+            menuImageStorageProvider.overrideWithValue(null),
+        ],
         child: MenuManagementScreen(
           key: _menuPage,
           branchName: _menuLabel,
@@ -1460,17 +1502,17 @@ class _DashboardShellState extends State<DashboardShell> {
     final all = _destinations(l10n);
     return [
       for (var i = 0; i < all.length; i++)
-        if (!_navHidden(i, supportMode)) (i, all[i]),
+        if (!_navHidden(i, supportMode, _ownerMode)) (i, all[i]),
     ];
   }
 
   /// ADMIN-126B: one predicate for the rail, the bottom bar and the index
   /// translation, so a destination cannot be hidden in one of the three and
   /// present in another.
-  static bool _navHidden(int canonical, bool supportMode) {
-    final d = DashboardDestination.fromIndex(canonical);
-    return d.hiddenFromNavigation || (supportMode && !d.readableInSupportMode);
-  }
+  static bool _navHidden(int canonical, bool supportMode, bool platformOwner) =>
+      !DashboardDestination.fromIndex(
+        canonical,
+      ).visibleIn(supportMode: supportMode, platformOwner: platformOwner);
 
   /// The compacted position of a canonical index, or 0 when that tab is hidden
   /// (a hidden screen reached internally highlights nothing in particular).
@@ -1481,7 +1523,7 @@ class _DashboardShellState extends State<DashboardShell> {
   }) =>
       DashboardDestination.fromIndex(
         canonical,
-      ).visibleIndexIn(supportMode: supportMode) ??
+      ).visibleIndexIn(supportMode: supportMode, platformOwner: _ownerMode) ??
       0;
 
   List<_NavItem> _destinations(AppLocalizations l10n) => [
@@ -1933,7 +1975,11 @@ class _SideNav extends StatelessWidget {
                 // walks the CANONICAL index space, so selection and taps need
                 // no translation here.
                 for (var i = 0; i < destinations.length; i++)
-                  if (!_DashboardShellState._navHidden(i, supportMode))
+                  if (!_DashboardShellState._navHidden(
+                    i,
+                    supportMode,
+                    SupportModeScope.isOwner(context),
+                  ))
                     _SideNavTile(
                       key: Key('dashboard-nav-$i'),
                       item: destinations[i],

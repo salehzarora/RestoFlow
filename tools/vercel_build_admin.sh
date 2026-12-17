@@ -14,8 +14,8 @@
 # project URL, passed by env-var NAME from the Vercel project settings — NEVER a
 # service-role/secret key, and never a literal secret in source. Console access
 # is not granted by this bundle: entry requires an active `platform_admin_grants`
-# row plus a verified `aal2` (MFA) session plus a typed reason, all enforced
-# server-side by `app.platform_admin_guard` (D-026).
+# row plus a verified `aal2` (MFA) session. Ordinary support enters a reason.
+# The single bound platform owner has an automatic, server-recorded reason.
 #
 # RESTOFLOW_DASHBOARD_URL is the public link on the non-admin explainer.
 # Support sessions stay inside the authenticated console on this origin.
@@ -52,7 +52,11 @@ if [ -z "$RESTOFLOW_DASHBOARD_URL" ]; then
   exit 1
 fi
 
+# The signed-in console embeds the restaurant's editor. Prepare the pinned
+# local image processor once and serve it on the console's protected origin.
+(cd apps/dashboard/cutout && npm ci --ignore-scripts && npm run prepare)
 (cd apps/admin && "$FLUTTER" build web --release --base-href=/ \
+  --dart-define=SF_PRODUCT_CUTOUT_REVIEW=true \
   --dart-define=RESTOFLOW_DEMO_MODE=false \
   --dart-define=BIZBOT_POS_TARGET="${BIZBOT_POS_TARGET:-0}" \
   --dart-define=BIZBOT_KDS_TARGET="${BIZBOT_KDS_TARGET:-0}" \
@@ -61,4 +65,5 @@ fi
   --dart-define=RESTOFLOW_SUPABASE_ANON_KEY="$RESTOFLOW_SUPABASE_ANON_KEY" \
   --dart-define=RESTOFLOW_DASHBOARD_URL="$RESTOFLOW_DASHBOARD_URL")
 
+node tools/prepare_admin_cutout.mjs
 echo "platform console built: apps/admin/build/web (dashboard explainer -> $RESTOFLOW_DASHBOARD_URL)"
