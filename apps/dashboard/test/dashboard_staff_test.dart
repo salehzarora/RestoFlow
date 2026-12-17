@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
@@ -136,6 +138,37 @@ void main() {
       expect(t.calls, isEmpty);
     });
 
+    test(
+      'only accepts suspension receipts for the exact employee and state',
+      () async {
+        final receipt = {
+          'ok': true,
+          'employee_profile_id': 'other',
+          'employment_status': 'suspended',
+        };
+        final transport = _FakeTransport((_, _) => receipt);
+        final repo = SupabaseStaffRepository(
+          transport: transport,
+          scope: AdminScope.demo,
+          currentUserId: () => 'owner',
+        );
+        expect(
+          (await repo.setSuspended('employee', suspended: true)).isSuccess,
+          isFalse,
+        );
+        receipt['employee_profile_id'] = 'employee';
+        expect(
+          (await repo.setSuspended('employee', suspended: false)).isSuccess,
+          isFalse,
+        );
+        receipt['employment_status'] = 'active';
+        expect(
+          (await repo.setSuspended('employee', suspended: false)).isSuccess,
+          isTrue,
+        );
+      },
+    );
+
     test('permission_denied maps to a typed failure', () async {
       final t = _FakeTransport(
         (fn, p) => {'ok': false, 'error': 'permission_denied'},
@@ -154,13 +187,18 @@ void main() {
   });
 
   group('StaffScreen', () {
-    Future<void> pump(WidgetTester tester, StaffRepository repo) async {
+    Future<void> pump(
+      WidgetTester tester,
+      StaffRepository repo, {
+      Locale? locale,
+    }) async {
       tester.view.physicalSize = const Size(1400, 2200);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       await tester.pumpWidget(
         MaterialApp(
+          locale: locale,
           localizationsDelegates: restoflowLocalizationsDelegates,
           supportedLocales: kSupportedLocales,
           home: Scaffold(body: StaffScreen(repository: repo)),
@@ -234,17 +272,131 @@ void main() {
       },
     );
 
-    test('manager cannot remove another employee', () async {
-      final transport = _FakeTransport((_, _) => {'ok': true});
-      final repo = SupabaseStaffRepository(
-        transport: transport,
-        scope: AdminScope.demo.copyWith(actingRole: MembershipRole.manager),
-        currentUserId: () => 'manager',
-      );
-      expect(repo.canRemoveStaff, isFalse);
-      await repo.removeStaff('employee');
-      expect(transport.calls, isEmpty);
-    });
+    testWidgets(
+      'restaurant suspension is branch-scoped and submits once on a narrow RTL screen',
+      (tester) async {
+        final pending = Completer<Object?>();
+        final transport = _FakeTransport((name, args) {
+          if (name == 'set_staff_suspended') return pending.future;
+          return {
+            'ok': true,
+            'staff': [
+              {
+                'employee_profile_id': 'lead',
+                'role': 'manager',
+                'display_name': 'Lead',
+                'employment_status': pending.isCompleted
+                    ? 'suspended'
+                    : 'active',
+                'has_pin': true,
+              },
+            ],
+          };
+        });
+        await pump(
+          tester,
+          SupabaseStaffRepository(
+            transport: transport,
+            scope: AdminScope.demo.copyWith(
+              actingRole: MembershipRole.restaurantOwner,
+            ),
+            currentUserId: () => 'owner',
+          ),
+          locale: const Locale('he'),
+        );
+        tester.view.physicalSize = const Size(390, 860);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('staff-suspend-lead')));
+        await tester.pumpAndSettle();
+        final confirm = find.byKey(const Key('staff-access-confirm'));
+        await tester.tap(confirm);
+        await tester.pump();
+        await tester.tap(confirm);
+        expect(transport.calls, hasLength(2));
+        expect(transport.calls.last.$1, 'set_staff_suspended');
+        expect(transport.calls.last.$2, {
+          'p_organization_id': 'demo-org',
+          'p_restaurant_id': 'demo-restaurant',
+          'p_branch_id': 'demo-branch',
+          'p_employee_profile_id': 'lead',
+          'p_suspended': true,
+        });
+        pending.complete({
+          'ok': true,
+          'employee_profile_id': 'lead',
+          'employment_status': 'suspended',
+        });
+        await tester.pumpAndSettle();
+        expect(transport.calls.last.$1, 'list_staff');
+        expect(find.text('עובדים בהשעיה זמנית (1)'), findsOneWidget);
+        expect(find.text('הפעלה מחדש'), findsOneWidget);
+        expect(find.byKey(const Key('staff-pin-lead')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'suspended staff stay separate and restore with PIN and permissions intact',
+      (tester) async {
+        final store = InMemoryStaffStore();
+        final original = (await store.load()).fold(
+          (s) => s.first,
+          (f) => fail('load failed'),
+        );
+        await store.setSuspended(original.employeeProfileId, suspended: true);
+        await pump(tester, store);
+        expect(find.text('Amira K.'), findsNothing);
+        expect(find.text('Yosef L.'), findsOneWidget);
+        await tester.tap(find.text('Temporarily suspended (1)'));
+        await tester.pumpAndSettle();
+        expect(find.text('Amira K.'), findsOneWidget);
+        expect(
+          find.byKey(const Key('staff-capabilities-demo-staff-1')),
+          findsNothing,
+        );
+        await tester.tap(find.text('Reactivate'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('staff-access-confirm')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('staff-suspended-section')), findsNothing);
+        expect(
+          find.byKey(const Key('staff-capabilities-demo-staff-1')),
+          findsOneWidget,
+        );
+        final restored = (await store.load()).fold(
+          (s) => s.first,
+          (f) => fail('load failed'),
+        );
+        expect(restored.isActive, isTrue);
+        expect(restored.employeeProfileId, original.employeeProfileId);
+        expect(restored.hasPin, isTrue);
+        expect(restored.capabilities, same(original.capabilities));
+      },
+    );
+
+    test(
+      'manager cannot remove, suspend or reactivate another employee',
+      () async {
+        final transport = _FakeTransport((_, _) => {'ok': true});
+        final repo = SupabaseStaffRepository(
+          transport: transport,
+          scope: AdminScope.demo.copyWith(actingRole: MembershipRole.manager),
+          currentUserId: () => 'manager',
+        );
+        expect(repo.canRemoveStaff, isFalse);
+        await repo.removeStaff('employee');
+        expect(repo.canSuspendStaff, isFalse);
+        for (final suspended in [true, false]) {
+          expect(
+            (await repo.setSuspended(
+              'employee',
+              suspended: suspended,
+            )).isSuccess,
+            isFalse,
+          );
+        }
+        expect(transport.calls, isEmpty);
+      },
+    );
 
     testWidgets('renders staff with PIN pills + the no-PIN warning', (
       tester,

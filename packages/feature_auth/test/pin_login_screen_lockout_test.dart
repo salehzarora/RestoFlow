@@ -73,6 +73,9 @@ void main() {
       }
       expect(serverCalls, 3);
 
+      // A fresh staff projection must not release the current operator's lock.
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pump();
       // The visible lockout banner is shown and the submit is disabled.
       expect(find.text(l10n.pinLoginLocked), findsWidgets);
       final submit = tester.widget<FilledButton>(

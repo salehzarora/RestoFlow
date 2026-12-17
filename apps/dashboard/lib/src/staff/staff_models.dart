@@ -137,6 +137,7 @@ class StaffMember {
   final StaffCapabilities? capabilities;
 
   bool get isActive => employmentStatus == 'active';
+  bool get isSuspended => employmentStatus == 'suspended';
 
   /// True for a cashier — the only role whose capabilities are editable here.
   bool get isCashier => role == MembershipRole.cashier;

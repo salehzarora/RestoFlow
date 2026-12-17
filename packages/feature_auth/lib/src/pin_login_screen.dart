@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
 import 'package:restoflow_core/restoflow_core.dart';
@@ -63,12 +65,15 @@ class PinLoginScreen extends StatefulWidget {
   State<PinLoginScreen> createState() => _PinLoginScreenState();
 }
 
-class _PinLoginScreenState extends State<PinLoginScreen> {
+class _PinLoginScreenState extends State<PinLoginScreen>
+    with WidgetsBindingObserver {
   /// PIN wire format: 4-8 ASCII digits (matches the keypad's '0'-'9' output).
   static const int _maxPinLength = 8;
 
-  late Future<Result<List<DeviceStaffMember>, DeviceStaffFailure>> _staff =
-      widget.staffRepository.listStaff();
+  Result<List<DeviceStaffMember>, DeviceStaffFailure>? _staff;
+  Timer? _refreshTimer;
+  bool _refreshing = false;
+  int _repositoryEpoch = 0;
   DeviceStaffMember? _selected;
   final _pin = TextEditingController();
   PinLoginError? _error;
@@ -79,17 +84,95 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
   PinAttemptState _lock = PinAttemptState.empty;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _observeVisibility(WidgetsBinding.instance.lifecycleState);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _observeVisibility(state);
+
+  void _observeVisibility(AppLifecycleState? state) {
+    _refreshTimer?.cancel();
+    if (state != null && state != AppLifecycleState.resumed) return;
+    unawaited(_reload(passive: true));
+    _refreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (TickerMode.valuesOf(context).enabled) {
+        unawaited(_reload(passive: true));
+      }
+    });
+  }
+
+  @override
+  void didUpdateWidget(PinLoginScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.staffRepository, oldWidget.staffRepository)) return;
+    // A new directory must never inherit an old request, selection or PIN.
+    _repositoryEpoch++;
+    _staff = null;
+    _refreshing = false;
+    _busy = false;
+    _clearSelection();
+    unawaited(_reload());
+  }
+
+  @override
   void dispose() {
+    _refreshTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _pin.dispose();
     super.dispose();
   }
 
-  void _reload() => setState(() {
-    _staff = widget.staffRepository.listStaff();
+  void _clearSelection() {
     _selected = null;
     _error = null;
     _lock = PinAttemptState.empty;
-  });
+    _pin.clear();
+  }
+
+  Future<void> _reload({bool passive = false}) async {
+    if (_refreshing || _busy) return;
+    _refreshing = true;
+    final epoch = _repositoryEpoch;
+    Result<List<DeviceStaffMember>, DeviceStaffFailure> result;
+    try {
+      result = await widget.staffRepository.listStaff();
+    } catch (_) {
+      result = const Failure(DeviceStaffFailure.unknown);
+    }
+    if (!mounted || epoch != _repositoryEpoch) return;
+    _refreshing = false;
+    // A missed poll is not a revocation. Only a fresh server response can
+    // remove a name. A rejected device session must always fail closed.
+    if (passive &&
+        _staff?.isSuccess == true &&
+        result.fold(
+          (_) => false,
+          (cause) => cause == DeviceStaffFailure.network,
+        )) {
+      return;
+    }
+    setState(() {
+      _staff = result;
+      final selected = _selected;
+      if (selected == null) return;
+      final current = result.fold(
+        (members) => members
+            .where((m) => m.employeeProfileId == selected.employeeProfileId)
+            .firstOrNull,
+        (_) => null,
+      );
+      if (current == null) {
+        _clearSelection();
+      } else {
+        // Preserve input and any existing client cooldown for this identity.
+        _selected = current;
+      }
+    });
+  }
 
   String _scopeKey(DeviceStaffMember m) =>
       widget.attemptScope?.call(m) ?? m.employeeProfileId;
@@ -98,8 +181,13 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
   Future<void> _loadLock(DeviceStaffMember member) async {
     final limiter = widget.attemptLimiter;
     if (limiter == null) return;
+    final epoch = _repositoryEpoch;
     final state = await limiter.stateFor(_scopeKey(member));
-    if (!mounted || _selected != member) return;
+    if (!mounted ||
+        epoch != _repositoryEpoch ||
+        _selected?.employeeProfileId != member.employeeProfileId) {
+      return;
+    }
     setState(() => _lock = state);
   }
 
@@ -120,23 +208,26 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
       _busy = true;
       _error = null;
     });
+    final epoch = _repositoryEpoch;
+    final limiter = widget.attemptLimiter;
+    final scope = _scopeKey(selected);
     final error = await widget.onStartSession(selected.employeeProfileId, pin);
     // RF-118: record the outcome in the client limiter REGARDLESS of mount — a
     // successful login unmounts this screen, but the counter reset must still run.
-    final limiter = widget.attemptLimiter;
     var lock = _lock;
     if (limiter != null) {
       if (error == null) {
-        await limiter.recordSuccess(_scopeKey(selected));
+        await limiter.recordSuccess(scope);
         lock = PinAttemptState.empty;
       } else if (error == PinLoginError.wrongPin ||
           error == PinLoginError.locked) {
-        lock = await limiter.recordFailure(_scopeKey(selected));
+        lock = await limiter.recordFailure(scope);
       }
     }
-    if (!mounted) return;
+    if (!mounted || epoch != _repositoryEpoch) return;
     setState(() {
       _busy = false;
+      if (_selected?.employeeProfileId != selected.employeeProfileId) return;
       _error = error;
       _lock = lock;
       if (error != null) _pin.clear();
@@ -167,34 +258,36 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final staff = _staff;
+    final hasNames =
+        staff?.fold((rows) => rows.isNotEmpty, (_) => false) ?? false;
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.pinLoginTitle),
-        actions: widget.appBarActions,
+        actions: [
+          if (_selected == null && hasNames)
+            IconButton(
+              key: const Key('pin-staff-refresh'),
+              tooltip: l10n.dashboardRefresh,
+              onPressed: _reload,
+              icon: const Icon(Icons.refresh),
+            ),
+          ...widget.appBarActions,
+        ],
       ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(
             maxWidth: RestoflowPanelWidths.formPanel,
           ),
-          child:
-              FutureBuilder<
-                Result<List<DeviceStaffMember>, DeviceStaffFailure>
-              >(
-                future: _staff,
-                builder: (context, snap) {
-                  if (!snap.hasData) {
-                    // Exactly ONE spinner (loading-state test contract).
-                    return const Center(child: CircularProgressIndicator());
-                  }
-                  return snap.data!.fold(
-                    (staff) => _selected == null
-                        ? _staffPicker(context, staff)
-                        : _pinEntry(context, _selected!),
-                    (failure) => _loadFailure(context, failure),
-                  );
-                },
-              ),
+          child: staff == null
+              ? const Center(child: CircularProgressIndicator())
+              : staff.fold(
+                  (members) => _selected == null
+                      ? _staffPicker(context, members)
+                      : _pinEntry(context, _selected!),
+                  (failure) => _loadFailure(context, failure),
+                ),
         ),
       ),
     );
@@ -263,6 +356,7 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
               member: member,
               roleLabel: _roleLabel(l10n, member.role),
               onTap: () {
+                if (_busy) return;
                 setState(() {
                   _selected = member;
                   _error = null;
@@ -478,13 +572,7 @@ class _PinLoginScreenState extends State<PinLoginScreen> {
           ),
           const SizedBox(height: RestoflowSpacing.sm),
           TextButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() {
-                    _selected = null;
-                    _error = null;
-                    _pin.clear();
-                  }),
+            onPressed: _busy ? null : () => setState(_clearSelection),
             child: Text(l10n.pinLoginBack),
           ),
         ],

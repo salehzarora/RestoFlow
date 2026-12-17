@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:restoflow_auth_identity/restoflow_auth_identity.dart';
@@ -5,15 +7,19 @@ import 'package:restoflow_core/restoflow_core.dart';
 import 'package:restoflow_feature_auth/restoflow_feature_auth.dart';
 import 'package:restoflow_l10n/restoflow_l10n.dart';
 
+typedef _Roster = Result<List<DeviceStaffMember>, DeviceStaffFailure>;
+
 class _FakeStaff implements DeviceStaffRepository {
   _FakeStaff(this._result);
-  final Result<List<DeviceStaffMember>, DeviceStaffFailure> _result;
+  _Roster _result;
+  Completer<_Roster>? pending;
   int listCalls = 0;
 
   @override
-  Future<Result<List<DeviceStaffMember>, DeviceStaffFailure>>
-  listStaff() async {
+  Future<_Roster> listStaff() async {
     listCalls++;
+    final loading = pending;
+    if (loading != null) return loading.future;
     return _result;
   }
 }
@@ -55,6 +61,157 @@ Future<AppLocalizations> _en() =>
     AppLocalizations.delegate.load(const Locale('en'));
 
 void main() {
+  group('device roster refresh', () {
+    final refresh = find.byKey(const Key('pin-staff-refresh'));
+    final first = find.byKey(const Key('pin-staff-emp-1'));
+    final second = find.byKey(const Key('pin-staff-emp-2'));
+    final input = find.byKey(const Key('pin-input'));
+    const minute = Duration(minutes: 1);
+
+    testWidgets(
+      'manual refresh drops a suspended operator, then restores them',
+      (tester) async {
+        final repo = _FakeStaff(const Success(_staff));
+        await _pump(
+          tester,
+          staff: repo,
+          surface: AppSurface.pos,
+          onStart: (_, _) async => fail('refresh cannot start a session'),
+        );
+        expect(find.byTooltip((await _en()).dashboardRefresh), findsOneWidget);
+        repo._result = Success([_staff.last]);
+        await tester.tap(refresh);
+        await tester.pumpAndSettle();
+        expect(first, findsNothing);
+        expect(second, findsOneWidget);
+        repo._result = const Success(_staff);
+        await tester.tap(refresh);
+        await tester.pumpAndSettle();
+        expect(first, findsOneWidget);
+        expect(repo.listCalls, 3);
+      },
+    );
+
+    testWidgets('KDS polls only in foreground and picks up changes on resume', (
+      tester,
+    ) async {
+      final repo = _FakeStaff(const Success(_staff));
+      await _pump(
+        tester,
+        staff: repo,
+        surface: AppSurface.kds,
+        onStart: (_, _) async => fail('no login'),
+      );
+      repo._result = const Success([]);
+      await tester.pump(minute);
+      await tester.pump();
+      expect(first, findsNothing);
+      expect(find.text((await _en()).pinLoginEmptyTitle), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      repo._result = const Success(_staff);
+      await tester.pump(const Duration(minutes: 3));
+      expect(repo.listCalls, 2);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(first, findsOneWidget);
+      expect(repo.listCalls, 3);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(minute);
+      expect(repo.listCalls, 3);
+    });
+
+    testWidgets(
+      'a live PIN survives unchanged identity, clears on suspension',
+      (tester) async {
+        final repo = _FakeStaff(const Success(_staff));
+        await _pump(
+          tester,
+          staff: repo,
+          onStart: (_, _) async => fail('no login'),
+        );
+        await tester.tap(first);
+        await tester.pumpAndSettle();
+        await tester.enterText(input, '12');
+        final pin = tester.widget<TextField>(input).controller!;
+        repo._result = const Success([
+          DeviceStaffMember(
+            employeeProfileId: 'emp-1',
+            displayName: 'Renamed',
+            role: 'cashier',
+          ),
+        ]);
+        await tester.pump(minute);
+        await tester.pump();
+        expect(find.text('Renamed'), findsOneWidget);
+        expect(pin.text, '12');
+        repo._result = const Failure(DeviceStaffFailure.network);
+        await tester.pump(minute);
+        await tester.pump();
+        expect(pin.text, '12');
+        repo._result = Success([_staff.last]);
+        await tester.pump(minute);
+        await tester.pump();
+        expect(input, findsNothing);
+        expect(pin.text, isEmpty);
+        expect(second, findsOneWidget);
+        expect(first, findsNothing);
+      },
+    );
+
+    testWidgets(
+      'only one refresh at a time, no spinner, revoked session clears the screen',
+      (tester) async {
+        final repo = _FakeStaff(const Success(_staff));
+        await _pump(
+          tester,
+          staff: repo,
+          onStart: (_, _) async => fail('no login'),
+        );
+        repo.pending = Completer<_Roster>();
+        await tester.pump(minute);
+        await tester.tap(refresh);
+        await tester.pump(minute);
+        expect(repo.listCalls, 2);
+        expect(first, findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await tester.tap(first);
+        await tester.pumpAndSettle();
+        await tester.enterText(input, '123');
+        final pin = tester.widget<TextField>(input).controller!;
+        repo.pending!.complete(
+          const Failure(DeviceStaffFailure.invalidSession),
+        );
+        await tester.pumpAndSettle();
+        expect(pin.text, isEmpty);
+        expect(input, findsNothing);
+        expect(find.text((await _en()).pinLoginSessionInvalid), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'a replaced directory cannot repopulate names from a late poll',
+      (tester) async {
+        final repo = _FakeStaff(const Success(_staff));
+        await _pump(
+          tester,
+          staff: repo,
+          onStart: (_, _) async => fail('no login'),
+        );
+        repo.pending = Completer<_Roster>();
+        await tester.pump(minute);
+        await _pump(
+          tester,
+          staff: _FakeStaff(Success([_staff.last])),
+          onStart: (_, _) async => fail('no login'),
+        );
+        repo.pending!.complete(const Success(_staff));
+        await tester.pumpAndSettle();
+        expect(first, findsNothing);
+        expect(second, findsOneWidget);
+      },
+    );
+  });
+
   testWidgets('lists staff, signs in with a correct PIN', (tester) async {
     String? gotEmployee;
     String? gotPin;

@@ -33,7 +33,17 @@ For immediate withdrawal, remove the exact binding with the database operator, r
 
 Apply `20261217121120_bizbot_admin_roster_001.sql` before releasing both web apps. The bound platform owner can provision all three operator roles and configure the same seven cashier permissions as the restaurant owner, including financial permissions. New cashiers start with the restaurant’s usual defaults. Existing branch managers keep their current permissions. In an unlocked visit the bound platform owner can rotate the PIN of a branch's PIN-only manager, cashier or kitchen operator. Knowledge of the new PIN allows sign-in with that operator's existing rights. Financial overrides are never edited by the PIN action. Web identities and owner accounts stay outside this path.
 
-The restaurant or organization owner and the platform owner can remove branch staff. This ends server PIN sessions, clears the PIN, revokes the exact membership and retains the staff record for history. An offline terminal may retain a cached session until it reconnects or the local session expires. Only the platform owner can remove a revoked POS, KDS or kiosk from the device list. Close any associated shift first. Removal preserves transaction, pairing and audit history.
+The restaurant or organization owner and the platform owner can remove branch staff. This ends server PIN sessions, clears the PIN, revokes the exact membership and retains the staff record for history. An offline terminal may retain a cached session until it reconnects or the local session expires. Only the platform owner can remove a revoked POS, KDS or kiosk from the device list. Removal preserves transaction, pairing and audit history.
+
+With `20261217161043_bizbot_admin_roster_002.sql`, a branch that disables manual cash counts can remove an operator while the POS has an automatic open shift. A branch that requires counts must still close the operator’s shift first. The platform owner may archive an inactive device after full revocation even if an open shift predates revocation. Neither action closes or transfers a shift. Both require an intact matching active drawer for each open shift and block while opening, counting or closing. Offline devices with a valid pairing stay in the roster.
+
+## Temporary exclusion (BIZBOT-ADMIN-ROSTER-003)
+
+Apply `20261217162912_bizbot_admin_roster_003.sql` before deploying either web app. Restaurant and organization owners and the bound platform owner in an unlocked visit can temporarily suspend or reactivate a branch PIN operator. Managers and ordinary support visits cannot. A removed account or revoked membership cannot be restored this way.
+
+Suspension hides the operator from the next device roster read, blocks new PIN sign-ins and ends existing server PIN sessions. The dashboard keeps a separate list for reactivation. Reactivation preserves the original PIN and permissions and requires a fresh sign-in. Neither action changes shift, drawer, order or payment records. Re-enable any web order alerts that were authorized by the suspended operator with another active operator.
+
+Older POS and KDS builds reload the list when the PIN screen reopens. Updated builds also refresh the picker while visible and when resuming. Kiosk staff settings load on entry. An offline terminal can retain a cached session until it reconnects or the local session expires.
 
 ## Maintaining the gateways
 

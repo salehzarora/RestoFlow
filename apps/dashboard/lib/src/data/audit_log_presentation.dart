@@ -557,6 +557,16 @@ class AuditEventPresenter {
     'device.revoked' ||
     'device.revoked_management' => l10n.activityLogTitleDeviceRevoked,
     'device.session_started' => l10n.activityLogTitleDeviceSignedIn,
+    'staff.suspended' => switch (l10n.localeName) {
+      'ar' => 'استبعاد موظف مؤقتًا',
+      'he' => 'השעיית עובד זמנית',
+      _ => 'Temporarily suspended employee',
+    },
+    'staff.reactivated' => switch (l10n.localeName) {
+      'ar' => 'إعادة تفعيل موظف',
+      'he' => 'הפעלת עובד מחדש',
+      _ => 'Reactivated employee',
+    },
     'staff.removed' ||
     'employee.revoked' => l10n.activityLogTitleEmployeeRevoked,
     'payment.recorded' => l10n.activityLogTitlePaymentRecorded,

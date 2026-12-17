@@ -34,6 +34,30 @@ AuditEvent _event({
 
 void main() {
   test(
+    'staff suspension and reactivation are distinct localized audit events',
+    () async {
+      for (final (locale, suspended, reactivated) in [
+        ('en', 'Temporarily suspended employee', 'Reactivated employee'),
+        ('ar', 'استبعاد موظف مؤقتًا', 'إعادة تفعيل موظف'),
+        ('he', 'השעיית עובד זמנית', 'הפעלת עובד מחדש'),
+      ]) {
+        final l10n = await AppLocalizations.delegate.load(Locale(locale));
+        final presenter = AuditEventPresenter(l10n, 'ILS');
+        for (final (action, title) in [
+          ('staff.suspended', suspended),
+          ('staff.reactivated', reactivated),
+        ]) {
+          final view = presenter.present(
+            _event(action: action, category: 'staff'),
+          );
+          expect(view.title, title);
+          expect(view.isKnownAction, isTrue);
+        }
+      }
+    },
+  );
+
+  test(
     'D29 known action -> specific localized title + category label',
     () async {
       final l10n = await _en();
